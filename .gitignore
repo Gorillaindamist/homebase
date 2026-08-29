@@ -1,0 +1,11 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Local environment & data
+.env
+data/
+
+# Tooling
+.pytest_cache/
