@@ -18,6 +18,8 @@ Users should be able to create cards, organize them into workflow columns, and d
 
 Version 1 is complete and validated end-to-end: a full pass of the API (44 automated checks against a fresh database), persistence across an application restart, and manual browser validation of the board, drag and drop, editing, and deletion.
 
+Since then: card **search** (by title or description) was added to the header bar — see the [Search](#search) section below.
+
 The Definition of Done checklist at the bottom of this document is fully satisfied.
 
 ---
@@ -258,6 +260,18 @@ Card ordering should remain correct after refreshing the browser.
 
 ---
 
+# Search
+
+The header bar contains a search box, centered, with the **New Card** button next to it.
+
+* Search matches a card's **title** or **description** (case-insensitive substring).
+* While a search is active, non-matching cards are hidden in every column and column counts show `n of m`.
+* If a search has no matches at all, a "no cards match" banner is shown above the columns.
+* Pressing **Esc** in the box (or clearing it) restores the full board.
+* Filtering is client-side: the board already holds every card, so results update instantly with no extra requests. Hidden cards stay in the DOM, so drag-and-drop still works during a search and positions are computed over the full column order.
+
+---
+
 # Data Persistence
 
 Application data must persist between application restarts.
@@ -324,9 +338,9 @@ The board should use most of the available screen width.
 Example layout:
 
 ```text
-+-------------------------------------------------------+
-| Personal Kanban                         + New Card     |
-+-------------------------------------------------------+
++-------------------------------------------------------------+
+| Personal Kanban      [ Search cards by title or description ]  + New Card |
++-------------------------------------------------------------+
 
 +----------------+----------------+----------------+
 | TO DO          | IN PROGRESS    | DONE           |
@@ -774,7 +788,6 @@ Authentication
 Card comments
 Attachments
 Labels
-Search
 Filters
 Dark mode
 Activity history

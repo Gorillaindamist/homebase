@@ -82,6 +82,12 @@ Kanban.refresh = async function () {
   const cards = await Kanban.api.getCards();
   Kanban.state.cards = cards;
   Kanban.board.render(Kanban.state.workflows, cards);
+  // A re-render rebuilds the DOM with every card visible; if the user has a
+  // search active (or just edited a card's title/description) re-apply it.
+  const input = document.getElementById('card-search');
+  if (input && input.value.trim()) {
+    Kanban.board.applyFilter(input.value);
+  }
   return cards;
 };
 
@@ -120,9 +126,33 @@ function wireNewCardButton() {
   });
 }
 
+function wireSearch() {
+  const input = document.getElementById('card-search');
+  if (!input || input.dataset.wired === 'true') return; // guard against double-binding on retry
+  input.dataset.wired = 'true';
+
+  let debounce = null;
+
+  input.addEventListener('input', function () {
+    clearTimeout(debounce);
+    debounce = setTimeout(function () {
+      Kanban.board.applyFilter(input.value);
+    }, 150);
+  });
+
+  input.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && input.value) {
+      input.value = '';
+      clearTimeout(debounce);
+      Kanban.board.applyFilter('');
+    }
+  });
+}
+
 async function boot() {
   const board = document.getElementById('board');
   wireNewCardButton();
+  wireSearch();
 
   try {
     const [workflows, cards] = await Promise.all([

@@ -10,7 +10,19 @@
 <body>
   <header class="app-header">
     <h1>Personal Kanban</h1>
-    <button id="new-card-button" class="btn btn-primary" type="button">+ New Card</button>
+    <div class="header-search">
+      <input
+        id="card-search"
+        class="search-input"
+        type="search"
+        placeholder="Search cards by title or description"
+        aria-label="Search cards by title or description"
+        autocomplete="off"
+      >
+    </div>
+    <div class="header-actions">
+      <button id="new-card-button" class="btn btn-primary" type="button">+ New Card</button>
+    </div>
   </header>
 
   <main id="board" class="board" aria-busy="true" aria-label="Kanban board">

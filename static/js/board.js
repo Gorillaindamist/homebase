@@ -1,4 +1,4 @@
-/* Board rendering + SortableJS drag-and-drop wiring. */
+/* Board rendering + SortableJS drag-and-drop wiring + search filtering. */
 window.Kanban = window.Kanban || {};
 
 Kanban.board = (function () {
@@ -89,6 +89,98 @@ Kanban.board = (function () {
     return columnEl;
   }
 
+  // ------------------------------------------------------------------
+  // Search filtering
+  //
+  // Non-matching cards are hidden (display: none) instead of removed from
+  // the DOM, so the board keeps behaving normally while a search is
+  // active: drag-and-drop positions are still computed over the full
+  // column order (hidden cards included), which is exactly what the
+  // server stores.
+  // ------------------------------------------------------------------
+
+  function matchesQuery(card, query) {
+    const needle = (query || '').trim().toLowerCase();
+    if (!needle) return true;
+    const text = ((card && card.title) || '') + ' ' + ((card && card.description) || '');
+    return text.toLowerCase().indexOf(needle) !== -1;
+  }
+
+  function currentQuery() {
+    const input = document.getElementById('card-search');
+    return input ? input.value : '';
+  }
+
+  function refreshColumnState(listEl, visibleCount, totalCount, filtering) {
+    const hint = listEl.querySelector('.empty-hint');
+    if (visibleCount === 0) {
+      const text = (filtering && totalCount > 0) ? 'No matches here' : 'No cards yet';
+      if (hint) {
+        hint.textContent = text;
+      } else {
+        const el = document.createElement('div');
+        el.className = 'empty-hint';
+        el.textContent = text;
+        listEl.appendChild(el);
+      }
+    } else if (hint) {
+      hint.remove();
+    }
+
+    const columnEl = listEl.closest('.column');
+    const countEl = columnEl ? columnEl.querySelector('.count') : null;
+    if (countEl) {
+      // "n of m" only while filtering a non-empty column; otherwise plain n.
+      const filteringWithCards = Boolean(filtering) && totalCount > 0;
+      countEl.textContent = filteringWithCards
+        ? visibleCount + ' of ' + totalCount
+        : String(totalCount);
+    }
+  }
+
+  function refreshNoResultsBanner(displayQuery, totalMatches) {
+    const board = document.getElementById('board');
+    if (!board) return;
+    let banner = board.querySelector('.board-no-results');
+    if (displayQuery && totalMatches === 0) {
+      if (!banner) {
+        banner = document.createElement('div');
+        banner.className = 'board-no-results';
+        board.appendChild(banner);
+      }
+      banner.textContent =
+        'No cards match \u201C' + displayQuery +
+        '\u201D. Try a different search, or clear it to see the whole board.';
+    } else if (banner) {
+      banner.remove();
+    }
+  }
+
+  function applyFilter(query) {
+    const displayQuery = (query || '').trim();
+    const needle = displayQuery.toLowerCase();
+    const cards = (Kanban.state && Kanban.state.cards) || [];
+    const byId = {};
+    for (const card of cards) byId[String(card.id)] = card;
+
+    let totalMatches = 0;
+
+    for (const listEl of document.querySelectorAll('#board .card-list')) {
+      const allCards = listEl.querySelectorAll('.card');
+      let visibleCount = 0;
+      for (const cardEl of allCards) {
+        const visible = !needle || matchesQuery(byId[cardEl.dataset.id], needle);
+        cardEl.classList.toggle('card--hidden', !visible);
+        if (visible) visibleCount += 1;
+      }
+      if (needle) totalMatches += visibleCount;
+      refreshColumnState(listEl, visibleCount, allCards.length, Boolean(needle));
+    }
+
+    refreshNoResultsBanner(displayQuery, totalMatches);
+    return totalMatches;
+  }
+
   function onEnd(event) {
     const cardEl = event.item;
     const listEl = event.to;
@@ -151,21 +243,24 @@ Kanban.board = (function () {
   }
 
   function syncEmptyHints() {
-    for (const listEl of document.querySelectorAll('.card-list')) {
-      const cardCount = listEl.querySelectorAll('.card').length;
-      let hint = listEl.querySelector('.empty-hint');
-      if (cardCount === 0 && !hint) {
-        hint = document.createElement('div');
-        hint.className = 'empty-hint';
-        hint.textContent = 'No cards yet';
-        listEl.appendChild(hint);
-      } else if (cardCount > 0 && hint) {
-        hint.remove();
+    // Filter-aware: counts only the visible cards so the empty hints and
+    // column counts stay correct after a drag while a search is active.
+    const needle = (currentQuery() || '').trim().toLowerCase();
+    for (const listEl of document.querySelectorAll('#board .card-list')) {
+      const allCards = listEl.querySelectorAll('.card');
+      let visibleCount = 0;
+      for (const cardEl of allCards) {
+        if (!cardEl.classList.contains('card--hidden')) visibleCount += 1;
       }
-      const countEl = listEl.closest('.column').querySelector('.count');
-      if (countEl) countEl.textContent = String(cardCount);
+      refreshColumnState(listEl, visibleCount, allCards.length, Boolean(needle));
     }
   }
 
-  return { render: render, cardElement: cardElement, syncEmptyHints: syncEmptyHints };
+  return {
+    render: render,
+    cardElement: cardElement,
+    syncEmptyHints: syncEmptyHints,
+    matchesQuery: matchesQuery,
+    applyFilter: applyFilter,
+  };
 })();
