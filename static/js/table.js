@@ -1,0 +1,144 @@
+/* Table view: renders every card as a row, in board order (status, then
+   position). Clicking a row opens the shared edit modal. The header search
+   box filters rows through the same matchesQuery() the board uses. */
+window.Kanban = window.Kanban || {};
+
+Kanban.table = (function () {
+  let cards = [];
+  let activeQuery = '';
+
+  function statusLabel(status) {
+    const entry = (Kanban.state.workflows || []).find(function (w) { return w.status === status; });
+    return entry ? entry.label : status;
+  }
+
+  function ordered() {
+    const order = {};
+    (Kanban.state.workflows || []).forEach(function (w, i) { order[w.status] = i; });
+    return (cards || []).slice().sort(function (a, b) {
+      const sa = order[a.status] === undefined ? Number.MAX_SAFE_INTEGER : order[a.status];
+      const sb = order[b.status] === undefined ? Number.MAX_SAFE_INTEGER : order[b.status];
+      if (sa !== sb) return sa - sb;
+      return a.position - b.position;
+    });
+  }
+
+  function matches(card) {
+    if (!activeQuery) return true;
+    const mq = Kanban.board && Kanban.board.matchesQuery;
+    return mq ? mq(card, activeQuery) : true;
+  }
+
+  function rowElement(card) {
+    const row = document.createElement('tr');
+    row.dataset.id = String(card.id);
+    row.tabIndex = 0;
+    row.setAttribute('role', 'button');
+    row.setAttribute('aria-label', 'Edit card: ' + card.title);
+
+    const titleCell = document.createElement('td');
+    titleCell.className = 'cell-title';
+    titleCell.textContent = card.title;
+
+    const statusCell = document.createElement('td');
+    const statusBadge = document.createElement('span');
+    statusBadge.className = 'badge';
+    statusBadge.textContent = statusLabel(card.status);
+    statusCell.appendChild(statusBadge);
+
+    const priorityCell = document.createElement('td');
+    if (card.priority) {
+      const badge = document.createElement('span');
+      badge.className = 'badge badge-' + card.priority;
+      badge.textContent = card.priority;
+      priorityCell.appendChild(badge);
+    } else {
+      priorityCell.className = 'cell-muted';
+      priorityCell.textContent = '\u2014';
+    }
+
+    const startCell = document.createElement('td');
+    if (card.start_date) {
+      startCell.textContent = card.start_date;
+    } else {
+      startCell.className = 'cell-muted';
+      startCell.textContent = '\u2014';
+    }
+
+    const dueCell = document.createElement('td');
+    if (card.due_date) {
+      const due = document.createElement('span');
+      due.className = 'due';
+      due.textContent = card.due_date;
+      if (card.due_date < new Date().toISOString().slice(0, 10)) due.classList.add('overdue');
+      dueCell.appendChild(due);
+    } else {
+      dueCell.className = 'cell-muted';
+      dueCell.textContent = '\u2014';
+    }
+
+    const descCell = document.createElement('td');
+    if (card.description) {
+      descCell.className = 'cell-description';
+      descCell.textContent = card.description;
+    } else {
+      descCell.className = 'cell-muted';
+      descCell.textContent = '\u2014';
+    }
+
+    row.append(titleCell, statusCell, priorityCell, startCell, dueCell, descCell);
+
+    row.addEventListener('click', function () { Kanban.modal.openEdit(card); });
+    row.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter' || event.key === ' ') {
+        event.preventDefault();
+        Kanban.modal.openEdit(card);
+      }
+    });
+
+    return row;
+  }
+
+  // newCards (optional) replaces the dataset; newQuery (optional string)
+  // updates the active filter. Both are safe to omit.
+  function render(newCards, newQuery) {
+    if (newCards) cards = newCards;
+    if (typeof newQuery === 'string') activeQuery = newQuery.trim();
+
+    const tableEl = document.getElementById('card-table');
+    const bodyEl = document.getElementById('card-table-body');
+    if (!tableEl || !bodyEl) return;
+
+    const visible = ordered().filter(matches);
+    bodyEl.innerHTML = '';
+    for (const card of visible) bodyEl.appendChild(rowElement(card));
+
+    const total = (cards || []).length;
+    const showTable = total > 0 && visible.length > 0;
+    tableEl.hidden = !showTable;
+
+    const emptyEl = document.getElementById('table-empty');
+    if (emptyEl) emptyEl.hidden = total > 0;
+
+    const noResEl = document.getElementById('table-no-results');
+    if (noResEl) {
+      if (total > 0 && visible.length === 0) {
+        noResEl.textContent =
+          'No cards match \u201C' + activeQuery +
+          '\u201D. Try a different search, or clear it to see the whole board.';
+        noResEl.hidden = false;
+      } else {
+        noResEl.hidden = true;
+      }
+    }
+  }
+
+  function applyFilter(query) {
+    render(null, query);
+  }
+
+  return {
+    render: render,
+    applyFilter: applyFilter,
+  };
+})();

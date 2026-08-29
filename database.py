@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS cards (
     status      TEXT    NOT NULL,
     position    INTEGER NOT NULL DEFAULT 0,
     priority    TEXT,
+    start_date  TEXT,
     due_date    TEXT,
     created_at  TEXT    NOT NULL,
     updated_at  TEXT    NOT NULL
@@ -39,10 +40,22 @@ def connect(database_path: Path) -> sqlite3.Connection:
 
 
 def initialize(database_path: Path) -> None:
-    """Create the schema if it does not exist (idempotent)."""
+    """Create the schema if it does not exist (idempotent).
+
+    Databases created before a column existed get it added via ALTER TABLE,
+    so pre-existing data keeps working (e.g. start_date).
+    """
     conn = connect(database_path)
     try:
         conn.executescript(SCHEMA)
+        _migrate(conn)
         conn.commit()
     finally:
         conn.close()
+
+
+def _migrate(conn: sqlite3.Connection) -> None:
+    """Add columns missing from older databases (idempotent)."""
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(cards)")}
+    if "start_date" not in columns:
+        conn.execute("ALTER TABLE cards ADD COLUMN start_date TEXT")

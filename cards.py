@@ -88,6 +88,17 @@ def _validate_due_date(due_date: Any) -> Optional[str]:
         raise CardValidationError("due_date must be a valid YYYY-MM-DD date.") from exc
 
 
+def _validate_start_date(start_date: Any) -> Optional[str]:
+    if start_date in (None, ""):
+        return None
+    if not isinstance(start_date, str):
+        raise CardValidationError("start_date must be a YYYY-MM-DD date string.")
+    try:
+        return date.fromisoformat(start_date.strip()).isoformat()
+    except ValueError as exc:
+        raise CardValidationError("start_date must be a valid YYYY-MM-DD date.") from exc
+
+
 def _validate_status(status: Any) -> str:
     if not workflow.is_valid_status(status):
         valid = ", ".join(workflow.ordered_statuses())
@@ -104,20 +115,22 @@ def create_card(
     title: Any,
     description: Any = "",
     priority: Any = None,
+    start_date: Any = None,
     due_date: Any = None,
 ) -> dict:
     """Create a card in the default (To Do) column, appended at the end."""
     clean_title = _validate_title(title)
     clean_description = _validate_description(description)
     clean_priority = _validate_priority(priority)
+    clean_start_date = _validate_start_date(start_date)
     clean_due_date = _validate_due_date(due_date)
 
     now = utcnow_iso()
     cursor = conn.execute(
         """
-        INSERT INTO cards (title, description, status, position, priority, due_date,
-                           created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO cards (title, description, status, position, priority, start_date,
+                           due_date, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             clean_title,
@@ -125,6 +138,7 @@ def create_card(
             workflow.DEFAULT_STATUS,
             _next_position(conn, workflow.DEFAULT_STATUS),
             clean_priority,
+            clean_start_date,
             clean_due_date,
             now,
             now,
@@ -153,6 +167,9 @@ def update_card(conn: sqlite3.Connection, card_id: int, payload: Any) -> Optiona
     new_priority = (
         _validate_priority(payload["priority"]) if "priority" in payload else card["priority"]
     )
+    new_start_date = (
+        _validate_start_date(payload["start_date"]) if "start_date" in payload else card["start_date"]
+    )
     new_due_date = (
         _validate_due_date(payload["due_date"]) if "due_date" in payload else card["due_date"]
     )
@@ -164,10 +181,19 @@ def update_card(conn: sqlite3.Connection, card_id: int, payload: Any) -> Optiona
         conn.execute(
             """
             UPDATE cards
-            SET title = ?, description = ?, priority = ?, due_date = ?, updated_at = ?
+            SET title = ?, description = ?, priority = ?, start_date = ?, due_date = ?,
+                updated_at = ?
             WHERE id = ?
             """,
-            (new_title, new_description, new_priority, new_due_date, utcnow_iso(), card_id),
+            (
+                new_title,
+                new_description,
+                new_priority,
+                new_start_date,
+                new_due_date,
+                utcnow_iso(),
+                card_id,
+            ),
         )
         conn.commit()
     except sqlite3.Error:

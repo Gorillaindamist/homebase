@@ -54,7 +54,8 @@ Kanban.modal = (function () {
     form.appendChild(makeField('select', 'priority', 'Priority', value.priority || '', {
       options: [['', 'None'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']],
     }));
-    form.appendChild(makeField('date', 'due_date', 'Due date', value.due_date || ''));
+    form.appendChild(makeField('date', 'start_date', 'Start Date', value.start_date || ''));
+    form.appendChild(makeField('date', 'due_date', 'Due Date', value.due_date || ''));
 
     const actions = document.createElement('div');
     actions.className = 'form-actions';
@@ -98,6 +99,7 @@ Kanban.modal = (function () {
         description: form.description.value.trim(),
         status: form.status.value,
         priority: form.priority.value || null,
+        start_date: form.start_date.value || null,
         due_date: form.due_date.value || null,
       };
 

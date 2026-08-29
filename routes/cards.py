@@ -39,6 +39,7 @@ def create_card():
         title=data.get("title"),
         description=data.get("description", ""),
         priority=data.get("priority"),
+        start_date=data.get("start_date"),
         due_date=data.get("due_date"),
     )
     logger.info("Card created: id=%s title=%r", card["id"], card["title"])

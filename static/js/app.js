@@ -83,11 +83,15 @@ Kanban.refresh = async function () {
   Kanban.state.cards = cards;
   Kanban.board.render(Kanban.state.workflows, cards);
   // A re-render rebuilds the DOM with every card visible; if the user has a
-  // search active (or just edited a card's title/description) re-apply it.
+  // search active (or just edited a card's title/description) re-apply it to
+  // all views.
   const input = document.getElementById('card-search');
-  if (input && input.value.trim()) {
-    Kanban.board.applyFilter(input.value);
+  const query = input ? input.value : '';
+  if (query.trim()) {
+    Kanban.board.applyFilter(query);
   }
+  Kanban.table.render(cards, query);
+  Kanban.calendar.render(cards, query);
   return cards;
 };
 
@@ -137,6 +141,8 @@ function wireSearch() {
     clearTimeout(debounce);
     debounce = setTimeout(function () {
       Kanban.board.applyFilter(input.value);
+      Kanban.table.applyFilter(input.value);
+      Kanban.calendar.applyFilter(input.value);
     }, 150);
   });
 
@@ -145,14 +151,59 @@ function wireSearch() {
       input.value = '';
       clearTimeout(debounce);
       Kanban.board.applyFilter('');
+      Kanban.table.applyFilter('');
+      Kanban.calendar.applyFilter('');
     }
   });
 }
 
+// ---------------------------------------------------------------------------
+// View tabs: Kanban (board) / Table, persisted in the URL hash so reloads
+// and the browser back button land on the view the user was looking at.
+// ---------------------------------------------------------------------------
+
+const VIEWS = ['kanban', 'table', 'calendar'];
+
+function viewFromHash() {
+  const name = (location.hash || '').replace(/^#\/?/, '');
+  return VIEWS.indexOf(name) !== -1 ? name : 'kanban';
+}
+
+function switchView(name) {
+  for (const key of VIEWS) {
+    const view = document.getElementById('view-' + key);
+    const tab = document.getElementById('tab-' + key);
+    if (view) view.hidden = key !== name;
+    if (tab) {
+      tab.classList.toggle('is-active', key === name);
+      tab.setAttribute('aria-selected', key === name ? 'true' : 'false');
+    }
+  }
+}
+
+function wireTabs() {
+  for (const name of VIEWS) {
+    const tab = document.getElementById('tab-' + name);
+    if (!tab || tab.dataset.wired === 'true') continue;
+    tab.dataset.wired = 'true';
+    tab.addEventListener('click', function () {
+      if (viewFromHash() !== name) {
+        location.hash = name; // the hashchange listener performs the switch
+      } else {
+        switchView(name);
+      }
+    });
+  }
+  window.addEventListener('hashchange', function () { switchView(viewFromHash()); });
+  switchView(viewFromHash());
+}
+
 async function boot() {
   const board = document.getElementById('board');
+  wireTabs();
   wireNewCardButton();
   wireSearch();
+  Kanban.calendar.wire();
 
   try {
     const [workflows, cards] = await Promise.all([
@@ -162,6 +213,8 @@ async function boot() {
     Kanban.state.workflows = workflows;
     Kanban.state.cards = cards;
     Kanban.board.render(workflows, cards);
+    Kanban.table.render(cards);
+    Kanban.calendar.render(cards);
   } catch (error) {
     board.innerHTML = '';
     const errorBox = document.createElement('div');

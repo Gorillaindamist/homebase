@@ -25,8 +25,71 @@
     </div>
   </header>
 
-  <main id="board" class="board" aria-busy="true" aria-label="Kanban board">
-    <div class="board-loading">Loading board&hellip;</div>
+  <nav class="view-tabs" role="tablist" aria-label="Board views">
+    <button class="tab is-active" id="tab-kanban" type="button" role="tab"
+            aria-selected="true" aria-controls="view-kanban">Kanban</button>
+    <button class="tab" id="tab-table" type="button" role="tab"
+            aria-selected="false" aria-controls="view-table">Table</button>
+    <button class="tab" id="tab-calendar" type="button" role="tab"
+            aria-selected="false" aria-controls="view-calendar">Calendar</button>
+  </nav>
+
+  <main class="views">
+    <section id="view-kanban" class="view" role="tabpanel" aria-labelledby="tab-kanban">
+      <div id="board" class="board" aria-busy="true" aria-label="Kanban board">
+        <div class="board-loading">Loading board&hellip;</div>
+      </div>
+    </section>
+
+    <section id="view-table" class="view" role="tabpanel" aria-labelledby="tab-table" hidden>
+      <div class="table-wrap">
+        <div class="table-card" id="card-table-card">
+          <table class="card-table" id="card-table" hidden>
+            <thead>
+              <tr>
+                <th scope="col">Title</th>
+                <th scope="col">Status</th>
+                <th scope="col">Priority</th>
+                <th scope="col">Start Date</th>
+                <th scope="col">Due Date</th>
+                <th scope="col">Description</th>
+              </tr>
+            </thead>
+            <tbody id="card-table-body"></tbody>
+          </table>
+        </div>
+        <div class="empty-hint" id="table-empty">No cards yet</div>
+        <div class="board-no-results" id="table-no-results" hidden></div>
+      </div>
+    </section>
+
+    <section id="view-calendar" class="view" role="tabpanel" aria-labelledby="tab-calendar" hidden>
+      <div class="calendar-wrap">
+        <div class="calendar-card">
+          <div class="calendar-toolbar">
+            <div class="calendar-nav">
+              <button id="cal-prev" class="btn cal-nav" type="button"
+                      aria-label="Previous month">&lsaquo;</button>
+              <button id="cal-next" class="btn cal-nav" type="button"
+                      aria-label="Next month">&rsaquo;</button>
+            </div>
+            <h2 id="cal-month-label" class="cal-month-label" aria-live="polite"></h2>
+            <button id="cal-today" class="btn" type="button">Today</button>
+          </div>
+          <div class="calendar-grid" id="calendar-grid" aria-label="Calendar">
+            <div class="cal-weekday">Sun</div>
+            <div class="cal-weekday">Mon</div>
+            <div class="cal-weekday">Tue</div>
+            <div class="cal-weekday">Wed</div>
+            <div class="cal-weekday">Thu</div>
+            <div class="cal-weekday">Fri</div>
+            <div class="cal-weekday">Sat</div>
+          </div>
+          <div class="empty-hint calendar-hint" id="calendar-empty" hidden></div>
+          <div class="board-no-results calendar-hint" id="calendar-no-results" hidden></div>
+        </div>
+      </div>
+    </section>
   </main>
 
   <div id="modal-root"></div>
@@ -35,6 +98,8 @@
   <script src="{{ url_for('static', filename='js/vendor/sortable.min.js') }}"></script>
   <script src="{{ url_for('static', filename='js/api.js') }}"></script>
   <script src="{{ url_for('static', filename='js/board.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/table.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/calendar.js') }}"></script>
   <script src="{{ url_for('static', filename='js/card-modal.js') }}"></script>
   <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 </body>

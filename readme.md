@@ -18,7 +18,7 @@ Users should be able to create cards, organize them into workflow columns, and d
 
 Version 1 is complete and validated end-to-end: a full pass of the API (44 automated checks against a fresh database), persistence across an application restart, and manual browser validation of the board, drag and drop, editing, and deletion.
 
-Since then: card **search** (by title or description) was added to the header bar — see the [Search](#search) section below.
+Since then: card **search** (by title or description) was added to the header bar, and two more views were added behind view tabs (**Kanban** / **Table** / **Calendar**) — see the [Search](#search), [Table View](#table-view), and [Calendar View](#calendar-view) sections below.
 
 The Definition of Done checklist at the bottom of this document is fully satisfied.
 
@@ -81,7 +81,8 @@ Each card should contain at minimum:
 Optional fields that may be implemented if useful:
 
 * Priority
-* Due date
+* Start Date
+* Due Date
 * Tags
 * Notes
 
@@ -136,7 +137,8 @@ The user should be able to modify:
 * Description
 * Status
 * Priority if implemented
-* Due date if implemented
+* Start Date if implemented
+* Due Date if implemented
 * Tags if implemented
 
 Changes should persist after refreshing the page.
@@ -268,7 +270,36 @@ The header bar contains a search box, centered, with the **New Card** button nex
 * While a search is active, non-matching cards are hidden in every column and column counts show `n of m`.
 * If a search has no matches at all, a "no cards match" banner is shown above the columns.
 * Pressing **Esc** in the box (or clearing it) restores the full board.
+* The same search box also filters the [Table view](#table-view) and the [Calendar view](#calendar-view): matching rows/chips are the only ones shown.
 * Filtering is client-side: the board already holds every card, so results update instantly with no extra requests. Hidden cards stay in the DOM, so drag-and-drop still works during a search and positions are computed over the full column order.
+
+---
+
+# Table View
+
+Below the header bar, a tab strip switches between the three views:
+
+* **Kanban** (default) — the column board with drag-and-drop.
+* **Table** — every card as a row, in board order (workflow status, then position), with columns for Title, Status, Priority, Start Date, Due Date, and Description.
+
+* Clicking (or pressing **Enter** on) a row opens the same edit modal as a board card.
+* The header search box filters the rows with the same title/description matching.
+* With no cards at all the table shows a "No cards yet" hint; with a search that matches nothing it shows the same "no cards match" banner as the board.
+
+---
+
+# Calendar View
+
+The **Calendar** tab shows one month at a time, with each card placed on its due date:
+
+* The toolbar has **‹ / ›** month navigation and a **Today** button, with the month label (e.g. "August 2026") between them.
+* A day shows up to three card chips (left edge colored by priority); a `+N more` toggle reveals the rest.
+* Clicking a chip opens the same edit modal as a board card. Clicking an empty day opens the create modal with that due date pre-filled.
+* Today's cell is highlighted; chips on past dates are flagged as overdue.
+* The header search box filters chips with the same title/description matching; a search that matches nothing in the month shows the "no cards match" banner.
+* Cards without a due date do not appear in the calendar.
+* The active view is stored in the URL hash (`#kanban` / `#table` / `#calendar`), so reloading or using the browser back button lands on the view you were looking at.
+* All views always show the same data; a card created, edited, or deleted in one view appears (or disappears) in the others.
 
 ---
 
@@ -306,6 +337,7 @@ description
 status
 position
 priority
+start_date
 due_date
 created_at
 updated_at
@@ -320,6 +352,7 @@ description: "Create the main dashboard layout"
 status: "in_progress"
 position: 2
 priority: "medium"
+start_date: null
 due_date: null
 created_at: "2026-08-27T10:00:00"
 updated_at: "2026-08-27T12:30:00"
@@ -341,6 +374,8 @@ Example layout:
 +-------------------------------------------------------------+
 | Personal Kanban      [ Search cards by title or description ]  + New Card |
 +-------------------------------------------------------------+
+| Kanban | Table
++-------------------------------------------------------------+
 
 +----------------+----------------+----------------+
 | TO DO          | IN PROGRESS    | DONE           |
@@ -357,7 +392,7 @@ Cards should visually look like individual objects and should clearly separate:
 * Title
 * Description preview
 * Priority
-* Due date
+* Due Date
 
 Avoid excessive UI complexity.
 
@@ -479,6 +514,7 @@ Card object:
   "status": "in_progress",
   "position": 0,
   "priority": "medium",
+  "start_date": null,
   "due_date": null,
   "created_at": "2026-08-27T10:00:00Z",
   "updated_at": "2026-08-27T12:30:00Z"
@@ -492,6 +528,7 @@ title         required, 1-200 characters
 description   optional, max 5000 characters
 status        one of: todo, in_progress, done
 priority      one of: low, medium, high (or null)
+start_date    YYYY-MM-DD (or null)
 due_date      YYYY-MM-DD (or null)
 position      non-negative integer, clamped to the end of the column
 ```
