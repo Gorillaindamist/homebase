@@ -37,5 +37,11 @@ Kanban.api = (function () {
     updateCard: function (id, data) { return request('PUT', '/api/cards/' + id, data); },
     moveCard: function (id, data) { return request('PATCH', '/api/cards/' + id, data); },
     deleteCard: function (id) { return request('DELETE', '/api/cards/' + id); },
+
+    // Categories: user-defined, managed from the UI (see categories.js).
+    getCategories: function () { return request('GET', '/api/categories'); },
+    createCategory: function (name) { return request('POST', '/api/categories', { name: name }); },
+    renameCategory: function (id, name) { return request('PUT', '/api/categories/' + id, { name: name }); },
+    deleteCategory: function (id) { return request('DELETE', '/api/categories/' + id); },
   };
 })();

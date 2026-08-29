@@ -1,7 +1,8 @@
 """Card repository: all card database access and business rules.
 
-Every SQL query in the project lives here, so migrating from SQLite to
-PostgreSQL later means rewriting only this module.
+Every SQL query in the project lives here (or in categories.py, for the
+user-defined category registry), so migrating from SQLite to PostgreSQL
+later means rewriting only these modules.
 """
 
 import sqlite3
@@ -77,6 +78,28 @@ def _validate_priority(priority: Any) -> Optional[str]:
     return priority
 
 
+def _validate_category(conn: sqlite3.Connection, category: Any) -> Optional[str]:
+    """Resolve the card's category against the user-defined categories table.
+
+    Categories are created from the application itself (see categories.py);
+    a card may only reference one of the names that already exists. Returns
+    the canonical stored name so lookups stay case-insensitive.
+    """
+    if category in (None, ""):
+        return None
+    if not isinstance(category, str):
+        raise CardValidationError("category must be a string.")
+    name = category.strip()
+    if not name:
+        return None
+    row = conn.execute("SELECT name FROM categories WHERE name = ?", (name,)).fetchone()
+    if row is None:
+        raise CardValidationError(
+            f"category {category!r} does not exist; create it first (e.g. POST /api/categories)."
+        )
+    return row["name"]
+
+
 def _validate_due_date(due_date: Any) -> Optional[str]:
     if due_date in (None, ""):
         return None
@@ -114,58 +137,77 @@ def create_card(
     conn: sqlite3.Connection,
     title: Any,
     description: Any = "",
+    status: Any = workflow.DEFAULT_STATUS,
     priority: Any = None,
+    category: Any = None,
     start_date: Any = None,
     due_date: Any = None,
 ) -> dict:
-    """Create a card in the default (To Do) column, appended at the end."""
     clean_title = _validate_title(title)
     clean_description = _validate_description(description)
+    clean_status = _validate_status(status)
     clean_priority = _validate_priority(priority)
+    clean_category = _validate_category(conn, category)
     clean_start_date = _validate_start_date(start_date)
     clean_due_date = _validate_due_date(due_date)
-
     now = utcnow_iso()
-    cursor = conn.execute(
-        """
-        INSERT INTO cards (title, description, status, position, priority, start_date,
-                           due_date, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (
-            clean_title,
-            clean_description,
-            workflow.DEFAULT_STATUS,
-            _next_position(conn, workflow.DEFAULT_STATUS),
-            clean_priority,
-            clean_start_date,
-            clean_due_date,
-            now,
-            now,
-        ),
-    )
-    conn.commit()
+    position = _next_position(conn, clean_status)
+
+    try:
+        cursor = conn.execute(
+            """
+            INSERT INTO cards
+                (title, description, status, position, priority, category,
+                 start_date, due_date, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                clean_title,
+                clean_description,
+                clean_status,
+                position,
+                clean_priority,
+                clean_category,
+                clean_start_date,
+                clean_due_date,
+                now,
+                now,
+            ),
+        )
+        conn.commit()
+    except sqlite3.Error:
+        conn.rollback()
+        raise
+
     return get_card(conn, cursor.lastrowid)
 
 
-def update_card(conn: sqlite3.Connection, card_id: int, payload: Any) -> Optional[dict]:
-    """Update editable fields. `title` is required; omitted fields keep their
-    current value. Changing `status` moves the card to the end of the new
-    column. Returns the updated card, or None if the card does not exist.
-    """
-    if not isinstance(payload, dict):
-        raise CardValidationError("Request body must be a JSON object.")
-    if "title" not in payload:
-        raise CardValidationError("title is required.")
+def update_card(conn: sqlite3.Connection, card_id: int, payload: dict) -> Optional[dict]:
+    """Update card fields. Only keys present in `payload` are applied.
 
+    Moving between columns is handled by move_card (PATCH); if `status`
+    changes here, the card is appended to the end of the new column.
+    """
     card = get_card(conn, card_id)
     if card is None:
         return None
 
+    if "title" not in payload:
+        payload = {"title": card["title"], **payload}
+
     new_title = _validate_title(payload["title"])
-    new_description = _validate_description(payload.get("description", card["description"]))
+    new_description = (
+        _validate_description(payload["description"])
+        if "description" in payload
+        else card["description"]
+    )
     new_priority = (
         _validate_priority(payload["priority"]) if "priority" in payload else card["priority"]
+    )
+    new_category = (
+        _validate_category(conn, payload["category"])
+        if "category" in payload
+        else card["category"]
     )
     new_start_date = (
         _validate_start_date(payload["start_date"]) if "start_date" in payload else card["start_date"]
@@ -181,14 +223,15 @@ def update_card(conn: sqlite3.Connection, card_id: int, payload: Any) -> Optiona
         conn.execute(
             """
             UPDATE cards
-            SET title = ?, description = ?, priority = ?, start_date = ?, due_date = ?,
-                updated_at = ?
+            SET title = ?, description = ?, priority = ?, category = ?,
+                start_date = ?, due_date = ?, updated_at = ?
             WHERE id = ?
             """,
             (
                 new_title,
                 new_description,
                 new_priority,
+                new_category,
                 new_start_date,
                 new_due_date,
                 utcnow_iso(),

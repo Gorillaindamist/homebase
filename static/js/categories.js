@@ -1,0 +1,242 @@
+/* Category manager: create, rename, and delete user-defined categories.
+   Categories live in their own table and cards reference them by name, so
+   renames and deletes keep the cards in sync server-side; after every
+   change we refresh the list and re-render the views (Kanban.refresh). */
+window.Kanban = window.Kanban || {};
+
+Kanban.categories = (function () {
+  let lastFocused = null;
+
+  function close() {
+    document.removeEventListener('keydown', onKeydown);
+    document.getElementById('modal-root').innerHTML = '';
+    if (lastFocused && typeof lastFocused.focus === 'function') lastFocused.focus();
+    lastFocused = null;
+  }
+
+  function onKeydown(event) {
+    if (event.key === 'Escape') close();
+  }
+
+  async function afterChange() {
+    // Refresh the category list, then re-render every view so card badges,
+    // table cells, and column counts follow the change.
+    Kanban.state.categories = await Kanban.api.getCategories();
+    renderList();
+    await Kanban.refresh();
+  }
+
+  function renderList() {
+    const listEl = document.getElementById('category-list');
+    const emptyEl = document.getElementById('category-empty');
+    listEl.innerHTML = '';
+
+    const items = (Kanban.state.categories || []).slice().sort(function (a, b) {
+      return a.name.localeCompare(b.name);
+    });
+
+    if (items.length === 0) {
+      emptyEl.hidden = false;
+      return;
+    }
+    emptyEl.hidden = true;
+
+    for (const item of items) {
+      const row = document.createElement('li');
+      row.className = 'category-item';
+      row.dataset.id = String(item.id);
+
+      const name = document.createElement('span');
+      name.className = 'category-name';
+      name.textContent = item.name;
+
+      const count = document.createElement('span');
+      count.className = 'category-count';
+      count.textContent = item.card_count + (item.card_count === 1 ? ' card' : ' cards');
+
+      const actions = document.createElement('span');
+      actions.className = 'category-actions';
+
+      const renameButton = document.createElement('button');
+      renameButton.type = 'button';
+      renameButton.className = 'btn btn-small';
+      renameButton.textContent = 'Rename';
+
+      const deleteButton = document.createElement('button');
+      deleteButton.type = 'button';
+      deleteButton.className = 'btn btn-small btn-danger';
+      deleteButton.textContent = 'Delete';
+
+      actions.append(renameButton, deleteButton);
+      row.append(name, count, actions);
+      listEl.appendChild(row);
+
+      renameButton.addEventListener('click', function () { startRename(row, item, name); });
+      deleteButton.addEventListener('click', function () {
+        const message = item.card_count > 0
+          ? 'Delete \u201C' + item.name + '\u201D? ' + item.card_count +
+            (item.card_count === 1 ? ' card will have this category removed.' : ' cards will have this category removed.')
+          : 'Delete \u201C' + item.name + '\u201D?';
+        Kanban.confirm({
+          title: 'Delete category',
+          message: message,
+          confirmLabel: 'Delete',
+          onConfirm: async function () {
+            try {
+              await Kanban.api.deleteCategory(item.id);
+              Kanban.toast('Category deleted.');
+              await afterChange();
+            } catch (error) {
+              Kanban.toast(error.message, 'error');
+            }
+          },
+        });
+      });
+    }
+  }
+
+  function startRename(row, item, nameEl) {
+    if (row.querySelector('input')) return; // already renaming
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.maxLength = 50;
+    input.className = 'category-input';
+    input.value = item.name;
+
+    nameEl.replaceWith(input);
+    input.focus();
+    input.select();
+
+    let settled = false;
+    const restore = function () {
+      if (!settled) {
+        settled = true;
+        renderList();
+      }
+    };
+    const commit = async function () {
+      if (settled) return;
+      settled = true;
+      const value = input.value.trim();
+      if (!value || value === item.name) {
+        renderList();
+        return;
+      }
+      try {
+        await Kanban.api.renameCategory(item.id, value);
+        Kanban.toast('Category renamed.');
+        await afterChange();
+      } catch (error) {
+        Kanban.toast(error.message, 'error');
+        renderList();
+      }
+    };
+
+    input.addEventListener('blur', function () { commit(); });
+    input.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        input.blur();
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        restore();
+      }
+    });
+  }
+
+  function open() {
+    const rootEl = document.getElementById('modal-root');
+    rootEl.innerHTML = '';
+    lastFocused = document.activeElement;
+
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+
+    const dialog = document.createElement('div');
+    dialog.className = 'modal';
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-labelledby', 'modal-heading');
+
+    document.addEventListener('keydown', onKeydown);
+
+    const heading = document.createElement('h2');
+    heading.id = 'modal-heading';
+    heading.textContent = 'Categories';
+
+    const form = document.createElement('form');
+    form.className = 'category-add-form';
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.maxLength = 50;
+    input.placeholder = 'New category name';
+    input.required = true;
+
+    const addButton = document.createElement('button');
+    addButton.type = 'submit';
+    addButton.className = 'btn btn-primary btn-small';
+    addButton.textContent = 'Add';
+
+    form.append(input, addButton);
+
+    const errorEl = document.createElement('p');
+    errorEl.id = 'category-error';
+    errorEl.className = 'category-error';
+
+    const emptyEl = document.createElement('p');
+    emptyEl.id = 'category-empty';
+    emptyEl.className = 'category-empty';
+    emptyEl.textContent = 'No categories yet. Add one above.';
+
+    const listEl = document.createElement('ul');
+    listEl.id = 'category-list';
+    listEl.className = 'category-list';
+
+    const actions = document.createElement('div');
+    actions.className = 'form-actions';
+    const closeButton = document.createElement('button');
+    closeButton.type = 'button';
+    closeButton.className = 'btn';
+    closeButton.textContent = 'Close';
+    closeButton.addEventListener('click', close);
+    actions.appendChild(closeButton);
+
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      const name = input.value.trim();
+      if (!name) {
+        errorEl.textContent = 'Enter a category name.';
+        return;
+      }
+      addButton.disabled = true;
+      Kanban.api.createCategory(name)
+        .then(async function () {
+          input.value = '';
+          errorEl.textContent = '';
+          Kanban.toast('Category created.');
+          await afterChange();
+          input.focus();
+        })
+        .catch(function (error) {
+          errorEl.textContent = error.message;
+        })
+        .then(function () { addButton.disabled = false; });
+    });
+
+    overlay.addEventListener('mousedown', function (event) {
+      if (event.target === overlay) close();
+    });
+
+    dialog.append(heading, form, errorEl, emptyEl, listEl, actions);
+    overlay.appendChild(dialog);
+    rootEl.appendChild(overlay);
+
+    renderList();
+    input.focus();
+  }
+
+  return { open: open, close: close };
+})();

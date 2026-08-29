@@ -33,4 +33,5 @@ DATABASE_PATH = Path(os.getenv("DATABASE_PATH") or BASE_DIR / "data" / "kanban.d
 # Field limits shared by the API layer and the repository.
 TITLE_MAX_LENGTH = 200
 DESCRIPTION_MAX_LENGTH = 5000
+CATEGORY_MAX_LENGTH = 50
 PRIORITIES = ("low", "medium", "high")

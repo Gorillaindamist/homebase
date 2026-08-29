@@ -39,6 +39,7 @@ def create_card():
         title=data.get("title"),
         description=data.get("description", ""),
         priority=data.get("priority"),
+        category=data.get("category"),
         start_date=data.get("start_date"),
         due_date=data.get("due_date"),
     )

@@ -21,6 +21,7 @@
       >
     </div>
     <div class="header-actions">
+      <button id="categories-button" class="btn" type="button">Categories</button>
       <button id="new-card-button" class="btn btn-primary" type="button">+ New Card</button>
     </div>
   </header>
@@ -49,6 +50,7 @@
               <tr>
                 <th scope="col">Title</th>
                 <th scope="col">Status</th>
+                <th scope="col">Category</th>
                 <th scope="col">Priority</th>
                 <th scope="col">Start Date</th>
                 <th scope="col">Due Date</th>
@@ -101,6 +103,7 @@
   <script src="{{ url_for('static', filename='js/table.js') }}"></script>
   <script src="{{ url_for('static', filename='js/calendar.js') }}"></script>
   <script src="{{ url_for('static', filename='js/card-modal.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/categories.js') }}"></script>
   <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 </body>
 </html>

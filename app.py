@@ -22,6 +22,7 @@ import config
 import database
 from cards import CardValidationError
 from routes.cards import bp as cards_bp
+from routes.categories import bp as categories_bp
 
 
 def create_app(database_path: Path | None = None) -> Flask:
@@ -45,6 +46,7 @@ def create_app(database_path: Path | None = None) -> Flask:
             conn.close()
 
     app.register_blueprint(cards_bp, url_prefix="/api")
+    app.register_blueprint(categories_bp, url_prefix="/api")
 
     @app.get("/")
     def index():

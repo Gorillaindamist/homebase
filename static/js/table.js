@@ -46,6 +46,17 @@ Kanban.table = (function () {
     statusBadge.textContent = statusLabel(card.status);
     statusCell.appendChild(statusBadge);
 
+    const categoryCell = document.createElement('td');
+    if (card.category) {
+      const badge = document.createElement('span');
+      badge.className = 'badge badge-category';
+      badge.textContent = card.category;
+      categoryCell.appendChild(badge);
+    } else {
+      categoryCell.className = 'cell-muted';
+      categoryCell.textContent = '\u2014';
+    }
+
     const priorityCell = document.createElement('td');
     if (card.priority) {
       const badge = document.createElement('span');
@@ -86,7 +97,7 @@ Kanban.table = (function () {
       descCell.textContent = '\u2014';
     }
 
-    row.append(titleCell, statusCell, priorityCell, startCell, dueCell, descCell);
+    row.append(titleCell, statusCell, categoryCell, priorityCell, startCell, dueCell, descCell);
 
     row.addEventListener('click', function () { Kanban.modal.openEdit(card); });
     row.addEventListener('keydown', function (event) {

@@ -27,6 +27,13 @@ Kanban.board = (function () {
     const meta = document.createElement('div');
     meta.className = 'card-meta';
 
+    if (card.category) {
+      const badge = document.createElement('span');
+      badge.className = 'badge badge-category';
+      badge.textContent = card.category;
+      meta.appendChild(badge);
+    }
+
     if (card.priority) {
       const badge = document.createElement('span');
       badge.className = 'badge badge-' + card.priority;
@@ -102,7 +109,10 @@ Kanban.board = (function () {
   function matchesQuery(card, query) {
     const needle = (query || '').trim().toLowerCase();
     if (!needle) return true;
-    const text = ((card && card.title) || '') + ' ' + ((card && card.description) || '');
+    const text =
+      ((card && card.title) || '') + ' ' +
+      ((card && card.description) || '') + ' ' +
+      ((card && card.category) || '');
     return text.toLowerCase().indexOf(needle) !== -1;
   }
 

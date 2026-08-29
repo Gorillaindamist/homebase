@@ -509,3 +509,76 @@ body {
   .cal-chip { font-size: 0.62rem; padding: 2px 4px; }
   .cal-weekday { font-size: 0.6rem; }
 }
+
+/* ---- Categories ---- */
+
+/* Category badge on board cards / table rows */
+.badge-category { background: #e0e7ff; color: #4338ca; }
+
+.btn-small { padding: 4px 10px; font-size: 0.8rem; }
+
+/* Category manager dialog */
+.category-add-form { display: flex; gap: 8px; }
+.category-add-form input {
+  flex: 1;
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--text);
+}
+.category-add-form input:focus {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+  border-color: var(--primary);
+}
+.category-error { color: var(--danger); font-size: 0.83rem; min-height: 1em; }
+.category-empty { color: var(--text-muted); font-size: 0.85rem; }
+.category-list {
+  list-style: none;
+  margin: 10px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 50vh;
+  overflow-y: auto;
+}
+.category-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: #fff;
+}
+.category-name {
+  font-weight: 600;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.category-count { color: var(--text-muted); font-size: 0.75rem; white-space: nowrap; }
+.category-actions { display: flex; gap: 6px; flex-shrink: 0; }
+.category-input {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+/* Inline "new category" row inside the card modal */
+.new-category-row { display: flex; gap: 8px; margin: -6px 0 12px; }
+.new-category-row input {
+  flex: 1;
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}

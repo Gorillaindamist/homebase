@@ -18,7 +18,7 @@ Users should be able to create cards, organize them into workflow columns, and d
 
 Version 1 is complete and validated end-to-end: a full pass of the API (44 automated checks against a fresh database), persistence across an application restart, and manual browser validation of the board, drag and drop, editing, and deletion.
 
-Since then: card **search** (by title or description) was added to the header bar, and two more views were added behind view tabs (**Kanban** / **Table** / **Calendar**) — see the [Search](#search), [Table View](#table-view), and [Calendar View](#calendar-view) sections below.
+Since then: card **search** (by title or description) was added to the header bar, and two more views were added behind view tabs (**Kanban** / **Table** / **Calendar**). User-defined **categories** were added: manage them from the **Categories** dialog in the header, tag cards with them, and create new ones inline from the card modal — see the [Categories](#categories) section below. See the [Search](#search), [Table View](#table-view), and [Calendar View](#calendar-view) sections for the earlier additions.
 
 The Definition of Done checklist at the bottom of this document is fully satisfied.
 
@@ -280,7 +280,7 @@ The header bar contains a search box, centered, with the **New Card** button nex
 Below the header bar, a tab strip switches between the three views:
 
 * **Kanban** (default) — the column board with drag-and-drop.
-* **Table** — every card as a row, in board order (workflow status, then position), with columns for Title, Status, Priority, Start Date, Due Date, and Description.
+* **Table** — every card as a row, in board order (workflow status, then position), with columns for Title, Status, Category, Priority, Start Date, Due Date, and Description.
 
 * Clicking (or pressing **Enter** on) a row opens the same edit modal as a board card.
 * The header search box filters the rows with the same title/description matching.
@@ -300,6 +300,20 @@ The **Calendar** tab shows one month at a time, with each card placed on its due
 * Cards without a due date do not appear in the calendar.
 * The active view is stored in the URL hash (`#kanban` / `#table` / `#calendar`), so reloading or using the browser back button lands on the view you were looking at.
 * All views always show the same data; a card created, edited, or deleted in one view appears (or disappears) in the others.
+
+---
+
+# Categories
+
+User-defined categories let you tag cards. Categories are stored in their own table; cards reference a category by name, and the backend keeps those references consistent when a category is renamed or deleted.
+
+* A **Categories** button in the header bar opens a manager dialog: create categories, rename them inline (click **Rename**, edit, press **Enter** or blur), and delete them. Each entry shows how many cards currently use it, and deleting a category in use asks for confirmation and states that its cards will lose the tag (the cards themselves are never deleted).
+* The card create/edit modal has a **Category** field listing every category (plus "No category"). Selecting "+ New category…" reveals an inline row to name and create a new one on the spot; saving the card is blocked until the new category has actually been added.
+* Category names are trimmed, limited to 50 characters, and unique case-insensitively ("Work" and "work" are the same name).
+* Renaming a category updates every card that uses it; deleting a category clears the tag from every card that used it.
+* A card can only reference an existing category — creating or updating a card with an unknown category name is rejected with a 400.
+* Category badges appear on board cards next to the priority badge and as a **Category** column in the Table view; the header search also matches a card's category name.
+* Categories and their card counts persist in the same SQLite database as the cards, so they survive restarts.
 
 ---
 
@@ -483,6 +497,11 @@ GET    /api/cards/<id>        fetch a single card
 PUT    /api/cards/<id>        update card fields
 PATCH  /api/cards/<id>        move a card (status and/or position)
 DELETE /api/cards/<id>        delete a card
+
+GET    /api/categories        all categories, each with its card count
+POST   /api/categories        create a category ("name": "Work")
+PUT    /api/categories/<id>   rename a category ("name": "Career")
+DELETE /api/categories/<id>   delete a category (clears it from cards)
 ```
 
 Success responses:
@@ -494,6 +513,11 @@ POST   /api/cards             200 - the created card
 PUT    /api/cards/<id>        200 - the updated card
 PATCH  /api/cards/<id>        200 - the moved card
 DELETE /api/cards/<id>        204 - no body
+
+GET    /api/categories        200 - list of category objects
+POST   /api/categories        201 - the created category
+PUT    /api/categories/<id>   200 - the renamed category
+DELETE /api/categories/<id>   204 - no body
 ```
 
 Error responses are always JSON with the message under an `error` key:
@@ -514,6 +538,7 @@ Card object:
   "status": "in_progress",
   "position": 0,
   "priority": "medium",
+  "category": "Work",
   "start_date": null,
   "due_date": null,
   "created_at": "2026-08-27T10:00:00Z",
@@ -531,9 +556,23 @@ priority      one of: low, medium, high (or null)
 start_date    YYYY-MM-DD (or null)
 due_date      YYYY-MM-DD (or null)
 position      non-negative integer, clamped to the end of the column
+category      name of an existing category (or null/empty); unknown names are rejected with 400
 ```
 
 Moving a card renumbers the affected column(s) densely from 0, so ordering stays gap-free after deletes and reorders.
+
+Category object (as returned by the list and rename endpoints):
+
+```json
+{
+  "id": 1,
+  "name": "Work",
+  "card_count": 3,
+  "created_at": "2026-08-27T10:00:00Z"
+}
+```
+
+The POST response omits `card_count` (it is 0 by definition). Category names follow the same rules as above: required, trimmed, 1–50 characters, unique case-insensitively.
 
 ---
 

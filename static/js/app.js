@@ -1,7 +1,7 @@
 /* Application bootstrap: state, toasts, confirm dialog, board wiring. */
 window.Kanban = window.Kanban || {};
 
-Kanban.state = { workflows: [], cards: [] };
+Kanban.state = { workflows: [], cards: [], categories: [] };
 
 Kanban.toast = function (message, kind) {
   const rootEl = document.getElementById('toast-root');
@@ -112,6 +112,13 @@ Kanban.modal.openEdit = function (card) {
   });
 };
 
+function wireCategoriesButton() {
+  const button = document.getElementById('categories-button');
+  if (!button || button.dataset.wired === 'true') return; // guard against double-binding
+  button.dataset.wired = 'true';
+  button.addEventListener('click', function () { Kanban.categories.open(); });
+}
+
 function wireNewCardButton() {
   const button = document.getElementById('new-card-button');
   if (button.dataset.wired === 'true') return; // guard against double-binding on retry
@@ -201,17 +208,20 @@ function wireTabs() {
 async function boot() {
   const board = document.getElementById('board');
   wireTabs();
+  wireCategoriesButton();
   wireNewCardButton();
   wireSearch();
   Kanban.calendar.wire();
 
   try {
-    const [workflows, cards] = await Promise.all([
+    const [workflows, cards, categories] = await Promise.all([
       Kanban.api.getWorkflow(),
       Kanban.api.getCards(),
+      Kanban.api.getCategories(),
     ]);
     Kanban.state.workflows = workflows;
     Kanban.state.cards = cards;
+    Kanban.state.categories = categories;
     Kanban.board.render(workflows, cards);
     Kanban.table.render(cards);
     Kanban.calendar.render(cards);

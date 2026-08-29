@@ -54,6 +54,7 @@ Kanban.modal = (function () {
     form.appendChild(makeField('select', 'priority', 'Priority', value.priority || '', {
       options: [['', 'None'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']],
     }));
+    form.appendChild(makeCategoryField(value.category || ''));
     form.appendChild(makeField('date', 'start_date', 'Start Date', value.start_date || ''));
     form.appendChild(makeField('date', 'due_date', 'Due Date', value.due_date || ''));
 
@@ -99,6 +100,7 @@ Kanban.modal = (function () {
         description: form.description.value.trim(),
         status: form.status.value,
         priority: form.priority.value || null,
+        category: form.category.value || null,
         start_date: form.start_date.value || null,
         due_date: form.due_date.value || null,
       };
@@ -106,6 +108,11 @@ Kanban.modal = (function () {
       if (!data.title) {
         Kanban.toast('Title is required.', 'error');
         form.title.focus();
+        return;
+      }
+
+      if (form.category.value === NEW_CATEGORY) {
+        Kanban.toast('Add the new category first.', 'error');
         return;
       }
 
@@ -174,6 +181,93 @@ Kanban.modal = (function () {
     input.name = name;
 
     wrap.append(labelEl, input);
+    return wrap;
+  }
+
+  const NEW_CATEGORY = '__new__';
+
+  function categoryOptions() {
+    const options = [['', 'No category']];
+    (Kanban.state.categories || []).forEach(function (c) { options.push([c.name, c.name]); });
+    options.push([NEW_CATEGORY, '+ New category\u2026']);
+    return options;
+  }
+
+  function rebuildCategorySelect(selectEl, selectedValue) {
+    selectEl.innerHTML = '';
+    categoryOptions().forEach(function (pair) {
+      const option = document.createElement('option');
+      option.value = pair[0];
+      option.textContent = pair[1];
+      selectEl.appendChild(option);
+    });
+    if (selectedValue) selectEl.value = selectedValue;
+  }
+
+  function makeCategoryField(selected) {
+    const wrap = makeField('select', 'category', 'Category', selected, {
+      options: categoryOptions(),
+    });
+
+    // Inline "new category" row: revealed when the user picks
+    // "+ New category\u2026" in the select above.
+    const row = document.createElement('div');
+    row.className = 'new-category-row';
+    row.hidden = true;
+
+    const input = document.createElement('input');
+    input.type = 'text';
+    input.maxLength = 50;
+    input.placeholder = 'New category name';
+
+    const addButton = document.createElement('button');
+    addButton.type = 'button';
+    addButton.className = 'btn btn-small';
+    addButton.textContent = 'Add';
+
+    row.append(input, addButton);
+
+    const select = wrap.querySelector('select');
+
+    select.addEventListener('change', function () {
+      row.hidden = select.value !== NEW_CATEGORY;
+      if (!row.hidden) {
+        input.value = '';
+        input.focus();
+      }
+    });
+
+    const add = function () {
+      const name = input.value.trim();
+      if (!name) {
+        Kanban.toast('Enter a name for the new category.', 'error');
+        return;
+      }
+      addButton.disabled = true;
+      Kanban.api.createCategory(name)
+        .then(function (created) {
+          // Keep local state in sync and refresh the select in place.
+          Kanban.state.categories = (Kanban.state.categories || []).concat([created]);
+          rebuildCategorySelect(select, created.name);
+          row.hidden = true;
+          input.value = '';
+          Kanban.toast('Category \u201C' + created.name + '\u201D created.');
+        })
+        .catch(function (error) {
+          Kanban.toast(error.message, 'error');
+        })
+        .then(function () { addButton.disabled = false; });
+    };
+
+    addButton.addEventListener('click', add);
+    input.addEventListener('keydown', function (event) {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        add();
+      }
+    });
+
+    wrap.appendChild(row);
     return wrap;
   }
 

@@ -1,8 +1,9 @@
 """SQLite connection handling and schema initialization.
 
-All card queries live in cards.py; this module only manages connections and
-the schema. Timestamps are ISO-8601 UTC strings so the schema carries over
-to PostgreSQL later without data conversion.
+All card queries live in cards.py and all category queries in categories.py;
+this module only manages connections and the schema. Timestamps are
+ISO-8601 UTC strings so the schema carries over to PostgreSQL later without
+data conversion.
 """
 
 import sqlite3
@@ -16,10 +17,17 @@ CREATE TABLE IF NOT EXISTS cards (
     status      TEXT    NOT NULL,
     position    INTEGER NOT NULL DEFAULT 0,
     priority    TEXT,
+    category    TEXT,
     start_date  TEXT,
     due_date    TEXT,
     created_at  TEXT    NOT NULL,
     updated_at  TEXT    NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS categories (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT    NOT NULL UNIQUE COLLATE NOCASE,
+    created_at  TEXT    NOT NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_cards_status_position
@@ -43,7 +51,7 @@ def initialize(database_path: Path) -> None:
     """Create the schema if it does not exist (idempotent).
 
     Databases created before a column existed get it added via ALTER TABLE,
-    so pre-existing data keeps working (e.g. start_date).
+    so pre-existing data keeps working (e.g. start_date, category).
     """
     conn = connect(database_path)
     try:
@@ -59,3 +67,5 @@ def _migrate(conn: sqlite3.Connection) -> None:
     columns = {row["name"] for row in conn.execute("PRAGMA table_info(cards)")}
     if "start_date" not in columns:
         conn.execute("ALTER TABLE cards ADD COLUMN start_date TEXT")
+    if "category" not in columns:
+        conn.execute("ALTER TABLE cards ADD COLUMN category TEXT")
