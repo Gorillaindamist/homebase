@@ -14,7 +14,9 @@ Kanban.toast = function (message, kind) {
 };
 
 Kanban.confirm = function (options) {
-  const rootEl = document.getElementById('modal-root');
+  // Own root, so the confirm box can appear on top of an already-open dialog
+  // (e.g. the Categories dialog) instead of replacing it.
+  const rootEl = document.getElementById('confirm-root');
   rootEl.innerHTML = '';
 
   const lastFocused = document.activeElement;

@@ -69,6 +69,14 @@ def create_category(conn: sqlite3.Connection, name: Any) -> dict:
             (clean_name, utcnow_iso()),
         )
         conn.commit()
+    except sqlite3.IntegrityError:
+        # Lost a race: another request created this name between the check
+        # above and the insert (the UNIQUE constraint caught it). Report it
+        # as a validation error (400), not a server error (500).
+        conn.rollback()
+        raise CardValidationError(
+            f"A category named {clean_name!r} already exists."
+        ) from None
     except sqlite3.Error:
         conn.rollback()
         raise

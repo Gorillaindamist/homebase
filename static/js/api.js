@@ -29,6 +29,18 @@ Kanban.api = (function () {
     return payload;
   }
 
+  // Local-time YYYY-MM-DD for "today". Shared by the board, table, and
+  // calendar so their overdue highlights always agree.
+  function todayKey() {
+    const d = new Date();
+    const pad = function (v) { return String(v).padStart(2, '0'); };
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  }
+
+  // Exposed at the namespace level (Kanban.todayKey) - the single shared
+  // helper the board, table, and calendar call directly.
+  Kanban.todayKey = todayKey;
+
   return {
     getWorkflow: function () { return request('GET', '/api/workflow'); },
     getCards: function () { return request('GET', '/api/cards'); },

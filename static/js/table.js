@@ -81,7 +81,7 @@ Kanban.table = (function () {
       const due = document.createElement('span');
       due.className = 'due';
       due.textContent = card.due_date;
-      if (card.due_date < new Date().toISOString().slice(0, 10)) due.classList.add('overdue');
+      if (card.due_date < Kanban.todayKey()) due.classList.add('overdue');
       dueCell.appendChild(due);
     } else {
       dueCell.className = 'cell-muted';

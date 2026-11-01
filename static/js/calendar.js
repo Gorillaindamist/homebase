@@ -27,7 +27,8 @@ Kanban.calendar = (function () {
   }
 
   function localTodayKey() {
-    return dateKey(new Date());
+    // Single source of truth, shared with the board/table overdue highlights.
+    return Kanban.todayKey();
   }
 
   function matches(card) {

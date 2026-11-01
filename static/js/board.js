@@ -45,7 +45,7 @@ Kanban.board = (function () {
       const due = document.createElement('span');
       due.className = 'due';
       due.textContent = 'Due ' + card.due_date;
-      if (card.due_date < new Date().toISOString().slice(0, 10)) {
+      if (card.due_date < Kanban.todayKey()) {
         due.classList.add('overdue');
       }
       meta.appendChild(due);
@@ -212,6 +212,9 @@ Kanban.board = (function () {
     Kanban.api.moveCard(cardEl.dataset.id, { status: status, position: position })
       .then(function () {
         if (card) Kanban.toast('Moved \u201C' + card.title + '\u201D');
+        // The move renumbers every card in both columns server-side; re-sync
+        // so the table and calendar views (and local positions) follow it.
+        Kanban.refresh();
       })
       .catch(function (error) {
         Kanban.toast(error.message, 'error');

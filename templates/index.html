@@ -4,6 +4,23 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Personal Kanban</title>
+  <script>
+    /* Apply the saved theme before first paint so there is no flash of the
+       wrong theme; falls back to the OS preference. The toggle button itself
+       is wired in static/js/theme.js. */
+    (function () {
+      var theme = null;
+      try { theme = localStorage.getItem('kanban.theme'); } catch (e) {}
+      if (theme !== 'dark' && theme !== 'light') {
+        theme = (window.matchMedia &&
+          window.matchMedia('(prefers-color-scheme: dark)').matches)
+          ? 'dark' : 'light';
+      }
+      if (theme === 'dark') {
+        document.documentElement.setAttribute('data-theme', 'dark');
+      }
+    })();
+  </script>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
 </head>
@@ -23,6 +40,9 @@
     <div class="header-actions">
       <button id="categories-button" class="btn" type="button">Categories</button>
       <button id="new-card-button" class="btn btn-primary" type="button">+ New Card</button>
+      <button id="theme-toggle" class="theme-toggle" type="button"
+              aria-label="Switch to dark mode" aria-pressed="false"
+              title="Toggle dark mode"></button>
     </div>
   </header>
 
@@ -95,10 +115,12 @@
   </main>
 
   <div id="modal-root"></div>
+  <div id="confirm-root"></div>
   <div id="toast-root" aria-live="polite"></div>
 
   <script src="{{ url_for('static', filename='js/vendor/sortable.min.js') }}"></script>
   <script src="{{ url_for('static', filename='js/api.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/theme.js') }}"></script>
   <script src="{{ url_for('static', filename='js/board.js') }}"></script>
   <script src="{{ url_for('static', filename='js/table.js') }}"></script>
   <script src="{{ url_for('static', filename='js/calendar.js') }}"></script>
