@@ -24,10 +24,11 @@ def _env_bool(name: str) -> bool:
 
 
 PORT = int(os.getenv("PORT", "8080"))
-# 0.0.0.0 by default so other devices on the local network can reach the
-# board (e.g. http://<host-ip>:8080); set HOST=127.0.0.1 for local-only.
+# Listen on all interfaces by default; use 127.0.0.1 for local-only access.
 HOST = os.getenv("HOST", "0.0.0.0")
 DEBUG = _env_bool("DEBUG")
+SECRET_KEY = os.getenv("SECRET_KEY", "")
+SESSION_COOKIE_SECURE = _env_bool("SESSION_COOKIE_SECURE")
 DATABASE_PATH = Path(os.getenv("DATABASE_PATH") or BASE_DIR / "data" / "kanban.db")
 
 # Field limits shared by the API layer and the repository.

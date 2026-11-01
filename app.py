@@ -13,13 +13,15 @@ start (see config.DATABASE_PATH).
 """
 
 import logging
+from datetime import timedelta
 from pathlib import Path
 
-from flask import Flask, g, jsonify, render_template
+from flask import Flask, g, jsonify, redirect, render_template, url_for
 from werkzeug.exceptions import HTTPException
 
 import config
 import database
+import auth
 from cards import CardValidationError
 from routes.cards import bp as cards_bp
 from routes.categories import bp as categories_bp
@@ -30,6 +32,11 @@ def create_app(database_path: Path | None = None) -> Flask:
     db_path = Path(database_path) if database_path else config.DATABASE_PATH
 
     app = Flask(__name__)
+    if len(config.SECRET_KEY) < 32 or config.SECRET_KEY.startswith('replace-with-'):
+        raise RuntimeError('Set SECRET_KEY to a random secret of at least 32 characters.')
+    app.config.update(SECRET_KEY=config.SECRET_KEY, SESSION_COOKIE_HTTPONLY=True,
+                      SESSION_COOKIE_SAMESITE='Lax', SESSION_COOKIE_SECURE=config.SESSION_COOKIE_SECURE,
+                      PERMANENT_SESSION_LIFETIME=timedelta(hours=12), MAX_CONTENT_LENGTH=64 * 1024)
     app.config["DATABASE_PATH"] = db_path
 
     _configure_logging(config.DEBUG)
@@ -38,6 +45,7 @@ def create_app(database_path: Path | None = None) -> Flask:
     @app.before_request
     def open_connection():
         g.conn = database.connect(db_path)
+        auth.load_user_and_authorize()
 
     @app.teardown_appcontext
     def close_connection(_exc=None):
@@ -47,10 +55,27 @@ def create_app(database_path: Path | None = None) -> Flask:
 
     app.register_blueprint(cards_bp, url_prefix="/api")
     app.register_blueprint(categories_bp, url_prefix="/api")
+    app.register_blueprint(auth.bp, url_prefix="/api")
+    auth.register_cli(app)
 
     @app.get("/")
     def index():
+        if not g.user:
+            return redirect(url_for('login_page'))
         return render_template("index.html")
+
+    @app.get('/login')
+    def login_page():
+        if g.user:
+            return redirect(url_for('index'))
+        return render_template('login.html')
+
+    @app.after_request
+    def security_headers(response):
+        response.headers['Cache-Control'] = 'no-store'
+        response.headers['X-Content-Type-Options'] = 'nosniff'
+        response.headers['X-Frame-Options'] = 'DENY'
+        return response
 
     _register_error_handlers(app)
 

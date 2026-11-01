@@ -10,6 +10,7 @@ from flask import Blueprint, abort, g, jsonify, request
 
 import categories as category_repo
 from cards import CardValidationError
+from auth import admin_required
 
 logger = logging.getLogger("kanban")
 
@@ -30,6 +31,7 @@ def list_categories():
 
 
 @bp.post("/categories")
+@admin_required
 def create_category():
     data = _json_object()
     category = category_repo.create_category(g.conn, data.get("name"))
@@ -38,6 +40,7 @@ def create_category():
 
 
 @bp.put("/categories/<int:category_id>")
+@admin_required
 def rename_category(category_id: int):
     """Rename a category; cards using the old name follow the new name."""
     data = _json_object()
@@ -49,6 +52,7 @@ def rename_category(category_id: int):
 
 
 @bp.delete("/categories/<int:category_id>")
+@admin_required
 def delete_category(category_id: int):
     """Delete a category; cards using it are left without a category."""
     if not category_repo.delete_category(g.conn, category_id):

@@ -189,7 +189,7 @@ Kanban.modal = (function () {
   function categoryOptions() {
     const options = [['', 'No category']];
     (Kanban.state.categories || []).forEach(function (c) { options.push([c.name, c.name]); });
-    options.push([NEW_CATEGORY, '+ New category\u2026']);
+    if (Kanban.state.user && Kanban.state.user.role === 'admin') options.push([NEW_CATEGORY, '+ New category\u2026']);
     return options;
   }
 

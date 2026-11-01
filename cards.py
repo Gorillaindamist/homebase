@@ -23,12 +23,12 @@ def utcnow_iso() -> str:
 
 
 def list_cards(conn: sqlite3.Connection) -> list[dict]:
-    rows = conn.execute("SELECT * FROM cards ORDER BY position, id").fetchall()
+    rows = conn.execute("SELECT cards.*, users.username AS creator_name FROM cards LEFT JOIN users ON users.id = cards.created_by ORDER BY cards.position, cards.id").fetchall()
     return [dict(row) for row in rows]
 
 
 def get_card(conn: sqlite3.Connection, card_id: int) -> Optional[dict]:
-    row = conn.execute("SELECT * FROM cards WHERE id = ?", (card_id,)).fetchone()
+    row = conn.execute("SELECT cards.*, users.username AS creator_name FROM cards LEFT JOIN users ON users.id = cards.created_by WHERE cards.id = ?", (card_id,)).fetchone()
     return dict(row) if row else None
 
 
@@ -142,6 +142,7 @@ def create_card(
     category: Any = None,
     start_date: Any = None,
     due_date: Any = None,
+    created_by: Optional[int] = None,
 ) -> dict:
     clean_title = _validate_title(title)
     clean_description = _validate_description(description)
@@ -158,8 +159,8 @@ def create_card(
             """
             INSERT INTO cards
                 (title, description, status, position, priority, category,
-                 start_date, due_date, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 start_date, due_date, created_at, updated_at, created_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 clean_title,
@@ -172,6 +173,7 @@ def create_card(
                 clean_due_date,
                 now,
                 now,
+                created_by,
             ),
         )
         conn.commit()

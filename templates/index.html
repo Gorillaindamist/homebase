@@ -36,10 +36,13 @@
         aria-label="Search cards by title or description"
         autocomplete="off"
       >
-    </div>
-    <div class="header-actions">
       <button id="categories-button" class="btn" type="button">Categories</button>
       <button id="new-card-button" class="btn btn-primary" type="button">+ New Card</button>
+    </div>
+    <div class="header-actions">
+      <span id="current-user"></span>
+      <button id="users-button" class="btn" type="button" hidden>Users</button>
+      <button id="logout-button" class="btn" type="button">Sign out</button>
       <button id="theme-toggle" class="theme-toggle" type="button"
               aria-label="Switch to dark mode" aria-pressed="false"
               title="Toggle dark mode"></button>
@@ -126,6 +129,7 @@
   <script src="{{ url_for('static', filename='js/calendar.js') }}"></script>
   <script src="{{ url_for('static', filename='js/card-modal.js') }}"></script>
   <script src="{{ url_for('static', filename='js/categories.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/users.js') }}"></script>
   <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 </body>
 </html>

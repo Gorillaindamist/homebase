@@ -10,6 +10,15 @@ import sqlite3
 from pathlib import Path
 
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS users (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    password_hash TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('admin', 'user')),
+    active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
+    session_version INTEGER NOT NULL DEFAULT 0,
+    created_at TEXT NOT NULL
+);
 CREATE TABLE IF NOT EXISTS cards (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     title       TEXT    NOT NULL,
@@ -69,3 +78,5 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE cards ADD COLUMN start_date TEXT")
     if "category" not in columns:
         conn.execute("ALTER TABLE cards ADD COLUMN category TEXT")
+    if "created_by" not in columns:
+        conn.execute("ALTER TABLE cards ADD COLUMN created_by INTEGER REFERENCES users(id)")

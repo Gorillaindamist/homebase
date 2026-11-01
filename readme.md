@@ -608,9 +608,60 @@ Avoid exposing unnecessary stack traces or internal implementation details to th
 
 ---
 
+# User accounts and setup
+
+The board requires a sign-in. Administrators manage accounts, categories,
+and all cards. Users can create, edit, and move any card and use existing
+categories, but cannot delete cards or manage categories or accounts. The
+creator is recorded for new cards; cards from before accounts were introduced
+remain attributed to “Unknown”. Accounts are deactivated rather than deleted
+to preserve attribution. Role, password, and activation changes invalidate
+the affected account's existing sessions.
+
+Before upgrading, back up the SQLite database using SQLite's backup API or a
+backup made while the application is stopped. Restore a backup by stopping
+the application and replacing the configured database file. Test backups
+before relying on them. Schema migration runs automatically on startup.
+
+1. Copy `.env.example` to `.env` and replace `SECRET_KEY` with the output of
+   `python -c 'import secrets; print(secrets.token_urlsafe(48))'`. Keep this
+   value secret and stable across restarts; changing it signs everyone out.
+2. Activate the project's virtual environment and run
+   `flask --app app:create_app create-admin YOUR_USERNAME`. Enter a password
+   of 12–256 characters when prompted. This command only works while the
+   user database is empty; thereafter, administrators manage accounts in the
+   application. Do not put passwords on the command line.
+3. Start the app and sign in. The last active administrator cannot be
+   deactivated or demoted. An administrator can reset another user's password
+   from the Users screen.
+
+### Admin accounts in test deployments
+
+The application does **not** create or reset a default Admin at startup. Create
+the first Admin once for each new, empty database using the `create-admin`
+command above. The command refuses to run if any users already exist. Restarts
+that reuse the database preserve its existing accounts and passwords. If a
+test deployment uses a fresh database, create a new Admin for that database;
+don't assume credentials from another deployment will work.
+
+The current `ai-sandbox` test deployment uses a separate database and a
+generated Admin password, stored in `admin-credentials.txt` inside that
+deployment's directory with restricted permissions. This file is specific to
+that deployment, is not part of the application, and must not be committed.
+Other deployments should manage their own credentials securely.
+
+The default host is `0.0.0.0`, which listens on all network interfaces. Set
+`HOST=127.0.0.1` for local-only access. For network access use HTTPS through a
+properly configured production server/reverse proxy and set
+`SESSION_COOKIE_SECURE=true`. The development server is not intended
+for production. There is no built-in login rate limiting or account recovery;
+apply access restrictions and rate limiting at a trusted proxy before exposing
+the service to untrusted networks. Losing all administrator credentials
+requires an offline database recovery procedure; protect backups accordingly.
+
 # Security
 
-This is initially a personal application, so authentication is not required for version 1.
+Authentication and server-side role checks are required for application API access.
 
 However, follow reasonable secure development practices.
 
@@ -623,7 +674,7 @@ At minimum:
 * Do not store secrets directly in source code.
 * Use environment variables for configuration when appropriate.
 
-The architecture should not make adding authentication later unnecessarily difficult.
+Authorization must also be enforced on the server, independently of the UI.
 
 ---
 

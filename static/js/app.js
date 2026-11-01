@@ -106,11 +106,11 @@ Kanban.modal.openEdit = function (card) {
       Kanban.toast('Card updated.');
       await Kanban.refresh();
     },
-    onDelete: async function () {
+    onDelete: Kanban.state.user.role === 'admin' ? async function () {
       await Kanban.api.deleteCard(card.id);
       Kanban.toast('Card deleted.');
       await Kanban.refresh();
-    },
+    } : null,
   });
 };
 
@@ -216,6 +216,14 @@ async function boot() {
   Kanban.calendar.wire();
 
   try {
+    const identity = await Kanban.api.request('GET', '/api/auth/me');
+    Kanban.state.user = identity.user;
+    Kanban.csrfToken = identity.csrf_token;
+    document.getElementById('current-user').textContent = identity.user.username + ' (' + identity.user.role + ')';
+    const admin = identity.user.role === 'admin';
+    document.getElementById('categories-button').hidden = !admin;
+    document.getElementById('users-button').hidden = !admin;
+    Kanban.users.wire();
     const [workflows, cards, categories] = await Promise.all([
       Kanban.api.getWorkflow(),
       Kanban.api.getCards(),

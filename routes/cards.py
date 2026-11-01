@@ -7,6 +7,7 @@ from flask import Blueprint, abort, g, jsonify, request
 import cards as card_repo
 import workflow
 from cards import CardValidationError
+from auth import admin_required
 
 logger = logging.getLogger("kanban")
 
@@ -42,6 +43,7 @@ def create_card():
         category=data.get("category"),
         start_date=data.get("start_date"),
         due_date=data.get("due_date"),
+        created_by=g.user["id"],
     )
     logger.info("Card created: id=%s title=%r", card["id"], card["title"])
     return jsonify(card), 201
@@ -81,6 +83,7 @@ def move_card(card_id: int):
 
 
 @bp.delete("/cards/<int:card_id>")
+@admin_required
 def delete_card(card_id: int):
     if not card_repo.delete_card(g.conn, card_id):
         abort(404, description="Card not found.")

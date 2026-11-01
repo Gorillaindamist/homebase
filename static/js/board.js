@@ -27,6 +27,11 @@ Kanban.board = (function () {
     const meta = document.createElement('div');
     meta.className = 'card-meta';
 
+    const creator = document.createElement('span');
+    creator.className = 'badge';
+    creator.textContent = 'Created by ' + (card.creator_name || 'Unknown');
+    meta.appendChild(creator);
+
     if (card.category) {
       const badge = document.createElement('span');
       badge.className = 'badge badge-category';

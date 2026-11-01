@@ -4,6 +4,7 @@ window.Kanban = window.Kanban || {};
 Kanban.api = (function () {
   async function request(method, path, body) {
     const options = { method: method, headers: {} };
+    if (method !== 'GET') options.headers['X-CSRF-Token'] = Kanban.csrfToken || '';
     if (body !== undefined) {
       options.headers['Content-Type'] = 'application/json';
       options.body = JSON.stringify(body);
@@ -23,6 +24,7 @@ Kanban.api = (function () {
     }
 
     if (!response.ok) {
+      if (response.status === 401 && path !== '/api/auth/login') window.location.assign('/login');
       const message = (payload && payload.error) || 'Request failed (' + response.status + ')';
       throw new Error(message);
     }
@@ -42,6 +44,7 @@ Kanban.api = (function () {
   Kanban.todayKey = todayKey;
 
   return {
+    request: request,
     getWorkflow: function () { return request('GET', '/api/workflow'); },
     getCards: function () { return request('GET', '/api/cards'); },
     createCard: function (data) { return request('POST', '/api/cards', data); },

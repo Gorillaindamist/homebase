@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sign in · Personal Kanban</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+</head>
+<body>
+  <main class="login-container">
+    <form id="login-form" class="modal">
+      <h1>Sign in</h1>
+      <div class="form-field"><label for="username">Username</label><input id="username" autocomplete="username" required maxlength="50"></div>
+      <div class="form-field"><label for="password">Password</label><input id="password" type="password" autocomplete="current-password" required maxlength="256"></div>
+      <p id="login-error" class="category-error" role="alert"></p>
+      <button class="btn btn-primary" type="submit">Sign in</button>
+    </form>
+  </main>
+  <script src="{{ url_for('static', filename='js/api.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/login.js') }}"></script>
+</body>
+</html>
