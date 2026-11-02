@@ -6,6 +6,10 @@ __pycache__/
 # Local environment & data
 .env
 data/
+backups/
+
+# Deployment secrets (created on the server, never committed)
+admin-credentials.txt
 
 # Tooling
 .pytest_cache/

@@ -1,0 +1,234 @@
+# AI / Programmatic API Reference
+
+The Kanban board's REST API can be driven by any program — including an LLM
+agent — using **API key** authentication instead of a browser session cookie.
+This reference is written so that an AI can plan and execute calls directly,
+without a browser and without CSRF tokens.
+
+## Setup (one-time, done by a human)
+
+```bash
+# On the host running the app (or inside the container):
+flask --app app:create_app create-api-key admin ai-assistant
+#   (defaults to username=admin, name=default; both arguments are optional)
+```
+
+The command prints a token of the form `kb_...` **exactly once**. Store it
+where the AI client can read it (e.g. the MCP server's environment). Only the
+SHA-256 hash of the token is stored in the database.
+
+Management commands:
+
+```bash
+flask --app app:create_app list-api-keys      # keys, prefixes, last used
+flask --app app:create_app revoke-api-key ai-assistant
+```
+
+## Authentication
+
+Send the key as a Bearer token on every request:
+
+```
+Authorization: Bearer kb_your-key-here
+```
+
+* No session cookie, no `X-CSRF-Token` — API-key requests are exempt from CSRF.
+* Invalid, missing, or revoked key → `401 {"error": "Invalid API key."}`
+  (a bad key never falls back to the session cookie).
+* The key acts as the account it belongs to: a `user`-role key gets 403 on
+  `DELETE /api/cards/<id>`, category writes, and `/api/users`.
+
+## Base URL
+
+```
+ai-sandbox deployment:  http://192.168.1.218:8080
+local development:      http://127.0.0.1:8080
+```
+
+## Workflow columns
+
+```
+GET /api/workflow
+→ [{"status": "todo", "label": "To Do"},
+   {"status": "in_progress", "label": "In Progress"},
+   {"status": "done", "label": "Done"}]
+```
+
+Valid `status` values: `todo`, `in_progress`, `done`. Query this endpoint
+rather than hard-coding them.
+
+## Card endpoints
+
+| Method & path            | Purpose                          | Auth        |
+|--------------------------|----------------------------------|-------------|
+| `GET /api/cards`         | all cards, in column order       | any user    |
+| `POST /api/cards`        | create a card                    | any user    |
+| `GET /api/cards/<id>`    | fetch one card                   | any user    |
+| `PUT /api/cards/<id>`    | update fields (incl. status)     | any user    |
+| `PATCH /api/cards/<id>`  | move/reorder (status, position)  | any user    |
+| `DELETE /api/cards/<id>` | delete a card                    | **admin**   |
+
+### Create
+
+```bash
+curl -X POST http://192.168.1.218:8080/api/cards \
+  -H "Authorization: Bearer kb_..." -H 'Content-Type: application/json' \
+  -d '{"title": "Ship the report", "description": "Q3 numbers for the client",
+       "priority": "high", "category": "Work", "due_date": "2026-11-15"}'
+```
+
+`201` + the created card. New cards land at the end of the first column
+(`todo`). Body fields:
+
+| Field         | Rules                                                        |
+|---------------|--------------------------------------------------------------|
+| `title`       | **required**, 1–200 characters                               |
+| `description` | optional, ≤ 5000 characters (default `""`)                   |
+| `priority`    | `low` \| `medium` \| `high` or omitted                       |
+| `owner`       | user id from `GET /api/users/active`, or `null` for unassigned; omitted → defaults to the account creating the card |
+| `category`    | name of an existing category (see below) or omitted          |
+| `start_date`  | `YYYY-MM-DD` or omitted                                      |
+| `due_date`    | `YYYY-MM-DD` or omitted                                      |
+
+### Read
+
+```bash
+curl http://192.168.1.218:8080/api/cards -H "Authorization: Bearer kb_..."
+curl http://192.168.1.218:8080/api/cards/7 -H "Authorization: Bearer kb_..."
+```
+
+`200` + list of cards / one card.
+
+### Update (including status change)
+
+`PUT` applies only the fields present in the body (`title` is auto-filled
+from the existing card if omitted). If `status` changes, the card is
+**appended to the end** of the new column:
+
+```bash
+curl -X PUT http://192.168.1.218:8080/api/cards/7 \
+  -H "Authorization: Bearer kb_..." -H 'Content-Type: application/json' \
+  -d '{"status": "done"}'
+```
+
+`200` + the updated card.
+
+The same `PUT` assigns or clears ownership — `{"owner": 2}` reassigns the
+card to user 2 (any signed-in user may do this), `{"owner": null}` clears
+it. An `owner` value that is not an existing user id is rejected with `400`.
+
+### Move / reorder (explicit position)
+
+`PATCH` moves a card to an exact 0-based `position` in a column (omit
+`status` to reorder within the current column; `position` defaults to 0):
+
+```bash
+curl -X PATCH http://192.168.1.218:8080/api/cards/7 \
+  -H "Authorization: Bearer kb_..." -H 'Content-Type: application/json' \
+  -d '{"status": "in_progress", "position": 2}'
+```
+
+`200` + the moved card. Columns are renumbered densely, so `position` is a
+stable index you can compute from `GET /api/cards`.
+
+**Rule of thumb:** use `PUT` to change a card's status (appends to the end of
+the new column); use `PATCH` when the AI needs a specific slot in a column.
+
+### Delete (admin only)
+
+```bash
+curl -X DELETE http://192.168.1.218:8080/api/cards/7 -H "Authorization: Bearer kb_..."
+```
+
+`204` no body.
+
+## Card object
+
+```json
+{
+  "id": 7,
+  "title": "Ship the report",
+  "description": "Q3 numbers for the client",
+  "status": "todo",
+  "position": 2,
+  "priority": "high",
+  "category": "Work",
+  "start_date": null,
+  "due_date": "2026-11-15",
+  "owner_id": 1,
+  "owner_name": "admin",
+  "created_at": "2026-11-01T10:00:00Z",
+  "updated_at": "2026-11-01T10:00:00Z",
+  "created_by": 1,
+  "creator_name": "admin"
+}
+```
+
+`owner_id`/`owner_name` are `null` when the card has no owner. The owner is
+independent of the creator — any signed-in user can assign or clear it.
+
+## Users (owner lookup)
+
+```
+GET /api/users/active
+→ [{"id": 1, "username": "admin", "name": "Spencer"},
+   {"id": 2, "username": "alice", "name": "Alice"}]
+```
+
+Active users only — the ids here are the valid `owner` values for
+`POST`/`PUT`. Readable by any signed-in account (the full `/api/users`
+management list stays admin-only).
+
+## Categories
+
+| Method & path        | Purpose                              | Auth    |
+|----------------------|--------------------------------------|---------|
+| `GET /api/categories`  | all categories with `card_count`     | any user |
+| `POST /api/categories` | create (`{"name": "Work"}`)          | **admin** |
+| `PUT /api/categories/<id>` | rename                              | **admin** |
+| `DELETE /api/categories/<id>` | delete (clears the tag from cards) | **admin** |
+
+A card may only reference an existing category — check `GET /api/categories`
+before creating a card with a new name, otherwise the request is `400`.
+
+## Typical AI workflows
+
+* **"Add a task: …"** → `POST /api/cards` (check `GET /api/categories` first if
+  the user mentions a tag).
+* **"What's in progress?"** → `GET /api/cards`, filter by `status`.
+* **"Mark X done"** → find the card by title in `GET /api/cards`, then
+  `PUT /api/cards/<id>` `{"status": "done"}`.
+* **"Put X at the top of To Do"** → `PATCH /api/cards/<id>`
+  `{"status": "todo", "position": 0}`.
+* **"Assign X to Y"** → find Y's id in `GET /api/users/active`, then
+  `PUT /api/cards/<id>` `{"owner": <id>}` (or pass `owner` at creation).
+* **"Delete X"** → `DELETE /api/cards/<id>` (requires an admin-scoped key).
+
+## Errors
+
+All errors are JSON with the message under `error`:
+
+```
+400  {"error": "category 'Work' does not exist; create it first ..."}
+401  {"error": "Invalid API key."}
+403  {"error": "Administrator access required."}
+404  {"error": "Card not found."}
+500  {"error": "Something went wrong. Please try again."}
+```
+
+## MCP server
+
+A ready-made MCP server wrapping this API lives at `~/mcp/kanban` (stdio,
+`mcp` SDK `MCPServer` + `httpx2`). It exposes the card CRUD above as tools
+(`kanban_ping`, `kanban_get_workflow`, `kanban_list_categories`,
+`kanban_list_cards`, `kanban_get_card`, `kanban_create_card`,
+`kanban_update_card`, `kanban_move_card`, `kanban_delete_card`) and is
+configured with two environment variables:
+
+```
+KANBAN_URL       http://192.168.1.218:8080
+KANBAN_API_KEY   kb_...
+```
+
+Register it in any MCP client (Cline, Qwen Code, ...) with those two
+variables set and you are done — no endpoint details needed on the client.

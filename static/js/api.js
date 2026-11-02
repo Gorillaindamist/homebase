@@ -58,5 +58,8 @@ Kanban.api = (function () {
     createCategory: function (name) { return request('POST', '/api/categories', { name: name }); },
     renameCategory: function (id, name) { return request('PUT', '/api/categories/' + id, { name: name }); },
     deleteCategory: function (id) { return request('DELETE', '/api/categories/' + id); },
+
+    // Active users (id/username/name) for card-owner pickers and filters.
+    getUsers: function () { return request('GET', '/api/users/active'); },
   };
 })();

@@ -101,6 +101,70 @@ def test_no_default_secret(tmp_path, monkeypatch):
         create_app(tmp_path / 'no-secret.db')
 
 
+def test_update_me_name_and_email(app):
+    admin = app.test_client()
+    user = app.test_client()
+    token = login(admin)
+    write(admin, 'POST', '/api/users', token, {'username': 'alice', 'password': 'a-secure-password', 'role': 'user'})
+    user_token = login(user, 'alice', 'a-secure-password')
+    updated = write(user, 'PATCH', '/api/auth/me', user_token, {'name': 'Alice A.', 'email': 'alice@example.com'}).json
+    assert updated['name'] == 'Alice A.' and updated['email'] == 'alice@example.com'
+    assert user.get('/api/auth/me').json['user']['email'] == 'alice@example.com'
+    assert write(user, 'PATCH', '/api/auth/me', user_token, {'email': ''}).json['email'] == ''
+    assert write(user, 'PATCH', '/api/auth/me', user_token, {'name': ''}).json['name'] == ''
+    assert write(user, 'PATCH', '/api/auth/me', user_token, {'username': 'hacker'}).status_code == 400
+
+
+def test_update_me_rejects_invalid_input(app):
+    client = app.test_client()
+    token = login(client)
+    assert write(client, 'PATCH', '/api/auth/me', token, {'email': 'not-an-email'}).status_code == 400
+    assert write(client, 'PATCH', '/api/auth/me', token, {}).status_code == 400
+    assert write(client, 'PATCH', '/api/auth/me', token, {'name': 'x' * 101}).status_code == 400
+    assert write(client, 'PATCH', '/api/auth/me', token, {'password': 'nope'}).status_code == 400
+
+
+def test_create_and_update_user_with_name_email(app):
+    client = app.test_client()
+    token = login(client)
+    created = write(client, 'POST', '/api/users', token,
+                    {'username': 'alice', 'password': 'a-secure-password', 'role': 'user',
+                     'name': 'Alice', 'email': 'alice@example.com'}).json
+    assert created['name'] == 'Alice' and created['email'] == 'alice@example.com'
+    updated = write(client, 'PATCH', '/api/users/' + str(created['id']), token,
+                    {'name': 'Alice A.', 'email': ''}).json
+    assert updated['name'] == 'Alice A.' and updated['email'] == ''
+    assert write(client, 'POST', '/api/users', token,
+                 {'username': 'bob', 'password': 'a-secure-password', 'role': 'user', 'email': 'bad'}).status_code == 400
+
+
+def test_cosmetic_edit_does_not_revoke_sessions(app):
+    admin = app.test_client()
+    user = app.test_client()
+    token = login(admin)
+    account = write(admin, 'POST', '/api/users', token, {'username': 'alice', 'password': 'a-secure-password', 'role': 'user'}).json
+    login(user, 'alice', 'a-secure-password')
+    assert write(admin, 'PATCH', '/api/users/' + str(account['id']), token, {'name': 'Alice', 'email': 'alice@example.com'}).status_code == 200
+    assert user.get('/api/cards').status_code == 200
+
+
+def test_migration_adds_name_and_email_to_users(tmp_path):
+    path = tmp_path / 'old.db'
+    conn = sqlite3.connect(path)
+    conn.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT UNIQUE COLLATE NOCASE, password_hash TEXT, role TEXT, active INTEGER, session_version INTEGER, created_at TEXT)")
+    conn.execute("INSERT INTO users VALUES (1, 'legacy', 'hash', 'admin', 1, 1, 'now')")
+    conn.commit()
+    conn.close()
+    database.initialize(path)
+    database.initialize(path)
+    conn = database.connect(path)
+    columns = {row['name'] for row in conn.execute('PRAGMA table_info(users)')}
+    assert {'name', 'email'} <= columns
+    row = conn.execute('SELECT name, email FROM users WHERE id = 1').fetchone()
+    assert row['name'] is None and row['email'] is None
+    conn.close()
+
+
 def test_migration_preserves_existing_cards(tmp_path):
     path = tmp_path / 'old.db'
     conn = sqlite3.connect(path)
@@ -114,3 +178,76 @@ def test_migration_preserves_existing_cards(tmp_path):
     row = conn.execute('SELECT title, created_by FROM cards').fetchone()
     assert row['title'] == 'Old' and row['created_by'] is None
     conn.close()
+
+
+def test_migration_adds_owner_id(tmp_path):
+    path = tmp_path / 'old.db'
+    conn = sqlite3.connect(path)
+    conn.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT UNIQUE COLLATE NOCASE, password_hash TEXT, role TEXT, active INTEGER, session_version INTEGER, created_at TEXT)")
+    conn.execute("INSERT INTO users VALUES (1, 'legacy', 'hash', 'admin', 1, 1, 'now')")
+    conn.execute("CREATE TABLE cards (id INTEGER PRIMARY KEY, title TEXT, description TEXT, status TEXT, position INTEGER, priority TEXT, category TEXT, start_date TEXT, due_date TEXT, created_by INTEGER, created_at TEXT, updated_at TEXT)")
+    conn.execute("INSERT INTO cards (id, title, created_by) VALUES (1, 'Old', 1)")
+    conn.commit()
+    conn.close()
+    database.initialize(path)
+    database.initialize(path)
+    conn = database.connect(path)
+    columns = {row['name'] for row in conn.execute('PRAGMA table_info(cards)')}
+    assert 'owner_id' in columns
+    row = conn.execute('SELECT owner_id, created_by FROM cards WHERE id = 1').fetchone()
+    assert row['owner_id'] is None and row['created_by'] == 1
+    conn.close()
+
+
+def test_card_owner_defaults_to_creator(app):
+    admin = app.test_client()
+    user = app.test_client()
+    token = login(admin)
+    me = admin.get('/api/auth/me').json['user']
+    account = write(admin, 'POST', '/api/users', token, {'username': 'alice', 'password': 'a-secure-password', 'role': 'user'}).json
+    # Omitting owner defaults to the creating account.
+    card = write(admin, 'POST', '/api/cards', token, {'title': 'Admin card'}).json
+    assert card['owner_id'] == me['id'] and card['owner_name'] == 'admin'
+    user_token = login(user, 'alice', 'a-secure-password')
+    alice_card = write(user, 'POST', '/api/cards', user_token, {'title': 'Alice card'}).json
+    assert alice_card['owner_id'] == account['id'] and alice_card['owner_name'] == 'alice'
+    # An explicit owner at creation time overrides the default.
+    explicit = write(admin, 'POST', '/api/cards', token, {'title': 'Assigned', 'owner': account['id']}).json
+    assert explicit['owner_id'] == account['id'] and explicit['owner_name'] == 'alice'
+    # Any user may reassign ownership.
+    updated = write(user, 'PUT', '/api/cards/' + str(card['id']), user_token, {'owner': account['id']}).json
+    assert updated['owner_id'] == account['id'] and updated['owner_name'] == 'alice'
+    # Setting owner to null clears it.
+    cleared = write(admin, 'PUT', '/api/cards/' + str(card['id']), token, {'owner': None}).json
+    assert cleared['owner_id'] is None and cleared['owner_name'] is None
+
+
+def test_card_owner_validation(app):
+    client = app.test_client()
+    token = login(client)
+    card = write(client, 'POST', '/api/cards', token, {'title': 'Card'}).json
+    assert write(client, 'PUT', '/api/cards/' + str(card['id']), token, {'owner': 9999}).status_code == 400
+    assert write(client, 'PUT', '/api/cards/' + str(card['id']), token, {'owner': 'alice'}).status_code == 400
+    assert write(client, 'POST', '/api/cards', token, {'title': 'Bad', 'owner': 'nope'}).status_code == 400
+    assert write(client, 'POST', '/api/cards', token, {'title': 'Bad', 'owner': 9999}).status_code == 400
+
+
+def test_users_active_endpoint(app):
+    admin = app.test_client()
+    user = app.test_client()
+    token = login(admin)
+    write(admin, 'POST', '/api/users', token, {'username': 'alice', 'password': 'a-secure-password', 'role': 'user'})
+    user_token = login(user, 'alice', 'a-secure-password')
+    # Any signed-in user may list active users (unlike the admin-only /users).
+    assert user.get('/api/users').status_code == 403
+    rows = user.get('/api/users/active').json
+    assert {row['username'] for row in rows} == {'admin', 'alice'}
+    for row in rows:
+        assert set(row.keys()) == {'id', 'username', 'name'}
+    # Deactivated users drop out of the picker list.
+    account = user.get('/api/auth/me').json['user']
+    assert write(admin, 'PATCH', '/api/users/' + str(account['id']), token, {'active': False}).status_code == 200
+    rows = admin.get('/api/users/active').json
+    assert [row['username'] for row in rows] == ['admin']
+    # Unauthenticated requests are rejected.
+    assert app.test_client().get('/api/users/active').status_code == 401

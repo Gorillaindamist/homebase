@@ -32,17 +32,34 @@
         id="card-search"
         class="search-input"
         type="search"
-        placeholder="Search cards by title or description"
-        aria-label="Search cards by title or description"
+        placeholder="Search by title, description, status, or category"
+        aria-label="Search by title, description, status, or category"
         autocomplete="off"
       >
+      <select id="owner-filter" class="owner-filter" aria-label="Filter cards by owner">
+        <option value="">All owners</option>
+      </select>
       <button id="categories-button" class="btn" type="button">Categories</button>
       <button id="new-card-button" class="btn btn-primary" type="button">+ New Card</button>
     </div>
     <div class="header-actions">
-      <span id="current-user"></span>
-      <button id="users-button" class="btn" type="button" hidden>Users</button>
-      <button id="logout-button" class="btn" type="button">Sign out</button>
+      <div class="user-menu">
+        <button id="user-menu-button" class="user-menu-button" type="button"
+                aria-haspopup="menu" aria-expanded="false" aria-controls="user-menu">
+          <svg class="user-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+               stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
+            <circle cx="12" cy="7" r="4"></circle>
+          </svg>
+          <span id="user-menu-label"></span>
+        </button>
+        <div id="user-menu" class="user-menu-pop" role="menu" aria-label="Account" hidden>
+          <button id="menu-profile" class="user-menu-item" type="button" role="menuitem">Profile</button>
+          <button id="menu-users" class="user-menu-item" type="button" role="menuitem" hidden>User Mgmt</button>
+          <div class="user-menu-sep" role="none"></div>
+          <button id="menu-logout" class="user-menu-item" type="button" role="menuitem">Logout</button>
+        </div>
+      </div>
       <button id="theme-toggle" class="theme-toggle" type="button"
               aria-label="Switch to dark mode" aria-pressed="false"
               title="Toggle dark mode"></button>
@@ -73,6 +90,7 @@
               <tr>
                 <th scope="col">Title</th>
                 <th scope="col">Status</th>
+                <th scope="col">Owner</th>
                 <th scope="col">Category</th>
                 <th scope="col">Priority</th>
                 <th scope="col">Start Date</th>
@@ -129,6 +147,7 @@
   <script src="{{ url_for('static', filename='js/calendar.js') }}"></script>
   <script src="{{ url_for('static', filename='js/card-modal.js') }}"></script>
   <script src="{{ url_for('static', filename='js/categories.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/profile.js') }}"></script>
   <script src="{{ url_for('static', filename='js/users.js') }}"></script>
   <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 </body>

@@ -23,12 +23,29 @@ def utcnow_iso() -> str:
 
 
 def list_cards(conn: sqlite3.Connection) -> list[dict]:
-    rows = conn.execute("SELECT cards.*, users.username AS creator_name FROM cards LEFT JOIN users ON users.id = cards.created_by ORDER BY cards.position, cards.id").fetchall()
+    rows = conn.execute(
+        """
+        SELECT cards.*, creator.username AS creator_name, owner.username AS owner_name
+        FROM cards
+        LEFT JOIN users AS creator ON creator.id = cards.created_by
+        LEFT JOIN users AS owner ON owner.id = cards.owner_id
+        ORDER BY cards.position, cards.id
+        """
+    ).fetchall()
     return [dict(row) for row in rows]
 
 
 def get_card(conn: sqlite3.Connection, card_id: int) -> Optional[dict]:
-    row = conn.execute("SELECT cards.*, users.username AS creator_name FROM cards LEFT JOIN users ON users.id = cards.created_by WHERE cards.id = ?", (card_id,)).fetchone()
+    row = conn.execute(
+        """
+        SELECT cards.*, creator.username AS creator_name, owner.username AS owner_name
+        FROM cards
+        LEFT JOIN users AS creator ON creator.id = cards.created_by
+        LEFT JOIN users AS owner ON owner.id = cards.owner_id
+        WHERE cards.id = ?
+        """,
+        (card_id,),
+    ).fetchone()
     return dict(row) if row else None
 
 
@@ -122,6 +139,21 @@ def _validate_start_date(start_date: Any) -> Optional[str]:
         raise CardValidationError("start_date must be a valid YYYY-MM-DD date.") from exc
 
 
+def _validate_owner(conn: sqlite3.Connection, owner: Any) -> Optional[int]:
+    """Resolve the card's owner against the users table.
+
+    None/empty clears ownership; any other value must be an id of an
+    existing user (deactivated users may still own cards).
+    """
+    if owner in (None, ""):
+        return None
+    if isinstance(owner, bool) or not isinstance(owner, int):
+        raise CardValidationError("owner must be a user id (integer).")
+    if conn.execute("SELECT id FROM users WHERE id = ?", (owner,)).fetchone() is None:
+        raise CardValidationError(f"owner {owner} does not exist.")
+    return owner
+
+
 def _validate_status(status: Any) -> str:
     if not workflow.is_valid_status(status):
         valid = ", ".join(workflow.ordered_statuses())
@@ -143,6 +175,7 @@ def create_card(
     start_date: Any = None,
     due_date: Any = None,
     created_by: Optional[int] = None,
+    owner: Optional[int] = None,
 ) -> dict:
     clean_title = _validate_title(title)
     clean_description = _validate_description(description)
@@ -151,6 +184,7 @@ def create_card(
     clean_category = _validate_category(conn, category)
     clean_start_date = _validate_start_date(start_date)
     clean_due_date = _validate_due_date(due_date)
+    clean_owner = _validate_owner(conn, owner)
     now = utcnow_iso()
     position = _next_position(conn, clean_status)
 
@@ -159,8 +193,8 @@ def create_card(
             """
             INSERT INTO cards
                 (title, description, status, position, priority, category,
-                 start_date, due_date, created_at, updated_at, created_by)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 start_date, due_date, created_at, updated_at, created_by, owner_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 clean_title,
@@ -174,6 +208,7 @@ def create_card(
                 now,
                 now,
                 created_by,
+                clean_owner,
             ),
         )
         conn.commit()
@@ -220,13 +255,16 @@ def update_card(conn: sqlite3.Connection, card_id: int, payload: dict) -> Option
     new_status = (
         _validate_status(payload["status"]) if "status" in payload else card["status"]
     )
+    new_owner = (
+        _validate_owner(conn, payload["owner"]) if "owner" in payload else card["owner_id"]
+    )
 
     try:
         conn.execute(
             """
             UPDATE cards
             SET title = ?, description = ?, priority = ?, category = ?,
-                start_date = ?, due_date = ?, updated_at = ?
+                start_date = ?, due_date = ?, owner_id = ?, updated_at = ?
             WHERE id = ?
             """,
             (
@@ -236,6 +274,7 @@ def update_card(conn: sqlite3.Connection, card_id: int, payload: dict) -> Option
                 new_category,
                 new_start_date,
                 new_due_date,
+                new_owner,
                 utcnow_iso(),
                 card_id,
             ),

@@ -51,6 +51,14 @@ Kanban.modal = (function () {
     form.appendChild(makeField('select', 'status', 'Status', value.status || 'todo', {
       options: (Kanban.state.workflows || []).map(function (w) { return [w.status, w.label]; }),
     }));
+    // New cards default to the creator (preselected below); only the edit
+    // modal offers "Unassigned", since clearing ownership only makes sense
+    // on cards that already exist.
+    const editing = value.id != null;
+    form.appendChild(makeField('select', 'owner', 'Owner',
+      editing ? (value.owner_id != null ? String(value.owner_id) : '')
+              : String((Kanban.state.user && Kanban.state.user.id) || ''),
+      { options: ownerOptions(editing, editing ? value.owner_id : undefined) }));
     form.appendChild(makeField('select', 'priority', 'Priority', value.priority || '', {
       options: [['', 'None'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']],
     }));
@@ -99,6 +107,7 @@ Kanban.modal = (function () {
         title: form.title.value.trim(),
         description: form.description.value.trim(),
         status: form.status.value,
+        owner: form.owner.value ? Number(form.owner.value) : null,
         priority: form.priority.value || null,
         category: form.category.value || null,
         start_date: form.start_date.value || null,
@@ -185,6 +194,23 @@ Kanban.modal = (function () {
   }
 
   const NEW_CATEGORY = '__new__';
+
+  function ownerOptions(includeUnassigned, currentOwnerId) {
+    const options = [];
+    if (includeUnassigned) options.push(['', 'Unassigned']);
+    ((Kanban.state && Kanban.state.users) || []).forEach(function (u) {
+      options.push([String(u.id), u.name || u.username]);
+    });
+    // A deactivated user may still own cards; keep a placeholder option for
+    // them so saving the card cannot silently drop that ownership.
+    if (currentOwnerId != null && String(currentOwnerId) !== '') {
+      const id = String(currentOwnerId);
+      if (!options.some(function (p) { return String(p[0]) === id; })) {
+        options.push([id, 'Former user #' + id]);
+      }
+    }
+    return options;
+  }
 
   function categoryOptions() {
     const options = [['', 'No category']];

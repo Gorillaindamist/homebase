@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS cards (
     category    TEXT,
     start_date  TEXT,
     due_date    TEXT,
+    owner_id    INTEGER REFERENCES users(id),
     created_at  TEXT    NOT NULL,
     updated_at  TEXT    NOT NULL
 );
@@ -37,6 +38,16 @@ CREATE TABLE IF NOT EXISTS categories (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     name        TEXT    NOT NULL UNIQUE COLLATE NOCASE,
     created_at  TEXT    NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS api_keys (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id      INTEGER NOT NULL REFERENCES users(id),
+    name         TEXT    NOT NULL,
+    prefix       TEXT    NOT NULL,
+    token_hash   TEXT    NOT NULL UNIQUE,
+    created_at   TEXT    NOT NULL,
+    last_used_at TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_cards_status_position
@@ -80,3 +91,11 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE cards ADD COLUMN category TEXT")
     if "created_by" not in columns:
         conn.execute("ALTER TABLE cards ADD COLUMN created_by INTEGER REFERENCES users(id)")
+    if "owner_id" not in columns:
+        conn.execute("ALTER TABLE cards ADD COLUMN owner_id INTEGER REFERENCES users(id)")
+
+    user_columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
+    if "name" not in user_columns:
+        conn.execute("ALTER TABLE users ADD COLUMN name TEXT")
+    if "email" not in user_columns:
+        conn.execute("ALTER TABLE users ADD COLUMN email TEXT")

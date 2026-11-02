@@ -120,8 +120,22 @@ body {
   border-color: var(--primary);
 }
 
+.owner-filter {
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--input-bg);
+  color: var(--text);
+  max-width: 160px;
+}
+.owner-filter:focus {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+  border-color: var(--primary);
+}
+
 .header-actions { grid-column: 3; justify-self: end; display: flex; gap: 8px; align-items: center; }
-#current-user { max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* View tabs (Kanban / Table) */
 .view-tabs {
@@ -254,6 +268,7 @@ body {
 .badge-low { background: var(--badge-low-bg); color: var(--low); }
 .badge-medium { background: var(--badge-medium-bg); color: var(--medium); }
 .badge-high { background: var(--badge-high-bg); color: var(--high); }
+.badge-owner { background: var(--today-bg); color: var(--primary); text-transform: none; }
 
 .due { color: var(--text-muted); }
 .due.overdue { color: var(--danger); font-weight: 600; }
@@ -410,13 +425,13 @@ body {
   color: var(--text-muted);
 }
 
-.cal-chips { display: flex; flex-direction: column; gap: 3px; }
-
-.cal-chip {
+/* Cards render as bars spanning their date range across the day cells,
+   placed below the day number and stacked (lanes) within a week row. */
+.cal-bar {
   font: inherit;
   font-size: 0.72rem;
   text-align: left;
-  padding: 3px 6px;
+  padding: 3px 8px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-left: 3px solid var(--border);
@@ -426,31 +441,18 @@ body {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+  align-self: start;
+  justify-self: stretch;
+  z-index: 1;
+  box-shadow: var(--shadow);
 }
 
-.cal-chip:hover { background: var(--hover-bg); }
-.cal-chip:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
-.cal-chip-low { border-left-color: var(--low); }
-.cal-chip-medium { border-left-color: var(--medium); }
-.cal-chip-high { border-left-color: var(--high); }
-.cal-chip-overdue { color: var(--danger); font-weight: 600; }
-
-/* Busy days collapse to 3 chips + a "+N more" toggle. */
-.cal-day:not(.cal-day--expanded) .cal-chip:nth-child(n + 4) { display: none; }
-
-.cal-more {
-  font: inherit;
-  font-size: 0.7rem;
-  font-weight: 600;
-  padding: 2px 4px;
-  background: none;
-  border: none;
-  color: var(--primary);
-  text-align: left;
-  cursor: pointer;
-}
-
-.cal-more:hover { text-decoration: underline; }
+.cal-bar:hover { background: var(--hover-bg); }
+.cal-bar:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.cal-bar-low { border-left-color: var(--low); }
+.cal-bar-medium { border-left-color: var(--medium); }
+.cal-bar-high { border-left-color: var(--high); }
+.cal-bar-overdue { color: var(--danger); font-weight: 600; }
 
 .calendar-hint { margin-top: 12px; }
 
@@ -491,6 +493,54 @@ body {
 }
 .theme-toggle:hover { background: var(--hover-bg); }
 .theme-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+/* Account dropdown: user icon button + popup menu (Profile / User Mgmt / Logout). */
+.user-menu { position: relative; }
+.user-menu-button {
+  font: inherit;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  padding: 7px 10px;
+  cursor: pointer;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.user-menu-button:hover { background: var(--hover-bg); }
+.user-menu-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.user-menu-icon { width: 16px; height: 16px; flex-shrink: 0; }
+.user-menu-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 160px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.2);
+  padding: 6px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.user-menu-item {
+  font: inherit;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  padding: 7px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.user-menu-item:hover { background: var(--hover-bg); }
+.user-menu-item:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.user-menu-sep { height: 1px; background: var(--border); margin: 4px 6px; }
 
 /* Modal */
 .modal-overlay {
@@ -587,7 +637,7 @@ body {
   .cal-month-label { font-size: 0.9rem; }
   .cal-day { min-height: 64px; padding: 4px; }
   .cal-daynum { width: 20px; height: 20px; font-size: 0.65rem; }
-  .cal-chip { font-size: 0.62rem; padding: 2px 4px; }
+  .cal-bar { font-size: 0.62rem; padding: 2px 4px; }
   .cal-weekday { font-size: 0.6rem; }
 }
 
@@ -645,6 +695,18 @@ body {
 }
 .category-count { color: var(--text-muted); font-size: 0.75rem; white-space: nowrap; }
 .category-actions { display: flex; gap: 6px; flex-shrink: 0; }
+
+/* User management rows: name/details stacked above the actions column. */
+.user-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.user-info .category-name { flex: none; }
+.user-details {
+  color: var(--text-muted);
+  font-size: 0.78rem;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .category-input {
   flex: 1;
   min-width: 0;

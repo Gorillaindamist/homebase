@@ -6,6 +6,7 @@ window.Kanban = window.Kanban || {};
 Kanban.table = (function () {
   let cards = [];
   let activeQuery = '';
+  let activeOwner = '';
 
   function statusLabel(status) {
     const entry = (Kanban.state.workflows || []).find(function (w) { return w.status === status; });
@@ -24,6 +25,7 @@ Kanban.table = (function () {
   }
 
   function matches(card) {
+    if (activeOwner && String(card.owner_id || '') !== String(activeOwner)) return false;
     if (!activeQuery) return true;
     const mq = Kanban.board && Kanban.board.matchesQuery;
     return mq ? mq(card, activeQuery) : true;
@@ -45,6 +47,15 @@ Kanban.table = (function () {
     statusBadge.className = 'badge';
     statusBadge.textContent = statusLabel(card.status);
     statusCell.appendChild(statusBadge);
+
+    const ownerCell = document.createElement('td');
+    const ownerName = ownerNameFor(card.owner_id);
+    if (ownerName) {
+      ownerCell.textContent = ownerName;
+    } else {
+      ownerCell.className = 'cell-muted';
+      ownerCell.textContent = '\u2014';
+    }
 
     const categoryCell = document.createElement('td');
     if (card.category) {
@@ -97,7 +108,7 @@ Kanban.table = (function () {
       descCell.textContent = '\u2014';
     }
 
-    row.append(titleCell, statusCell, categoryCell, priorityCell, startCell, dueCell, descCell);
+    row.append(titleCell, statusCell, ownerCell, categoryCell, priorityCell, startCell, dueCell, descCell);
 
     row.addEventListener('click', function () { Kanban.modal.openEdit(card); });
     row.addEventListener('keydown', function (event) {
@@ -111,10 +122,11 @@ Kanban.table = (function () {
   }
 
   // newCards (optional) replaces the dataset; newQuery (optional string)
-  // updates the active filter. Both are safe to omit.
-  function render(newCards, newQuery) {
+  // and newOwnerId (optional string) update the active filters. Safe to omit.
+  function render(newCards, newQuery, newOwnerId) {
     if (newCards) cards = newCards;
     if (typeof newQuery === 'string') activeQuery = newQuery.trim();
+    if (typeof newOwnerId === 'string') activeOwner = newOwnerId;
 
     const tableEl = document.getElementById('card-table');
     const bodyEl = document.getElementById('card-table-body');
@@ -134,9 +146,20 @@ Kanban.table = (function () {
     const noResEl = document.getElementById('table-no-results');
     if (noResEl) {
       if (total > 0 && visible.length === 0) {
-        noResEl.textContent =
-          'No cards match \u201C' + activeQuery +
-          '\u201D. Try a different search, or clear it to see the whole board.';
+        const ownerName = ownerNameFor(activeOwner);
+        if (activeQuery && ownerName) {
+          noResEl.textContent =
+            'No cards match \u201C' + activeQuery + '\u201D owned by ' + ownerName +
+            '. Try a different search, or clear it to see the whole board.';
+        } else if (ownerName) {
+          noResEl.textContent =
+            'No cards are owned by ' + ownerName +
+            '. Try a different owner, or clear it to see the whole board.';
+        } else {
+          noResEl.textContent =
+            'No cards match \u201C' + activeQuery +
+            '\u201D. Try a different search, or clear it to see the whole board.';
+        }
         noResEl.hidden = false;
       } else {
         noResEl.hidden = true;
@@ -144,8 +167,17 @@ Kanban.table = (function () {
     }
   }
 
-  function applyFilter(query) {
-    render(null, query);
+  function ownerNameFor(ownerId) {
+    if (!ownerId) return '';
+    const users = (Kanban.state && Kanban.state.users) || [];
+    for (const user of users) {
+      if (String(user.id) === String(ownerId)) return user.name || user.username;
+    }
+    return '';
+  }
+
+  function applyFilter(query, ownerId) {
+    render(null, query, ownerId);
   }
 
   return {

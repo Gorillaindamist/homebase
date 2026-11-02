@@ -1,0 +1,19 @@
+services:
+  kanban:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    container_name: kanbanapp
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    env_file:
+      - .env
+    environment:
+      # Always store the database inside the container's data dir, on the volume.
+      DATABASE_PATH: /app/data/kanban.db
+    volumes:
+      - kanban-data:/app/data
+
+volumes:
+  kanban-data:

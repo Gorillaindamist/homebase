@@ -44,6 +44,8 @@ def create_card():
         start_date=data.get("start_date"),
         due_date=data.get("due_date"),
         created_by=g.user["id"],
+        # Default owner to the creator; an explicit "owner" (id or null) overrides.
+        owner=g.user["id"] if "owner" not in data else data.get("owner"),
     )
     logger.info("Card created: id=%s title=%r", card["id"], card["title"])
     return jsonify(card), 201

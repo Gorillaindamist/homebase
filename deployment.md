@@ -1,0 +1,399 @@
+# Deployment Guide
+
+Step-by-step instructions for deploying the Personal Kanban board to a server
+as a Docker container. This is the same process used for the `ai-sandbox`
+test deployment, written out so it can be repeated on a production server.
+
+The application is a single Flask process (served by gunicorn) with a SQLite
+database. There is no separate frontend, build step, or external service. All
+state — cards, categories, and user accounts — lives in one SQLite file that
+is stored on a Docker volume so it survives container and image rebuilds.
+
+---
+
+## Architecture at a glance
+
+```
+Browser
+   |  http://SERVER:8080
+   v
++--------------------------- server ---------------------------------+
+|  docker compose                                                    |
+|   +---------------- container: kanbanapp -----------------+        |
+|   |  gunicorn (2 workers) -> app:create_app()             |        |
+|   |  Flask 3.x                                               |    |
+|   |  SQLite database at /app/data/kanban.db  <--- named vol |    |
+|   +----------------------------------------------------------+    |
+|   named volume: <project>_kanban-data   (persistent)             |
++--------------------------------------------------------------------+
+```
+
+- **One container**, one published port (`8080`).
+- **One named volume** holds the database; rebuilding or replacing the
+  container never touches it.
+- Keep `.env` (which holds `SECRET_KEY`) and any separately saved credentials
+  outside the image with `600` permissions.
+
+---
+
+## Prerequisites
+
+On the **target server**:
+
+- Linux with **Docker Engine** and the **Docker Compose v2** plugin
+  (rootful, or rootless — both work; see Troubleshooting).
+- Outbound network access to pull `python:3.14-slim` on the first build.
+- A non-root user you can `ssh` in as (the examples use a user named
+  `deploy`; substitute your own).
+
+On the **machine holding the source** (can be the same box):
+
+- `rsync` and `ssh` access to the server.
+
+That's it. No database server, no web server, no build tooling is required —
+the Python image ships everything.
+
+---
+
+## 0. Choose a deployment directory
+
+Pick a stable home for the deployment. The directory name becomes the Docker
+Compose **project name**, which is used to name the container and the volume.
+Keep it short and constant — changing it later would orphan the existing
+volume.
+
+```
+DEPLOY_DIR=/opt/kanban        # example; or /srv/kanban, ~/kanban, ...
+```
+
+> The test deployment uses `/srv/ai-workspace/projects/kanban-docker`, giving
+> project `kanban-docker`, container `kanbanapp`, and volume
+> `kanban-docker_kanban-data`.
+
+---
+
+## 1. Copy the source to the server
+
+From the machine that has the repository:
+
+```bash
+rsync -avz -e ssh \
+  --exclude='.venv' \
+  --exclude='.git' \
+  --exclude='__pycache__' \
+  --exclude='.pytest_cache' \
+  --exclude='data/' \
+  --exclude='*.pyc' \
+  --exclude='.env' \
+  ./Kanbanapp/ deploy@SERVER:$DEPLOY_DIR/
+```
+
+The exclusions keep the host virtualenv, VCS metadata, local caches, and any
+local database or secrets out of the deployment. (`.env` is excluded here and
+created fresh on the server in step 2, so a local secret is never copied.)
+
+---
+
+## 2. Configure the environment
+
+Create the `.env` file on the server. `SECRET_KEY` is **required** — the app
+refuses to start without a real one — and it must be stable across restarts
+(changing it signs every user out).
+
+```bash
+cd "$DEPLOY_DIR"
+
+SECRET=$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')
+cat > .env <<EOF
+PORT=8080
+HOST=0.0.0.0
+DEBUG=false
+SECRET_KEY=$SECRET
+SESSION_COOKIE_SECURE=false
+EOF
+
+chmod 600 .env
+```
+
+### Environment variables
+
+| Variable | Purpose | Default |
+|---|---|---|
+| `SECRET_KEY` | **Required.** Signs session cookies. Must be random and stable. | — |
+| `SESSION_COOKIE_SECURE` | `true` = only send the session cookie over HTTPS. Set `true` once you serve via HTTPS. | `false` |
+| `DEBUG` | Enables verbose (DEBUG-level) logging. | `false` |
+| `PORT` | App port (used by the dev server). In Docker the container listens on `8080` regardless. | `8080` |
+| `HOST` | Bind address (dev server). In Docker the container binds `0.0.0.0`. | `0.0.0.0` |
+| `DATABASE_PATH` | SQLite file location. **Overridden by compose** to `/app/data/kanban.db`. | `data/kanban.db` |
+
+> `DATABASE_PATH` is set explicitly in `docker-compose.yml` so the database
+> always lands on the volume, no matter what `.env` says.
+
+---
+
+## 3. Build the image
+
+```bash
+cd "$DEPLOY_DIR"
+docker compose build
+```
+
+This pulls `python:3.14-slim`, installs `requirements.txt` into a cached
+layer, copies the app, and creates a non-root `appuser`. The first build is
+slow (base image download); later builds only re-run the layers that changed.
+
+> The `Dockerfile` lives at `docker/Dockerfile`. `docker-compose.yml` points
+> at it via its `build` section (context = deploy dir, `dockerfile:
+> docker/Dockerfile`), so `docker compose build` from the deploy directory
+> works as shown.
+
+---
+
+## 4. Create the initial administrator
+
+The app ships with no default account. Create the first administrator before
+starting the service, using a password of at least 12 characters:
+
+```bash
+cd "$DEPLOY_DIR"
+docker compose run --rm kanban flask --app app:create_app create-admin admin
+```
+
+Enter the password twice when prompted. The command only works while the
+users table is empty; existing accounts and passwords are preserved. If you
+lose access later, see **Reset the admin password** below.
+
+---
+
+## 5. Start the service
+
+```bash
+cd "$DEPLOY_DIR"
+docker compose up -d
+```
+
+Confirm it is healthy:
+
+```bash
+docker compose ps          # STATUS should reach "healthy"
+docker compose logs --tail 20
+```
+
+The `restart: unless-stopped` policy means the container comes back on its
+own after a reboot or a crash.
+
+---
+
+## 6. Verify
+
+From the server (quick smoke test):
+
+```bash
+curl -fsS http://127.0.0.1:8080/login -o /dev/null -w 'login page: %{http_code}\n'
+```
+
+From any machine on the same network, open:
+
+```
+http://SERVER_IP:8080
+```
+
+Sign in with the admin credentials from step 4, then confirm the board loads
+and that creating a card survives a page refresh. The board is intentionally
+left empty — the verification in the test deployment created and then deleted a
+card to prove the full create/move/delete cycle.
+
+---
+
+## Day-2 operations
+
+All of these run from the deployment directory on the server (`cd "$DEPLOY_DIR"`).
+
+### View logs
+
+```bash
+docker compose logs --tail 50        # recent output
+docker compose logs -f               # follow
+```
+
+### Update / redeploy
+
+Push new source, then rebuild and recreate the container. The volume (and thus
+all data) is untouched.
+
+```bash
+# from the source machine:
+rsync -avz -e ssh --exclude='.venv' --exclude='.git' --exclude='__pycache__' \
+  --exclude='.pytest_cache' --exclude='data/' --exclude='*.pyc' --exclude='.env' \
+  ./Kanbanapp/ deploy@SERVER:$DEPLOY_DIR/
+
+# on the server:
+cd "$DEPLOY_DIR"
+docker compose build
+docker compose up -d        # recreates the container with the new image
+```
+
+> If a new release changes the database schema, the app migrates it
+> automatically at startup (idempotent `ALTER TABLE` additions), so no manual
+> migration step is needed. Back up first (below) as a safety net.
+
+### Stop / start
+
+```bash
+docker compose stop          # stop, keep the container
+docker compose start         # start it again
+docker compose down          # stop and remove the container (volume survives)
+```
+
+### Back up the data
+
+The database is a single file on the volume. Copy it out while the app is
+running (SQLite tolerates a consistent read copy) or after `stop`:
+
+```bash
+cd "$DEPLOY_DIR"
+mkdir -p backups
+TS=$(date +%Y%m%d-%H%M%S)
+docker cp kanbanapp:/app/data/kanban.db "backups/kanban-$TS.db"
+ls -l backups/
+```
+
+### Restore the data
+
+Point a one-off container at the **same named volume** and copy the backup in,
+with the app stopped:
+
+```bash
+cd "$DEPLOY_DIR"
+docker compose down
+IMG=$(docker compose config --images kanban)
+VOL=$(docker volume ls -q | grep kanban-data)
+docker run --rm \
+  -v "$VOL":/data \
+  -v "$PWD/backups":/backup:ro \
+  "$IMG" cp "/backup/kanban-<TS>.db" /data/kanban.db
+docker compose up -d
+```
+
+### Reset the admin password (lost access)
+
+If you no longer have a working admin login, update the stored password hash
+directly (all other data is preserved):
+
+```bash
+cd "$DEPLOY_DIR"
+NEWPW='pick-a-strong-password'
+docker compose run --rm --no-TTY -e NEWPW="$NEWPW" --entrypoint python kanban - <<'PY'
+import os, sqlite3
+from werkzeug.security import generate_password_hash
+conn = sqlite3.connect(os.environ['DATABASE_PATH'])
+conn.execute(
+    "UPDATE users SET password_hash = ?, session_version = session_version + 1 "
+    "WHERE username = 'admin'",
+    (generate_password_hash(os.environ['NEWPW']),),
+)
+conn.commit()
+print("Password reset for 'admin'. Existing sessions invalidated.")
+PY
+```
+
+> Bumping `session_version` signs out any existing sessions for that account,
+> matching the app's own behavior on a password change.
+
+### Reset the whole board (wipe all data)
+
+This deletes the volume — **irreversible** unless you have a backup — and then
+you re-run the step 4 admin creation on the fresh database:
+
+```bash
+cd "$DEPLOY_DIR"
+docker compose down
+VOL=$(docker volume ls -q | grep kanban-data)
+docker volume rm "$VOL"
+docker compose up -d
+# now create a new admin (users table is empty again):
+#   ... step 4 command ...
+```
+
+### Change the published port
+
+The container always listens on `8080` internally (baked into the image). To
+expose it on a different host port, edit the left side of the compose mapping:
+
+```yaml
+    ports:
+      - "9000:8080"        # host:9000 -> container:8080
+```
+
+then `docker compose up -d`.
+
+---
+
+## Production hardening checklist
+
+The app is fine for a trusted LAN. Before exposing it beyond a trusted
+network, work through this:
+
+- [ ] **Serve over HTTPS** via a reverse proxy (nginx/Caddy/Traefik) in front
+      of the container, or terminate TLS at the load balancer.
+- [ ] Set `SESSION_COOKIE_SECURE=true` in `.env` and recreate the container
+      once TLS is in place.
+- [ ] **Rate limiting** at the proxy. The app has no built-in login throttling
+      or account lockout.
+- [ ] Restrict access by source IP if the server is internet-facing.
+- [ ] Keep `.env` and any credential files at `600` and **never commit them**.
+- [ ] Take regular backups (step "Back up the data") and test a restore.
+- [ ] Protect against losing **all** admin access — if every admin is locked
+      out, recovery requires the offline database procedure above.
+
+---
+
+## Troubleshooting
+
+**`permission denied while trying to connect to the docker socket`**
+The user isn't allowed to talk to Docker. Either add them to the `docker`
+group (`sudo usermod -aG docker <user>`, then re-login) or use rootless
+Docker (start `dockerd-rootless` so the socket lives in the user's runtime
+dir). The test deployment uses rootless Docker for the `ai-runner` user.
+
+**App refuses to start: `Set SECRET_KEY to a random secret...`**
+`.env` is missing, unreadable by the container, or `SECRET_KEY` is still the
+placeholder. Fix `.env` (step 2) and `docker compose up -d` again.
+
+**`create-admin` says `Users already exist`**
+The database already has accounts, so the first-admin command is (by design)
+no longer available. Manage accounts in the UI, or use the password-reset
+procedure above if you've lost access.
+
+**Manual API testing returns `403 Invalid CSRF token`**
+Expected. `POST /api/auth/login` clears the session and returns a **fresh**
+CSRF token; you must use the token from the *login response* for subsequent
+mutating calls, not the one fetched before login. (GET endpoints are exempt.)
+
+**Port already in use / `bind: address already in use`**
+Something else is on host port `8080`. Change the published port (see "Change
+the published port") or stop the other service.
+
+**Container restarts repeatedly**
+Check `docker compose logs`. The two usual causes are a missing/invalid
+`SECRET_KEY` and a corrupt database file (restore from backup).
+
+---
+
+## Quick reference
+
+```bash
+# --- one-time setup (server) -------------------------------------------
+rsync ... ./Kanbanapp/ deploy@SERVER:$DEPLOY_DIR/     # step 1
+# create .env with a real SECRET_KEY (step 2)
+cd $DEPLOY_DIR
+docker compose build                                    # step 3
+docker compose run --rm kanban flask --app app:create_app create-admin admin # step 4
+docker compose up -d                                    # step 5
+
+# --- everyday -----------------------------------------------------------
+docker compose logs -f
+docker compose build && docker compose up -d            # deploy an update
+docker cp kanbanapp:/app/data/kanban.db backups/...     # backup
+docker compose down && docker compose up -d             # clean restart
+```

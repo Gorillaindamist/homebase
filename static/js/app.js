@@ -85,17 +85,32 @@ Kanban.refresh = async function () {
   Kanban.state.cards = cards;
   Kanban.board.render(Kanban.state.workflows, cards);
   // A re-render rebuilds the DOM with every card visible; if the user has a
-  // search active (or just edited a card's title/description) re-apply it to
+  // search or owner filter active (or just edited a card) re-apply them to
   // all views.
-  const input = document.getElementById('card-search');
-  const query = input ? input.value : '';
-  if (query.trim()) {
-    Kanban.board.applyFilter(query);
+  const filters = currentFilters();
+  if (filters.query.trim() || filters.ownerId) {
+    Kanban.board.applyFilter(filters.query, filters.ownerId);
   }
-  Kanban.table.render(cards, query);
-  Kanban.calendar.render(cards, query);
+  Kanban.table.render(cards, filters.query, filters.ownerId);
+  Kanban.calendar.render(cards, filters.query, filters.ownerId);
   return cards;
 };
+
+function currentFilters() {
+  const input = document.getElementById('card-search');
+  const ownerSelect = document.getElementById('owner-filter');
+  return {
+    query: input ? input.value : '',
+    ownerId: ownerSelect ? ownerSelect.value : '',
+  };
+}
+
+function applyAllFilters() {
+  const filters = currentFilters();
+  Kanban.board.applyFilter(filters.query, filters.ownerId);
+  Kanban.table.applyFilter(filters.query, filters.ownerId);
+  Kanban.calendar.applyFilter(filters.query, filters.ownerId);
+}
 
 Kanban.modal.openEdit = function (card) {
   Kanban.modal.open({
@@ -113,6 +128,18 @@ Kanban.modal.openEdit = function (card) {
     } : null,
   });
 };
+
+function populateOwnerFilter(users) {
+  const select = document.getElementById('owner-filter');
+  if (!select || select.dataset.populated === 'true') return; // boot may retry
+  select.dataset.populated = 'true';
+  for (const user of users || []) {
+    const option = document.createElement('option');
+    option.value = String(user.id);
+    option.textContent = user.name || user.username;
+    select.appendChild(option);
+  }
+}
 
 function wireCategoriesButton() {
   const button = document.getElementById('categories-button');
@@ -139,8 +166,39 @@ function wireNewCardButton() {
   });
 }
 
+function wireUserMenu() {
+  const button = document.getElementById('user-menu-button');
+  const menu = document.getElementById('user-menu');
+  if (!button || !menu || button.dataset.wired === 'true') return;
+  button.dataset.wired = 'true';
+
+  function set(open) {
+    menu.hidden = !open;
+    button.setAttribute('aria-expanded', open ? 'true' : 'false');
+  }
+  function closeAndRestore() {
+    set(false);
+    button.focus();
+  }
+
+  button.addEventListener('click', function (event) {
+    event.stopPropagation();
+    set(menu.hidden);
+  });
+  document.addEventListener('click', function (event) {
+    if (!menu.hidden && !menu.contains(event.target)) set(false);
+  });
+  document.addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && !menu.hidden) closeAndRestore();
+  });
+  menu.querySelectorAll('.user-menu-item').forEach(function (item) {
+    item.addEventListener('click', function () { set(false); });
+  });
+}
+
 function wireSearch() {
   const input = document.getElementById('card-search');
+  const ownerSelect = document.getElementById('owner-filter');
   if (!input || input.dataset.wired === 'true') return; // guard against double-binding on retry
   input.dataset.wired = 'true';
 
@@ -148,22 +206,21 @@ function wireSearch() {
 
   input.addEventListener('input', function () {
     clearTimeout(debounce);
-    debounce = setTimeout(function () {
-      Kanban.board.applyFilter(input.value);
-      Kanban.table.applyFilter(input.value);
-      Kanban.calendar.applyFilter(input.value);
-    }, 150);
+    debounce = setTimeout(applyAllFilters, 150);
   });
 
   input.addEventListener('keydown', function (event) {
     if (event.key === 'Escape' && input.value) {
       input.value = '';
       clearTimeout(debounce);
-      Kanban.board.applyFilter('');
-      Kanban.table.applyFilter('');
-      Kanban.calendar.applyFilter('');
+      applyAllFilters();
     }
   });
+
+  if (ownerSelect && ownerSelect.dataset.wired !== 'true') {
+    ownerSelect.dataset.wired = 'true';
+    ownerSelect.addEventListener('change', applyAllFilters);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -213,25 +270,35 @@ async function boot() {
   wireCategoriesButton();
   wireNewCardButton();
   wireSearch();
+  wireUserMenu();
   Kanban.calendar.wire();
 
   try {
     const identity = await Kanban.api.request('GET', '/api/auth/me');
     Kanban.state.user = identity.user;
     Kanban.csrfToken = identity.csrf_token;
-    document.getElementById('current-user').textContent = identity.user.username + ' (' + identity.user.role + ')';
+    const menuButton = document.getElementById('user-menu-button');
+    if (menuButton) {
+      menuButton.title = identity.user.username + ' (' + identity.user.role + ')';
+      const menuLabel = document.getElementById('user-menu-label');
+      if (menuLabel) menuLabel.textContent = identity.user.name || identity.user.username;
+    }
     const admin = identity.user.role === 'admin';
     document.getElementById('categories-button').hidden = !admin;
-    document.getElementById('users-button').hidden = !admin;
+    document.getElementById('menu-users').hidden = !admin;
     Kanban.users.wire();
-    const [workflows, cards, categories] = await Promise.all([
+    Kanban.profile.wire();
+    const [workflows, cards, categories, users] = await Promise.all([
       Kanban.api.getWorkflow(),
       Kanban.api.getCards(),
       Kanban.api.getCategories(),
+      Kanban.api.getUsers(),
     ]);
     Kanban.state.workflows = workflows;
     Kanban.state.cards = cards;
     Kanban.state.categories = categories;
+    Kanban.state.users = users;
+    populateOwnerFilter(users);
     Kanban.board.render(workflows, cards);
     Kanban.table.render(cards);
     Kanban.calendar.render(cards);

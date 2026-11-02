@@ -27,6 +27,13 @@ Kanban.board = (function () {
     const meta = document.createElement('div');
     meta.className = 'card-meta';
 
+    if (card.owner_name) {
+      const owner = document.createElement('span');
+      owner.className = 'badge badge-owner';
+      owner.textContent = 'Owner: ' + card.owner_name;
+      meta.appendChild(owner);
+    }
+
     const creator = document.createElement('span');
     creator.className = 'badge';
     creator.textContent = 'Created by ' + (card.creator_name || 'Unknown');
@@ -111,19 +118,32 @@ Kanban.board = (function () {
   // server stores.
   // ------------------------------------------------------------------
 
-  function matchesQuery(card, query) {
+  function matchesQuery(card, query, ownerId) {
+    if (ownerId && String((card && card.owner_id) || '') !== String(ownerId)) return false;
     const needle = (query || '').trim().toLowerCase();
     if (!needle) return true;
+    const status = (card && card.status) || '';
+    const workflow = ((Kanban.state && Kanban.state.workflows) || []).find(
+      function (w) { return w.status === status; });
+    // Status is searchable by both the stored key ("in_progress") and its
+    // display label ("In Progress"); category was already included.
     const text =
       ((card && card.title) || '') + ' ' +
       ((card && card.description) || '') + ' ' +
-      ((card && card.category) || '');
+      ((card && card.category) || '') + ' ' +
+      status + ' ' +
+      (workflow ? workflow.label : '');
     return text.toLowerCase().indexOf(needle) !== -1;
   }
 
   function currentQuery() {
     const input = document.getElementById('card-search');
     return input ? input.value : '';
+  }
+
+  function currentOwnerFilter() {
+    const select = document.getElementById('owner-filter');
+    return select ? select.value : '';
   }
 
   function refreshColumnState(listEl, visibleCount, totalCount, filtering) {
@@ -153,27 +173,49 @@ Kanban.board = (function () {
     }
   }
 
-  function refreshNoResultsBanner(displayQuery, totalMatches) {
+  function refreshNoResultsBanner(displayQuery, ownerId, totalMatches) {
     const board = document.getElementById('board');
     if (!board) return;
     let banner = board.querySelector('.board-no-results');
-    if (displayQuery && totalMatches === 0) {
+    if ((displayQuery || ownerId) && totalMatches === 0) {
       if (!banner) {
         banner = document.createElement('div');
         banner.className = 'board-no-results';
         board.appendChild(banner);
       }
-      banner.textContent =
-        'No cards match \u201C' + displayQuery +
-        '\u201D. Try a different search, or clear it to see the whole board.';
+      const ownerName = ownerNameFor(ownerId);
+      if (displayQuery && ownerName) {
+        banner.textContent =
+          'No cards match \u201C' + displayQuery + '\u201D owned by ' + ownerName +
+          '. Try a different search, or clear it to see the whole board.';
+      } else if (ownerName) {
+        banner.textContent =
+          'No cards are owned by ' + ownerName +
+          '. Try a different owner, or clear it to see the whole board.';
+      } else {
+        banner.textContent =
+          'No cards match \u201C' + displayQuery +
+          '\u201D. Try a different search, or clear it to see the whole board.';
+      }
     } else if (banner) {
       banner.remove();
     }
   }
 
-  function applyFilter(query) {
+  function ownerNameFor(ownerId) {
+    if (!ownerId) return '';
+    const users = (Kanban.state && Kanban.state.users) || [];
+    for (const user of users) {
+      if (String(user.id) === String(ownerId)) return user.name || user.username;
+    }
+    return '';
+  }
+
+  function applyFilter(query, ownerId) {
     const displayQuery = (query || '').trim();
     const needle = displayQuery.toLowerCase();
+    const owner = String(ownerId || '');
+    const filtering = Boolean(needle) || Boolean(owner);
     const cards = (Kanban.state && Kanban.state.cards) || [];
     const byId = {};
     for (const card of cards) byId[String(card.id)] = card;
@@ -184,15 +226,15 @@ Kanban.board = (function () {
       const allCards = listEl.querySelectorAll('.card');
       let visibleCount = 0;
       for (const cardEl of allCards) {
-        const visible = !needle || matchesQuery(byId[cardEl.dataset.id], needle);
+        const visible = matchesQuery(byId[cardEl.dataset.id], needle, owner);
         cardEl.classList.toggle('card--hidden', !visible);
         if (visible) visibleCount += 1;
       }
-      if (needle) totalMatches += visibleCount;
-      refreshColumnState(listEl, visibleCount, allCards.length, Boolean(needle));
+      if (filtering) totalMatches += visibleCount;
+      refreshColumnState(listEl, visibleCount, allCards.length, filtering);
     }
 
-    refreshNoResultsBanner(displayQuery, totalMatches);
+    refreshNoResultsBanner(displayQuery, owner, totalMatches);
     return totalMatches;
   }
 
@@ -262,15 +304,16 @@ Kanban.board = (function () {
 
   function syncEmptyHints() {
     // Filter-aware: counts only the visible cards so the empty hints and
-    // column counts stay correct after a drag while a search is active.
+    // column counts stay correct after a drag while a filter is active.
     const needle = (currentQuery() || '').trim().toLowerCase();
+    const owner = currentOwnerFilter();
     for (const listEl of document.querySelectorAll('#board .card-list')) {
       const allCards = listEl.querySelectorAll('.card');
       let visibleCount = 0;
       for (const cardEl of allCards) {
         if (!cardEl.classList.contains('card--hidden')) visibleCount += 1;
       }
-      refreshColumnState(listEl, visibleCount, allCards.length, Boolean(needle));
+      refreshColumnState(listEl, visibleCount, allCards.length, Boolean(needle) || Boolean(owner));
     }
   }
 

@@ -39,6 +39,17 @@ Kanban.users = (function () {
     password.required = true;
     password.minLength = 12;
     password.maxLength = 256;
+    const name = document.createElement('input');
+    name.placeholder = 'Name (optional)';
+    name.setAttribute('aria-label', 'Name');
+    name.autocomplete = 'name';
+    name.maxLength = 100;
+    const email = document.createElement('input');
+    email.type = 'email';
+    email.placeholder = 'Email (optional)';
+    email.setAttribute('aria-label', 'Email');
+    email.autocomplete = 'email';
+    email.maxLength = 254;
     const role = document.createElement('select');
     role.setAttribute('aria-label', 'Role');
     for (const value of ['user', 'admin']) {
@@ -51,7 +62,7 @@ Kanban.users = (function () {
     submit.className = 'btn btn-primary';
     submit.type = 'submit';
     submit.textContent = 'Create user';
-    form.append(username, password, role, submit);
+    form.append(username, name, email, password, role, submit);
     const error = document.createElement('p');
     error.className = 'category-error';
     error.setAttribute('role', 'alert');
@@ -72,10 +83,15 @@ Kanban.users = (function () {
     async function update(user, changes) {
       error.textContent = '';
       try {
-        await Kanban.api.request('PATCH', '/api/users/' + user.id, changes);
+        const updated = await Kanban.api.request('PATCH', '/api/users/' + user.id, changes);
         if (user.id === Kanban.state.user.id) {
-          window.location.assign('/login');
-          return;
+          if (changes.role !== undefined || changes.active !== undefined || changes.password !== undefined) {
+            window.location.assign('/login');
+            return;
+          }
+          Kanban.state.user = updated;
+          const label = document.getElementById('user-menu-label');
+          if (label) label.textContent = updated.name || updated.username;
         }
         await render();
       } catch (err) { error.textContent = err.message; }
@@ -86,12 +102,46 @@ Kanban.users = (function () {
       for (const user of users) {
         const row = document.createElement('div');
         row.className = 'category-item';
+        const info = document.createElement('div');
+        info.className = 'user-info';
         const label = document.createElement('span');
         label.className = 'category-name';
         label.textContent = user.username + ' (' + user.role + ', ' + (user.active ? 'active' : 'inactive') + ')';
+        const details = document.createElement('span');
+        details.className = 'user-details';
+        const parts = [user.name, user.email].filter(Boolean);
+        details.textContent = parts.length ? parts.join(' · ') : 'No name or email';
+        info.append(label, details);
         const actions = document.createElement('span');
         actions.className = 'category-actions';
         actions.append(
+          button('Details', function () {
+            if (row.nextElementSibling && row.nextElementSibling.classList.contains('edit-details')) return;
+            const edit = document.createElement('form');
+            edit.className = 'edit-details form-field';
+            const nameField = document.createElement('input');
+            nameField.value = user.name || '';
+            nameField.placeholder = 'Name (blank to clear)';
+            nameField.setAttribute('aria-label', 'Name for ' + user.username);
+            nameField.maxLength = 100;
+            const emailField = document.createElement('input');
+            emailField.type = 'email';
+            emailField.value = user.email || '';
+            emailField.placeholder = 'Email (blank to clear)';
+            emailField.setAttribute('aria-label', 'Email for ' + user.username);
+            emailField.maxLength = 254;
+            const save = document.createElement('button');
+            save.type = 'submit';
+            save.className = 'btn btn-small';
+            save.textContent = 'Save details';
+            edit.addEventListener('submit', function (event) {
+              event.preventDefault();
+              update(user, { name: nameField.value.trim(), email: emailField.value.trim() });
+            });
+            edit.append(nameField, emailField, save);
+            list.insertBefore(edit, row.nextSibling);
+            nameField.focus();
+          }),
           button(user.role === 'admin' ? 'Make User' : 'Make Admin', function () {
             update(user, { role: user.role === 'admin' ? 'user' : 'admin' });
           }),
@@ -122,7 +172,7 @@ Kanban.users = (function () {
             field.focus();
           })
         );
-        row.append(label, actions);
+        row.append(info, actions);
         list.appendChild(row);
       }
     }
@@ -131,8 +181,16 @@ Kanban.users = (function () {
       submit.disabled = true;
       error.textContent = '';
       try {
-        await Kanban.api.request('POST', '/api/users', { username: username.value, password: password.value, role: role.value });
+        await Kanban.api.request('POST', '/api/users', {
+          username: username.value,
+          name: name.value.trim(),
+          email: email.value.trim(),
+          password: password.value,
+          role: role.value,
+        });
         username.value = '';
+        name.value = '';
+        email.value = '';
         password.value = '';
         await render();
       } catch (err) { error.textContent = err.message; }
@@ -142,11 +200,11 @@ Kanban.users = (function () {
   }
 
   function wire() {
-    const users = document.getElementById('users-button');
+    const users = document.getElementById('menu-users');
     if (!users.dataset.wired) {
       users.dataset.wired = 'true';
       users.addEventListener('click', open);
-      document.getElementById('logout-button').addEventListener('click', async function () {
+      document.getElementById('menu-logout').addEventListener('click', async function () {
         try { await Kanban.api.request('POST', '/api/auth/logout'); window.location.assign('/login'); }
         catch (err) { Kanban.toast(err.message, 'error'); }
       });

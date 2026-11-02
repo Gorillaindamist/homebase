@@ -574,6 +574,14 @@ Category object (as returned by the list and rename endpoints):
 
 The POST response omits `card_count` (it is 0 by definition). Category names follow the same rules as above: required, trimmed, 1–50 characters, unique case-insensitively.
 
+### API keys for programs and AI assistants
+
+The same API can be driven by machines (scripts, AI agents) with an API key
+instead of a browser session — no CSRF token required. Create, list, and
+revoke keys with `flask --app app:create_app create-api-key|list-api-keys|revoke-api-key`.
+Full reference, including curl examples and an MCP server wrapper: see
+[AI-API.md](AI-API.md).
+
 ---
 
 # Validation
