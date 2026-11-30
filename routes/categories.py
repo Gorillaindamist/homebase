@@ -8,6 +8,7 @@ import logging
 
 from flask import Blueprint, abort, g, jsonify, request
 
+import activity
 import categories as category_repo
 from cards import CardValidationError
 from auth import admin_required
@@ -36,6 +37,7 @@ def create_category():
     data = _json_object()
     category = category_repo.create_category(g.conn, data.get("name"))
     logger.info("Category created: id=%s name=%r", category["id"], category["name"])
+    activity.record("category.create", category_id=category["id"], name=category["name"])
     return jsonify(category), 201
 
 
@@ -44,10 +46,14 @@ def create_category():
 def rename_category(category_id: int):
     """Rename a category; cards using the old name follow the new name."""
     data = _json_object()
+    before = category_repo.get_category(g.conn, category_id)
     category = category_repo.rename_category(g.conn, category_id, data.get("name"))
     if category is None:
         abort(404, description="Category not found.")
     logger.info("Category renamed: id=%s name=%r", category_id, category["name"])
+    if before and before["name"] != category["name"]:
+        activity.record("category.rename", category_id=category_id,
+                        changes={"name": [before["name"], category["name"]]})
     return jsonify(category)
 
 
@@ -55,7 +61,10 @@ def rename_category(category_id: int):
 @admin_required
 def delete_category(category_id: int):
     """Delete a category; cards using it are left without a category."""
+    before = category_repo.get_category(g.conn, category_id)
     if not category_repo.delete_category(g.conn, category_id):
         abort(404, description="Category not found.")
     logger.info("Category deleted: id=%s", category_id)
+    activity.record("category.delete", category_id=category_id,
+                    name=before["name"] if before else None)
     return "", 204

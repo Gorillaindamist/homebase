@@ -1,0 +1,190 @@
+"""Login throttling, SQLite connection settings, and atomic card writes."""
+import sqlite3
+import threading
+
+import pytest
+
+import cards as card_repo
+import config
+import database
+from app import create_app
+
+
+@pytest.fixture
+def app(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, 'SECRET_KEY', 'test-secret-' * 5)
+    app = create_app(tmp_path / 'test.db')
+    app.config['TESTING'] = True
+    result = app.test_cli_runner().invoke(args=['create-admin', 'admin'], input='password-12345\npassword-12345\n')
+    assert result.exit_code == 0, result.output
+    return app
+
+
+def client_from(app, ip='10.0.0.1'):
+    client = app.test_client()
+    client.environ_base['REMOTE_ADDR'] = ip
+    return client
+
+
+def attempt(client, username='admin', password='password-12345'):
+    token = client.get('/api/auth/csrf').json['csrf_token']
+    return client.post('/api/auth/login', json={'username': username, 'password': password},
+                       headers={'X-CSRF-Token': token})
+
+
+def login(client, username='admin', password='password-12345'):
+    response = attempt(client, username, password)
+    assert response.status_code == 200, response.json
+    return response.json['csrf_token']
+
+
+def write(client, method, url, token, data=None):
+    return client.open(url, method=method, json=data, headers={'X-CSRF-Token': token})
+
+
+def connect(app):
+    return database.connect(app.config['DATABASE_PATH'])
+
+
+# --- 1. Login throttling ------------------------------------------------------
+
+def test_account_is_throttled_after_five_failures_from_one_ip(app):
+    client = client_from(app)
+    for _ in range(5):
+        assert attempt(client, password='wrong-password').status_code == 401
+    # Even the correct password is refused once throttled.
+    blocked = attempt(client)
+    assert blocked.status_code == 429
+    assert 'Too many failed sign-in attempts' in blocked.json['error']
+    assert 0 < int(blocked.headers['Retry-After']) <= 15 * 60 + 1
+    # The real owner on another machine is not locked out.
+    assert attempt(client_from(app, '10.0.0.2')).status_code == 200
+
+
+def test_username_match_is_case_insensitive(app):
+    client = client_from(app)
+    for name in ('admin', 'ADMIN', 'Admin', 'aDmin', 'admiN'):
+        assert attempt(client, username=name, password='wrong-password').status_code == 401
+    assert attempt(client).status_code == 429
+
+
+def test_ip_is_throttled_after_twenty_failures_across_usernames(app):
+    client = client_from(app)
+    for index in range(20):
+        assert attempt(client, username=f'user{index}', password='wrong-password').status_code == 401
+    assert attempt(client).status_code == 429
+    assert attempt(client_from(app, '10.0.0.2')).status_code == 200
+
+
+def test_successful_login_clears_failures(app):
+    client = client_from(app)
+    for _ in range(4):
+        assert attempt(client, password='wrong-password').status_code == 401
+    login(client)
+    for _ in range(4):
+        assert attempt(client, password='wrong-password').status_code == 401
+    assert attempt(client).status_code == 200
+
+
+def test_throttle_expires_after_window(app):
+    client = client_from(app)
+    for _ in range(5):
+        attempt(client, password='wrong-password')
+    assert attempt(client).status_code == 429
+    conn = connect(app)
+    conn.execute("UPDATE login_failures SET failed_at = '2000-01-01T00:00:00Z'")
+    conn.commit()
+    conn.close()
+    assert attempt(client).status_code == 200
+
+
+def test_old_failures_are_pruned(app):
+    client = client_from(app)
+    conn = connect(app)
+    conn.execute("INSERT INTO login_failures (ip, username, failed_at) VALUES ('1.2.3.4', 'x', '2000-01-01T00:00:00Z')")
+    conn.commit()
+    attempt(client, password='wrong-password')
+    rows = conn.execute('SELECT ip FROM login_failures').fetchall()
+    conn.close()
+    assert [row['ip'] for row in rows] == ['10.0.0.1']
+
+
+# --- 4. SQLite connection settings ----------------------------------------------
+
+def test_database_uses_wal_and_enforces_foreign_keys(app):
+    conn = connect(app)
+    try:
+        assert conn.execute('PRAGMA journal_mode').fetchone()[0] == 'wal'
+        assert conn.execute('PRAGMA foreign_keys').fetchone()[0] == 1
+        assert conn.execute('PRAGMA busy_timeout').fetchone()[0] == database.BUSY_TIMEOUT_MS
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute("INSERT INTO cards (title, status, created_at, updated_at, owner_id) "
+                         "VALUES ('x', 'todo', 'now', 'now', 9999)")
+    finally:
+        conn.close()
+
+
+# --- 5. Atomic card updates -----------------------------------------------------
+
+def test_failed_status_change_rolls_back_field_edits(app, monkeypatch):
+    client = client_from(app)
+    token = login(client)
+    card = write(client, 'POST', '/api/cards', token, {'title': 'Original'}).json
+
+    def broken_place(*_args, **_kwargs):
+        raise sqlite3.OperationalError('simulated failure during move')
+
+    monkeypatch.setattr(card_repo, '_place', broken_place)
+    response = write(client, 'PUT', f"/api/cards/{card['id']}", token,
+                     {'title': 'Edited', 'status': 'done'})
+    assert response.status_code == 500
+    monkeypatch.undo()
+
+    stored = client.get(f"/api/cards/{card['id']}").json
+    assert stored['title'] == 'Original' and stored['status'] == 'todo'
+
+
+def test_moves_and_deletes_keep_positions_dense(app):
+    client = client_from(app)
+    token = login(client)
+    ids = [write(client, 'POST', '/api/cards', token, {'title': f'Card {n}'}).json['id'] for n in range(4)]
+    write(client, 'PATCH', f'/api/cards/{ids[3]}', token, {'position': 0})
+    write(client, 'PUT', f'/api/cards/{ids[0]}', token, {'status': 'done'})
+    assert write(client, 'DELETE', f'/api/cards/{ids[1]}', token).status_code == 204
+
+    board = client.get('/api/cards').json
+    todo = sorted((c for c in board if c['status'] == 'todo'), key=lambda c: c['position'])
+    assert [c['id'] for c in todo] == [ids[3], ids[2]]
+    assert [c['position'] for c in todo] == [0, 1]
+    assert [(c['id'], c['position']) for c in board if c['status'] == 'done'] == [(ids[0], 0)]
+    assert write(client, 'DELETE', '/api/cards/9999', token).status_code == 404
+    assert write(client, 'PATCH', '/api/cards/9999', token, {'position': 0}).status_code == 404
+
+
+# --- 6. Concurrent card creation ------------------------------------------------
+
+def test_concurrent_creates_get_unique_positions(app):
+    path = app.config['DATABASE_PATH']
+    errors = []
+
+    def worker(worker_id):
+        conn = database.connect(path)
+        try:
+            for n in range(15):
+                card_repo.create_card(conn, title=f'w{worker_id}-{n}')
+        except Exception as exc:  # surfaced by the assertion below
+            errors.append(exc)
+        finally:
+            conn.close()
+
+    threads = [threading.Thread(target=worker, args=(i,)) for i in range(4)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+
+    assert not errors
+    conn = database.connect(path)
+    positions = [row[0] for row in conn.execute("SELECT position FROM cards WHERE status = 'todo' ORDER BY position")]
+    conn.close()
+    assert positions == list(range(60))

@@ -725,3 +725,80 @@ body {
   border: 1px solid var(--border);
   border-radius: 8px;
 }
+
+/* Activity log viewer */
+.modal.modal-wide { max-width: 760px; }
+.activity-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.activity-header h2 { margin: 0; }
+.activity-filters { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
+.activity-filters .search-input { flex: 1; min-width: 160px; }
+.modal p.activity-status { font-size: 0.8rem; margin: 0 0 8px; }
+.activity-list {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 60vh;
+  overflow-y: auto;
+}
+.activity-item {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--input-bg);
+  font-size: 0.86rem;
+}
+.activity-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 2px; }
+.activity-time { color: var(--text-muted); font-size: 0.78rem; font-variant-numeric: tabular-nums; }
+.activity-user { font-weight: 600; }
+.activity-via {
+  font-size: 0.7rem;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: var(--badge-bg);
+  color: var(--badge-text);
+}
+.activity-via.is-api { background: var(--badge-cat-bg); color: var(--badge-cat-text); }
+.activity-what { overflow-wrap: anywhere; }
+.activity-action { color: var(--text-muted); }
+.activity-subject { font-weight: 600; }
+.activity-changes {
+  list-style: none;
+  margin: 4px 0 0;
+  padding: 0 0 0 10px;
+  border-left: 2px solid var(--border);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+.activity-field { color: var(--text-muted); }
+.activity-old { text-decoration: line-through; color: var(--text-muted); }
+.activity-new { color: var(--text); }
+
+/* User management: username and details on top, actions underneath. */
+.category-item.user-item { flex-direction: column; align-items: stretch; gap: 8px; }
+.user-item .user-info { flex: none; }
+.user-item .category-actions { flex-wrap: wrap; flex-shrink: 1; }
+
+/* One-time display of a newly created API key */
+.api-key-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--primary);
+  border-radius: 8px;
+  background: var(--today-bg);
+}
+.api-key-row { display: flex; gap: 6px; }
+.api-key-value {
+  flex: 1;
+  min-width: 0;
+  font: 0.8rem ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--input-bg);
+  color: var(--text);
+}

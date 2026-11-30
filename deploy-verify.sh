@@ -1,38 +1,54 @@
 #!/usr/bin/env bash
-# End-to-end check of the running kanban deployment.
+# End-to-end check of a running kanban deployment.
+#
+# Usage:   ./deploy-verify.sh [BASE_URL]        (default http://127.0.0.1:8080)
+#
+# Signs in as $KANBAN_USER (default admin). The password is read from
+# $KANBAN_PASSWORD or prompted for; it is never read from a file on disk and
+# never appears on a command line. Creates one test card, moves it, and
+# deletes it again, so the board is left as it was found.
 set -u
-cd /srv/ai-workspace/projects/kanban-docker
-B=http://127.0.0.1:8080
-PW=$(awk '/^password:/{print $2}' admin-credentials.txt)
+B=${1:-http://127.0.0.1:8080}
+export KANBAN_USER=${KANBAN_USER:-admin}
+if [ -z "${KANBAN_PASSWORD:-}" ]; then
+  read -r -s -p "Password for $KANBAN_USER: " KANBAN_PASSWORD; echo
+fi
+export KANBAN_PASSWORD
 CJ=$(mktemp)
 trap 'rm -f "$CJ"' EXIT
 
-echo "GET /login (public):            $(curl -s -o /dev/null -w '%{http_code}' $B/login)"
+count() { python3 -c 'import sys,json; print(len(json.load(sys.stdin)), "cards")'; }
 
-CSRF=$(curl -s -c "$CJ" $B/api/auth/csrf | python3 -c 'import sys,json; print(json.load(sys.stdin)["csrf_token"])')
-echo "GET /api/auth/csrf:             ok (${CSRF:0:8}...)"
+echo "GET /login (public):              $(curl -s -o /dev/null -w '%{http_code}' "$B/login")"
 
-echo "GET /api/cards (unauthenticated): $(curl -s -o /dev/null -w '%{http_code}' $B/api/cards)"
+CSRF=$(curl -s -c "$CJ" "$B/api/auth/csrf" | python3 -c 'import sys,json; print(json.load(sys.stdin)["csrf_token"])')
+echo "GET /api/auth/csrf:               ok (${CSRF:0:8}...)"
 
-# Login clears the session and returns a fresh CSRF token; capture it for the
-# subsequent mutating calls (the pre-login token is no longer valid).
-LOGIN_RESP=$(curl -s -b "$CJ" -c "$CJ" \
-  -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
-  -d "{\"username\":\"admin\",\"password\":\"$PW\"}" $B/api/auth/login)
-echo "POST /api/auth/login:           $(echo "$LOGIN_RESP" | python3 -c 'import sys,json; print("ok" if json.load(sys.stdin).get("csrf_token") else "FAIL")')"
-CSRF=$(echo "$LOGIN_RESP" | python3 -c 'import sys,json; print(json.load(sys.stdin)["csrf_token"])')
+echo "GET /api/cards (unauthenticated): $(curl -s -o /dev/null -w '%{http_code}' "$B/api/cards")"
 
-echo "GET /api/cards (empty board):   $(curl -s -b "$CJ" $B/api/cards)"
+# The login body goes in on stdin, so the password is not visible in `ps`.
+# Login clears the session and returns a fresh CSRF token; use that one for
+# the mutating calls below (the pre-login token is no longer valid).
+LOGIN_RESP=$(python3 -c 'import json,os; print(json.dumps({"username": os.environ["KANBAN_USER"], "password": os.environ["KANBAN_PASSWORD"]}))' |
+  curl -s -b "$CJ" -c "$CJ" -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' -d @- "$B/api/auth/login")
+CSRF=$(echo "$LOGIN_RESP" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("csrf_token", ""))' 2>/dev/null)
+if [ -z "$CSRF" ]; then
+  echo "POST /api/auth/login:             FAIL $LOGIN_RESP"
+  exit 1
+fi
+echo "POST /api/auth/login:             ok"
+
+echo "GET /api/cards (before):          $(curl -s -b "$CJ" "$B/api/cards" | count)"
 
 RESP=$(curl -s -b "$CJ" -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' \
-  -d '{"title":"Docker deployment check","description":"Created to verify the containerized deployment end-to-end."}' \
-  $B/api/cards)
+  -d '{"title":"Deployment check","description":"Created by deploy-verify.sh; deleted again immediately."}' \
+  "$B/api/cards")
 ID=$(echo "$RESP" | python3 -c 'import sys,json; print(json.load(sys.stdin)["id"])')
-echo "POST /api/cards:                created id=$ID"
+echo "POST /api/cards:                  created id=$ID"
 
-echo "PATCH /api/cards/$ID (move):    $(curl -s -b "$CJ" -X PATCH -H "X-CSRF-Token: $CSRF" \
-  -H 'Content-Type: application/json' -d '{"status":"in_progress"}' $B/api/cards/$ID | \
-  python3 -c 'import sys,json; d=json.load(sys.stdin); print(d["status"])')"
+echo "PATCH /api/cards/$ID (move):      $(curl -s -b "$CJ" -X PATCH -H "X-CSRF-Token: $CSRF" \
+  -H 'Content-Type: application/json' -d '{"status":"in_progress"}' "$B/api/cards/$ID" |
+  python3 -c 'import sys,json; print(json.load(sys.stdin)["status"])')"
 
-echo "DELETE /api/cards/$ID:          $(curl -s -o /dev/null -w '%{http_code}' -b "$CJ" -X DELETE -H "X-CSRF-Token: $CSRF" $B/api/cards/$ID)"
-echo "GET /api/cards (after delete):  $(curl -s -b "$CJ" $B/api/cards)"
+echo "DELETE /api/cards/$ID:            $(curl -s -o /dev/null -w '%{http_code}' -b "$CJ" -X DELETE -H "X-CSRF-Token: $CSRF" "$B/api/cards/$ID")"
+echo "GET /api/cards (after):           $(curl -s -b "$CJ" "$B/api/cards" | count)"

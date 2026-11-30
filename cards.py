@@ -164,6 +164,44 @@ def _validate_status(status: Any) -> str:
 # ---------------------------------------------------------------------------
 # CRUD
 # ---------------------------------------------------------------------------
+#
+# Every write runs in a single BEGIN IMMEDIATE transaction. IMMEDIATE takes
+# the database write lock up front, so reads that decide positions (column
+# length, current order) cannot be invalidated by another gunicorn worker
+# before this transaction commits.
+
+def _begin(conn: sqlite3.Connection) -> None:
+    conn.execute("BEGIN IMMEDIATE")
+
+
+def _current_status(conn: sqlite3.Connection, card_id: int) -> Optional[str]:
+    row = conn.execute("SELECT status FROM cards WHERE id = ?", (card_id,)).fetchone()
+    return row["status"] if row else None
+
+
+def _place(
+    conn: sqlite3.Connection,
+    card_id: int,
+    from_status: str,
+    to_status: str,
+    position: int,
+) -> None:
+    """Put a card at `position` in `to_status` and renumber affected columns.
+
+    Source and target columns are renumbered densely (0..n). Does not commit:
+    callers run it inside their own transaction.
+    """
+    for column_status in sorted({from_status, to_status}):
+        ids = [cid for cid in _column_ids(conn, column_status) if cid != card_id]
+        if column_status == to_status:
+            ids.insert(max(0, min(position, len(ids))), card_id)
+        for index, cid in enumerate(ids):
+            conn.execute("UPDATE cards SET position = ? WHERE id = ?", (index, cid))
+    conn.execute(
+        "UPDATE cards SET status = ?, updated_at = ? WHERE id = ?",
+        (to_status, utcnow_iso(), card_id),
+    )
+
 
 def create_card(
     conn: sqlite3.Connection,
@@ -186,9 +224,12 @@ def create_card(
     clean_due_date = _validate_due_date(due_date)
     clean_owner = _validate_owner(conn, owner)
     now = utcnow_iso()
-    position = _next_position(conn, clean_status)
 
     try:
+        _begin(conn)
+        # Read the append position under the write lock, so two cards created
+        # at the same moment cannot be given the same position.
+        position = _next_position(conn, clean_status)
         cursor = conn.execute(
             """
             INSERT INTO cards
@@ -212,7 +253,7 @@ def create_card(
             ),
         )
         conn.commit()
-    except sqlite3.Error:
+    except Exception:
         conn.rollback()
         raise
 
@@ -223,7 +264,8 @@ def update_card(conn: sqlite3.Connection, card_id: int, payload: dict) -> Option
     """Update card fields. Only keys present in `payload` are applied.
 
     Moving between columns is handled by move_card (PATCH); if `status`
-    changes here, the card is appended to the end of the new column.
+    changes here, the card is appended to the end of the new column. The
+    field update and the column move commit together or not at all.
     """
     card = get_card(conn, card_id)
     if card is None:
@@ -253,13 +295,20 @@ def update_card(conn: sqlite3.Connection, card_id: int, payload: dict) -> Option
         _validate_due_date(payload["due_date"]) if "due_date" in payload else card["due_date"]
     )
     new_status = (
-        _validate_status(payload["status"]) if "status" in payload else card["status"]
+        _validate_status(payload["status"]) if "status" in payload else None
     )
     new_owner = (
         _validate_owner(conn, payload["owner"]) if "owner" in payload else card["owner_id"]
     )
 
     try:
+        _begin(conn)
+        # Re-read the status under the write lock: another request may have
+        # moved (or deleted) the card since it was read above.
+        current_status = _current_status(conn, card_id)
+        if current_status is None:
+            conn.rollback()
+            return None
         conn.execute(
             """
             UPDATE cards
@@ -279,15 +328,14 @@ def update_card(conn: sqlite3.Connection, card_id: int, payload: dict) -> Option
                 card_id,
             ),
         )
+        if new_status is not None and new_status != current_status:
+            # The card is not in the new column yet, so the column length is
+            # the append index.
+            _place(conn, card_id, current_status, new_status, _next_position(conn, new_status))
         conn.commit()
-    except sqlite3.Error:
+    except Exception:
         conn.rollback()
         raise
-
-    if new_status != card["status"]:
-        # The card is not in the new column yet, so the column length is the
-        # append index; move_card renumbers both columns in one transaction.
-        move_card(conn, card_id, new_status, _next_position(conn, new_status))
 
     return get_card(conn, card_id)
 
@@ -304,35 +352,19 @@ def move_card(
     Source and target columns are renumbered densely (0..n) inside a single
     transaction, so ordering survives refreshes and application restarts.
     """
-    card = get_card(conn, card_id)
-    if card is None:
-        return None
-
-    if status is None:
-        status = card["status"]
-    clean_status = _validate_status(status)
+    clean_status = None if status is None else _validate_status(status)
     if isinstance(position, bool) or not isinstance(position, int) or position < 0:
         raise CardValidationError("position must be a non-negative integer.")
 
-    affected_columns = sorted({card["status"], clean_status})
-
-    new_orders = {}
-    for column_status in affected_columns:
-        ids = [cid for cid in _column_ids(conn, column_status) if cid != card_id]
-        if column_status == clean_status:
-            ids.insert(max(0, min(position, len(ids))), card_id)
-        new_orders[column_status] = ids
-
     try:
-        for column_status, ids in new_orders.items():
-            for index, cid in enumerate(ids):
-                conn.execute("UPDATE cards SET position = ? WHERE id = ?", (index, cid))
-        conn.execute(
-            "UPDATE cards SET status = ?, updated_at = ? WHERE id = ?",
-            (clean_status, utcnow_iso(), card_id),
-        )
+        _begin(conn)
+        current_status = _current_status(conn, card_id)
+        if current_status is None:
+            conn.rollback()
+            return None
+        _place(conn, card_id, current_status, clean_status or current_status, position)
         conn.commit()
-    except sqlite3.Error:
+    except Exception:
         conn.rollback()
         raise
 
@@ -341,17 +373,17 @@ def move_card(
 
 def delete_card(conn: sqlite3.Connection, card_id: int) -> bool:
     """Delete a card and renumber its column. Returns False if not found."""
-    card = get_card(conn, card_id)
-    if card is None:
-        return False
-
     try:
+        _begin(conn)
+        status = _current_status(conn, card_id)
+        if status is None:
+            conn.rollback()
+            return False
         conn.execute("DELETE FROM cards WHERE id = ?", (card_id,))
-        ids = _column_ids(conn, card["status"])
-        for index, cid in enumerate(ids):
+        for index, cid in enumerate(_column_ids(conn, status)):
             conn.execute("UPDATE cards SET position = ? WHERE id = ?", (index, cid))
         conn.commit()
-    except sqlite3.Error:
+    except Exception:
         conn.rollback()
         raise
     return True

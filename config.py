@@ -30,6 +30,10 @@ DEBUG = _env_bool("DEBUG")
 SECRET_KEY = os.getenv("SECRET_KEY", "")
 SESSION_COOKIE_SECURE = _env_bool("SESSION_COOKIE_SECURE")
 DATABASE_PATH = Path(os.getenv("DATABASE_PATH") or BASE_DIR / "data" / "kanban.db")
+# Activity log (see activity.py). Empty path -> activity.log next to the database.
+ACTIVITY_LOG_PATH = os.getenv("ACTIVITY_LOG_PATH", "")
+# Cap for activity.log plus its one rotated copy, together.
+ACTIVITY_LOG_MAX_BYTES = int(os.getenv("ACTIVITY_LOG_MAX_BYTES", str(20 * 1024 * 1024)))
 
 # Field limits shared by the API layer and the repository.
 TITLE_MAX_LENGTH = 200

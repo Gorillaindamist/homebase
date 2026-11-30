@@ -1,0 +1,182 @@
+# Testing
+
+How this project is tested, and what a change needs before it's deployed.
+There are three layers:
+
+1. **Automated tests** (`tests/`, pytest). They run in seconds, need no
+   network, and must pass before every deploy.
+2. **Deployment checks** against the running container on `ai-sandbox`, after
+   each deploy.
+3. **Manual browser checks** for anything visual, done by Spencer on the
+   sandbox.
+
+---
+
+## 1. Automated tests
+
+### Running them
+
+```bash
+cd ~/git/testground/Kanbanapp
+.venv/bin/python -m pytest -q                          # everything (48 tests, ~7 s)
+.venv/bin/python -m pytest -q tests/test_activity.py   # one file
+.venv/bin/python -m pytest -q -k reset                 # tests whose name matches
+```
+
+All tests must pass before a deploy. A failing test is never skipped or
+deleted to get a deploy through. Fix the code, or fix the test if the test was
+wrong, and say which it was.
+
+### What's covered
+
+| File | Tests | Covers |
+|---|---|---|
+| `test_auth.py` | 15 | Sign-in and CSRF, admin vs user permissions, last-admin protection, session invalidation on password/role changes, profile edits, schema migrations from older databases, card owners, `/api/users/active` |
+| `test_api_key.py` | 6 | Bearer-key auth without CSRF, only the hash stored, revoked and invalid keys rejected, role limits for user keys, `last_used` updated on writes only, the key CLI commands |
+| `test_api_key_reset.py` | 5 | User Mgmt key reset: all old keys revoked, the new key works and is attributed correctly, the token is never stored or logged, admin-only, CSRF required from the browser |
+| `test_hardening.py` | 10 | Login throttling (per username, per IP, expiry, pruning), SQLite WAL and foreign keys, atomic edits, dense card positions, concurrent creates |
+| `test_activity.py` | 12 | Activity log attribution (browser vs each API key), old → new diffs, the 20 MB cap and rotation, four processes writing at once, write failures not blocking changes, the `/api/activity` endpoint, reading backwards across rotated files |
+
+### How the tests are written
+
+Follow these patterns in new tests:
+
+- **Every test gets a fresh, throwaway database.** The `app` fixture calls
+  `create_app(tmp_path / 'test.db')`, sets a test `SECRET_KEY`, and creates the
+  first admin through the real `create-admin` CLI command. The activity log
+  lands in the same temporary folder. Tests never touch `data/`, the
+  sandbox, or the network.
+- **Test through the HTTP API, the way clients use it.** Use Flask's test
+  client (`app.test_client()`) and check status codes and JSON bodies. Call
+  internal functions directly only for things with no endpoint, such as the
+  log rotation or the backwards file reader.
+- **Cover both ways of signing in** when a feature is reachable from both:
+  a browser session (log in, then send `X-CSRF-Token`) and an API key
+  (`Authorization: Bearer kb_...`, no CSRF).
+- **Test the permission boundary, not just the happy path.** For each admin
+  feature, check that a regular user (or user key) gets 403, and that the
+  refused request changed nothing.
+- **Check attribution.** Anything an AI can do should have a test showing
+  the change is recorded against the account that made it.
+- **Assert the security properties directly.** For example: the full
+  API key never appears in the database or the activity log; a revoked key
+  gets 401; a bad request returns JSON, not a stack trace.
+- **Test concurrency for anything shared between workers.** Production runs
+  two gunicorn workers. Code that writes shared state (positions, the log file)
+  gets a test with several threads or processes writing at once.
+- **Test migrations against an old-schema database.** When `database.py`
+  gains a column or table, add a test that builds the previous schema, runs
+  `create_app` on it, and checks that the existing data survived.
+- **Make each assertion able to fail.** Avoid checks that pass whatever the
+  code does, such as `assert x or len(y) <= 4`. Before relying on a new test,
+  make sure it would catch the bug it's meant to catch.
+
+### Adding a feature: test checklist
+
+- [ ] Happy path through the API, including the response status and body.
+- [ ] Invalid input returns 400 with a useful `error`.
+- [ ] Unknown ids return 404.
+- [ ] Permissions: the right roles get 403, and the refused request changed nothing.
+- [ ] Browser path needs CSRF; API-key path doesn't.
+- [ ] Activity log entry recorded, if the feature changes cards, categories or keys.
+- [ ] Concurrency, if it writes shared state.
+- [ ] Migration test, if the schema changed.
+- [ ] Docs updated: `readme.md` (API list, configuration), `AI-API.md` if
+      AIs can use it, `deployment.md` if operations change.
+
+---
+
+## 2. Deployment checks (`ai-sandbox`)
+
+Deploy with the rsync + `docker compose build` + `docker compose up -d` steps
+in `deployment.md` → "Update / redeploy". That keeps the data volume, so
+accounts, API keys and the activity log survive. Then run these checks:
+
+```bash
+# 1. Container is healthy
+ssh ai-sandbox 'docker ps --filter name=kanbanapp --format "{{.Status}}"'   # "Up ... (healthy)"
+
+# 2. AI keys survived and still work (expect 200 for each)
+set -a; . ~/.config/kanban/keys.env; set +a
+for v in KANBAN_CLAUDE_KEY KANBAN_LOCAL_AI_KEY; do
+  echo "$v: $(curl -s -o /dev/null -w '%{http_code}' "$KANBAN_URL/api/workflow" -H "Authorization: Bearer ${!v}")"
+done
+
+# 3. Admin-only endpoints still refuse AI keys (expect 403)
+curl -s -o /dev/null -w '%{http_code}\n' "$KANBAN_URL/api/activity" -H "Authorization: Bearer $KANBAN_CLAUDE_KEY"
+
+# 4. Keys present on the server
+ssh ai-sandbox 'docker exec kanbanapp flask --app app:create_app list-api-keys'
+```
+
+Add a check like step 3 for any new endpoint whose permissions matter.
+
+**Full smoke test (needs the admin password, so a person runs it):**
+`./deploy-verify.sh http://192.168.1.218:8080` signs in, creates a card,
+moves it, deletes it, and leaves the board as it found it.
+
+**MCP end to end:** to confirm the whole AI path (launcher → MCP server → API
+→ activity log), call a tool through the launcher and check the log:
+
+```bash
+(printf '%s\n' \
+  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"check","version":"0"}}}' \
+  '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
+  '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"kanban_ping","arguments":{}}}'; sleep 5) \
+  | ~/mcp/kanban/run.sh claude 2>/dev/null | grep '"id":2'
+```
+
+Keep stdin open (the `sleep`): the server exits as soon as its input closes,
+before it answers. Reads don't show in `list-api-keys` "last used", which only
+changes on writes.
+
+### Rules for testing against the sandbox
+
+- An AI tests only with its own key (`claude` or `local-ai`), never with the
+  admin login.
+- Don't create throwaway cards when an existing test card will do. The
+  "Key check (claude)" and "Key check (local-ai)" cards exist for this. User
+  keys can't delete cards, so every new test card stays until an admin
+  removes it.
+- Never print a full API key. Compare keys inside the shell, or show only
+  the prefix (`kb_tVbJ2ir…`).
+- Take a backup (`./backup.sh` on the box) before a deploy that changes the
+  database schema.
+
+---
+
+## 3. Manual browser checks
+
+Automated tests don't cover the frontend JavaScript or the layout. After a UI
+change, check on the sandbox:
+
+- [ ] The feature works as an **admin**, and admin-only items (Categories,
+      User Mgmt, Activity Log) are hidden for a **regular user**.
+- [ ] **Light and dark mode** both look right (the toggle is in the header).
+- [ ] A **narrow window** or phone: nothing is cut off, and buttons wrap.
+- [ ] **Keyboard:** dialogs close with Escape, and focus returns to where it
+      was.
+- [ ] Changes **survive a page refresh** (the data really reached the server).
+- [ ] The browser **console** shows no errors.
+- [ ] Text with HTML in it (for example a card titled `<b>x</b>`) shows as
+      plain text, not markup.
+
+A plain reload picks up new CSS and JS, because the app sends
+`Cache-Control: no-store`.
+
+---
+
+## Known gaps
+
+- **No automated frontend tests.** The JavaScript is checked only by hand.
+  Playwright would cover it, but this WSL machine lacks the system libraries
+  for its browser, so it would need `sudo apt` or a container.
+- **Card validation, categories and search** have no dedicated test files.
+  The version 1 checks (44 API checks) aren't in `tests/`. Validation is
+  partly covered through other tests; a `test_cards.py` would close this.
+- **The `app` fixture is copied into each test file.** Moving it and the
+  `bearer`/`make_key` helpers into `tests/conftest.py` would remove the
+  duplication.
+- **pytest is installed in the production image** (it's in
+  `requirements.txt`). Splitting it into a dev requirements file is on the
+  outstanding list in the readme.

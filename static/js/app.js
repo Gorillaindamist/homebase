@@ -286,7 +286,9 @@ async function boot() {
     const admin = identity.user.role === 'admin';
     document.getElementById('categories-button').hidden = !admin;
     document.getElementById('menu-users').hidden = !admin;
+    document.getElementById('menu-activity').hidden = !admin;
     Kanban.users.wire();
+    Kanban.activity.wire();
     Kanban.profile.wire();
     const [workflows, cards, categories, users] = await Promise.all([
       Kanban.api.getWorkflow(),

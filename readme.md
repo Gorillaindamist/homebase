@@ -22,6 +22,72 @@ Since then: card **search** (by title or description) was added to the header ba
 
 The Definition of Done checklist at the bottom of this document is fully satisfied.
 
+Since version 1: sign-in with admin and user roles, card owners, API keys for
+AIs and scripts, an activity log with an in-app viewer, and the hardening
+below. The automated test suite (48 tests) and how to run and extend it are
+described in [TESTING.md](TESTING.md).
+
+## Changes on 2026-11-29
+
+Hardening pass done with Claude Code. Everything below is deployed to the
+`ai-sandbox` test box (192.168.1.218:8080) and passes the test suite
+(31 tests, 10 new in `tests/test_hardening.py`). Committed on branch
+`f/newcode` together with the 2026-11-30 work.
+
+**Code changes**
+
+| Area | File | Change |
+|---|---|---|
+| Login throttling | `auth.py`, `database.py` | New `login_failures` table. 5 failed sign-ins per username per client IP, or 20 per IP, within 15 minutes → HTTP 429 with `Retry-After`. A successful sign-in clears that username's failures. |
+| SQLite settings | `database.py` | WAL journal mode, 5 s busy timeout, foreign keys enforced on every connection. |
+| Atomic card edits | `cards.py` | Editing fields and changing a card's column in one `PUT` now commit together or not at all (previously two separate commits). |
+| Position race | `cards.py` | Create, move and delete run under `BEGIN IMMEDIATE`, so two cards created at once can no longer get the same position. |
+
+**Scripts and docs**
+
+- `backup.sh` (new): WAL-safe online backup via SQLite's backup API, with an integrity check. Saves `backups/kanban-auto-<timestamp>.db` and keeps the newest 14. Manual backups are never pruned.
+- `deploy-verify.sh`: no longer reads `admin-credentials.txt` or a hardcoded path. It takes the password from `$KANBAN_PASSWORD` (or prompts), accepts the base URL as an argument, and sends the password on stdin.
+- `deployment.md`: the backup section uses `backup.sh` (a plain `docker cp` is unsafe in WAL mode); the restore step now removes `kanban.db-wal` / `-shm`; the rate-limiting note is updated.
+
+**Test box (`ai-sandbox`)**
+
+- Rebuilt and redeployed twice. Data preserved (3 cards, 5 users). Pre-deploy backups are in `backups/`.
+- New regular-user (non-admin) accounts for AI agents: `claude` and `local-ai`, each with its own API key. Both are tested: their actions are attributed to them, and deletes or category/account management return 403.
+- Keys are stored on the WSL machine in `~/.config/kanban/keys.env` (mode 600), with a `README.md` there telling AIs which key is theirs.
+
+## Changes on 2026-11-30 (deployed to ai-sandbox, committed on `f/newcode`)
+
+| Area | File | Change |
+|---|---|---|
+| Activity log | `activity.py`, `routes/cards.py`, `routes/categories.py` | Every card and category change is appended to `activity.log` as JSON: who, browser or which API key, and old → new values. Capped at 20 MB (two rotating 10 MB files), safe across gunicorn workers. See [Activity log](#activity-log). |
+| Activity viewer | `routes/activity.py`, `static/js/activity.js` | **Activity Log** in the profile menu (admins): the 500 most recent changes, with a user filter and search. `GET /api/activity`. |
+| API key reset | `auth.py`, `static/js/users.js` | **Reset API key** / **Create API key** in User Mgmt replaces a user's keys with one new key, shown once with a Copy button. `POST /api/users/<id>/api-key`. Logged as `apikey.reset` (prefixes only). |
+| User Mgmt layout | `static/js/users.js`, `styles.css` | Each user's name and details sit above the action buttons, which wrap instead of cutting the name off. Each user also shows their API key status. |
+| Key lookup | `auth.py` | API-key requests carry the key's name, so the log can tell AIs apart. |
+
+Outside this repo: the old admin key `ai-assistant` was revoked; the MCP
+server got a launcher (`~/mcp/kanban/run.sh claude|local-ai`) so client
+configs hold no keys; Qwen runs it as `local-ai` and Claude Code as `claude`.
+Tests: 48 passing (17 new in `tests/test_activity.py` and
+`tests/test_api_key_reset.py`).
+
+## Outstanding items
+
+1. ~~Revoke the old admin API key `ai-assistant`.~~ Done 2026-11-30: Qwen was switched to `local-ai`, the key was revoked (it now gets 401), and `api-key.txt` on the box was deleted.
+2. **Delete the two test cards** "Key check (claude)" and "Key check (local-ai)" as an admin in the UI.
+3. ~~Delete `admin-credentials.txt` on the box.~~ Not needed: `ai-sandbox` is a test box, and keeping the generated admin password there is accepted (decided 2026-11-30).
+4. **Install the nightly backup cron job** (the line is in `deployment.md` → "Back up the data").
+5. **The login throttle can't see real client IPs.** Rootless Docker on the box (`--port-driver=builtin`) makes every client appear as `172.18.0.1`, so the per-IP limits apply to everyone together: 5 bad passwords lock that username out for everyone, and 20 failures in total block all sign-ins, for 15 minutes. Fix it with the HTTPS reverse proxy plus `ProxyFix`, or by switching rootless Docker to `--port-driver=slirp4netns`.
+6. **MCP server updates** (`~/mcp/kanban/server.py`):
+   - Done 2026-11-30: launcher `~/mcp/kanban/run.sh claude|local-ai` loads `keys.env` and passes only that AI's key, so neither Qwen's nor Claude Code's config holds a key copy. Qwen runs it as `local-ai`, and Claude Code has it registered (user scope) as `claude`.
+   - Still to do:
+   - An `owner` parameter (default: Spencer) and a `kanban_list_users` tool. MCP-created cards are currently owned by the AI account.
+   - Allow clearing fields (empty arguments are currently skipped).
+   - Remove `kanban_delete_card`, which always returns 403 with user-level keys.
+7. **Remaining review items, not yet done:** (the activity log was added on 2026-11-30, see [Activity log](#activity-log)); unique API key names (`revoke-api-key NAME` deletes every key with that name); static-asset caching; login timing that reveals whether a username exists; pinned dependencies; `pytest` in the production image.
+8. **Before HTTPS goes live:** bind the container to `127.0.0.1`, add `ProxyFix`, set `SESSION_COOKIE_SECURE=true`, add HSTS and a Content-Security-Policy, and restrict port 8080 to the MCP server's host.
+9. **Housekeeping:** ~~commit the 2026-11-29 and 2026-11-30 work~~ (done on `f/newcode`; merge it when ready); remove the duplicate root `Dockerfile` on the box; the box's database has an unused `app_settings` table.
+
 ---
 
 # Tech Stack
@@ -338,6 +404,10 @@ For an initial personal application, SQLite is acceptable.
 
 The database schema should be designed cleanly enough that migrating to PostgreSQL later would be reasonable.
 
+The implementation uses SQLite (`data/kanban.db`, or `/app/data/kanban.db` on
+the Docker volume). The [activity log](#activity-log) is a separate file,
+`activity.log`, in the same folder.
+
 ---
 
 # Suggested Data Model
@@ -499,17 +569,34 @@ PATCH  /api/cards/<id>        move a card (status and/or position)
 DELETE /api/cards/<id>        delete a card
 
 GET    /api/categories        all categories, each with its card count
-POST   /api/categories        create a category ("name": "Work")
-PUT    /api/categories/<id>   rename a category ("name": "Career")
-DELETE /api/categories/<id>   delete a category (clears it from cards)
+POST   /api/categories        create a category ("name": "Work")           admin
+PUT    /api/categories/<id>   rename a category ("name": "Career")         admin
+DELETE /api/categories/<id>   delete a category (clears it from cards)     admin
+
+GET    /api/auth/csrf         CSRF token for browser requests              public
+POST   /api/auth/login        sign in (throttled, see below)               public
+POST   /api/auth/logout       sign out
+GET    /api/auth/me           the signed-in user and a fresh CSRF token
+PATCH  /api/auth/me           change your own name and email
+
+GET    /api/users             all accounts, with API key status            admin
+POST   /api/users             create an account                            admin
+PATCH  /api/users/<id>        role, active, password, name, email          admin
+POST   /api/users/<id>/api-key  replace the user's API keys with a new one admin
+GET    /api/users/active      id/username/name of active users (owner picker)
+
+GET    /api/activity          recent activity, newest first (?limit=1-1000) admin
 ```
+
+`DELETE /api/cards/<id>` is admin-only too. Every `/api/` route except
+`/api/auth/csrf` and `/api/auth/login` needs a signed-in session or an API key.
 
 Success responses:
 
 ```text
 GET    /api/cards             200 - list of card objects
 GET    /api/cards/<id>        200 - card object
-POST   /api/cards             200 - the created card
+POST   /api/cards             201 - the created card
 PUT    /api/cards/<id>        200 - the updated card
 PATCH  /api/cards/<id>        200 - the moved card
 DELETE /api/cards/<id>        204 - no body
@@ -524,8 +611,11 @@ Error responses are always JSON with the message under an `error` key:
 
 ```text
 400 - invalid or missing input (the field name is included in the message)
+401 - not signed in, or an invalid API key
+403 - admin-only action, or a missing/invalid CSRF token on a browser request
 404 - unknown card id or unknown route
 405 - unsupported method
+429 - too many failed sign-ins (with a Retry-After header)
 ```
 
 Card object:
@@ -541,6 +631,10 @@ Card object:
   "category": "Work",
   "start_date": null,
   "due_date": null,
+  "owner_id": 1,
+  "owner_name": "admin",
+  "created_by": 1,
+  "creator_name": "admin",
   "created_at": "2026-08-27T10:00:00Z",
   "updated_at": "2026-08-27T12:30:00Z"
 }
@@ -578,8 +672,12 @@ The POST response omits `card_count` (it is 0 by definition). Category names fol
 
 The same API can be driven by machines (scripts, AI agents) with an API key
 instead of a browser session — no CSRF token required. Create, list, and
-revoke keys with `flask --app app:create_app create-api-key|list-api-keys|revoke-api-key`.
-Full reference, including curl examples and an MCP server wrapper: see
+revoke keys with `flask --app app:create_app create-api-key|list-api-keys|revoke-api-key`,
+or, as an admin, with **Create API key** / **Reset API key** in User Mgmt (the
+new key is shown once). Each AI has its own regular-user account and key, so
+its changes are attributed to it. The MCP server is started per AI through
+`~/mcp/kanban/run.sh claude|local-ai`, which reads the key from
+`~/.config/kanban/keys.env`. Full reference, including curl examples and an MCP server wrapper: see
 [AI-API.md](AI-API.md).
 
 ---
@@ -640,8 +738,9 @@ before relying on them. Schema migration runs automatically on startup.
    user database is empty; thereafter, administrators manage accounts in the
    application. Do not put passwords on the command line.
 3. Start the app and sign in. The last active administrator cannot be
-   deactivated or demoted. An administrator can reset another user's password
-   from the Users screen.
+   deactivated or demoted. From **User Mgmt** in the profile menu, an
+   administrator can create accounts, change roles, deactivate accounts, reset
+   passwords, and create or reset API keys.
 
 ### Admin accounts in test deployments
 
@@ -652,19 +751,21 @@ that reuse the database preserve its existing accounts and passwords. If a
 test deployment uses a fresh database, create a new Admin for that database;
 don't assume credentials from another deployment will work.
 
-The current `ai-sandbox` test deployment uses a separate database and a
-generated Admin password, stored in `admin-credentials.txt` inside that
-deployment's directory with restricted permissions. This file is specific to
-that deployment, is not part of the application, and must not be committed.
-Other deployments should manage their own credentials securely.
+The current `ai-sandbox` test deployment uses a separate database and its
+own generated Admin password, kept in `admin-credentials.txt` in the
+deployment folder on the box. That's accepted for this test box only; a
+production deployment should keep credentials and API keys in a password
+manager, not in files on the server. `deploy-verify.sh` takes the password
+from `$KANBAN_PASSWORD` or prompts for it.
 
 The default host is `0.0.0.0`, which listens on all network interfaces. Set
 `HOST=127.0.0.1` for local-only access. For network access use HTTPS through a
 properly configured production server/reverse proxy and set
 `SESSION_COOKIE_SECURE=true`. The development server is not intended
-for production. There is no built-in login rate limiting or account recovery;
-apply access restrictions and rate limiting at a trusted proxy before exposing
-the service to untrusted networks. Losing all administrator credentials
+for production. Sign-ins are throttled per client IP: 5 failures for one
+username, or 20 in total, within 15 minutes return HTTP 429 until the window
+passes. There is no self-service account recovery; apply access restrictions
+at a trusted proxy before exposing the service to untrusted networks. Losing all administrator credentials
 requires an offline database recovery procedure; protect backups accordingly.
 
 # Security
@@ -704,6 +805,41 @@ Unexpected API error
 
 Avoid excessive debug logging during normal operation.
 
+## Activity log
+
+Every successful change to a card or category is appended to `activity.log`
+(`activity.py`). Each line is one JSON object recording who made the change,
+how they connected (`browser`, or `api-key:<key name>` for AIs and scripts),
+the action, and the old and new value of each changed field. A card delete
+also saves the whole card, so it can be recreated. Reads, failed requests and
+updates that change nothing are not logged.
+
+```json
+{"ts": "2026-11-30T22:54:09Z", "user": "claude", "via": "api-key:claude", "action": "card.update", "card_id": 10, "title": "Key check (claude)", "changes": {"description": ["", "Activity log check via MCP, 2026-11-30"]}}
+```
+
+Actions: `card.create`, `card.update`, `card.move`, `card.delete`,
+`category.create`, `category.rename`, `category.delete`, and `apikey.reset`
+(an admin replaced a user's API key from User Mgmt; key prefixes only).
+
+- **Location:** next to the database (`/app/data/activity.log` in Docker, on
+  the data volume, so it survives redeploys). Override with `ACTIVITY_LOG_PATH`.
+- **Size cap:** `activity.log` plus one older copy, `activity.log.1`, at most
+  20 MB together (`ACTIVITY_LOG_MAX_BYTES`). Each file holds up to half of
+  that. When the live file fills up, it replaces `activity.log.1`, and the
+  oldest entries are dropped.
+- **Safe with several workers:** every write takes a file lock
+  (`activity.log.lock`), so gunicorn's worker processes don't interleave
+  entries or rotate twice.
+- **Never blocks a change:** if a log write fails, the change still goes
+  through, and the error is reported on the app log.
+- **Viewing it:** admins open **Activity Log** from the profile menu (under
+  User Mgmt) to see the 500 most recent changes, filter them by user, and
+  search them. The API is `GET /api/activity?limit=N` (admin only, newest
+  first, up to 1000).
+- **Reading the raw file:**
+  `ssh ai-sandbox 'docker exec kanbanapp tail -n 50 /app/data/activity.log'`
+
 ---
 
 # Configuration
@@ -726,13 +862,17 @@ Provide sensible development defaults.
 The implemented configuration is:
 
 ```text
-PORT           listen port                     default 8080
-HOST           bind address                    default 0.0.0.0
-DEBUG          Flask debug mode                default off
-DATABASE_PATH  SQLite database file            default data/kanban.db
+SECRET_KEY              signs sessions (required)       no default; 32+ random characters
+SESSION_COOKIE_SECURE   HTTPS-only session cookie       default off
+PORT                    listen port                     default 8080
+HOST                    bind address                    default 0.0.0.0
+DEBUG                   Flask debug mode                default off
+DATABASE_PATH           SQLite database file            default data/kanban.db
+ACTIVITY_LOG_PATH       activity log file               default activity.log next to the database
+ACTIVITY_LOG_MAX_BYTES  cap for the log + its rotated copy  default 20971520 (20 MB)
 ```
 
-A `.env` file in the project root is loaded if present (see `.env.example`), and real environment variables always take precedence. Every value has a working default, so no configuration is required to start the app.
+A `.env` file in the project root is loaded if present (see `.env.example`), and real environment variables always take precedence. Everything except `SECRET_KEY` has a working default; the app refuses to start without a real `SECRET_KEY`.
 
 ---
 
@@ -752,13 +892,17 @@ Run from a clean system:
 2. python3 -m venv .venv
 3. source .venv/bin/activate          (Windows: .venv\Scripts\activate)
 4. pip install -r requirements.txt
-5. python app.py
-6. Open http://localhost:8080 in a browser.
+5. cp .env.example .env, then set SECRET_KEY (see "User accounts and setup")
+6. flask --app app:create_app create-admin YOUR_USERNAME
+7. python app.py
+8. Open http://localhost:8080 in a browser and sign in.
 ```
 
 The database file (`data/kanban.db`) is created automatically on first start, so there is no separate database initialization step. The frontend is served by the same process, so there is no separate frontend server to start.
 
-To reset the board, stop the app and delete the database file.
+To reset the board, stop the app and delete the database file and `data/activity.log*`, then create a new admin (step 6).
+
+To run the tests: `.venv/bin/python -m pytest -q` (see [TESTING.md](TESTING.md)).
 
 The application should not depend on undocumented manual configuration.
 
@@ -912,20 +1056,16 @@ Version 1 is considered complete when all of the following work:
 
 Do not implement these unless the core application is complete.
 
-Potential future additions include:
+Potential future additions include (already built: user accounts,
+authentication, dark mode, categories as labels, search and owner filters, and
+an activity history):
 
 ```text
 Multiple boards
 Projects
 Custom workflow columns
-User accounts
-Authentication
 Card comments
 Attachments
-Labels
-Filters
-Dark mode
-Activity history
 Recurring tasks
 Subtasks
 Card dependencies

@@ -125,6 +125,8 @@ chmod 600 .env
 | `PORT` | App port (used by the dev server). In Docker the container listens on `8080` regardless. | `8080` |
 | `HOST` | Bind address (dev server). In Docker the container binds `0.0.0.0`. | `0.0.0.0` |
 | `DATABASE_PATH` | SQLite file location. **Overridden by compose** to `/app/data/kanban.db`. | `data/kanban.db` |
+| `ACTIVITY_LOG_PATH` | Activity log file. Empty means `activity.log` next to the database, which in Docker is on the volume. | (empty) |
+| `ACTIVITY_LOG_MAX_BYTES` | Cap for `activity.log` plus its one rotated copy, together. | `20971520` (20 MB) |
 
 > `DATABASE_PATH` is set explicitly in `docker-compose.yml` so the database
 > always lands on the volume, no matter what `.env` says.
@@ -214,7 +216,12 @@ All of these run from the deployment directory on the server (`cd "$DEPLOY_DIR"`
 ```bash
 docker compose logs --tail 50        # recent output
 docker compose logs -f               # follow
+
+# activity log: who changed which card, with old -> new values
+docker exec kanbanapp tail -n 50 /app/data/activity.log
 ```
+
+Admins can also read the activity log in the app: profile menu → **Activity Log**.
 
 ### Update / redeploy
 
@@ -247,15 +254,27 @@ docker compose down          # stop and remove the container (volume survives)
 
 ### Back up the data
 
-The database is a single file on the volume. Copy it out while the app is
-running (SQLite tolerates a consistent read copy) or after `stop`:
+The database runs in SQLite WAL mode, so recent writes can sit in
+`kanban.db-wal` beside the main file: a plain `docker cp` of `kanban.db` is
+**not** a safe backup. Use `backup.sh`, which takes a consistent snapshot
+with SQLite's backup API while the app is running, checks its integrity,
+saves it as `backups/kanban-auto-<TS>.db`, and keeps the newest 14
+(`KEEP=30 ./backup.sh` to change). Other files in `backups/` are never pruned.
+
+`backup.sh` saves the database only. The activity log is on the same volume
+and survives redeploys, but isn't in these backups. To keep a copy:
+`docker cp kanbanapp:/app/data/activity.log backups/activity-$(date +%Y%m%d).log`.
 
 ```bash
 cd "$DEPLOY_DIR"
-mkdir -p backups
-TS=$(date +%Y%m%d-%H%M%S)
-docker cp kanbanapp:/app/data/kanban.db "backups/kanban-$TS.db"
+./backup.sh
 ls -l backups/
+```
+
+Schedule it nightly with cron (`crontab -e` as the deploy user):
+
+```cron
+15 3 * * * /srv/ai-workspace/projects/kanban-docker/backup.sh >> /srv/ai-workspace/projects/kanban-docker/backups/backup.log 2>&1
 ```
 
 ### Restore the data
@@ -271,9 +290,13 @@ VOL=$(docker volume ls -q | grep kanban-data)
 docker run --rm \
   -v "$VOL":/data \
   -v "$PWD/backups":/backup:ro \
-  "$IMG" cp "/backup/kanban-<TS>.db" /data/kanban.db
+  --entrypoint sh "$IMG" -c \
+  'rm -f /data/kanban.db-wal /data/kanban.db-shm && cp /backup/kanban-auto-<TS>.db /data/kanban.db'
 docker compose up -d
 ```
+
+Removing `kanban.db-wal` and `kanban.db-shm` matters: left in place, SQLite
+would replay the old WAL file on top of the restored database.
 
 ### Reset the admin password (lost access)
 
@@ -315,6 +338,11 @@ docker compose up -d
 #   ... step 4 command ...
 ```
 
+A wipe also deletes the AI accounts, their API keys and the activity log. Sign
+in, recreate the `claude` and `local-ai` regular-user accounts in User Mgmt,
+use **Create API key** for each, and put the new keys in
+`~/.config/kanban/keys.env` on the machine that runs the AIs.
+
 ### Change the published port
 
 The container always listens on `8080` internally (baked into the image). To
@@ -338,8 +366,11 @@ network, work through this:
       of the container, or terminate TLS at the load balancer.
 - [ ] Set `SESSION_COOKIE_SECURE=true` in `.env` and recreate the container
       once TLS is in place.
-- [ ] **Rate limiting** at the proxy. The app has no built-in login throttling
-      or account lockout.
+- [ ] **Rate limiting** at the proxy for general traffic. The app throttles
+      sign-ins itself (5 failures per username per client IP, or 20 per IP,
+      within 15 minutes → HTTP 429), keyed on the client IP, so behind a
+      proxy it must see the real client address (`ProxyFix`), or every user
+      shares the proxy's IP.
 - [ ] Restrict access by source IP if the server is internet-facing.
 - [ ] Keep `.env` and any credential files at `600` and **never commit them**.
 - [ ] Take regular backups (step "Back up the data") and test a restore.
@@ -394,6 +425,7 @@ docker compose up -d                                    # step 5
 # --- everyday -----------------------------------------------------------
 docker compose logs -f
 docker compose build && docker compose up -d            # deploy an update
-docker cp kanbanapp:/app/data/kanban.db backups/...     # backup
+./backup.sh                                             # backup (WAL-safe)
+./deploy-verify.sh                                      # smoke test (prompts for password)
 docker compose down && docker compose up -d             # clean restart
 ```

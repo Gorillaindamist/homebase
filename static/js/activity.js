@@ -1,0 +1,230 @@
+/* Activity log viewer (administrators only; enforced by the API). */
+window.Kanban = window.Kanban || {};
+Kanban.activity = (function () {
+  const ACTIONS = {
+    'card.create': 'Created card',
+    'card.update': 'Edited card',
+    'card.move': 'Moved card',
+    'card.delete': 'Deleted card',
+    'category.create': 'Created category',
+    'category.rename': 'Renamed category',
+    'category.delete': 'Deleted category',
+    'apikey.reset': 'Reset API key for',
+  };
+  const FIELD_LABELS = {
+    owner_name: 'owner', start_date: 'start', due_date: 'due',
+  };
+  // Shown elsewhere or redundant with another field.
+  const HIDDEN_FIELDS = { owner_id: true };
+  const MAX_VALUE = 80;
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function statusLabel(value) {
+    const columns = (Kanban.state && Kanban.state.workflows) || [];
+    const match = columns.find(function (c) { return c.status === value; });
+    return match ? match.label : value;
+  }
+
+  function show(field, value) {
+    if (value === null || value === undefined || value === '') return '(none)';
+    if (field === 'status') value = statusLabel(value);
+    const text = String(value);
+    return text.length > MAX_VALUE ? text.slice(0, MAX_VALUE - 1) + '…' : text;
+  }
+
+  function formatTime(ts) {
+    const date = new Date(ts);
+    if (isNaN(date)) return ts || '';
+    return date.toLocaleString(undefined, {
+      month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit',
+    });
+  }
+
+  function changeLines(entry) {
+    const changes = entry.changes || {};
+    const fields = Object.keys(changes).filter(function (f) { return !HIDDEN_FIELDS[f]; });
+    // Position only matters for a reorder within the same column.
+    const statusChanged = 'status' in changes;
+    return fields
+      .filter(function (f) {
+        if (f === 'position') return !statusChanged && entry.action === 'card.move';
+        // On create, list only the fields that were actually set.
+        if (entry.action === 'card.create') {
+          const value = changes[f][1];
+          return f !== 'title' && f !== 'status' && value !== null && value !== '' && f !== 'position';
+        }
+        return true;
+      })
+      .map(function (f) {
+        const name = FIELD_LABELS[f] || f;
+        const [before, after] = changes[f];
+        if (entry.action === 'card.create') return { name: name, after: show(f, after) };
+        if (f === 'position') return { name: name, before: String(before + 1), after: String(after + 1) };
+        return { name: name, before: show(f, before), after: show(f, after), full: [before, after] };
+      });
+  }
+
+  function subject(entry) {
+    if (entry.action.indexOf('card.') === 0) {
+      return (entry.title || '(untitled)') + (entry.card_id ? '  #' + entry.card_id : '');
+    }
+    if (entry.action === 'category.rename') return (entry.changes && entry.changes.name) ? entry.changes.name[1] : '';
+    if (entry.action === 'apikey.reset') {
+      return (entry.target_user || '') + '  (new ' + (entry.new_prefix || '') + '…' +
+        ((entry.revoked_prefixes || []).length ? ', replaced ' + entry.revoked_prefixes.join(', ') + '…' : '') + ')';
+    }
+    return entry.name || '';
+  }
+
+  function renderEntry(entry) {
+    const row = el('li', 'activity-item');
+    const head = el('div', 'activity-head');
+    const time = el('time', 'activity-time', formatTime(entry.ts));
+    time.dateTime = entry.ts || '';
+    time.title = entry.ts ? new Date(entry.ts).toString() : '';
+    const who = el('span', 'activity-user', entry.user || 'unknown');
+    const via = entry.via || '';
+    const badge = el('span', 'activity-via ' + (via.indexOf('api-key:') === 0 ? 'is-api' : 'is-browser'),
+      via.indexOf('api-key:') === 0 ? 'API · ' + via.slice(8) : 'Browser');
+    head.append(time, who, badge);
+
+    const what = el('div', 'activity-what');
+    what.append(el('span', 'activity-action', ACTIONS[entry.action] || entry.action), ' ');
+    what.append(el('span', 'activity-subject', subject(entry)));
+
+    row.append(head, what);
+    const lines = changeLines(entry);
+    if (lines.length) {
+      const list = el('ul', 'activity-changes');
+      for (const line of lines) {
+        const item = el('li');
+        item.append(el('span', 'activity-field', line.name + ': '));
+        if (line.before !== undefined) {
+          item.append(el('span', 'activity-old', line.before), ' → ');
+        }
+        item.append(el('span', 'activity-new', line.after));
+        if (line.full) {
+          const full = line.full.map(function (v) { return (v === null || v === undefined || v === '') ? '(none)' : String(v); });
+          item.title = line.name + ':\n' + full[0] + '\n→\n' + full[1];
+        }
+        list.appendChild(item);
+      }
+      row.appendChild(list);
+    }
+    return row;
+  }
+
+  async function open() {
+    const root = document.getElementById('modal-root');
+    const previous = document.activeElement;
+    root.innerHTML = '';
+    const overlay = el('div', 'modal-overlay');
+    const dialog = el('div', 'modal modal-wide');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-label', 'Activity log');
+
+    const header = el('div', 'activity-header');
+    header.append(el('h2', '', 'Activity log'));
+    const refresh = el('button', 'btn btn-small', 'Refresh');
+    refresh.type = 'button';
+    header.appendChild(refresh);
+
+    const filters = el('div', 'activity-filters');
+    const userFilter = el('select', 'owner-filter');
+    userFilter.setAttribute('aria-label', 'Filter by user');
+    const search = el('input', 'search-input');
+    search.type = 'search';
+    search.placeholder = 'Search titles and changes';
+    search.setAttribute('aria-label', 'Search activity');
+    search.autocomplete = 'off';
+    filters.append(userFilter, search);
+
+    const status = el('p', 'activity-status');
+    status.setAttribute('aria-live', 'polite');
+    const list = el('ol', 'activity-list');
+    const close = el('button', 'btn', 'Close');
+    close.type = 'button';
+
+    dialog.append(header, filters, status, list, close);
+    overlay.appendChild(dialog);
+    root.appendChild(overlay);
+
+    let entries = [];
+
+    function closeDialog() {
+      document.removeEventListener('keydown', onKey);
+      root.innerHTML = '';
+      if (previous) previous.focus();
+    }
+    function onKey(event) { if (event.key === 'Escape') closeDialog(); }
+    document.addEventListener('keydown', onKey);
+    overlay.addEventListener('mousedown', function (event) { if (event.target === overlay) closeDialog(); });
+    close.addEventListener('click', closeDialog);
+
+    function fillUsers() {
+      const chosen = userFilter.value;
+      const names = Array.from(new Set(entries.map(function (e) { return e.user || 'unknown'; }))).sort();
+      userFilter.innerHTML = '';
+      const all = el('option', '', 'All users');
+      all.value = '';
+      userFilter.appendChild(all);
+      for (const name of names) {
+        const opt = el('option', '', name);
+        opt.value = name;
+        userFilter.appendChild(opt);
+      }
+      userFilter.value = names.indexOf(chosen) >= 0 ? chosen : '';
+    }
+
+    function render() {
+      const who = userFilter.value;
+      const term = search.value.trim().toLowerCase();
+      const shown = entries.filter(function (e) {
+        if (who && (e.user || 'unknown') !== who) return false;
+        if (!term) return true;
+        return JSON.stringify([e.title, e.name, e.changes, ACTIONS[e.action]]).toLowerCase().indexOf(term) >= 0;
+      });
+      list.innerHTML = '';
+      for (const entry of shown) list.appendChild(renderEntry(entry));
+      if (!entries.length) status.textContent = 'No activity recorded yet.';
+      else if (!shown.length) status.textContent = 'No activity matches these filters.';
+      else status.textContent = 'Showing ' + shown.length + ' of the ' + entries.length + ' most recent changes.';
+    }
+
+    async function load() {
+      refresh.disabled = true;
+      status.textContent = 'Loading…';
+      try {
+        entries = await Kanban.api.request('GET', '/api/activity?limit=500');
+        fillUsers();
+        render();
+      } catch (err) {
+        status.textContent = err.message;
+      } finally {
+        refresh.disabled = false;
+      }
+    }
+
+    refresh.addEventListener('click', load);
+    userFilter.addEventListener('change', render);
+    search.addEventListener('input', render);
+    await load();
+    search.focus();
+  }
+
+  function wire() {
+    const item = document.getElementById('menu-activity');
+    if (item && !item.dataset.wired) {
+      item.dataset.wired = 'true';
+      item.addEventListener('click', open);
+    }
+  }
+  return { wire: wire, open: open };
+})();

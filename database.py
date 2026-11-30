@@ -52,7 +52,24 @@ CREATE TABLE IF NOT EXISTS api_keys (
 
 CREATE INDEX IF NOT EXISTS idx_cards_status_position
     ON cards (status, position);
+
+-- Failed sign-ins, used for login throttling (see auth.py). Kept in the
+-- database rather than in memory so every gunicorn worker sees the same
+-- counts; rows older than the throttling window are pruned on each failure.
+CREATE TABLE IF NOT EXISTS login_failures (
+    id        INTEGER PRIMARY KEY AUTOINCREMENT,
+    ip        TEXT    NOT NULL,
+    username  TEXT    NOT NULL COLLATE NOCASE,
+    failed_at TEXT    NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_login_failures_ip
+    ON login_failures (ip, failed_at);
 """
+
+# How long a connection waits for another writer before raising
+# "database is locked". Several gunicorn workers share one database file.
+BUSY_TIMEOUT_MS = 5000
 
 
 def connect(database_path: Path) -> sqlite3.Connection:
@@ -60,10 +77,14 @@ def connect(database_path: Path) -> sqlite3.Connection:
 
     Each request gets its own connection (see app.py); short write
     transactions keep SQLite concurrency simple for a personal app.
+    Foreign keys and the busy timeout are per-connection settings in SQLite,
+    so they are applied on every connect.
     """
     database_path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(str(database_path))
+    conn = sqlite3.connect(str(database_path), timeout=BUSY_TIMEOUT_MS / 1000)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys = ON")
+    conn.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
     return conn
 
 
@@ -75,6 +96,10 @@ def initialize(database_path: Path) -> None:
     """
     conn = connect(database_path)
     try:
+        # WAL lets readers proceed while a write is in progress (the default
+        # rollback journal blocks them). The setting is stored in the database
+        # file, so setting it once at startup covers every later connection.
+        conn.execute("PRAGMA journal_mode = WAL")
         conn.executescript(SCHEMA)
         _migrate(conn)
         conn.commit()

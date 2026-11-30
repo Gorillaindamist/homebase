@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# Back up the kanban SQLite database from the running container.
+#
+# Uses SQLite's online backup API inside the container, so the snapshot is
+# consistent while the app is running (a plain file copy is not safe in WAL
+# mode). Checks the snapshot's integrity, copies it to ./backups, and keeps
+# the newest $KEEP automatic backups. Manual backups (any other file name in
+# ./backups) are never pruned.
+#
+# Usage:   ./backup.sh            (run from anywhere; uses the script's dir)
+# Cron:    15 3 * * * /path/to/backup.sh >> /path/to/backups/backup.log 2>&1
+set -euo pipefail
+
+cd "$(dirname "$(readlink -f "$0")")"
+CONTAINER=${CONTAINER:-kanbanapp}
+KEEP=${KEEP:-14}
+STAMP=$(date +%Y%m%d-%H%M%S)
+SNAPSHOT=/app/data/.backup-$STAMP.db
+DEST=backups/kanban-auto-$STAMP.db
+
+mkdir -p backups
+chmod 700 backups
+trap 'docker exec "$CONTAINER" rm -f "$SNAPSHOT" >/dev/null 2>&1 || true' EXIT
+
+docker exec "$CONTAINER" python -c '
+import sqlite3, sys
+src = sqlite3.connect("/app/data/kanban.db")
+dst = sqlite3.connect(sys.argv[1])
+src.backup(dst)
+src.close()
+result = dst.execute("PRAGMA integrity_check").fetchone()[0]
+dst.close()
+if result != "ok":
+    sys.exit("integrity check failed: " + result)
+' "$SNAPSHOT"
+
+docker cp "$CONTAINER:$SNAPSHOT" "$DEST" >/dev/null
+chmod 600 "$DEST"
+
+# Prune old automatic backups, newest first; keep $KEEP.
+ls -1t backups/kanban-auto-*.db 2>/dev/null | tail -n +"$((KEEP + 1))" | xargs -r rm -f --
+
+echo "$(date -Is) backup ok: $DEST ($(stat -c %s "$DEST") bytes)"

@@ -101,7 +101,7 @@ Kanban.users = (function () {
       list.innerHTML = '';
       for (const user of users) {
         const row = document.createElement('div');
-        row.className = 'category-item';
+        row.className = 'category-item user-item';
         const info = document.createElement('div');
         info.className = 'user-info';
         const label = document.createElement('span');
@@ -111,7 +111,17 @@ Kanban.users = (function () {
         details.className = 'user-details';
         const parts = [user.name, user.email].filter(Boolean);
         details.textContent = parts.length ? parts.join(' · ') : 'No name or email';
-        info.append(label, details);
+        const keyLine = document.createElement('span');
+        keyLine.className = 'user-details';
+        if (user.api_key) {
+          const used = user.api_key.last_used_at
+            ? 'last change ' + new Date(user.api_key.last_used_at).toLocaleString()
+            : 'no changes made with it yet';
+          keyLine.textContent = 'API key ' + user.api_key.prefix + '… · ' + used;
+        } else {
+          keyLine.textContent = 'No API key';
+        }
+        info.append(label, details, keyLine);
         const actions = document.createElement('span');
         actions.className = 'category-actions';
         actions.append(
@@ -170,12 +180,71 @@ Kanban.users = (function () {
             reset.append(field, save);
             list.insertBefore(reset, row.nextSibling);
             field.focus();
+          }),
+          button(user.api_key ? 'Reset API key' : 'Create API key', function () {
+            const replacing = !!user.api_key;
+            Kanban.confirm({
+              title: (replacing ? 'Reset' : 'Create') + ' API key for ' + user.username + '?',
+              message: replacing
+                ? 'The current key stops working immediately. Anything using it (such as an AI\'s MCP server) ' +
+                  'needs the new key before it can reach the board again.'
+                : 'A new key lets a program or AI act on the board as ' + user.username + '.',
+              confirmLabel: replacing ? 'Reset key' : 'Create key',
+              onConfirm: async function () {
+                error.textContent = '';
+                try {
+                  const result = await Kanban.api.request('POST', '/api/users/' + user.id + '/api-key');
+                  await render();
+                  showNewKey(user.username, result.token);
+                } catch (err) { error.textContent = err.message; }
+              },
+            });
           })
         );
         row.append(info, actions);
         list.appendChild(row);
       }
     }
+    // Shown once, at the top of the list, until the dialog closes or another render.
+    function showNewKey(username, token) {
+      const panel = document.createElement('div');
+      panel.className = 'api-key-panel';
+      const title = document.createElement('strong');
+      title.textContent = 'New API key for ' + username;
+      const note = document.createElement('span');
+      note.className = 'user-details';
+      note.textContent = 'Copy it now. It will not be shown again. Put it in the AI\'s key file ' +
+        '(~/.config/kanban/keys.env) and restart that AI.';
+      const field = document.createElement('input');
+      field.className = 'api-key-value';
+      field.readOnly = true;
+      field.value = token;
+      field.setAttribute('aria-label', 'New API key for ' + username);
+      field.addEventListener('focus', function () { field.select(); });
+      const copy = button('Copy', async function () {
+        let copied = false;
+        try {
+          if (navigator.clipboard && window.isSecureContext) {
+            await navigator.clipboard.writeText(token);
+            copied = true;
+          }
+        } catch (_err) { /* fall back below */ }
+        if (!copied) {
+          // Plain-HTTP pages can't use the clipboard API; this older call still works.
+          field.focus();
+          field.select();
+          try { copied = document.execCommand('copy'); } catch (_err) { copied = false; }
+        }
+        copy.textContent = copied ? 'Copied' : 'Select and copy manually';
+      });
+      const valueRow = document.createElement('div');
+      valueRow.className = 'api-key-row';
+      valueRow.append(field, copy);
+      panel.append(title, note, valueRow);
+      list.insertBefore(panel, list.firstChild);
+      field.focus();
+    }
+
     form.addEventListener('submit', async function (event) {
       event.preventDefault();
       submit.disabled = true;

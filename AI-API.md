@@ -9,8 +9,9 @@ without a browser and without CSRF tokens.
 
 ```bash
 # On the host running the app (or inside the container):
-flask --app app:create_app create-api-key admin ai-assistant
-#   (defaults to username=admin, name=default; both arguments are optional)
+flask --app app:create_app create-api-key local-ai local-ai
+#   (arguments: USERNAME KEY_NAME; defaults admin / default)
+# Give each AI its own regular-user account; don't hand AIs an admin key.
 ```
 
 The command prints a token of the form `kb_...` **exactly once**. Store it
@@ -23,6 +24,16 @@ Management commands:
 flask --app app:create_app list-api-keys      # keys, prefixes, last used
 flask --app app:create_app revoke-api-key ai-assistant
 ```
+
+### From the web UI
+
+Administrators can also do this without the CLI. In **User Mgmt**, each user
+shows their key status, and a **Create API key** / **Reset API key** button.
+A reset deletes every key that user has and creates one new key named after
+them. The old keys stop working immediately. The new key is shown once, with
+a Copy button. Put it in `~/.config/kanban/keys.env` and restart the AI that
+uses it. The reset is recorded in the activity log (key prefixes only).
+API: `POST /api/users/<id>/api-key` (admin only) → `201 {"token", "name", "prefix", "revoked"}`.
 
 ## Authentication
 
@@ -202,7 +213,8 @@ before creating a card with a new name, otherwise the request is `400`.
   `{"status": "todo", "position": 0}`.
 * **"Assign X to Y"** → find Y's id in `GET /api/users/active`, then
   `PUT /api/cards/<id>` `{"owner": <id>}` (or pass `owner` at creation).
-* **"Delete X"** → `DELETE /api/cards/<id>` (requires an admin-scoped key).
+* **"Delete X"** → AI keys can't delete (403). Ask the user to delete it in
+  the UI, or move it to `done`.
 
 ## Errors
 
@@ -215,6 +227,9 @@ All errors are JSON with the message under `error`:
 404  {"error": "Card not found."}
 500  {"error": "Something went wrong. Please try again."}
 ```
+
+After an admin resets a key in User Mgmt, the old key gets `401` at once.
+Update `keys.env` with the new key and restart the AI.
 
 ## MCP server
 
@@ -230,5 +245,22 @@ KANBAN_URL       http://192.168.1.218:8080
 KANBAN_API_KEY   kb_...
 ```
 
-Register it in any MCP client (Cline, Qwen Code, ...) with those two
-variables set and you are done — no endpoint details needed on the client.
+Don't put the key in the MCP client's config. Start the server through the
+launcher, which reads that AI's key from `~/.config/kanban/keys.env` and passes
+only that one key to the server:
+
+```
+~/mcp/kanban/run.sh claude      # Claude Code (registered at user scope as "kanban")
+~/mcp/kanban/run.sh local-ai    # Qwen (~/.qwen/settings.json)
+```
+
+Each AI client starts its own copy with its own key, so every change is
+attributed to the right account. `kanban_delete_card` always returns 403 with
+these regular-user keys.
+
+## Activity log
+
+Every successful card or category change is recorded with the account and
+key that made it, and the old and new values (see "Activity log" in the
+readme). Admins read it in the UI or through `GET /api/activity`; AI keys get
+403 there.

@@ -25,6 +25,7 @@ import auth
 from cards import CardValidationError
 from routes.cards import bp as cards_bp
 from routes.categories import bp as categories_bp
+from routes.activity import bp as activity_bp
 
 
 def create_app(database_path: Path | None = None) -> Flask:
@@ -38,6 +39,10 @@ def create_app(database_path: Path | None = None) -> Flask:
                       SESSION_COOKIE_SAMESITE='Lax', SESSION_COOKIE_SECURE=config.SESSION_COOKIE_SECURE,
                       PERMANENT_SESSION_LIFETIME=timedelta(hours=12), MAX_CONTENT_LENGTH=64 * 1024)
     app.config["DATABASE_PATH"] = db_path
+    app.config["ACTIVITY_LOG_PATH"] = (
+        Path(config.ACTIVITY_LOG_PATH) if config.ACTIVITY_LOG_PATH
+        else db_path.parent / "activity.log"
+    )
 
     _configure_logging(config.DEBUG)
 
@@ -56,6 +61,7 @@ def create_app(database_path: Path | None = None) -> Flask:
     app.register_blueprint(cards_bp, url_prefix="/api")
     app.register_blueprint(categories_bp, url_prefix="/api")
     app.register_blueprint(auth.bp, url_prefix="/api")
+    app.register_blueprint(activity_bp, url_prefix="/api")
     auth.register_cli(app)
 
     @app.get("/")

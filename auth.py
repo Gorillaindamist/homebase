@@ -4,12 +4,14 @@ import hmac
 import re
 import secrets
 import sqlite3
+from datetime import datetime, timedelta, timezone
 from functools import wraps
 
 import click
 from flask import Blueprint, abort, g, jsonify, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
+import activity
 import database
 from cards import CardValidationError, utcnow_iso
 
@@ -48,7 +50,7 @@ def load_user_and_authorize():
         if token:
             row = g.conn.execute(
                 """
-                SELECT u.*, k.id AS api_key_id
+                SELECT u.*, k.id AS api_key_id, k.name AS api_key_name
                 FROM api_keys k
                 JOIN users u ON u.id = k.user_id
                 WHERE k.token_hash = ?
@@ -118,6 +120,54 @@ def json_object():
     return data
 
 
+# Login throttling. Failures are counted per client IP and per (IP, username)
+# over a sliding window. Counting per pair rather than per username alone
+# means someone guessing an account's password from one machine cannot lock
+# the real owner out from another. The tighter per-pair limit stops focused
+# guessing; the per-IP limit stops one client spraying many usernames.
+LOGIN_WINDOW = timedelta(minutes=15)
+MAX_FAILURES_PER_ACCOUNT = 5
+MAX_FAILURES_PER_IP = 20
+
+
+def _iso(moment):
+    return moment.strftime('%Y-%m-%dT%H:%M:%SZ')
+
+
+def _client_ip():
+    return request.remote_addr or 'unknown'
+
+
+def _login_retry_after(conn, ip, username):
+    """Seconds until this client may try again, or 0 if not throttled."""
+    now = datetime.now(timezone.utc)
+    cutoff = _iso(now - LOGIN_WINDOW)
+    checks = (
+        ('ip = ?', (ip,), MAX_FAILURES_PER_IP),
+        ('ip = ? AND username = ?', (ip, username), MAX_FAILURES_PER_ACCOUNT),
+    )
+    wait = 0
+    for where, params, limit in checks:
+        rows = conn.execute(
+            f'SELECT failed_at FROM login_failures WHERE {where} AND failed_at > ? '
+            'ORDER BY failed_at DESC LIMIT ?',
+            (*params, cutoff, limit),
+        ).fetchall()
+        if len(rows) >= limit:
+            # Blocked until the oldest of the last `limit` failures ages out.
+            oldest = datetime.strptime(rows[-1]['failed_at'], '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc)
+            wait = max(wait, int((oldest + LOGIN_WINDOW - now).total_seconds()) + 1)
+    return wait
+
+
+def _record_login_failure(conn, ip, username):
+    now = datetime.now(timezone.utc)
+    conn.execute('DELETE FROM login_failures WHERE failed_at <= ?', (_iso(now - LOGIN_WINDOW),))
+    conn.execute('INSERT INTO login_failures (ip, username, failed_at) VALUES (?, ?, ?)',
+                 (ip, username, _iso(now)))
+    conn.commit()
+
+
 @bp.get('/auth/csrf')
 def csrf():
     return jsonify(csrf_token=csrf_token())
@@ -129,9 +179,21 @@ def login():
     username, password = data.get('username'), data.get('password')
     if not isinstance(username, str) or not isinstance(password, str) or len(username) > 50 or len(password) > 256:
         abort(401, description='Invalid username or password.')
+    ip = _client_ip()
+    # Checked before the password, and the same answer whether or not the
+    # password would have been right, so a throttled client learns nothing.
+    retry_after = _login_retry_after(g.conn, ip, username)
+    if retry_after:
+        minutes = max(1, -(-retry_after // 60))
+        response = jsonify(error=f'Too many failed sign-in attempts. Try again in {minutes} minute{"s" if minutes != 1 else ""}.')
+        return response, 429, {'Retry-After': str(retry_after)}
     user = g.conn.execute('SELECT * FROM users WHERE username = ?', (username,)).fetchone()
     if not user or not user['active'] or not check_password_hash(user['password_hash'], password):
+        _record_login_failure(g.conn, ip, username)
         abort(401, description='Invalid username or password.')
+    # A successful sign-in clears this client's failures for the account.
+    g.conn.execute('DELETE FROM login_failures WHERE ip = ? AND username = ?', (ip, username))
+    g.conn.commit()
     session.clear()
     session['user_id'] = user['id']
     session['version'] = user['session_version']
@@ -153,7 +215,52 @@ def me():
 @bp.get('/users')
 @admin_required
 def list_users():
-    return jsonify([public_user(row) for row in g.conn.execute('SELECT * FROM users ORDER BY username')])
+    keys = {}
+    for key in g.conn.execute('SELECT user_id, prefix, created_at, last_used_at FROM api_keys ORDER BY id'):
+        keys.setdefault(key['user_id'], []).append(key)
+    users = []
+    for row in g.conn.execute('SELECT * FROM users ORDER BY username'):
+        user = public_user(row)
+        user_keys = keys.get(row['id'], [])
+        newest = user_keys[-1] if user_keys else None
+        user['api_key'] = None if newest is None else {
+            'prefix': newest['prefix'], 'created_at': newest['created_at'],
+            'last_used_at': newest['last_used_at'], 'count': len(user_keys),
+        }
+        users.append(user)
+    return jsonify(users)
+
+
+@bp.post('/users/<int:user_id>/api-key')
+@admin_required
+def reset_user_api_key(user_id):
+    """Replace every API key the user has with one new key (named after them).
+
+    The old keys stop working immediately. The new token is in this response
+    only; just its hash is stored.
+    """
+    token = 'kb_' + secrets.token_urlsafe(32)
+    try:
+        g.conn.execute('BEGIN IMMEDIATE')
+        user = g.conn.execute('SELECT * FROM users WHERE id = ?', (user_id,)).fetchone()
+        if not user:
+            g.conn.rollback()
+            abort(404, description='User not found.')
+        old_prefixes = [r['prefix'] for r in g.conn.execute(
+            'SELECT prefix FROM api_keys WHERE user_id = ? ORDER BY id', (user_id,))]
+        g.conn.execute('DELETE FROM api_keys WHERE user_id = ?', (user_id,))
+        g.conn.execute(
+            'INSERT INTO api_keys (user_id, name, prefix, token_hash, created_at) VALUES (?, ?, ?, ?, ?)',
+            (user_id, user['username'], token[:10], _token_hash(token), utcnow_iso()),
+        )
+        g.conn.commit()
+    except Exception:
+        g.conn.rollback()
+        raise
+    activity.record('apikey.reset', target_user=user['username'],
+                    new_prefix=token[:10], revoked_prefixes=old_prefixes)
+    return jsonify(token=token, name=user['username'], prefix=token[:10],
+                   revoked=len(old_prefixes)), 201
 
 
 @bp.get('/users/active')
