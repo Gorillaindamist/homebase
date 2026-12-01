@@ -21,9 +21,9 @@ def list_categories(conn: sqlite3.Connection) -> list[dict]:
     """All categories with a live card count, sorted by name."""
     rows = conn.execute(
         """
-        SELECT c.id, c.name, COUNT(k.id) AS card_count
+        SELECT c.id, c.name, c.color, COUNT(k.id) AS card_count
         FROM categories c
-        LEFT JOIN cards k ON k.category = c.name
+        LEFT JOIN cards k ON k.category = c.name AND k.deleted_at IS NULL
         GROUP BY c.id
         ORDER BY c.name COLLATE NOCASE
         """
@@ -49,6 +49,23 @@ def _validate_name(name: Any) -> str:
     return name
 
 
+def _validate_color(color: Any) -> str:
+    if color not in config.CATEGORY_COLORS:
+        raise CardValidationError(
+            "color must be one of: " + ", ".join(config.CATEGORY_COLORS) + "."
+        )
+    return color
+
+
+def _least_used_color(conn: sqlite3.Connection) -> str:
+    """The palette color used by the fewest categories (earliest on a tie)."""
+    counts = {color: 0 for color in config.CATEGORY_COLORS}
+    for row in conn.execute("SELECT color FROM categories"):
+        if row["color"] in counts:
+            counts[row["color"]] += 1
+    return min(config.CATEGORY_COLORS, key=lambda color: counts[color])
+
+
 def _find_by_name(conn: sqlite3.Connection, name: str) -> Optional[str]:
     """Case-insensitive lookup; returns the stored (canonical) name."""
     row = conn.execute(
@@ -57,16 +74,21 @@ def _find_by_name(conn: sqlite3.Connection, name: str) -> Optional[str]:
     return row["name"] if row else None
 
 
-def create_category(conn: sqlite3.Connection, name: Any) -> dict:
-    """Create a category. Fails if an equal name (case-insensitive) exists."""
+def create_category(conn: sqlite3.Connection, name: Any, color: Any = None) -> dict:
+    """Create a category. Fails if an equal name (case-insensitive) exists.
+
+    Without a color, it gets the least-used palette color, so categories
+    stay distinct without anyone choosing.
+    """
     clean_name = _validate_name(name)
+    clean_color = _least_used_color(conn) if color is None else _validate_color(color)
     existing = _find_by_name(conn, clean_name)
     if existing is not None:
         raise CardValidationError(f"A category named {existing!r} already exists.")
     try:
         cursor = conn.execute(
-            "INSERT INTO categories (name, created_at) VALUES (?, ?)",
-            (clean_name, utcnow_iso()),
+            "INSERT INTO categories (name, created_at, color) VALUES (?, ?, ?)",
+            (clean_name, utcnow_iso(), clean_color),
         )
         conn.commit()
     except sqlite3.IntegrityError:
@@ -83,19 +105,28 @@ def create_category(conn: sqlite3.Connection, name: Any) -> dict:
     return get_category(conn, cursor.lastrowid)
 
 
-def rename_category(
-    conn: sqlite3.Connection, category_id: int, name: Any
+_UNSET = object()
+
+
+def update_category(
+    conn: sqlite3.Connection, category_id: int, name: Any = _UNSET, color: Any = _UNSET
 ) -> Optional[dict]:
-    """Rename a category and move every card that used the old name."""
-    clean_name = _validate_name(name)
+    """Rename and/or recolor a category. A rename moves every card that used the old name."""
+    if name is _UNSET and color is _UNSET:
+        raise CardValidationError("Provide name and/or color.")
+    clean_name = None if name is _UNSET else _validate_name(name)
+    clean_color = None if color is _UNSET else _validate_color(color)
     category = get_category(conn, category_id)
     if category is None:
         return None
+    if clean_name is None:
+        clean_name = category["name"]
     existing = _find_by_name(conn, clean_name)
     if existing is not None and existing != category["name"]:
         raise CardValidationError(f"A category named {existing!r} already exists.")
     try:
-        conn.execute("UPDATE categories SET name = ? WHERE id = ?", (clean_name, category_id))
+        conn.execute("UPDATE categories SET name = ?, color = ? WHERE id = ?",
+                     (clean_name, clean_color or category["color"], category_id))
         # Cards store the category name, so follow the rename in the same
         # transaction; no card is left pointing at the old name.
         conn.execute(

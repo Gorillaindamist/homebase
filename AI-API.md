@@ -47,7 +47,7 @@ Authorization: Bearer kb_your-key-here
 * Invalid, missing, or revoked key → `401 {"error": "Invalid API key."}`
   (a bad key never falls back to the session cookie).
 * The key acts as the account it belongs to: a `user`-role key gets 403 on
-  `DELETE /api/cards/<id>`, category writes, and `/api/users`.
+  deleting cards it didn't create, category writes, and `/api/users`.
 
 ## Base URL
 
@@ -77,7 +77,7 @@ rather than hard-coding them.
 | `GET /api/cards/<id>`    | fetch one card                   | any user    |
 | `PUT /api/cards/<id>`    | update fields (incl. status)     | any user    |
 | `PATCH /api/cards/<id>`  | move/reorder (status, position)  | any user    |
-| `DELETE /api/cards/<id>` | delete a card                    | **admin**   |
+| `DELETE /api/cards/<id>` | move a card to the trash         | **admin**, or the card's creator |
 
 ### Create
 
@@ -88,12 +88,13 @@ curl -X POST http://192.168.1.218:8080/api/cards \
        "priority": "high", "category": "Work", "due_date": "2026-11-15"}'
 ```
 
-`201` + the created card. New cards land at the end of the first column
-(`todo`). Body fields:
+`201` + the created card, at the end of the column given by `status`
+(`todo` if omitted). Body fields:
 
 | Field         | Rules                                                        |
 |---------------|--------------------------------------------------------------|
 | `title`       | **required**, 1–200 characters                               |
+| `status`      | starting column (see `GET /api/workflow`); omitted → `todo`   |
 | `description` | optional, ≤ 5000 characters (default `""`)                   |
 | `priority`    | `low` \| `medium` \| `high` or omitted                       |
 | `owner`       | user id from `GET /api/users/active`, or `null` for unassigned; omitted → defaults to the account creating the card |
@@ -145,7 +146,11 @@ stable index you can compute from `GET /api/cards`.
 **Rule of thumb:** use `PUT` to change a card's status (appends to the end of
 the new column); use `PATCH` when the AI needs a specific slot in a column.
 
-### Delete (admin only)
+### Delete (to the trash)
+
+An AI can delete only cards it created; admins can delete any card. A deleted
+card goes to the trash, where an admin can restore it, so use this to clean
+up your own mistakes (a duplicate you just made, a card in the wrong place).
 
 ```bash
 curl -X DELETE http://192.168.1.218:8080/api/cards/7 -H "Authorization: Bearer kb_..."
@@ -202,6 +207,47 @@ management list stays admin-only).
 A card may only reference an existing category — check `GET /api/categories`
 before creating a card with a new name, otherwise the request is `400`.
 
+## Epics
+
+An epic groups cards toward one goal. Any key can create and edit epics;
+deleting needs an admin.
+
+```bash
+# Create an epic (owner defaults to you; color is picked if omitted)
+curl -X POST http://192.168.1.218:8080/api/epics \
+  -H "Authorization: Bearer kb_..." -H 'Content-Type: application/json' \
+  -d '{"title": "Garage remodel", "description": "Shelving, lights, workbench", "due_date": "2026-12-20"}'
+
+# Put an existing card in it (or create a card with "epic" set)
+curl -X PUT http://192.168.1.218:8080/api/cards/7 \
+  -H "Authorization: Bearer kb_..." -H 'Content-Type: application/json' \
+  -d '{"epic": 3}'
+```
+
+- `GET /api/epics` lists epics with `card_count` and `done_count`; open
+  epics come first, by due date.
+- Epic fields: `title` (required), `description`, `color` (the category
+  palette), `owner` (user id or `null`), `status` (`open` | `done`),
+  `start_date`, `due_date` (`start_date` can't be after `due_date`).
+- Cards carry `epic_id` and `epic_title`; set `"epic": <id>` or
+  `"epic": null` on `POST`/`PUT /api/cards`.
+- Before creating an epic, check `GET /api/epics` for an existing one with
+  the same goal.
+
+## Comments and mentions
+
+```bash
+curl -X POST http://192.168.1.218:8080/api/cards/7/comments \
+  -H "Authorization: Bearer kb_..." -H 'Content-Type: application/json' \
+  -d '{"body": "Done the first half. @spencer can you check the totals?"}'
+```
+
+`201` + the comment. `@username` notifies that user through their bell, so
+use it when a person needs to act. `GET /api/cards/<id>/comments` lists a
+card's comments; an AI can delete only its own (`DELETE /api/comments/<id>`).
+`GET /api/notifications` returns the AI account's own notifications, for
+example when someone @mentions it.
+
 ## Typical AI workflows
 
 * **"Add a task: …"** → `POST /api/cards` (check `GET /api/categories` first if
@@ -211,10 +257,13 @@ before creating a card with a new name, otherwise the request is `400`.
   `PUT /api/cards/<id>` `{"status": "done"}`.
 * **"Put X at the top of To Do"** → `PATCH /api/cards/<id>`
   `{"status": "todo", "position": 0}`.
+* **"Start a project for X"** → `POST /api/epics`, then create or attach its
+  cards with `"epic": <id>`.
+* **"How far along is X?"** → `GET /api/epics`, read `done_count` of `card_count`.
 * **"Assign X to Y"** → find Y's id in `GET /api/users/active`, then
   `PUT /api/cards/<id>` `{"owner": <id>}` (or pass `owner` at creation).
-* **"Delete X"** → AI keys can't delete (403). Ask the user to delete it in
-  the UI, or move it to `done`.
+* **"Delete X"** → if you created X, `DELETE /api/cards/<id>` (it goes to the
+  trash). Otherwise you'll get 403: ask the user, or move it to `done`.
 
 ## Errors
 
@@ -255,8 +304,8 @@ only that one key to the server:
 ```
 
 Each AI client starts its own copy with its own key, so every change is
-attributed to the right account. `kanban_delete_card` always returns 403 with
-these regular-user keys.
+attributed to the right account. `kanban_delete_card` works only on cards
+that AI created (403 otherwise).
 
 ## Activity log
 

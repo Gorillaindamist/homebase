@@ -1,0 +1,310 @@
+/* Epics dialog: list epics with progress, create, edit, and (admins) delete.
+   Any signed-in user can create and edit epics; the API enforces delete. */
+window.Kanban = window.Kanban || {};
+
+Kanban.epics = (function () {
+  let listEl = null;        // set while the dialog is open
+  let showDone = false;
+  let editingId = null;     // epic whose edit form is expanded
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function button(label, className, handler) {
+    const b = el('button', 'btn btn-small' + (className ? ' ' + className : ''), label);
+    b.type = 'button';
+    b.addEventListener('click', handler);
+    return b;
+  }
+
+  async function reload() {
+    Kanban.state.epics = await Kanban.api.getEpics();
+    Kanban.filters.populateEpics();
+  }
+
+  function isAdmin() { return Kanban.state.user && Kanban.state.user.role === 'admin'; }
+
+  function progress(epic) {
+    const wrap = el('div', 'epic-progress');
+    const bar = el('div', 'epic-bar');
+    const fill = el('div', 'epic-fill cat-' + epic.color);
+    const pct = epic.card_count ? Math.round((epic.done_count / epic.card_count) * 100) : 0;
+    fill.style.width = pct + '%';
+    bar.setAttribute('role', 'progressbar');
+    bar.setAttribute('aria-valuemin', '0');
+    bar.setAttribute('aria-valuemax', String(epic.card_count));
+    bar.setAttribute('aria-valuenow', String(epic.done_count));
+    bar.setAttribute('aria-label', epic.title + ' progress');
+    bar.appendChild(fill);
+    wrap.append(bar, el('span', 'epic-count',
+      epic.card_count ? epic.done_count + ' of ' + epic.card_count + ' done' : 'No cards yet'));
+    return wrap;
+  }
+
+  function ownerOptions(select, currentId) {
+    const none = el('option', '', 'No owner');
+    none.value = '';
+    select.appendChild(none);
+    for (const u of Kanban.state.users || []) {
+      const option = el('option', '', u.name || u.username);
+      option.value = String(u.id);
+      select.appendChild(option);
+    }
+    select.value = currentId != null ? String(currentId) : '';
+  }
+
+  function field(label, control) {
+    const wrap = el('label', 'epic-field');
+    wrap.append(el('span', 'epic-field-label', label), control);
+    return wrap;
+  }
+
+  function editForm(epic) {
+    const form = el('form', 'epic-edit');
+    const title = el('input');
+    title.value = epic.title;
+    title.maxLength = 200;
+    title.required = true;
+    const description = el('textarea');
+    description.value = epic.description || '';
+    description.rows = 3;
+    description.maxLength = 5000;
+    const owner = el('select');
+    ownerOptions(owner, epic.owner_id);
+    const status = el('select');
+    for (const [val, label] of [['open', 'Open'], ['done', 'Done']]) {
+      const option = el('option', '', label);
+      option.value = val;
+      status.appendChild(option);
+    }
+    status.value = epic.status;
+    const start = el('input');
+    start.type = 'date';
+    start.value = epic.start_date || '';
+    const due = el('input');
+    due.type = 'date';
+    due.value = epic.due_date || '';
+
+    let color = epic.color;
+    const palette = el('div', 'epic-palette');
+    palette.setAttribute('role', 'group');
+    palette.setAttribute('aria-label', 'Epic color');
+    for (const c of Kanban.CATEGORY_COLORS) {
+      const swatch = el('button', 'category-swatch' + (c === color ? ' is-current' : ''));
+      swatch.type = 'button';
+      swatch.title = c;
+      swatch.setAttribute('aria-label', c);
+      swatch.setAttribute('aria-pressed', c === color ? 'true' : 'false');
+      const mark = el('span', 'epic-mark cat-' + c);
+      mark.setAttribute('aria-hidden', 'true');
+      swatch.appendChild(mark);
+      swatch.addEventListener('click', function () {
+        color = c;
+        palette.querySelectorAll('.category-swatch').forEach(function (s) {
+          const on = s === swatch;
+          s.classList.toggle('is-current', on);
+          s.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+      });
+      palette.appendChild(swatch);
+    }
+
+    const error = el('p', 'category-error');
+    error.setAttribute('role', 'alert');
+    const save = el('button', 'btn btn-primary btn-small', 'Save epic');
+    save.type = 'submit';
+    const cancel = button('Cancel', '', function () { editingId = null; render(); });
+    const actions = el('div', 'epic-edit-actions');
+    actions.append(cancel, save);
+
+    const grid = el('div', 'epic-edit-grid');
+    grid.append(field('Owner', owner), field('Status', status), field('Start', start), field('Due', due));
+    form.append(field('Title', title), field('Description', description), grid,
+      field('Color', palette), error, actions);
+
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      save.disabled = true;
+      error.textContent = '';
+      try {
+        await Kanban.api.updateEpic(epic.id, {
+          title: title.value.trim(),
+          description: description.value.trim(),
+          owner: owner.value ? Number(owner.value) : null,
+          status: status.value,
+          start_date: start.value || null,
+          due_date: due.value || null,
+          color: color,
+        });
+        editingId = null;
+        await Kanban.refresh();   // badges, filters and progress all follow
+      } catch (err) {
+        error.textContent = err.message;
+        save.disabled = false;
+      }
+    });
+    setTimeout(function () { title.focus(); }, 0);
+    return form;
+  }
+
+  function epicRow(epic) {
+    const item = el('li', 'epic-item' + (epic.status === 'done' ? ' is-done' : ''));
+    const head = el('div', 'epic-head');
+    const mark = el('span', 'epic-mark cat-' + epic.color);
+    mark.setAttribute('aria-hidden', 'true');
+    head.append(mark, el('span', 'epic-title', epic.title));
+    if (epic.status === 'done') head.append(el('span', 'epic-status', 'Done'));
+
+    const meta = el('div', 'epic-meta');
+    const parts = [];
+    if (epic.owner_name) parts.push('Owner: ' + epic.owner_name);
+    if (epic.start_date || epic.due_date) {
+      parts.push((epic.start_date || '…') + ' → ' + (epic.due_date || '…'));
+    }
+    meta.textContent = parts.join(' · ');
+    if (epic.due_date && epic.status !== 'done' && epic.due_date < Kanban.todayKey()) {
+      meta.append(el('span', 'epic-overdue', ' · overdue'));
+    }
+
+    const actions = el('div', 'category-actions epic-actions');
+    actions.append(
+      button('Show cards', '', function () {
+        Kanban.filters.showEpic(epic.id);
+        close();
+      }),
+      button('Edit', '', function () {
+        editingId = editingId === epic.id ? null : epic.id;
+        render();
+      })
+    );
+    if (isAdmin()) {
+      actions.append(button('Delete', 'btn-danger', function () {
+        Kanban.confirm({
+          title: 'Delete epic',
+          message: 'Delete “' + epic.title + '”? ' + (epic.card_count
+            ? epic.card_count + (epic.card_count === 1 ? ' card stays' : ' cards stay') + ' on the board without an epic.'
+            : 'It has no cards.'),
+          confirmLabel: 'Delete',
+          onConfirm: async function () {
+            await Kanban.api.deleteEpic(epic.id);
+            Kanban.toast('Epic deleted.');
+            await Kanban.refresh();
+          },
+        });
+      }));
+    }
+
+    item.append(head);
+    if (epic.description) item.append(el('p', 'epic-description', epic.description));
+    if (parts.length || meta.childNodes.length) item.append(meta);
+    item.append(progress(epic), actions);
+    if (editingId === epic.id) item.append(editForm(epic));
+    return item;
+  }
+
+  function render() {
+    if (!listEl) return;
+    const all = Kanban.state.epics || [];
+    const shown = all.filter(function (e) { return showDone || e.status === 'open'; });
+    listEl.innerHTML = '';
+    if (!shown.length) {
+      listEl.append(el('li', 'category-empty',
+        all.length ? 'No open epics. Tick "Show done" to see finished ones.' : 'No epics yet. Add one above.'));
+      return;
+    }
+    for (const epic of shown) listEl.appendChild(epicRow(epic));
+  }
+
+  function close() {
+    document.removeEventListener('keydown', onKey);
+    document.getElementById('modal-root').innerHTML = '';
+    listEl = null;
+    editingId = null;
+    const trigger = document.getElementById('epics-button');
+    if (trigger) trigger.focus();
+  }
+
+  function onKey(event) { if (event.key === 'Escape') close(); }
+
+  // focusId (optional): open with that epic's edit form expanded.
+  async function open(focusId) {
+    const root = document.getElementById('modal-root');
+    root.innerHTML = '';
+    const overlay = el('div', 'modal-overlay');
+    const dialog = el('div', 'modal modal-wide');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('aria-modal', 'true');
+    dialog.setAttribute('aria-label', 'Epics');
+
+    const header = el('div', 'activity-header');
+    header.append(el('h2', '', 'Epics'));
+    const doneToggle = el('label', 'epic-done-toggle');
+    const doneBox = el('input');
+    doneBox.type = 'checkbox';
+    doneBox.checked = showDone;
+    doneBox.addEventListener('change', function () { showDone = doneBox.checked; render(); });
+    doneToggle.append(doneBox, ' Show done');
+    header.append(doneToggle);
+
+    const form = el('form', 'category-add-form');
+    const input = el('input');
+    input.type = 'text';
+    input.maxLength = 200;
+    input.placeholder = 'New epic, e.g. "Garage remodel"';
+    input.setAttribute('aria-label', 'New epic title');
+    input.required = true;
+    const add = el('button', 'btn btn-primary btn-small', 'Add epic');
+    add.type = 'submit';
+    form.append(input, add);
+    const error = el('p', 'category-error');
+    error.setAttribute('role', 'alert');
+
+    listEl = el('ul', 'category-list epic-list');
+    const closeButton = button('Close', '', close);
+    const footer = el('div', 'form-actions');
+    footer.append(closeButton);
+
+    dialog.append(header, form, error, listEl, footer);
+    overlay.appendChild(dialog);
+    root.appendChild(overlay);
+    overlay.addEventListener('mousedown', function (event) { if (event.target === overlay) close(); });
+    document.addEventListener('keydown', onKey);
+
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      const title = input.value.trim();
+      if (!title) return;
+      add.disabled = true;
+      error.textContent = '';
+      try {
+        const epic = await Kanban.api.createEpic({ title: title });
+        input.value = '';
+        Kanban.toast('Epic created. Pick it in a card’s Epic field to add cards.');
+        editingId = epic.id;     // open its details right away
+        await Kanban.refresh();
+      } catch (err) {
+        error.textContent = err.message;
+      } finally {
+        add.disabled = false;
+      }
+    });
+
+    if (focusId) {
+      editingId = focusId;
+      const epic = Kanban.epicFor(focusId);
+      if (epic && epic.status === 'done') showDone = doneBox.checked = true;
+    }
+    render();
+    if (!focusId) input.focus();
+    try { await reload(); render(); } catch (err) { error.textContent = err.message; }
+  }
+
+  return {
+    open: open,
+    rerender: render,   // called by Kanban.refresh while the dialog is open
+  };
+})();

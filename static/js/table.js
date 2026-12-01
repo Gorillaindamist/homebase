@@ -25,6 +25,7 @@ Kanban.table = (function () {
   }
 
   function matches(card) {
+    if (!Kanban.filters.matches(card)) return false;
     if (activeOwner && String(card.owner_id || '') !== String(activeOwner)) return false;
     if (!activeQuery) return true;
     const mq = Kanban.board && Kanban.board.matchesQuery;
@@ -57,12 +58,17 @@ Kanban.table = (function () {
       ownerCell.textContent = '\u2014';
     }
 
+    const epicCell = document.createElement('td');
+    if (card.epic_id) {
+      epicCell.appendChild(Kanban.epicBadge(card));
+    } else {
+      epicCell.className = 'cell-muted';
+      epicCell.textContent = '\u2014';
+    }
+
     const categoryCell = document.createElement('td');
     if (card.category) {
-      const badge = document.createElement('span');
-      badge.className = 'badge badge-category';
-      badge.textContent = card.category;
-      categoryCell.appendChild(badge);
+      categoryCell.appendChild(Kanban.categoryBadge(card.category));
     } else {
       categoryCell.className = 'cell-muted';
       categoryCell.textContent = '\u2014';
@@ -108,7 +114,7 @@ Kanban.table = (function () {
       descCell.textContent = '\u2014';
     }
 
-    row.append(titleCell, statusCell, ownerCell, categoryCell, priorityCell, startCell, dueCell, descCell);
+    row.append(titleCell, statusCell, ownerCell, epicCell, categoryCell, priorityCell, startCell, dueCell, descCell);
 
     row.addEventListener('click', function () { Kanban.modal.openEdit(card); });
     row.addEventListener('keydown', function (event) {
@@ -146,20 +152,7 @@ Kanban.table = (function () {
     const noResEl = document.getElementById('table-no-results');
     if (noResEl) {
       if (total > 0 && visible.length === 0) {
-        const ownerName = ownerNameFor(activeOwner);
-        if (activeQuery && ownerName) {
-          noResEl.textContent =
-            'No cards match \u201C' + activeQuery + '\u201D owned by ' + ownerName +
-            '. Try a different search, or clear it to see the whole board.';
-        } else if (ownerName) {
-          noResEl.textContent =
-            'No cards are owned by ' + ownerName +
-            '. Try a different owner, or clear it to see the whole board.';
-        } else {
-          noResEl.textContent =
-            'No cards match \u201C' + activeQuery +
-            '\u201D. Try a different search, or clear it to see the whole board.';
-        }
+        noResEl.textContent = Kanban.filters.noResultsMessage('board');
         noResEl.hidden = false;
       } else {
         noResEl.hidden = true;

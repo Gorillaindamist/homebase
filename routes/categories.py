@@ -35,25 +35,36 @@ def list_categories():
 @admin_required
 def create_category():
     data = _json_object()
-    category = category_repo.create_category(g.conn, data.get("name"))
+    category = category_repo.create_category(g.conn, data.get("name"), data.get("color"))
     logger.info("Category created: id=%s name=%r", category["id"], category["name"])
-    activity.record("category.create", category_id=category["id"], name=category["name"])
+    activity.record("category.create", category_id=category["id"], name=category["name"],
+                    color=category["color"])
     return jsonify(category), 201
 
 
 @bp.put("/categories/<int:category_id>")
 @admin_required
 def rename_category(category_id: int):
-    """Rename a category; cards using the old name follow the new name."""
+    """Rename and/or recolor a category ({"name"?, "color"?}).
+
+    Cards using the old name follow the new name.
+    """
     data = _json_object()
+    fields = {key: data[key] for key in ("name", "color") if key in data}
     before = category_repo.get_category(g.conn, category_id)
-    category = category_repo.rename_category(g.conn, category_id, data.get("name"))
+    category = category_repo.update_category(g.conn, category_id, **fields)
     if category is None:
         abort(404, description="Category not found.")
-    logger.info("Category renamed: id=%s name=%r", category_id, category["name"])
-    if before and before["name"] != category["name"]:
-        activity.record("category.rename", category_id=category_id,
-                        changes={"name": [before["name"], category["name"]]})
+    logger.info("Category updated: id=%s name=%r color=%s",
+                category_id, category["name"], category["color"])
+    changes = {
+        key: [before[key], category[key]]
+        for key in ("name", "color")
+        if before and before[key] != category[key]
+    }
+    if changes:
+        activity.record("category.rename" if "name" in changes else "category.recolor",
+                        category_id=category_id, name=category["name"], changes=changes)
     return jsonify(category)
 
 

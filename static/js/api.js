@@ -57,6 +57,24 @@ Kanban.api = (function () {
     getCategories: function () { return request('GET', '/api/categories'); },
     createCategory: function (name) { return request('POST', '/api/categories', { name: name }); },
     renameCategory: function (id, name) { return request('PUT', '/api/categories/' + id, { name: name }); },
+    recolorCategory: function (id, color) { return request('PUT', '/api/categories/' + id, { color: color }); },
+    // Trash and revert (admins).
+    getTrash: function () { return request('GET', '/api/trash'); },
+    restoreCard: function (id) { return request('POST', '/api/trash/' + id + '/restore'); },
+    purgeCard: function (id) { return request('DELETE', '/api/trash/' + id); },
+    emptyTrash: function () { return request('DELETE', '/api/trash'); },
+    revertCard: function (id, changes) { return request('POST', '/api/cards/' + id + '/revert', { changes: changes }); },
+    // Epics: any user can create and edit; deleting is admin-only.
+    getEpics: function () { return request('GET', '/api/epics'); },
+    createEpic: function (data) { return request('POST', '/api/epics', data); },
+    updateEpic: function (id, data) { return request('PUT', '/api/epics/' + id, data); },
+    deleteEpic: function (id) { return request('DELETE', '/api/epics/' + id); },
+    // Comments and the notification bell.
+    getComments: function (cardId) { return request('GET', '/api/cards/' + cardId + '/comments'); },
+    addComment: function (cardId, body) { return request('POST', '/api/cards/' + cardId + '/comments', { body: body }); },
+    deleteComment: function (id) { return request('DELETE', '/api/comments/' + id); },
+    getNotifications: function (limit) { return request('GET', '/api/notifications?limit=' + (limit || 20)); },
+    markNotificationsRead: function (ids) { return request('POST', '/api/notifications/read', ids ? { ids: ids } : {}); },
     deleteCategory: function (id) { return request('DELETE', '/api/categories/' + id); },
 
     // Active users (id/username/name) for card-owner pickers and filters.

@@ -59,6 +59,9 @@ Kanban.modal = (function () {
       editing ? (value.owner_id != null ? String(value.owner_id) : '')
               : String((Kanban.state.user && Kanban.state.user.id) || ''),
       { options: ownerOptions(editing, editing ? value.owner_id : undefined) }));
+    form.appendChild(makeField('select', 'epic', 'Epic',
+      value.epic_id != null ? String(value.epic_id) : '',
+      { options: epicOptions(value.epic_id) }));
     form.appendChild(makeField('select', 'priority', 'Priority', value.priority || '', {
       options: [['', 'None'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']],
     }));
@@ -78,7 +81,7 @@ Kanban.modal = (function () {
         close();
         Kanban.confirm({
           title: 'Delete card',
-          message: 'Are you sure you want to delete this task?',
+          message: 'Move this card to the trash? An admin can restore it from Trash.',
           confirmLabel: 'Delete',
           onConfirm: options.onDelete,
         });
@@ -108,6 +111,7 @@ Kanban.modal = (function () {
         description: form.description.value.trim(),
         status: form.status.value,
         owner: form.owner.value ? Number(form.owner.value) : null,
+        epic: form.epic.value ? Number(form.epic.value) : null,
         priority: form.priority.value || null,
         category: form.category.value || null,
         start_date: form.start_date.value || null,
@@ -144,6 +148,8 @@ Kanban.modal = (function () {
     document.addEventListener('keydown', onKeydown);
 
     dialog.append(heading, form);
+    // Existing cards get a comments section under the form.
+    if (editing && Kanban.comments) Kanban.comments.mount(dialog, value);
     overlay.appendChild(dialog);
     rootEl.appendChild(overlay);
 
@@ -209,6 +215,17 @@ Kanban.modal = (function () {
         options.push([id, 'Former user #' + id]);
       }
     }
+    return options;
+  }
+
+  // Open epics, plus the card's current epic even if it's done.
+  function epicOptions(currentId) {
+    const options = [['', 'No epic']];
+    (Kanban.state.epics || []).forEach(function (e) {
+      if (e.status === 'open' || e.id === currentId) {
+        options.push([String(e.id), e.status === 'done' ? e.title + ' (done)' : e.title]);
+      }
+    });
     return options;
   }
 

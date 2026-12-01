@@ -18,7 +18,7 @@ There are three layers:
 
 ```bash
 cd ~/git/testground/Kanbanapp
-.venv/bin/python -m pytest -q                          # everything (48 tests, ~7 s)
+.venv/bin/python -m pytest -q                          # everything (84 tests, ~12 s)
 .venv/bin/python -m pytest -q tests/test_activity.py   # one file
 .venv/bin/python -m pytest -q -k reset                 # tests whose name matches
 ```
@@ -34,8 +34,12 @@ wrong, and say which it was.
 | `test_auth.py` | 15 | Sign-in and CSRF, admin vs user permissions, last-admin protection, session invalidation on password/role changes, profile edits, schema migrations from older databases, card owners, `/api/users/active` |
 | `test_api_key.py` | 6 | Bearer-key auth without CSRF, only the hash stored, revoked and invalid keys rejected, role limits for user keys, `last_used` updated on writes only, the key CLI commands |
 | `test_api_key_reset.py` | 5 | User Mgmt key reset: all old keys revoked, the new key works and is attributed correctly, the token is never stored or logged, admin-only, CSRF required from the browser |
-| `test_hardening.py` | 10 | Login throttling (per username, per IP, expiry, pruning), SQLite WAL and foreign keys, atomic edits, dense card positions, concurrent creates |
+| `test_hardening.py` | 11 | Login throttling (per username, per IP, expiry, pruning), SQLite WAL and foreign keys, atomic edits, dense card positions, concurrent creates, new cards landing in the chosen column |
 | `test_activity.py` | 12 | Activity log attribution (browser vs each API key), old → new diffs, the 20 MB cap and rotation, four processes writing at once, write failures not blocking changes, the `/api/activity` endpoint, reading backwards across rotated files |
+| `test_category_colors.py` | 8 | Palette validation, automatic least-used colors, recolor and rename, admin-only, color changes logged, upgrading a database from before colors |
+| `test_comments.py` | 10 | Comments, @mention parsing (trailing punctuation, emails, inactive users), who gets notified and never yourself, notification privacy and read status, delete permissions, trash hiding, pruning, logging |
+| `test_epics.py` | 9 | Anyone creates and edits, only admins delete, validation, linking cards and progress counts, deleting keeps cards, list order, colors, owner notifications, logging, upgrading an older database |
+| `test_trash_and_revert.py` | 8 | Creator-only delete, trashed cards vanishing from every view and count, restore with comments, delete forever and empty trash (logged first), Revert including skipped fields, status, owner and epic |
 
 ### How the tests are written
 
@@ -135,9 +139,9 @@ changes on writes.
 - An AI tests only with its own key (`claude` or `local-ai`), never with the
   admin login.
 - Don't create throwaway cards when an existing test card will do. The
-  "Key check (claude)" and "Key check (local-ai)" cards exist for this. User
-  keys can't delete cards, so every new test card stays until an admin
-  removes it.
+  "Key check (claude)" and "Key check (local-ai)" cards exist for this. If you
+  do create one, delete it with the same key afterwards (an AI can delete
+  cards it created). It goes to the trash, where an admin can empty it.
 - Never print a full API key. Compare keys inside the shell, or show only
   the prefix (`kb_tVbJ2ir…`).
 - Take a backup (`./backup.sh` on the box) before a deploy that changes the

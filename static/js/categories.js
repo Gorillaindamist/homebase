@@ -46,6 +46,15 @@ Kanban.categories = (function () {
       row.className = 'category-item';
       row.dataset.id = String(item.id);
 
+      const color = Kanban.CATEGORY_COLORS.indexOf(item.color) >= 0 ? item.color : 'indigo';
+      const swatch = document.createElement('button');
+      swatch.type = 'button';
+      swatch.className = 'category-swatch';
+      swatch.title = 'Change color (' + color + ')';
+      swatch.setAttribute('aria-label', 'Color of ' + item.name + ': ' + color + '. Change color');
+      swatch.setAttribute('aria-expanded', 'false');
+      swatch.appendChild(Kanban.categoryDot(color));
+
       const name = document.createElement('span');
       name.className = 'category-name';
       name.textContent = item.name;
@@ -68,8 +77,10 @@ Kanban.categories = (function () {
       deleteButton.textContent = 'Delete';
 
       actions.append(renameButton, deleteButton);
-      row.append(name, count, actions);
+      row.append(swatch, name, count, actions);
       listEl.appendChild(row);
+
+      swatch.addEventListener('click', function () { togglePalette(row, item, swatch, color); });
 
       renameButton.addEventListener('click', function () { startRename(row, item, name); });
       deleteButton.addEventListener('click', function () {
@@ -93,6 +104,43 @@ Kanban.categories = (function () {
         });
       });
     }
+  }
+
+  // Row of color choices under a category; picking one saves it.
+  function togglePalette(row, item, swatch, current) {
+    const next = row.nextElementSibling;
+    if (next && next.classList.contains('category-palette')) {
+      next.remove();
+      swatch.setAttribute('aria-expanded', 'false');
+      return;
+    }
+    const palette = document.createElement('li');
+    palette.className = 'category-palette';
+    palette.setAttribute('role', 'group');
+    palette.setAttribute('aria-label', 'Colors for ' + item.name);
+    for (const color of Kanban.CATEGORY_COLORS) {
+      const choice = document.createElement('button');
+      choice.type = 'button';
+      choice.className = 'category-swatch' + (color === current ? ' is-current' : '');
+      choice.title = color;
+      choice.setAttribute('aria-label', color);
+      choice.setAttribute('aria-pressed', color === current ? 'true' : 'false');
+      choice.appendChild(Kanban.categoryDot(color));
+      choice.addEventListener('click', async function () {
+        if (color === current) { palette.remove(); swatch.setAttribute('aria-expanded', 'false'); swatch.focus(); return; }
+        try {
+          await Kanban.api.recolorCategory(item.id, color);
+          await afterChange();
+        } catch (error) {
+          Kanban.toast(error.message, 'error');
+        }
+      });
+      palette.appendChild(choice);
+    }
+    row.after(palette);
+    swatch.setAttribute('aria-expanded', 'true');
+    const focusTarget = palette.querySelector('.is-current') || palette.firstChild;
+    focusTarget.focus();
   }
 
   function startRename(row, item, nameEl) {

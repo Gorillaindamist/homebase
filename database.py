@@ -37,7 +37,8 @@ CREATE TABLE IF NOT EXISTS cards (
 CREATE TABLE IF NOT EXISTS categories (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     name        TEXT    NOT NULL UNIQUE COLLATE NOCASE,
-    created_at  TEXT    NOT NULL
+    created_at  TEXT    NOT NULL,
+    color       TEXT    NOT NULL DEFAULT 'indigo'
 );
 
 CREATE TABLE IF NOT EXISTS api_keys (
@@ -65,6 +66,52 @@ CREATE TABLE IF NOT EXISTS login_failures (
 
 CREATE INDEX IF NOT EXISTS idx_login_failures_ip
     ON login_failures (ip, failed_at);
+
+-- Epics: larger pieces of work that cards belong to (see epics.py).
+-- Cards link to one through cards.epic_id (added in _migrate).
+CREATE TABLE IF NOT EXISTS epics (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    title        TEXT    NOT NULL,
+    description  TEXT    NOT NULL DEFAULT '',
+    color        TEXT    NOT NULL DEFAULT 'blue',
+    status       TEXT    NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'done')),
+    owner_id     INTEGER REFERENCES users(id),
+    start_date   TEXT,
+    due_date     TEXT,
+    created_by   INTEGER REFERENCES users(id),
+    created_at   TEXT    NOT NULL,
+    updated_at   TEXT    NOT NULL
+);
+
+-- Comments on cards (see comments.py). Deleting a card deletes its comments.
+CREATE TABLE IF NOT EXISTS card_comments (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    card_id     INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+    user_id     INTEGER NOT NULL REFERENCES users(id),
+    body        TEXT    NOT NULL,
+    created_at  TEXT    NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_card_comments_card
+    ON card_comments (card_id, id);
+
+-- Per-user notifications behind the bell: mentions, comments on your cards,
+-- cards assigned to you, your cards moved by someone else.
+CREATE TABLE IF NOT EXISTS notifications (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id     INTEGER NOT NULL REFERENCES users(id),
+    actor_id    INTEGER REFERENCES users(id),
+    kind        TEXT    NOT NULL,
+    card_id     INTEGER REFERENCES cards(id) ON DELETE CASCADE,
+    comment_id  INTEGER REFERENCES card_comments(id) ON DELETE CASCADE,
+    epic_id     INTEGER REFERENCES epics(id) ON DELETE CASCADE,
+    detail      TEXT,
+    created_at  TEXT    NOT NULL,
+    read_at     TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_notifications_user
+    ON notifications (user_id, id);
 """
 
 # How long a connection waits for another writer before raising
@@ -118,9 +165,24 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE cards ADD COLUMN created_by INTEGER REFERENCES users(id)")
     if "owner_id" not in columns:
         conn.execute("ALTER TABLE cards ADD COLUMN owner_id INTEGER REFERENCES users(id)")
+    if "deleted_at" not in columns:
+        # Trash: a deleted card keeps its row (and comments) until purged.
+        conn.execute("ALTER TABLE cards ADD COLUMN deleted_at TEXT")
+        conn.execute("ALTER TABLE cards ADD COLUMN deleted_by INTEGER REFERENCES users(id)")
+    if "epic_id" not in columns:
+        conn.execute("ALTER TABLE cards ADD COLUMN epic_id INTEGER REFERENCES epics(id) ON DELETE SET NULL")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_cards_epic ON cards (epic_id)")
 
     user_columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
     if "name" not in user_columns:
         conn.execute("ALTER TABLE users ADD COLUMN name TEXT")
     if "email" not in user_columns:
         conn.execute("ALTER TABLE users ADD COLUMN email TEXT")
+
+    notification_columns = {row["name"] for row in conn.execute("PRAGMA table_info(notifications)")}
+    if "epic_id" not in notification_columns:
+        conn.execute("ALTER TABLE notifications ADD COLUMN epic_id INTEGER REFERENCES epics(id) ON DELETE CASCADE")
+
+    category_columns = {row["name"] for row in conn.execute("PRAGMA table_info(categories)")}
+    if "color" not in category_columns:
+        conn.execute("ALTER TABLE categories ADD COLUMN color TEXT NOT NULL DEFAULT 'indigo'")

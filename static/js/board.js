@@ -39,11 +39,12 @@ Kanban.board = (function () {
     creator.textContent = 'Created by ' + (card.creator_name || 'Unknown');
     meta.appendChild(creator);
 
+    if (card.epic_id) {
+      meta.appendChild(Kanban.epicBadge(card));
+    }
+
     if (card.category) {
-      const badge = document.createElement('span');
-      badge.className = 'badge badge-category';
-      badge.textContent = card.category;
-      meta.appendChild(badge);
+      meta.appendChild(Kanban.categoryBadge(card.category));
     }
 
     if (card.priority) {
@@ -61,6 +62,15 @@ Kanban.board = (function () {
         due.classList.add('overdue');
       }
       meta.appendChild(due);
+    }
+
+    if (card.comment_count > 0) {
+      const count = document.createElement('span');
+      count.className = 'comment-count';
+      count.textContent = '\uD83D\uDCAC ' + card.comment_count;
+      count.title = card.comment_count + (card.comment_count === 1 ? ' comment' : ' comments');
+      count.setAttribute('aria-label', count.title);
+      meta.appendChild(count);
     }
 
     if (meta.childNodes.length > 0) el.appendChild(meta);
@@ -119,6 +129,7 @@ Kanban.board = (function () {
   // ------------------------------------------------------------------
 
   function matchesQuery(card, query, ownerId) {
+    if (!Kanban.filters.matches(card)) return false;
     if (ownerId && String((card && card.owner_id) || '') !== String(ownerId)) return false;
     const needle = (query || '').trim().toLowerCase();
     if (!needle) return true;
@@ -177,45 +188,24 @@ Kanban.board = (function () {
     const board = document.getElementById('board');
     if (!board) return;
     let banner = board.querySelector('.board-no-results');
-    if ((displayQuery || ownerId) && totalMatches === 0) {
+    if ((displayQuery || ownerId || Kanban.filters.anyActive()) && totalMatches === 0) {
       if (!banner) {
         banner = document.createElement('div');
         banner.className = 'board-no-results';
         board.appendChild(banner);
       }
-      const ownerName = ownerNameFor(ownerId);
-      if (displayQuery && ownerName) {
-        banner.textContent =
-          'No cards match \u201C' + displayQuery + '\u201D owned by ' + ownerName +
-          '. Try a different search, or clear it to see the whole board.';
-      } else if (ownerName) {
-        banner.textContent =
-          'No cards are owned by ' + ownerName +
-          '. Try a different owner, or clear it to see the whole board.';
-      } else {
-        banner.textContent =
-          'No cards match \u201C' + displayQuery +
-          '\u201D. Try a different search, or clear it to see the whole board.';
-      }
+      banner.textContent = Kanban.filters.noResultsMessage('board');
     } else if (banner) {
       banner.remove();
     }
   }
 
-  function ownerNameFor(ownerId) {
-    if (!ownerId) return '';
-    const users = (Kanban.state && Kanban.state.users) || [];
-    for (const user of users) {
-      if (String(user.id) === String(ownerId)) return user.name || user.username;
-    }
-    return '';
-  }
 
   function applyFilter(query, ownerId) {
     const displayQuery = (query || '').trim();
     const needle = displayQuery.toLowerCase();
     const owner = String(ownerId || '');
-    const filtering = Boolean(needle) || Boolean(owner);
+    const filtering = Boolean(needle) || Boolean(owner) || Kanban.filters.anyActive();
     const cards = (Kanban.state && Kanban.state.cards) || [];
     const byId = {};
     for (const card of cards) byId[String(card.id)] = card;

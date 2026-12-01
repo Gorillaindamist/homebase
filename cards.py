@@ -25,33 +25,41 @@ def utcnow_iso() -> str:
 def list_cards(conn: sqlite3.Connection) -> list[dict]:
     rows = conn.execute(
         """
-        SELECT cards.*, creator.username AS creator_name, owner.username AS owner_name
+        SELECT cards.*, creator.username AS creator_name, owner.username AS owner_name,
+               epic.title AS epic_title,
+               (SELECT COUNT(*) FROM card_comments cc WHERE cc.card_id = cards.id) AS comment_count
         FROM cards
         LEFT JOIN users AS creator ON creator.id = cards.created_by
         LEFT JOIN users AS owner ON owner.id = cards.owner_id
+        LEFT JOIN epics AS epic ON epic.id = cards.epic_id
+        WHERE cards.deleted_at IS NULL
         ORDER BY cards.position, cards.id
         """
     ).fetchall()
     return [dict(row) for row in rows]
 
 
-def get_card(conn: sqlite3.Connection, card_id: int) -> Optional[dict]:
+def get_card(conn: sqlite3.Connection, card_id: int, include_deleted: bool = False) -> Optional[dict]:
+    """One card; cards in the trash count as missing unless include_deleted."""
     row = conn.execute(
         """
-        SELECT cards.*, creator.username AS creator_name, owner.username AS owner_name
+        SELECT cards.*, creator.username AS creator_name, owner.username AS owner_name,
+               epic.title AS epic_title,
+               (SELECT COUNT(*) FROM card_comments cc WHERE cc.card_id = cards.id) AS comment_count
         FROM cards
         LEFT JOIN users AS creator ON creator.id = cards.created_by
         LEFT JOIN users AS owner ON owner.id = cards.owner_id
-        WHERE cards.id = ?
+        LEFT JOIN epics AS epic ON epic.id = cards.epic_id
+        WHERE cards.id = ? AND (? OR cards.deleted_at IS NULL)
         """,
-        (card_id,),
+        (card_id, int(include_deleted)),
     ).fetchone()
     return dict(row) if row else None
 
 
 def _column_ids(conn: sqlite3.Connection, status: str) -> list[int]:
     rows = conn.execute(
-        "SELECT id FROM cards WHERE status = ? ORDER BY position, id",
+        "SELECT id FROM cards WHERE status = ? AND deleted_at IS NULL ORDER BY position, id",
         (status,),
     ).fetchall()
     return [row["id"] for row in rows]
@@ -154,6 +162,17 @@ def _validate_owner(conn: sqlite3.Connection, owner: Any) -> Optional[int]:
     return owner
 
 
+def _validate_epic(conn: sqlite3.Connection, epic: Any) -> Optional[int]:
+    """None/empty clears the epic; otherwise an id of an existing epic."""
+    if epic in (None, ""):
+        return None
+    if isinstance(epic, bool) or not isinstance(epic, int):
+        raise CardValidationError("epic must be an epic id (integer).")
+    if conn.execute("SELECT id FROM epics WHERE id = ?", (epic,)).fetchone() is None:
+        raise CardValidationError(f"epic {epic} does not exist.")
+    return epic
+
+
 def _validate_status(status: Any) -> str:
     if not workflow.is_valid_status(status):
         valid = ", ".join(workflow.ordered_statuses())
@@ -175,7 +194,9 @@ def _begin(conn: sqlite3.Connection) -> None:
 
 
 def _current_status(conn: sqlite3.Connection, card_id: int) -> Optional[str]:
-    row = conn.execute("SELECT status FROM cards WHERE id = ?", (card_id,)).fetchone()
+    row = conn.execute(
+        "SELECT status FROM cards WHERE id = ? AND deleted_at IS NULL", (card_id,)
+    ).fetchone()
     return row["status"] if row else None
 
 
@@ -214,6 +235,7 @@ def create_card(
     due_date: Any = None,
     created_by: Optional[int] = None,
     owner: Optional[int] = None,
+    epic: Optional[int] = None,
 ) -> dict:
     clean_title = _validate_title(title)
     clean_description = _validate_description(description)
@@ -223,6 +245,7 @@ def create_card(
     clean_start_date = _validate_start_date(start_date)
     clean_due_date = _validate_due_date(due_date)
     clean_owner = _validate_owner(conn, owner)
+    clean_epic = _validate_epic(conn, epic)
     now = utcnow_iso()
 
     try:
@@ -234,8 +257,8 @@ def create_card(
             """
             INSERT INTO cards
                 (title, description, status, position, priority, category,
-                 start_date, due_date, created_at, updated_at, created_by, owner_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 start_date, due_date, created_at, updated_at, created_by, owner_id, epic_id)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 clean_title,
@@ -250,6 +273,7 @@ def create_card(
                 now,
                 created_by,
                 clean_owner,
+                clean_epic,
             ),
         )
         conn.commit()
@@ -300,6 +324,9 @@ def update_card(conn: sqlite3.Connection, card_id: int, payload: dict) -> Option
     new_owner = (
         _validate_owner(conn, payload["owner"]) if "owner" in payload else card["owner_id"]
     )
+    new_epic = (
+        _validate_epic(conn, payload["epic"]) if "epic" in payload else card["epic_id"]
+    )
 
     try:
         _begin(conn)
@@ -313,7 +340,7 @@ def update_card(conn: sqlite3.Connection, card_id: int, payload: dict) -> Option
             """
             UPDATE cards
             SET title = ?, description = ?, priority = ?, category = ?,
-                start_date = ?, due_date = ?, owner_id = ?, updated_at = ?
+                start_date = ?, due_date = ?, owner_id = ?, epic_id = ?, updated_at = ?
             WHERE id = ?
             """,
             (
@@ -324,6 +351,7 @@ def update_card(conn: sqlite3.Connection, card_id: int, payload: dict) -> Option
                 new_start_date,
                 new_due_date,
                 new_owner,
+                new_epic,
                 utcnow_iso(),
                 card_id,
             ),
@@ -371,15 +399,22 @@ def move_card(
     return get_card(conn, card_id)
 
 
-def delete_card(conn: sqlite3.Connection, card_id: int) -> bool:
-    """Delete a card and renumber its column. Returns False if not found."""
+def trash_card(conn: sqlite3.Connection, card_id: int, user_id: Optional[int]) -> bool:
+    """Move a card to the trash and renumber its column. Returns False if not found.
+
+    The row, its comments and its epic link stay, so restore_card can bring
+    it back; purge_card removes it for good.
+    """
     try:
         _begin(conn)
         status = _current_status(conn, card_id)
         if status is None:
             conn.rollback()
             return False
-        conn.execute("DELETE FROM cards WHERE id = ?", (card_id,))
+        conn.execute(
+            "UPDATE cards SET deleted_at = ?, deleted_by = ? WHERE id = ?",
+            (utcnow_iso(), user_id, card_id),
+        )
         for index, cid in enumerate(_column_ids(conn, status)):
             conn.execute("UPDATE cards SET position = ? WHERE id = ?", (index, cid))
         conn.commit()
@@ -387,3 +422,52 @@ def delete_card(conn: sqlite3.Connection, card_id: int) -> bool:
         conn.rollback()
         raise
     return True
+
+
+def list_trash(conn: sqlite3.Connection) -> list[dict]:
+    """Cards in the trash, most recently deleted first."""
+    rows = conn.execute(
+        """
+        SELECT cards.*, creator.username AS creator_name, owner.username AS owner_name,
+               deleter.username AS deleted_by_name, epic.title AS epic_title,
+               (SELECT COUNT(*) FROM card_comments cc WHERE cc.card_id = cards.id) AS comment_count
+        FROM cards
+        LEFT JOIN users AS creator ON creator.id = cards.created_by
+        LEFT JOIN users AS owner ON owner.id = cards.owner_id
+        LEFT JOIN users AS deleter ON deleter.id = cards.deleted_by
+        LEFT JOIN epics AS epic ON epic.id = cards.epic_id
+        WHERE cards.deleted_at IS NOT NULL
+        ORDER BY cards.deleted_at DESC, cards.id DESC
+        """
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def restore_card(conn: sqlite3.Connection, card_id: int) -> Optional[dict]:
+    """Take a card out of the trash, at the end of its column. None if not in the trash."""
+    try:
+        _begin(conn)
+        row = conn.execute(
+            "SELECT status FROM cards WHERE id = ? AND deleted_at IS NOT NULL", (card_id,)
+        ).fetchone()
+        if row is None:
+            conn.rollback()
+            return None
+        conn.execute(
+            "UPDATE cards SET deleted_at = NULL, deleted_by = NULL, position = ?, updated_at = ? WHERE id = ?",
+            (_next_position(conn, row["status"]), utcnow_iso(), card_id),
+        )
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    return get_card(conn, card_id)
+
+
+def purge_card(conn: sqlite3.Connection, card_id: int) -> bool:
+    """Delete a trashed card for good (its comments and notifications go with it)."""
+    cursor = conn.execute(
+        "DELETE FROM cards WHERE id = ? AND deleted_at IS NOT NULL", (card_id,)
+    )
+    conn.commit()
+    return cursor.rowcount > 0

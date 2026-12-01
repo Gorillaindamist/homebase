@@ -32,7 +32,7 @@ from cards import utcnow_iso
 logger = logging.getLogger("kanban")
 
 # Card fields that never carry a user-visible change.
-_IGNORED_FIELDS = {"id", "created_at", "updated_at", "created_by", "creator_name"}
+_IGNORED_FIELDS = {"id", "created_at", "updated_at", "created_by", "creator_name", "comment_count"}
 
 
 def log_path() -> Path:

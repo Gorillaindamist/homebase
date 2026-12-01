@@ -6,6 +6,7 @@ from flask import Blueprint, abort, g, jsonify, request
 
 import activity
 import cards as card_repo
+import comments as comment_repo
 import workflow
 from cards import CardValidationError
 from auth import admin_required
@@ -20,6 +21,23 @@ def _json_object() -> dict:
     if not isinstance(data, dict):
         raise CardValidationError("Request body must be a JSON object.")
     return data
+
+
+def _notify_changes(before: dict, after: dict) -> None:
+    """Bell notifications for a card change (never to the person making it).
+
+    The change is already saved; a failed notification is logged, not raised.
+    """
+    actor = g.user["id"]
+    try:
+        if after.get("owner_id") is not None and after.get("owner_id") != before.get("owner_id"):
+            comment_repo.notify(g.conn, after["owner_id"], actor, "assigned", after["id"])
+        elif before and before.get("status") != after.get("status"):
+            comment_repo.notify(g.conn, after.get("owner_id"), actor, "moved", after["id"],
+                                detail=workflow.label_for(after["status"]))
+    except Exception:
+        g.conn.rollback()
+        logger.exception("Could not record notification for card %s", after.get("id"))
 
 
 @bp.get("/workflow")
@@ -40,6 +58,8 @@ def create_card():
         g.conn,
         title=data.get("title"),
         description=data.get("description", ""),
+        # The chosen column; omitted or empty means the first column.
+        status=data.get("status") or workflow.DEFAULT_STATUS,
         priority=data.get("priority"),
         category=data.get("category"),
         start_date=data.get("start_date"),
@@ -47,8 +67,10 @@ def create_card():
         created_by=g.user["id"],
         # Default owner to the creator; an explicit "owner" (id or null) overrides.
         owner=g.user["id"] if "owner" not in data else data.get("owner"),
+        epic=data.get("epic"),
     )
     logger.info("Card created: id=%s title=%r", card["id"], card["title"])
+    _notify_changes({}, card)
     activity.record("card.create", card_id=card["id"], title=card["title"],
                     changes=activity.card_changes({}, card))
     return jsonify(card), 201
@@ -73,6 +95,7 @@ def update_card(card_id: int):
     changes = activity.card_changes(before or {}, card)
     if changes:
         activity.record("card.update", card_id=card_id, title=card["title"], changes=changes)
+        _notify_changes(before or {}, card)
     return jsonify(card)
 
 
@@ -92,17 +115,126 @@ def move_card(card_id: int):
     changes = activity.card_changes(before or {}, card)
     if changes:
         activity.record("card.move", card_id=card_id, title=card["title"], changes=changes)
+        _notify_changes(before or {}, card)
     return jsonify(card)
 
 
 @bp.delete("/cards/<int:card_id>")
-@admin_required
 def delete_card(card_id: int):
+    """Move a card to the trash: admins any card, everyone else only cards they created."""
     before = card_repo.get_card(g.conn, card_id)
-    if not card_repo.delete_card(g.conn, card_id):
+    if before is None:
         abort(404, description="Card not found.")
-    logger.info("Card deleted: id=%s", card_id)
-    # Keep the whole card so it can be recreated from the log.
-    activity.record("card.delete", card_id=card_id,
-                    title=before["title"] if before else None, card=before)
+    if g.user["role"] != "admin" and before.get("created_by") != g.user["id"]:
+        abort(403, description="You can only delete cards you created.")
+    if not card_repo.trash_card(g.conn, card_id, g.user["id"]):
+        abort(404, description="Card not found.")
+    logger.info("Card moved to trash: id=%s", card_id)
+    # Keep the whole card so it can be recreated from the log too.
+    activity.record("card.delete", card_id=card_id, title=before["title"], card=before)
     return "", 204
+
+
+# ---------------------------------------------------------------------------
+# Trash (admins): deleted cards wait here until restored or deleted for good.
+# ---------------------------------------------------------------------------
+
+@bp.get("/trash")
+@admin_required
+def list_trash():
+    return jsonify(card_repo.list_trash(g.conn))
+
+
+@bp.post("/trash/<int:card_id>/restore")
+@admin_required
+def restore_card(card_id: int):
+    card = card_repo.restore_card(g.conn, card_id)
+    if card is None:
+        abort(404, description="That card isn't in the trash.")
+    logger.info("Card restored from trash: id=%s", card_id)
+    activity.record("card.restore", card_id=card_id, title=card["title"])
+    return jsonify(card)
+
+
+def _purge(card: dict) -> None:
+    # This is the one change that can't be undone in the app, so the log keeps
+    # the card and every comment on it.
+    kept_comments = comment_repo.list_comments(g.conn, card["id"])
+    if card_repo.purge_card(g.conn, card["id"]):
+        activity.record("card.purge", card_id=card["id"], title=card["title"],
+                        card=card, comments=kept_comments)
+
+
+@bp.delete("/trash/<int:card_id>")
+@admin_required
+def purge_card(card_id: int):
+    """Delete a trashed card for good."""
+    card = card_repo.get_card(g.conn, card_id, include_deleted=True)
+    if card is None or card.get("deleted_at") is None:
+        abort(404, description="That card isn't in the trash.")
+    _purge(card)
+    return "", 204
+
+
+@bp.delete("/trash")
+@admin_required
+def empty_trash():
+    """Delete every trashed card for good."""
+    cards = card_repo.list_trash(g.conn)
+    for card in cards:
+        _purge(card)
+    return jsonify(purged=len(cards))
+
+
+# ---------------------------------------------------------------------------
+# Revert (admins): undo one logged edit, from the Activity Log.
+# ---------------------------------------------------------------------------
+
+# Logged field -> card API field. Derived fields (owner_name, epic_title,
+# position...) follow automatically and are never reverted directly.
+_REVERTIBLE = {
+    "title": "title", "description": "description", "priority": "priority",
+    "category": "category", "start_date": "start_date", "due_date": "due_date",
+    "owner_id": "owner", "epic_id": "epic", "status": "status",
+}
+
+
+@bp.post("/cards/<int:card_id>/revert")
+@admin_required
+def revert_card(card_id: int):
+    """Put back the old values from one activity-log entry.
+
+    Body: {"changes": {field: [old, new], ...}} (the entry's `changes`). A
+    field is reverted only if it still has the logged new value; fields
+    changed again since are skipped and listed, so a later edit is never
+    silently overwritten.
+    """
+    data = _json_object()
+    changes = data.get("changes")
+    if not isinstance(changes, dict) or not changes:
+        raise CardValidationError("changes must be the activity entry's {field: [old, new]} object.")
+    card = card_repo.get_card(g.conn, card_id)
+    if card is None:
+        abort(404, description="Card not found (it may be in the trash; restore it first).")
+    payload, reverted, skipped = {}, [], []
+    for field, pair in changes.items():
+        if field not in _REVERTIBLE:
+            continue
+        if not isinstance(pair, list) or len(pair) != 2:
+            raise CardValidationError(f"changes.{field} must be [old, new].")
+        old_value, new_value = pair
+        if card.get(field) == new_value:
+            payload[_REVERTIBLE[field]] = old_value
+            reverted.append(field)
+        else:
+            skipped.append(field)
+    if not payload:
+        return jsonify(error="Nothing to revert: those fields have changed again since.",
+                       skipped=skipped), 409
+    after = card_repo.update_card(g.conn, card_id, payload)
+    if after is None:
+        abort(404, description="Card not found.")
+    activity.record("card.revert", card_id=card_id, title=after["title"],
+                    changes=activity.card_changes(card, after), skipped=skipped)
+    _notify_changes(card, after)
+    return jsonify(card=after, reverted=reverted, skipped=skipped)

@@ -34,20 +34,13 @@ Kanban.calendar = (function () {
   }
 
   function matches(card) {
+    if (!Kanban.filters.matches(card)) return false;
     if (activeOwner && String(card.owner_id || '') !== String(activeOwner)) return false;
     if (!activeQuery) return true;
     const mq = Kanban.board && Kanban.board.matchesQuery;
     return mq ? mq(card, activeQuery) : true;
   }
 
-  function ownerNameFor(ownerId) {
-    if (!ownerId) return '';
-    const users = (Kanban.state && Kanban.state.users) || [];
-    for (const user of users) {
-      if (String(user.id) === String(ownerId)) return user.name || user.username;
-    }
-    return '';
-  }
 
   // Board order (workflow status, then position), same as the table view.
   function byCardOrder(a, b) {
@@ -148,23 +141,10 @@ Kanban.calendar = (function () {
     const emptyEl = document.getElementById('calendar-empty');
     const noResEl = document.getElementById('calendar-no-results');
 
-    if (total > 0 && totalDated > 0 && monthVisible === 0 && (activeQuery || activeOwner)) {
+    if (total > 0 && totalDated > 0 && monthVisible === 0 && (activeQuery || activeOwner || Kanban.filters.anyActive())) {
       if (emptyEl) emptyEl.hidden = true;
       if (noResEl) {
-        const ownerName = ownerNameFor(activeOwner);
-        if (activeQuery && ownerName) {
-          noResEl.textContent =
-            'No cards match \u201C' + activeQuery + '\u201D owned by ' + ownerName +
-            ' in this month. Try a different search, or clear it to see the whole calendar.';
-        } else if (ownerName) {
-          noResEl.textContent =
-            'No cards owned by ' + ownerName + ' in this month. ' +
-            'Try a different owner, or clear it to see the whole calendar.';
-        } else {
-          noResEl.textContent =
-            'No cards match \u201C' + activeQuery +
-            '\u201D. Try a different search, or clear it to see the whole calendar.';
-        }
+        noResEl.textContent = Kanban.filters.noResultsMessage('calendar');
         noResEl.hidden = false;
       }
       return;

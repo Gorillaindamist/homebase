@@ -9,13 +9,22 @@ Kanban.activity = (function () {
     'category.create': 'Created category',
     'category.rename': 'Renamed category',
     'category.delete': 'Deleted category',
+    'category.recolor': 'Recolored category',
     'apikey.reset': 'Reset API key for',
+    'card.restore': 'Restored card',
+    'card.purge': 'Deleted card forever',
+    'card.revert': 'Reverted card',
+    'comment.create': 'Commented on',
+    'comment.delete': 'Deleted a comment on',
+    'epic.create': 'Created epic',
+    'epic.update': 'Edited epic',
+    'epic.delete': 'Deleted epic',
   };
   const FIELD_LABELS = {
-    owner_name: 'owner', start_date: 'start', due_date: 'due',
+    owner_name: 'owner', start_date: 'start', due_date: 'due', epic_title: 'epic',
   };
   // Shown elsewhere or redundant with another field.
-  const HIDDEN_FIELDS = { owner_id: true };
+  const HIDDEN_FIELDS = { owner_id: true, epic_id: true };
   const MAX_VALUE = 80;
 
   function el(tag, className, text) {
@@ -71,10 +80,12 @@ Kanban.activity = (function () {
   }
 
   function subject(entry) {
-    if (entry.action.indexOf('card.') === 0) {
+    if (entry.action.indexOf('epic.') === 0) return (entry.title || '(untitled)') + (entry.epic_id ? '  #' + entry.epic_id : '');
+    if (entry.action.indexOf('card.') === 0 || entry.action.indexOf('comment.') === 0) {
       return (entry.title || '(untitled)') + (entry.card_id ? '  #' + entry.card_id : '');
     }
     if (entry.action === 'category.rename') return (entry.changes && entry.changes.name) ? entry.changes.name[1] : '';
+    if (entry.action === 'category.recolor') return entry.name || '';
     if (entry.action === 'apikey.reset') {
       return (entry.target_user || '') + '  (new ' + (entry.new_prefix || '') + '…' +
         ((entry.revoked_prefixes || []).length ? ', replaced ' + entry.revoked_prefixes.join(', ') + '…' : '') + ')';
@@ -82,7 +93,39 @@ Kanban.activity = (function () {
     return entry.name || '';
   }
 
-  function renderEntry(entry) {
+  // Undo buttons: Revert for card edits, Restore for deleted cards.
+  function undoButton(entry, onDone) {
+    const editable = ['card.update', 'card.move', 'card.revert'].indexOf(entry.action) >= 0 &&
+      entry.changes && Object.keys(entry.changes).length;
+    const restorable = entry.action === 'card.delete';
+    if (!entry.card_id || (!editable && !restorable)) return null;
+    const btn = el('button', 'btn btn-small activity-undo', restorable ? 'Restore' : 'Revert');
+    btn.type = 'button';
+    btn.title = restorable ? 'Take this card out of the trash'
+      : 'Put back the old values from this change (fields edited again since are left alone)';
+    btn.addEventListener('click', async function () {
+      btn.disabled = true;
+      try {
+        if (restorable) {
+          await Kanban.api.restoreCard(entry.card_id);
+          Kanban.toast('Card restored.');
+        } else {
+          const result = await Kanban.api.revertCard(entry.card_id, entry.changes);
+          Kanban.toast(result.skipped && result.skipped.length
+            ? 'Reverted. Left alone (changed again since): ' + result.skipped.join(', ') + '.'
+            : 'Change reverted.');
+        }
+        await Kanban.refresh();
+        onDone();
+      } catch (err) {
+        Kanban.toast(err.message, 'error');
+        btn.disabled = false;
+      }
+    });
+    return btn;
+  }
+
+  function renderEntry(entry, onDone) {
     const row = el('li', 'activity-item');
     const head = el('div', 'activity-head');
     const time = el('time', 'activity-time', formatTime(entry.ts));
@@ -99,6 +142,8 @@ Kanban.activity = (function () {
     what.append(el('span', 'activity-subject', subject(entry)));
 
     row.append(head, what);
+    const undo = undoButton(entry, onDone || function () {});
+    if (undo) head.appendChild(undo);
     const lines = changeLines(entry);
     if (lines.length) {
       const list = el('ul', 'activity-changes');
@@ -192,7 +237,7 @@ Kanban.activity = (function () {
         return JSON.stringify([e.title, e.name, e.changes, ACTIONS[e.action]]).toLowerCase().indexOf(term) >= 0;
       });
       list.innerHTML = '';
-      for (const entry of shown) list.appendChild(renderEntry(entry));
+      for (const entry of shown) list.appendChild(renderEntry(entry, load));
       if (!entries.length) status.textContent = 'No activity recorded yet.';
       else if (!shown.length) status.textContent = 'No activity matches these filters.';
       else status.textContent = 'Showing ' + shown.length + ' of the ' + entries.length + ' most recent changes.';

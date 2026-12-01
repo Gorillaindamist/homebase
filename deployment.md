@@ -1,5 +1,8 @@
 # Deployment Guide
 
+> **Deploying to production?** Follow [PRODUCTION.md](PRODUCTION.md), the
+> runbook for the home-lab server. This guide explains each step in depth.
+
 Step-by-step instructions for deploying the Personal Kanban board to a server
 as a Docker container. This is the same process used for the `ai-sandbox`
 test deployment, written out so it can be repeated on a production server.

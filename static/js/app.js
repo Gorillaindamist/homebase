@@ -13,6 +13,168 @@ Kanban.toast = function (message, kind) {
   setTimeout(function () { toast.remove(); }, 3500);
 };
 
+// Category palette (matches config.CATEGORY_COLORS; shades are in styles.css).
+Kanban.CATEGORY_COLORS = ['slate', 'red', 'orange', 'amber', 'green', 'teal',
+  'blue', 'indigo', 'purple', 'pink'];
+
+Kanban.categoryColor = function (name) {
+  const match = (Kanban.state.categories || []).find(function (c) { return c.name === name; });
+  return match && Kanban.CATEGORY_COLORS.indexOf(match.color) >= 0 ? match.color : 'indigo';
+};
+
+// A small colored dot, the category's icon.
+Kanban.categoryDot = function (color) {
+  const dot = document.createElement('span');
+  dot.className = 'cat-dot cat-' + color;
+  dot.setAttribute('aria-hidden', 'true');
+  return dot;
+};
+
+// Category badge for cards: colored dot plus the name, tinted in the category's color.
+Kanban.categoryBadge = function (name) {
+  const color = Kanban.categoryColor(name);
+  const badge = document.createElement('span');
+  badge.className = 'badge badge-category cat-' + color;
+  badge.append(Kanban.categoryDot(color), document.createTextNode(name));
+  return badge;
+};
+
+// Header filters shared by the board, table and calendar. The category filter
+// holds a category id (so it survives a rename), NO_CATEGORY, or '' for all.
+Kanban.filters = (function () {
+  const NO_CATEGORY = '__none__';
+
+  function value(id) {
+    const el = document.getElementById(id);
+    return el ? el.value : '';
+  }
+  function categoryName() {
+    const id = value('category-filter');
+    if (!id || id === NO_CATEGORY) return '';
+    const match = (Kanban.state.categories || []).find(function (c) { return String(c.id) === id; });
+    return match ? match.name : '';
+  }
+  function matchesCategory(card) {
+    const id = value('category-filter');
+    if (!id) return true;
+    if (id === NO_CATEGORY) return !(card && card.category);
+    return Boolean(card) && card.category === categoryName();
+  }
+  function matchesEpic(card) {
+    const id = value('epic-filter');
+    if (!id) return true;
+    if (id === NO_CATEGORY) return !(card && card.epic_id);
+    return Boolean(card) && String(card.epic_id) === id;
+  }
+  // Every dropdown filter (category and epic); the views call this.
+  function matches(card) {
+    return matchesCategory(card) && matchesEpic(card);
+  }
+  function epicTitle() {
+    const epic = Kanban.epicFor(Number(value('epic-filter')));
+    return epic ? epic.title : '';
+  }
+  function ownerName() {
+    const id = value('owner-filter');
+    const user = (Kanban.state.users || []).find(function (u) { return String(u.id) === id; });
+    return user ? (user.name || user.username) : '';
+  }
+  function anyActive() {
+    return Boolean(value('card-search').trim() || value('owner-filter') ||
+      value('category-filter') || value('epic-filter'));
+  }
+  // One message for every combination of filters. scope: 'board' | 'calendar'.
+  function noResultsMessage(scope) {
+    const query = value('card-search').trim();
+    const category = value('category-filter');
+    let text = 'No cards';
+    if (query) text += ' match \u201C' + query + '\u201D';
+    if (ownerName()) text += (query ? ' and are' : ' are') + ' owned by ' + ownerName();
+    if (category === NO_CATEGORY) text += ' without a category';
+    else if (category) text += ' in category \u201C' + categoryName() + '\u201D';
+    const epic = value('epic-filter');
+    if (epic === NO_CATEGORY) text += ' outside any epic';
+    else if (epic) text += ' in epic \u201C' + epicTitle() + '\u201D';
+    if (scope === 'calendar') text += ' in this month';
+    return text + '. Change the filters, or clear them to see the whole ' +
+      (scope === 'calendar' ? 'calendar' : 'board') + '.';
+  }
+  // Rebuild the category options from Kanban.state.categories, keeping the
+  // selection if that category still exists.
+  function populateCategories() {
+    const select = document.getElementById('category-filter');
+    if (!select) return;
+    const chosen = select.value;
+    select.innerHTML = '';
+    const add = function (val, label) {
+      const option = document.createElement('option');
+      option.value = val;
+      option.textContent = label;
+      select.appendChild(option);
+    };
+    add('', 'All categories');
+    const categories = (Kanban.state.categories || []).slice().sort(function (a, b) {
+      return a.name.localeCompare(b.name);
+    });
+    for (const c of categories) add(String(c.id), c.name);
+    add(NO_CATEGORY, 'No category');
+    const stillThere = Array.from(select.options).some(function (o) { return o.value === chosen; });
+    select.value = stillThere ? chosen : '';
+  }
+  // Epic options: open epics, then done ones (marked), then "No epic".
+  function populateEpics() {
+    const select = document.getElementById('epic-filter');
+    if (!select) return;
+    const chosen = select.value;
+    select.innerHTML = '';
+    const add = function (val, label) {
+      const option = document.createElement('option');
+      option.value = val;
+      option.textContent = label;
+      select.appendChild(option);
+    };
+    add('', 'All epics');
+    for (const e of Kanban.state.epics || []) {
+      add(String(e.id), e.status === 'done' ? e.title + ' (done)' : e.title);
+    }
+    add(NO_CATEGORY, 'No epic');
+    const stillThere = Array.from(select.options).some(function (o) { return o.value === chosen; });
+    select.value = stillThere ? chosen : '';
+  }
+  // Show only one epic's cards (from the Epics dialog).
+  function showEpic(id) {
+    const select = document.getElementById('epic-filter');
+    if (!select) return;
+    select.value = String(id);
+    select.dispatchEvent(new Event('change'));
+  }
+  return {
+    matches: matches,
+    anyActive: anyActive,
+    noResultsMessage: noResultsMessage,
+    populateCategories: populateCategories,
+    populateEpics: populateEpics,
+    showEpic: showEpic,
+  };
+})();
+
+// Epic badge for cards: a small square (epics) vs. a dot (categories).
+Kanban.epicFor = function (id) {
+  return (Kanban.state.epics || []).find(function (e) { return e.id === id; }) || null;
+};
+Kanban.epicBadge = function (card) {
+  const epic = Kanban.epicFor(card.epic_id);
+  const color = epic && Kanban.CATEGORY_COLORS.indexOf(epic.color) >= 0 ? epic.color : 'blue';
+  const badge = document.createElement('span');
+  badge.className = 'badge badge-epic cat-' + color;
+  const mark = document.createElement('span');
+  mark.className = 'epic-mark';
+  mark.setAttribute('aria-hidden', 'true');
+  badge.append(mark, document.createTextNode((epic ? epic.title : card.epic_title) || 'Epic'));
+  badge.title = 'Epic: ' + ((epic ? epic.title : card.epic_title) || '');
+  return badge;
+};
+
 Kanban.confirm = function (options) {
   // Own root, so the confirm box can appear on top of an already-open dialog
   // (e.g. the Categories dialog) instead of replacing it.
@@ -81,14 +243,18 @@ Kanban.confirm = function (options) {
 };
 
 Kanban.refresh = async function () {
-  const cards = await Kanban.api.getCards();
+  const [cards, epics] = await Promise.all([Kanban.api.getCards(), Kanban.api.getEpics()]);
   Kanban.state.cards = cards;
+  Kanban.state.epics = epics;           // progress changes as cards move
+  Kanban.filters.populateCategories();  // categories may have been added, renamed or deleted
+  Kanban.filters.populateEpics();
+  if (Kanban.epics) Kanban.epics.rerender();
   Kanban.board.render(Kanban.state.workflows, cards);
   // A re-render rebuilds the DOM with every card visible; if the user has a
-  // search or owner filter active (or just edited a card) re-apply them to
-  // all views.
+  // search, owner or category filter active (or just edited a card) re-apply
+  // them to all views.
   const filters = currentFilters();
-  if (filters.query.trim() || filters.ownerId) {
+  if (Kanban.filters.anyActive()) {
     Kanban.board.applyFilter(filters.query, filters.ownerId);
   }
   Kanban.table.render(cards, filters.query, filters.ownerId);
@@ -121,9 +287,10 @@ Kanban.modal.openEdit = function (card) {
       Kanban.toast('Card updated.');
       await Kanban.refresh();
     },
-    onDelete: Kanban.state.user.role === 'admin' ? async function () {
+    // Admins can delete any card; everyone else only cards they created.
+    onDelete: (Kanban.state.user.role === 'admin' || card.created_by === Kanban.state.user.id) ? async function () {
       await Kanban.api.deleteCard(card.id);
-      Kanban.toast('Card deleted.');
+      Kanban.toast('Card moved to the trash.');
       await Kanban.refresh();
     } : null,
   });
@@ -146,6 +313,11 @@ function wireCategoriesButton() {
   if (!button || button.dataset.wired === 'true') return; // guard against double-binding
   button.dataset.wired = 'true';
   button.addEventListener('click', function () { Kanban.categories.open(); });
+  const epicsButton = document.getElementById('epics-button');
+  if (epicsButton && epicsButton.dataset.wired !== 'true') {
+    epicsButton.dataset.wired = 'true';
+    epicsButton.addEventListener('click', function () { Kanban.epics.open(); });
+  }
 }
 
 function wireNewCardButton() {
@@ -221,6 +393,13 @@ function wireSearch() {
     ownerSelect.dataset.wired = 'true';
     ownerSelect.addEventListener('change', applyAllFilters);
   }
+  for (const id of ['category-filter', 'epic-filter']) {
+    const select = document.getElementById(id);
+    if (select && select.dataset.wired !== 'true') {
+      select.dataset.wired = 'true';
+      select.addEventListener('change', applyAllFilters);
+    }
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -287,20 +466,27 @@ async function boot() {
     document.getElementById('categories-button').hidden = !admin;
     document.getElementById('menu-users').hidden = !admin;
     document.getElementById('menu-activity').hidden = !admin;
+    document.getElementById('menu-trash').hidden = !admin;
     Kanban.users.wire();
     Kanban.activity.wire();
+    Kanban.trash.wire();
+    Kanban.notifications.wire();
     Kanban.profile.wire();
-    const [workflows, cards, categories, users] = await Promise.all([
+    const [workflows, cards, categories, users, epics] = await Promise.all([
       Kanban.api.getWorkflow(),
       Kanban.api.getCards(),
       Kanban.api.getCategories(),
       Kanban.api.getUsers(),
+      Kanban.api.getEpics(),
     ]);
     Kanban.state.workflows = workflows;
     Kanban.state.cards = cards;
     Kanban.state.categories = categories;
     Kanban.state.users = users;
+    Kanban.state.epics = epics;
     populateOwnerFilter(users);
+    Kanban.filters.populateCategories();
+    Kanban.filters.populateEpics();
     Kanban.board.render(workflows, cards);
     Kanban.table.render(cards);
     Kanban.calendar.render(cards);

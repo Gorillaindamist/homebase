@@ -1,0 +1,150 @@
+/* Notification bell next to the user menu: unread count, and a list of
+   recent activity that involves you. Opening it marks everything read;
+   clicking an entry opens its card. Polls every minute while visible. */
+window.Kanban = window.Kanban || {};
+
+Kanban.notifications = (function () {
+  const POLL_MS = 60 * 1000;
+  let items = [];
+  let timer = null;
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function button() { return document.getElementById('notif-button'); }
+  function pop() { return document.getElementById('notif-pop'); }
+
+  function setCount(unread) {
+    const badge = document.getElementById('notif-count');
+    if (!badge) return;
+    badge.hidden = unread <= 0;
+    badge.textContent = unread > 9 ? '9+' : String(unread);
+    button().setAttribute('aria-label', unread > 0 ? 'Notifications, ' + unread + ' unread' : 'Notifications');
+  }
+
+  async function poll() {
+    try {
+      const result = await Kanban.api.getNotifications(20);
+      items = result.items || [];
+      setCount(result.unread || 0);
+      return result;
+    } catch (_err) {
+      return null;  // a missed poll is retried on the next tick
+    }
+  }
+
+  function relative(ts) {
+    const date = new Date(ts);
+    if (isNaN(date)) return '';
+    const minutes = Math.round((Date.now() - date.getTime()) / 60000);
+    if (minutes < 1) return 'just now';
+    if (minutes < 60) return minutes + 'm ago';
+    const hours = Math.round(minutes / 60);
+    if (hours < 24) return hours + 'h ago';
+    return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+
+  // "alice mentioned you on “Fix the gate”", built from text nodes only.
+  function describe(item) {
+    const line = el('span', 'notif-text');
+    const who = el('strong', '', item.actor_name || item.actor || 'Someone');
+    const card = el('strong', '', '“' + (item.kind === 'epic_assigned'
+      ? (item.epic_title || 'a deleted epic')
+      : (item.card_title || 'a deleted card')) + '”');
+    const verbs = {
+      mention: [' mentioned you on '],
+      comment: [' commented on your card '],
+      assigned: [' assigned you '],
+      moved: [' moved your card ', ' to ' + (item.detail || 'another column')],
+      epic_assigned: [' made you the owner of the epic '],
+    };
+    const parts = verbs[item.kind] || [' updated '];
+    line.append(who, parts[0], card);
+    if (parts[1]) line.append(parts[1]);
+    return line;
+  }
+
+  function render() {
+    const panel = pop();
+    panel.innerHTML = '';
+    panel.append(el('div', 'notif-title', 'Notifications'));
+    if (!items.length) {
+      panel.append(el('p', 'notif-empty', 'Nothing yet. You’ll see mentions, comments on your cards, and cards assigned to you here.'));
+      return;
+    }
+    const list = el('ul', 'notif-list');
+    for (const item of items) {
+      const entry = el('li');
+      const open = el('button', 'notif-item' + (item.read_at ? '' : ' is-unread'));
+      open.type = 'button';
+      open.append(describe(item));
+      if (item.excerpt) open.append(el('span', 'notif-excerpt', item.excerpt));
+      open.append(el('span', 'notif-time', relative(item.created_at)));
+      open.addEventListener('click', function () {
+        close();
+        if (item.kind === 'epic_assigned') {
+          if (item.epic_id && Kanban.epicFor(item.epic_id)) Kanban.epics.open(item.epic_id);
+          else Kanban.toast('That epic no longer exists.', 'error');
+          return;
+        }
+        const card = (Kanban.state.cards || []).find(function (c) { return c.id === item.card_id; });
+        if (card) Kanban.modal.openEdit(card);
+        else Kanban.toast('That card no longer exists.', 'error');
+      });
+      entry.appendChild(open);
+      list.appendChild(entry);
+    }
+    panel.append(list);
+  }
+
+  function isOpen() { return !pop().hidden; }
+
+  function close() {
+    pop().hidden = true;
+    button().setAttribute('aria-expanded', 'false');
+  }
+
+  async function open() {
+    pop().hidden = false;
+    button().setAttribute('aria-expanded', 'true');
+    render();                 // show what we have right away
+    const result = await poll();
+    if (!isOpen()) return;
+    render();                 // unread entries stay highlighted in this view
+    if (result && result.unread > 0) {
+      try {
+        await Kanban.api.markNotificationsRead();
+        setCount(0);
+      } catch (_err) { /* stays unread; retried next time */ }
+    }
+  }
+
+  function wire() {
+    const btn = button();
+    if (!btn || btn.dataset.wired === 'true') return;
+    btn.dataset.wired = 'true';
+    btn.addEventListener('click', function (event) {
+      event.stopPropagation();
+      if (isOpen()) close(); else open();
+    });
+    document.addEventListener('click', function (event) {
+      if (isOpen() && !pop().contains(event.target)) close();
+    });
+    document.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape' && isOpen()) { close(); btn.focus(); }
+    });
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') poll();
+    });
+    poll();
+    timer = setInterval(function () {
+      if (document.visibilityState === 'visible') poll();
+    }, POLL_MS);
+  }
+
+  return { wire: wire, poll: poll };
+})();

@@ -54,7 +54,7 @@ def test_role_permissions_and_creator(app):
     assert write(user, 'PUT', '/api/cards/' + str(card['id']), user_token, {'title': 'Edited', 'category': 'Work'}).status_code == 200
     assert write(user, 'PATCH', '/api/cards/' + str(card['id']), user_token, {'position': 0}).status_code == 200
     for method, url, data in [
-        ('DELETE', '/api/cards/' + str(new_card['id']), None),
+        ('DELETE', '/api/cards/' + str(card['id']), None),      # someone else's card
         ('POST', '/api/categories', {'name': 'Other'}),
         ('PUT', '/api/categories/' + str(category['id']), {'name': 'Other'}),
         ('DELETE', '/api/categories/' + str(category['id']), None),
@@ -62,7 +62,9 @@ def test_role_permissions_and_creator(app):
     ]:
         assert write(user, method, url, user_token, data).status_code == 403
     assert user.get('/api/users').status_code == 403
-    assert write(admin, 'DELETE', '/api/cards/' + str(new_card['id']), token).status_code == 204
+    # Users may delete (trash) cards they created; admins any card.
+    assert write(user, 'DELETE', '/api/cards/' + str(new_card['id']), user_token).status_code == 204
+    assert write(admin, 'DELETE', '/api/cards/' + str(card['id']), token).status_code == 204
 
 
 def test_last_admin_and_session_revocation(app):

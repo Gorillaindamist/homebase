@@ -26,6 +26,8 @@ from cards import CardValidationError
 from routes.cards import bp as cards_bp
 from routes.categories import bp as categories_bp
 from routes.activity import bp as activity_bp
+from routes.comments import bp as comments_bp
+from routes.epics import bp as epics_bp
 
 
 def create_app(database_path: Path | None = None) -> Flask:
@@ -62,6 +64,8 @@ def create_app(database_path: Path | None = None) -> Flask:
     app.register_blueprint(categories_bp, url_prefix="/api")
     app.register_blueprint(auth.bp, url_prefix="/api")
     app.register_blueprint(activity_bp, url_prefix="/api")
+    app.register_blueprint(comments_bp, url_prefix="/api")
+    app.register_blueprint(epics_bp, url_prefix="/api")
     auth.register_cli(app)
 
     @app.get("/")

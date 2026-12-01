@@ -24,8 +24,9 @@ The Definition of Done checklist at the bottom of this document is fully satisfi
 
 Since version 1: sign-in with admin and user roles, card owners, API keys for
 AIs and scripts, an activity log with an in-app viewer, and the hardening
-below. The automated test suite (48 tests) and how to run and extend it are
-described in [TESTING.md](TESTING.md).
+below. The automated test suite (84 tests) and how to run and extend it are
+described in [TESTING.md](TESTING.md). To run it on the production server, follow
+[PRODUCTION.md](PRODUCTION.md).
 
 ## Changes on 2026-11-29
 
@@ -71,6 +72,24 @@ configs hold no keys; Qwen runs it as `local-ai` and Claude Code as `claude`.
 Tests: 48 passing (17 new in `tests/test_activity.py` and
 `tests/test_api_key_reset.py`).
 
+## Changes on 2026-12-01 (deployed to ai-sandbox, committed on `f/newcode`)
+
+| Area | Change |
+|---|---|
+| Category colors | 10-color palette; each category shows a colored dot. New categories get the least-used color; admins change it with the swatch in Categories. |
+| Category filter | Header dropdown (All / one category / No category), combined with search, owner and epic filters in all views. |
+| Comments | Comments on cards, @mentions with suggestions, 💬 counts on the board. |
+| Notifications | Bell next to your name: mentions, comments on your cards, cards and epics assigned to you, your cards moved by others. |
+| Epics | Epics window with progress bars; anyone creates and edits, admins delete. Epic field, badge, Table column and filter. |
+| Trash | Deleting moves a card to the trash (with its comments). Admins restore or delete forever (logged first). |
+| Creator delete | Anyone, AIs included, can delete cards they created; admins any card. |
+| Revert | Activity Log entries for card edits get a Revert button; deleted cards get Restore. |
+| Fix | New cards were always created in To Do, whatever column was chosen. |
+| Board | Columns stretch to full height, so a card can be dropped anywhere down a column. |
+| Docs | `PRODUCTION.md`, the production deployment runbook. |
+
+Tests: 84 passing (36 new). See [TESTING.md](TESTING.md).
+
 ## Outstanding items
 
 1. ~~Revoke the old admin API key `ai-assistant`.~~ Done 2026-11-30: Qwen was switched to `local-ai`, the key was revoked (it now gets 401), and `api-key.txt` on the box was deleted.
@@ -83,7 +102,7 @@ Tests: 48 passing (17 new in `tests/test_activity.py` and
    - Still to do:
    - An `owner` parameter (default: Spencer) and a `kanban_list_users` tool. MCP-created cards are currently owned by the AI account.
    - Allow clearing fields (empty arguments are currently skipped).
-   - Remove `kanban_delete_card`, which always returns 403 with user-level keys.
+   - `kanban_delete_card` now works for cards the AI created (trash); keep it.
 7. **Remaining review items, not yet done:** (the activity log was added on 2026-11-30, see [Activity log](#activity-log)); unique API key names (`revoke-api-key NAME` deletes every key with that name); static-asset caching; login timing that reveals whether a username exists; pinned dependencies; `pytest` in the production image.
 8. **Before HTTPS goes live:** bind the container to `127.0.0.1`, add `ProxyFix`, set `SESSION_COOKIE_SECURE=true`, add HSTS and a Content-Security-Policy, and restrict port 8080 to the MCP server's host.
 9. **Housekeeping:** ~~commit the 2026-11-29 and 2026-11-30 work~~ (done on `f/newcode`; merge it when ready); remove the duplicate root `Dockerfile` on the box; the box's database has an unused `app_settings` table.
@@ -225,6 +244,15 @@ Are you sure you want to delete this task?
 [Cancel] [Delete]
 ```
 
+**As implemented:** deleting moves the card to the **trash**, not out of the
+database. Admins can delete any card; everyone else, AIs included, only
+cards they created. A trashed card disappears from the board, the views,
+epic progress and category counts, but keeps its comments and epic link.
+Admins open **Trash** from the profile menu to **Restore** a card (it
+returns to the end of its column) or **Delete forever**. Deleting forever,
+one card or the whole trash, first copies the card and all its comments into
+the activity log (`card.purge`), since it can't be undone in the app.
+
 ---
 
 # Drag and Drop
@@ -336,6 +364,7 @@ The header bar contains a search box, centered, with the **New Card** button nex
 * While a search is active, non-matching cards are hidden in every column and column counts show `n of m`.
 * If a search has no matches at all, a "no cards match" banner is shown above the columns.
 * Pressing **Esc** in the box (or clearing it) restores the full board.
+* Next to the search box, an **owner** filter and a **category** filter narrow the cards further. The category filter lists every category plus **No category** (cards without one). It keeps its selection when that category is renamed, and resets to **All categories** if it's deleted. The search box and both filters combine: a card must match all of them.
 * The same search box also filters the [Table view](#table-view) and the [Calendar view](#calendar-view): matching rows/chips are the only ones shown.
 * Filtering is client-side: the board already holds every card, so results update instantly with no extra requests. Hidden cards stay in the DOM, so drag-and-drop still works during a search and positions are computed over the full column order.
 
@@ -562,15 +591,15 @@ The implemented API is:
 ```text
 GET    /api/workflow          workflow columns in display order
 GET    /api/cards             all cards, ordered by status and position
-POST   /api/cards             create a card (defaults to the first column)
+POST   /api/cards             create a card in "status" (defaults to the first column)
 GET    /api/cards/<id>        fetch a single card
 PUT    /api/cards/<id>        update card fields
 PATCH  /api/cards/<id>        move a card (status and/or position)
-DELETE /api/cards/<id>        delete a card
+DELETE /api/cards/<id>        move a card to the trash (admins: any card; others: cards they created)
 
 GET    /api/categories        all categories, each with its card count
-POST   /api/categories        create a category ("name": "Work")           admin
-PUT    /api/categories/<id>   rename a category ("name": "Career")         admin
+POST   /api/categories        create a category ("name", optional "color") admin
+PUT    /api/categories/<id>   rename and/or recolor ("name", "color")     admin
 DELETE /api/categories/<id>   delete a category (clears it from cards)     admin
 
 GET    /api/auth/csrf         CSRF token for browser requests              public
@@ -586,9 +615,27 @@ POST   /api/users/<id>/api-key  replace the user's API keys with a new one admin
 GET    /api/users/active      id/username/name of active users (owner picker)
 
 GET    /api/activity          recent activity, newest first (?limit=1-1000) admin
+POST   /api/cards/<id>/revert {"changes": {field: [old, new]}} from a log entry    admin
+
+GET    /api/trash             cards in the trash, newest first            admin
+POST   /api/trash/<id>/restore  take a card out of the trash             admin
+DELETE /api/trash/<id>        delete a trashed card for good              admin
+DELETE /api/trash             empty the trash                             admin
+
+GET    /api/epics             all epics with progress (card_count, done_count)
+POST   /api/epics             create an epic ("title"; optional description, color, owner, status, start_date, due_date)
+GET    /api/epics/<id>        one epic
+PUT    /api/epics/<id>        edit any of those fields
+DELETE /api/epics/<id>        delete an epic; its cards stay, unlinked    admin
+
+GET    /api/cards/<id>/comments   comments on a card, oldest first
+POST   /api/cards/<id>/comments   add a comment ("body", up to 2000 chars; @username mentions)
+DELETE /api/comments/<id>         delete a comment (its author or an admin)
+GET    /api/notifications         your newest notifications + unread count (?limit=1-100)
+POST   /api/notifications/read    mark read: {"ids": [...]} or {} for all
 ```
 
-`DELETE /api/cards/<id>` is admin-only too. Every `/api/` route except
+Every `/api/` route except
 `/api/auth/csrf` and `/api/auth/login` needs a signed-in session or an API key.
 
 Success responses:
@@ -661,12 +708,13 @@ Category object (as returned by the list and rename endpoints):
 {
   "id": 1,
   "name": "Work",
+  "color": "blue",
   "card_count": 3,
   "created_at": "2026-08-27T10:00:00Z"
 }
 ```
 
-The POST response omits `card_count` (it is 0 by definition). Category names follow the same rules as above: required, trimmed, 1–50 characters, unique case-insensitively.
+The POST response omits `card_count` (it is 0 by definition). Category names follow the same rules as above: required, trimmed, 1–50 characters, unique case-insensitively. `color` is one of `slate`, `red`, `orange`, `amber`, `green`, `teal`, `blue`, `indigo`, `purple`, `pink`. If it's left out on create, the least-used color is picked. Categories from before colors existed are `indigo`. Admins change a color with the swatch next to each category in the Categories dialog. Color changes are logged as `category.recolor`.
 
 ### API keys for programs and AI assistants
 
@@ -718,7 +766,8 @@ Avoid exposing unnecessary stack traces or internal implementation details to th
 
 The board requires a sign-in. Administrators manage accounts, categories,
 and all cards. Users can create, edit, and move any card and use existing
-categories, but cannot delete cards or manage categories or accounts. The
+categories, and delete (trash) cards they created, but cannot delete other
+people's cards or manage categories or accounts. The
 creator is recorded for new cards; cards from before accounts were introduced
 remain attributed to “Unknown”. Accounts are deactivated rather than deleted
 to preserve attribution. Role, password, and activation changes invalidate
@@ -805,6 +854,56 @@ Unexpected API error
 
 Avoid excessive debug logging during normal operation.
 
+## Epics
+
+An **epic** is a larger piece of work, like "Garage remodel", that cards
+belong to. Each card belongs to at most one epic. Categories still label
+the kind of work; an epic groups the cards toward one goal, across
+categories.
+
+- **Anyone** signed in, AIs included, can create and edit epics. Only admins
+  can delete one, and its cards stay on the board without an epic.
+- Open **Epics** in the header to see every epic with a progress bar ("4 of
+  7 done", counting cards in the last column), its owner and dates. Add an
+  epic by title, then fill in its description, color, owner, dates and
+  status. Mark it **Done** when finished; done epics are hidden unless **Show
+  done** is ticked. **Show cards** filters the board to that epic.
+- Put a card in an epic with the **Epic** field in the card window. Cards
+  show the epic as a badge with a square mark (categories use a round dot),
+  and the Table view has an Epic column.
+- The **epic filter** in the header (All epics / one epic / No epic) works
+  with the search box and the other filters, in all three views.
+- New epics get the least-used color. Making someone an epic's owner
+  notifies them through the bell. Epic changes are in the activity log
+  (`epic.create`, `epic.update`, `epic.delete`; a delete keeps the epic and
+  the ids of its cards).
+
+## Comments and notifications
+
+Open a card to see its **comments** under the form. Anyone signed in (AIs
+included) can comment, and a comment's author or an admin can delete it.
+Cards with comments show a 💬 count on the board.
+
+Typing `@` in a comment suggests usernames. A mention of an active user is
+highlighted and notifies them. The **bell** next to your name shows an
+unread count and your recent notifications:
+
+| Kind | When |
+|---|---|
+| mention | someone @mentioned you in a comment |
+| comment | someone commented on a card you own (unless they also mentioned you) |
+| assigned | a card was assigned to you |
+| moved | someone moved a card you own to another column |
+| epic_assigned | you were made the owner of an epic |
+
+You're never notified of your own actions. Opening the bell marks
+everything read; clicking an entry opens the card. The bell refreshes every
+minute while the page is visible. Each user keeps their newest 200
+notifications. A card in the trash hides its notifications until it's
+restored; deleting it for good, or deleting a comment, removes them.
+Comments are in the activity log (`comment.create`, `comment.delete`; a
+deleted comment's text is kept there).
+
 ## Activity log
 
 Every successful change to a card or category is appended to `activity.log`
@@ -814,12 +913,21 @@ the action, and the old and new value of each changed field. A card delete
 also saves the whole card, so it can be recreated. Reads, failed requests and
 updates that change nothing are not logged.
 
+**Undo from the log.** In the Activity Log viewer, card edits and moves have a
+**Revert** button that puts back that entry's old values. A field that has
+been changed again since is left alone and named in the message, so a later
+edit is never overwritten. A card delete has a **Restore** button that takes
+the card out of the trash.
+
 ```json
 {"ts": "2026-11-30T22:54:09Z", "user": "claude", "via": "api-key:claude", "action": "card.update", "card_id": 10, "title": "Key check (claude)", "changes": {"description": ["", "Activity log check via MCP, 2026-11-30"]}}
 ```
 
-Actions: `card.create`, `card.update`, `card.move`, `card.delete`,
-`category.create`, `category.rename`, `category.delete`, and `apikey.reset`
+Actions: `card.create`, `card.update`, `card.move`, `card.delete` (to the
+trash), `card.restore`, `card.revert`, `card.purge` (deleted for good; keeps the
+card and its comments), `comment.create`, `comment.delete`, `epic.create`,
+`epic.update`, `epic.delete`,
+`category.create`, `category.rename`, `category.recolor`, `category.delete`, and `apikey.reset`
 (an admin replaced a user's API key from User Mgmt; key prefixes only).
 
 - **Location:** next to the database (`/app/data/activity.log` in Docker, on

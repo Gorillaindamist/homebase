@@ -3,10 +3,10 @@
 #
 # Usage:   ./deploy-verify.sh [BASE_URL]        (default http://127.0.0.1:8080)
 #
-# Signs in as $KANBAN_USER (default admin). The password is read from
+# Signs in as $KANBAN_USER (default admin; it must be an admin, to empty the trash). The password is read from
 # $KANBAN_PASSWORD or prompted for; it is never read from a file on disk and
 # never appears on a command line. Creates one test card, moves it, and
-# deletes it again, so the board is left as it was found.
+# deletes it again (then removes it from the trash), so the board is left as it was found.
 set -u
 B=${1:-http://127.0.0.1:8080}
 export KANBAN_USER=${KANBAN_USER:-admin}
@@ -51,4 +51,6 @@ echo "PATCH /api/cards/$ID (move):      $(curl -s -b "$CJ" -X PATCH -H "X-CSRF-T
   python3 -c 'import sys,json; print(json.load(sys.stdin)["status"])')"
 
 echo "DELETE /api/cards/$ID:            $(curl -s -o /dev/null -w '%{http_code}' -b "$CJ" -X DELETE -H "X-CSRF-Token: $CSRF" "$B/api/cards/$ID")"
+# Deleting moves a card to the trash; remove it for good so the check leaves no trace.
+echo "DELETE /api/trash/$ID (purge):    $(curl -s -o /dev/null -w '%{http_code}' -b "$CJ" -X DELETE -H "X-CSRF-Token: $CSRF" "$B/api/trash/$ID")"
 echo "GET /api/cards (after):           $(curl -s -b "$CJ" "$B/api/cards" | count)"

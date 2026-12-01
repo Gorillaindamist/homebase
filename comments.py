@@ -1,0 +1,206 @@
+"""Card comments, @mentions, and per-user notifications (the bell).
+
+Who gets notified (never the person who did it):
+
+- `mention`  - you were @mentioned in a comment
+- `comment`  - someone commented on a card you own (unless they also
+               mentioned you, which already notified you)
+- `assigned` - a card was assigned to you
+- `moved`    - someone moved a card you own to another column
+- `epic_assigned` - an epic was assigned to you
+
+All SQL for comments and notifications lives here, like cards.py.
+"""
+
+import re
+import sqlite3
+from typing import Optional
+
+from cards import CardValidationError, utcnow_iso
+
+COMMENT_MAX_LENGTH = 2000
+# Each user keeps at most this many notifications; older ones are pruned.
+NOTIFICATIONS_KEPT = 200
+
+# "@name" where name follows the username rules (letters, digits, . _ -),
+# not preceded by a word character (so emails like a@b.com don't match).
+_MENTION_RE = re.compile(r"(?<![A-Za-z0-9_.@-])@([A-Za-z0-9_.-]{3,50})")
+
+
+def mentioned_users(conn: sqlite3.Connection, body: str) -> list[sqlite3.Row]:
+    """Active users @mentioned in `body`, each once, in order of appearance.
+
+    A trailing '.', '-' or '_' is dropped when the name with it doesn't exist,
+    so "thanks @bob." finds bob.
+    """
+    found: list[sqlite3.Row] = []
+    seen: set[int] = set()
+    for match in _MENTION_RE.finditer(body):
+        candidate = match.group(1)
+        user = None
+        while len(candidate) >= 3:
+            user = conn.execute(
+                "SELECT id, username FROM users WHERE username = ? AND active = 1",
+                (candidate,),
+            ).fetchone()
+            if user is not None or candidate[-1] not in "._-":
+                break
+            candidate = candidate[:-1]
+        if user is not None and user["id"] not in seen:
+            seen.add(user["id"])
+            found.append(user)
+    return found
+
+
+def _comment_row(conn: sqlite3.Connection, comment_id: int) -> Optional[dict]:
+    row = conn.execute(
+        """
+        SELECT c.id, c.card_id, c.user_id, u.username, u.name, c.body, c.created_at
+        FROM card_comments c JOIN users u ON u.id = c.user_id
+        WHERE c.id = ?
+        """,
+        (comment_id,),
+    ).fetchone()
+    return dict(row) if row else None
+
+
+def list_comments(conn: sqlite3.Connection, card_id: int) -> list[dict]:
+    rows = conn.execute(
+        """
+        SELECT c.id, c.card_id, c.user_id, u.username, u.name, c.body, c.created_at
+        FROM card_comments c JOIN users u ON u.id = c.user_id
+        WHERE c.card_id = ?
+        ORDER BY c.id
+        """,
+        (card_id,),
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def get_comment(conn: sqlite3.Connection, comment_id: int) -> Optional[dict]:
+    return _comment_row(conn, comment_id)
+
+
+def _validate_body(body) -> str:
+    if not isinstance(body, str) or not body.strip():
+        raise CardValidationError("body is required and must be a non-empty string.")
+    body = body.strip()
+    if len(body) > COMMENT_MAX_LENGTH:
+        raise CardValidationError(f"body must be at most {COMMENT_MAX_LENGTH} characters.")
+    return body
+
+
+def _notify(conn: sqlite3.Connection, user_id, actor_id, kind: str, card_id,
+            comment_id=None, detail=None, epic_id=None) -> bool:
+    """Queue one notification (no commit). Never notifies the actor."""
+    if user_id is None or user_id == actor_id:
+        return False
+    conn.execute(
+        """
+        INSERT INTO notifications (user_id, actor_id, kind, card_id, comment_id, epic_id, detail, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (user_id, actor_id, kind, card_id, comment_id, epic_id, detail, utcnow_iso()),
+    )
+    conn.execute(
+        """
+        DELETE FROM notifications WHERE user_id = ? AND id NOT IN (
+            SELECT id FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT ?)
+        """,
+        (user_id, user_id, NOTIFICATIONS_KEPT),
+    )
+    return True
+
+
+def notify(conn: sqlite3.Connection, user_id, actor_id, kind: str, card_id,
+           detail=None, epic_id=None) -> bool:
+    """Notify one user about a card or epic change, and commit. Never notifies the actor."""
+    sent = _notify(conn, user_id, actor_id, kind, card_id, detail=detail, epic_id=epic_id)
+    if sent:
+        conn.commit()
+    return sent
+
+
+def create_comment(conn: sqlite3.Connection, card: dict, author_id: int, body) -> tuple[dict, list[str]]:
+    """Add a comment and notify mentioned users and the card's owner.
+
+    Returns (comment, [mentioned usernames]).
+    """
+    clean = _validate_body(body)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        cursor = conn.execute(
+            "INSERT INTO card_comments (card_id, user_id, body, created_at) VALUES (?, ?, ?, ?)",
+            (card["id"], author_id, clean, utcnow_iso()),
+        )
+        comment_id = cursor.lastrowid
+        mentioned = mentioned_users(conn, clean)
+        notified = set()
+        for user in mentioned:
+            if _notify(conn, user["id"], author_id, "mention", card["id"], comment_id):
+                notified.add(user["id"])
+        owner = card.get("owner_id")
+        if owner is not None and owner not in notified:
+            _notify(conn, owner, author_id, "comment", card["id"], comment_id)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    return _comment_row(conn, comment_id), [u["username"] for u in mentioned]
+
+
+def delete_comment(conn: sqlite3.Connection, comment_id: int) -> bool:
+    cursor = conn.execute("DELETE FROM card_comments WHERE id = ?", (comment_id,))
+    conn.commit()
+    return cursor.rowcount > 0
+
+
+def list_notifications(conn: sqlite3.Connection, user_id: int, limit: int) -> dict:
+    rows = conn.execute(
+        """
+        SELECT n.id, n.kind, n.card_id, n.comment_id, n.epic_id, n.detail, n.created_at, n.read_at,
+               a.username AS actor, a.name AS actor_name,
+               k.title AS card_title, e.title AS epic_title,
+               SUBSTR(c.body, 1, 160) AS excerpt
+        FROM notifications n
+        LEFT JOIN users a ON a.id = n.actor_id
+        LEFT JOIN cards k ON k.id = n.card_id
+        LEFT JOIN card_comments c ON c.id = n.comment_id
+        LEFT JOIN epics e ON e.id = n.epic_id
+        WHERE n.user_id = ? AND (k.id IS NULL OR k.deleted_at IS NULL)
+        ORDER BY n.id DESC
+        LIMIT ?
+        """,
+        (user_id, limit),
+    ).fetchall()
+    # Notifications about cards in the trash stay hidden until the card is restored.
+    unread = conn.execute(
+        """
+        SELECT COUNT(*) FROM notifications n LEFT JOIN cards k ON k.id = n.card_id
+        WHERE n.user_id = ? AND n.read_at IS NULL AND (k.id IS NULL OR k.deleted_at IS NULL)
+        """,
+        (user_id,),
+    ).fetchone()[0]
+    return {"unread": unread, "items": [dict(row) for row in rows]}
+
+
+def mark_read(conn: sqlite3.Connection, user_id: int, ids=None) -> int:
+    """Mark the user's notifications read: the given ids, or all of them."""
+    now = utcnow_iso()
+    if ids is None:
+        cursor = conn.execute(
+            "UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL",
+            (now, user_id),
+        )
+    else:
+        if not isinstance(ids, list) or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
+            raise CardValidationError("ids must be a list of notification ids.")
+        if not ids:
+            return 0
+        marks = ",".join("?" * len(ids))
+        cursor = conn.execute(
+            f"UPDATE notifications SET read_at = ? WHERE user_id = ? AND read_at IS NULL AND id IN ({marks})",
+            (now, user_id, *ids),
+        )
+    conn.commit()
+    return cursor.rowcount

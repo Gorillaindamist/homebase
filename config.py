@@ -40,3 +40,8 @@ TITLE_MAX_LENGTH = 200
 DESCRIPTION_MAX_LENGTH = 5000
 CATEGORY_MAX_LENGTH = 50
 PRIORITIES = ("low", "medium", "high")
+# Category colors: palette names; the CSS defines a light and dark shade of each.
+CATEGORY_COLORS = ("slate", "red", "orange", "amber", "green", "teal",
+                   "blue", "indigo", "purple", "pink")
+# (Categories created before colors existed get "indigo", the original badge
+# color; see the categories table default in database.py.)

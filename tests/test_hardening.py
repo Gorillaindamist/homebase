@@ -188,3 +188,21 @@ def test_concurrent_creates_get_unique_positions(app):
     positions = [row[0] for row in conn.execute("SELECT position FROM cards WHERE status = 'todo' ORDER BY position")]
     conn.close()
     assert positions == list(range(60))
+
+
+def test_new_card_lands_in_the_chosen_column(app):
+    """Regression: POST /api/cards ignored "status" and always used To Do."""
+    client = app.test_client()
+    token = login(client)
+    headers = {'X-CSRF-Token': token}
+    todo = client.post('/api/cards', json={'title': 'Default'}, headers=headers).json
+    first = client.post('/api/cards', json={'title': 'Started', 'status': 'in_progress'}, headers=headers).json
+    second = client.post('/api/cards', json={'title': 'Also started', 'status': 'in_progress'}, headers=headers).json
+    done = client.post('/api/cards', json={'title': 'Finished', 'status': 'done'}, headers=headers).json
+    assert todo['status'] == 'todo'
+    assert (first['status'], first['position']) == ('in_progress', 0)
+    assert (second['status'], second['position']) == ('in_progress', 1)   # appended to that column
+    assert done['status'] == 'done'
+    assert client.post('/api/cards', json={'title': 'x', 'status': ''}, headers=headers).json['status'] == 'todo'
+    bad = client.post('/api/cards', json={'title': 'x', 'status': 'someday'}, headers=headers)
+    assert bad.status_code == 400 and 'status must be one of' in bad.json['error']
