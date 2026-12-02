@@ -16,7 +16,7 @@ import logging
 from datetime import timedelta
 from pathlib import Path
 
-from flask import Flask, g, jsonify, redirect, render_template, url_for
+from flask import Flask, g, jsonify, redirect, render_template, request, url_for
 from werkzeug.exceptions import HTTPException
 
 import config
@@ -89,7 +89,13 @@ def create_app(database_path: Path | None = None) -> Flask:
 
     @app.after_request
     def security_headers(response):
-        response.headers['Cache-Control'] = 'no-store'
+        # Browsers may not save a no-store icon, so bookmarks would never show it.
+        # "private" because a static response can also refresh the session cookie.
+        is_icon = request.endpoint == 'static' and request.path.endswith('.png')
+        if is_icon and response.status_code in (200, 304):
+            response.headers['Cache-Control'] = 'private, max-age=86400'
+        else:
+            response.headers['Cache-Control'] = 'no-store'
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['X-Frame-Options'] = 'DENY'
         return response
