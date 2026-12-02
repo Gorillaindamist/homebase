@@ -21,6 +21,9 @@ Homebase.activity = (function () {
     'epic.update': 'Edited epic',
     'epic.delete': 'Deleted epic',
     'app.restart': 'Restarted Homebase',
+    'https.request': 'Made a certificate signing request',
+    'https.install': 'Installed an HTTPS certificate:',
+    'https.remove': 'Went back to the self-signed HTTPS certificate',
     'update.request': 'Requested a Homebase update',
     'update.finish': 'Homebase update finished:',
   };

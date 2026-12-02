@@ -542,7 +542,10 @@ GET    /api/users/active      id/username/name of active users (owner picker)
 
 GET    /api/activity          recent activity, newest first (?limit=1-1000) admin
 GET    /api/status            database size, counts, uptime, installed commit  admin
-GET    /api/status/certificate  the self-signed HTTPS certificate, never the key  admin
+GET    /api/status/certificate  what AIs should trust: the self-signed certificate or your CA's  admin
+POST   /api/status/certificate/request  a signing request for your own CA  admin
+PUT    /api/status/certificate  install your own ("certificate", optional "key", "ca")  admin
+DELETE /api/status/certificate  back to the self-signed one                admin
 POST   /api/status/check-update  compare the installed commit with GitHub  admin
 GET    /api/status/update     progress or last result of an update        admin
 POST   /api/status/update     ask the host to install the latest main      admin
@@ -876,6 +879,7 @@ card and its comments), `comment.create`, `comment.delete`, `epic.create`,
 (an admin replaced a user's API key from User Mgmt; key prefixes only),
 `apikey.remove` (a user's keys were deleted because the account was deactivated
 or activated; key prefixes only),
+`https.request`, `https.install` and `https.remove` (your own certificate; fingerprint only),
 `app.restart`, `update.request` and `update.finish` (the result, under whoever asked for it).
 
 - **Location:** next to the database (`/app/data/activity.log` in Docker, on
@@ -936,8 +940,12 @@ Off by default; `HTTPS_PORT=9443` turns it on (setup:
   only the port in use: 8080 for HTTP, or `HTTPS_PORT`. They never run together.
 - The certificate and key are in `https/` next to the database, so they survive
   updates. `backup.sh` doesn't copy them. The self-signed certificate is not a CA.
-- Admins download the self-signed certificate from Server Status, for AIs and
-  scripts to trust. API keys can't, and it isn't offered with your own certificate.
+- Admins download the self-signed certificate, or their CA's, from Server Status
+  for AIs and scripts to trust. Private keys can be uploaded, never downloaded.
+- Admins can install their own certificate there. It is checked first, and used
+  after a restart: gunicorn reads its certificate files for every connection, so it
+  is given `active.*` copies made at startup. These endpoints don't exist on plain
+  HTTP, so a key is never sent unencrypted.
 - `gunicorn_https.py` uses threaded workers with a 10-second limit on silent
   connections. Plain HTTP keeps the settings it always had.
 - The session cookie is called `session_https`. Browsers don't let an `http://`

@@ -359,7 +359,8 @@ them. That's the trade-off until phase 2.
 ## Phase 2: HTTPS with the private CA
 
 **Simplest:** let Homebase serve HTTPS itself with a certificate from your CA
-([Your own certificate](deployment.md#turn-on-https-optional)). It needs no
+(Server Status → **Use your own certificate**, see
+[Turn on HTTPS](deployment.md#turn-on-https-optional)). It needs no
 proxy and no code change, and the login throttle keeps working. The steps below
 are for a reverse proxy instead.
 

@@ -248,6 +248,7 @@ def test_promoting_an_account_gives_its_key_no_admin_endpoint(app, promoted):
     assert {('GET', '/api/users'), ('POST', '/api/users'), ('PATCH', '/api/users/<int:user_id>'),
             ('POST', '/api/users/<int:user_id>/api-key'), ('DELETE', '/api/trash'),
             ('POST', '/api/archive/purge'), ('POST', '/api/status/update'),
+            ('PUT', '/api/status/certificate'),
             ('POST', '/api/status/restart')} <= checked
 
 

@@ -376,7 +376,8 @@ curl -s "$HOMEBASE_URL/api/workflow" -H "Authorization: Bearer $HOMEBASE_CLAUDE_
 ```
 
 If the board uses HTTPS with its self-signed certificate, the AI must be given
-that certificate: an admin downloads it from Server Status, then set
+that certificate: an admin downloads it from Server Status (or the CA's, if the
+board has its own certificate), then set
 `CURL_CA_BUNDLE` (curl) or `SSL_CERT_FILE` (Python) to its path. Never turn the
 check off (`curl -k`): the key could go to another machine posing as Homebase.
 

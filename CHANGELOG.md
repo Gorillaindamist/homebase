@@ -47,9 +47,9 @@ Newest first. Dates are when the work was done.
 | API keys (breaking) | API keys never have administrator rights, even on an administrator's account. Before, making an account an admin also gave its key admin access. Scripts that used an admin's key for admin actions now get 403. |
 | Fix (docs) | The restore steps in [docs/deployment.md](docs/deployment.md#restore-the-data) could fail with "Permission denied" after already removing the write-ahead log. They now run as root in the container and replace the database only after the copy succeeded. |
 | Docs | [docs/self-hosting.md](docs/self-hosting.md) covers following `main` with `update.sh` as well as a fixed version. [docs/design.md](docs/design.md) lists every tab and notification. |
-| HTTPS | Optional HTTPS with no proxy: `HTTPS_PORT=9443` and `HTTPS_HOSTS` in `.env` make Homebase serve HTTPS on that port (instead of HTTP on 8080) and create its own self-signed certificate, or use yours. Admins download the certificate for AIs and scripts from Server Status. Off by default. See [Turn on HTTPS](docs/deployment.md#turn-on-https-optional). |
+| HTTPS | Optional HTTPS with no proxy: `HTTPS_PORT=9443` and `HTTPS_HOSTS` in `.env` make Homebase serve HTTPS on that port (instead of HTTP on 8080) and create its own self-signed certificate, or use yours. In Server Status, admins download the certificate for AIs and scripts, and can install their own: from a signing request for their CA, or with its key. Off by default. See [Turn on HTTPS](docs/deployment.md#turn-on-https-optional). |
 
-Tests: 215 passing. See [docs/testing.md](docs/testing.md).
+Tests: 221 passing. See [docs/testing.md](docs/testing.md).
 
 ## 2026-11-30: activity log and API key reset
 

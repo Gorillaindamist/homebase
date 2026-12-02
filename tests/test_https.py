@@ -40,14 +40,15 @@ def test_bad_hosts_are_refused(bad, tmp_path):
 
 
 def test_makes_a_private_certificate_that_is_not_a_ca(tmp_path):
-    cert, key = certificates.prepare(tmp_path / 'https', '192.168.1.50')
+    certificates.prepare(tmp_path / 'https', '192.168.1.50')
+    cert, key = tmp_path / 'https' / 'homebase.crt', tmp_path / 'https' / 'homebase.key'
     text = text_of(cert)
     assert 'IP Address:192.168.1.50' in text and 'DNS:localhost' in text
     assert 'CA:FALSE' in text and 'CA:TRUE' not in text
     assert key.stat().st_mode & 0o777 == 0o600
     assert cert.parent.stat().st_mode & 0o777 == 0o700
     assert sorted(p.name for p in cert.parent.iterdir()) == [
-        'homebase.crt', 'homebase.hosts', 'homebase.key']
+        'active-trust.crt', 'active.crt', 'active.key', 'homebase.crt', 'homebase.hosts', 'homebase.key']
 
 
 def test_kept_until_the_hosts_change_or_it_nears_expiry(tmp_path, monkeypatch):
@@ -71,7 +72,8 @@ def test_own_certificate_wins_and_is_never_changed(tmp_path):
     with pytest.raises(certificates.CertificateError, match='own.key is missing'):
         certificates.prepare(folder, '')
     (folder / 'own.key').write_bytes(made_key.read_bytes())
-    assert certificates.prepare(folder, 'changed') == (folder / 'own.crt', folder / 'own.key')
+    active, _ = certificates.prepare(folder, 'changed')
+    assert active.read_bytes() == made_cert.read_bytes()
     assert (folder / 'own.crt').read_bytes() == made_cert.read_bytes()
     assert not (folder / 'homebase.crt').exists()
 
@@ -115,37 +117,193 @@ def test_cookie_name_differs_so_https_can_be_turned_off(tmp_path, monkeypatch, h
     assert create_app(tmp_path / 'test.db').config['SESSION_COOKIE_NAME'] == name
 
 
-def test_admins_download_the_certificate_but_never_the_key(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, 'SECRET_KEY', 'test-secret-' * 5)
-    monkeypatch.setattr(config, 'HTTPS_DIR', tmp_path / 'https')
-    cert, key = certificates.prepare(tmp_path / 'https', '')
+# --- Server Status: the download, and the owner's own certificate -------------
 
-    def answer(https):
-        monkeypatch.setattr(config, 'HTTPS', https)
-        app = create_app(tmp_path / 'test.db')
+class Authority:
+    """A throwaway CA, as a homelab owner would have."""
+
+    def __init__(self, folder):
+        self.folder = folder
+        folder.mkdir()
+        self.openssl('req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-noenc',
+                     '-subj', '/CN=Test CA', '-days', '30', '-keyout', 'ca.key', '-out', 'ca.crt')
+        self.certificate = (folder / 'ca.crt').read_text()
+
+    def openssl(self, *args):
+        subprocess.run(['openssl', *args], cwd=self.folder, check=True, capture_output=True)
+
+    def sign(self, csr, names='DNS:localhost', days='30'):
+        (self.folder / 'in.csr').write_text(csr)
+        (self.folder / 'ext').write_text(f'subjectAltName={names}\n' if names else 'keyUsage=digitalSignature\n')
+        self.openssl('x509', '-req', '-in', 'in.csr', '-CA', 'ca.crt', '-CAkey', 'ca.key', '-days', days,
+                     '-extfile', 'ext', '-out', 'out.crt')
+        return (self.folder / 'out.crt').read_text()
+
+    def pair(self, **options):
+        """(certificate, key) for a key made outside Homebase."""
+        self.openssl('req', '-new', '-newkey', 'rsa:2048', '-noenc', '-subj', '/CN=localhost',
+                     '-keyout', 'pair.key', '-out', 'pair.csr')
+        return self.sign((self.folder / 'pair.csr').read_text(), **options), (self.folder / 'pair.key').read_text()
+
+
+class Board:
+    """The app as an administrator sees it; start() is a (re)start."""
+
+    def __init__(self, tmp_path):
+        self.path, self.folder = tmp_path, tmp_path / 'https'
+        self.start()
+
+    def start(self):
+        if config.HTTPS:
+            certificates.prepare(config.HTTPS_DIR, config.HTTPS_HOSTS)
+        self.app = create_app(self.path / 'test.db')
         # The shared sign-in helper reads the cookie by its usual name.
-        app.config['SESSION_COOKIE_NAME'] = 'session'
-        app.test_cli_runner().invoke(args=['create-admin', 'admin'], input='password-12345\npassword-12345\n')
-        client = app.test_client(use_cookies=False)
-        assert client.get('/api/status/certificate').status_code == 401
-        headers = admin_session(app)
-        return (client.get('/api/status/certificate', headers=headers),
-                client.get('/api/status', headers=headers).json['certificate_fingerprint'])
+        self.app.config['SESSION_COOKIE_NAME'] = 'session'
+        self.app.test_cli_runner().invoke(args=['create-admin', 'admin'], input='password-12345\npassword-12345\n')
+        self.client = self.app.test_client(use_cookies=False)
+        self.headers = admin_session(self.app)
 
-    download, fingerprint = answer(https=True)
-    assert download.data == cert.read_bytes() and b'PRIVATE KEY' not in download.data
+    def call(self, method, path='/api/status/certificate', **body):
+        return self.client.open(path, method=method, headers=self.headers, json=body or None)
+
+    def https(self):
+        return self.call('GET', '/api/status').json['https']
+
+    def csr(self):
+        return self.call('POST', '/api/status/certificate/request').json['csr']
+
+    def files(self):
+        return {p.name: p.read_bytes() for p in self.folder.iterdir() if p.name.startswith(('own', 'request'))}
+
+
+@pytest.fixture
+def board(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, 'SECRET_KEY', 'test-secret-' * 5)
+    monkeypatch.setattr(config, 'HTTPS', True)
+    monkeypatch.setattr(config, 'HTTPS_HOSTS', 'localhost,192.168.1.50')
+    monkeypatch.setattr(config, 'HTTPS_DIR', tmp_path / 'https')
+    return Board(tmp_path)
+
+
+@pytest.fixture
+def authority(tmp_path):
+    return Authority(tmp_path / 'ca')
+
+
+def test_admins_download_the_certificate_but_never_the_key(board):
+    download = board.call('GET')
+    assert download.data == (board.folder / 'homebase.crt').read_bytes()
+    assert b'PRIVATE KEY' not in download.data
     assert 'filename=homebase.crt' in download.headers['Content-Disposition']
-    openssl = subprocess.run(['openssl', 'x509', '-in', str(cert), '-noout', '-fingerprint', '-sha256'],
-                             check=True, capture_output=True, text=True).stdout
-    assert openssl.strip().endswith('=' + fingerprint)
+    openssl = subprocess.run(['openssl', 'x509', '-in', str(board.folder / 'homebase.crt'), '-noout',
+                              '-fingerprint', '-sha256'], check=True, capture_output=True, text=True).stdout
+    status = board.https()
+    assert openssl.strip().endswith('=' + status['fingerprint'])
+    assert not status['own'] and not status['restart_needed']
 
-    download, fingerprint = answer(https=False)
-    assert download.status_code == 404 and fingerprint is None
 
-    # With the owner's own certificate there is nothing of ours to trust.
-    (tmp_path / 'https' / 'own.crt').write_bytes(cert.read_bytes() + key.read_bytes())
-    download, fingerprint = answer(https=True)
-    assert download.status_code == 404 and fingerprint is None
+def test_needs_a_signed_in_admin_and_csrf(board):
+    for method, path in [('GET', ''), ('PUT', ''), ('DELETE', ''), ('POST', '/request')]:
+        url = '/api/status/certificate' + path
+        assert board.client.open(url, method=method).status_code == (401 if method == 'GET' else 403)
+        if method != 'GET':
+            cookie_only = {'Cookie': board.headers['Cookie']}
+            assert board.client.open(url, method=method, headers=cookie_only).status_code == 403
+    assert board.files() == {}
+
+
+def test_nothing_is_accepted_over_plain_http(board, authority, monkeypatch):
+    monkeypatch.setattr(config, 'HTTPS', False)
+    board.start()
+    certificate, key = authority.pair()
+    assert board.https() is None
+    assert [board.call('GET').status_code, board.call('PUT', certificate=certificate, key=key).status_code,
+            board.call('DELETE').status_code,
+            board.call('POST', '/api/status/certificate/request').status_code] == [404] * 4
+    assert board.files() == {}
+
+
+def test_a_signed_request_is_used_after_a_restart(board, authority):
+    csr = board.csr()
+    assert board.csr() == csr   # downloading it again doesn't invalidate the first
+    assert 'PRIVATE' not in csr
+    served = (board.folder / 'active.crt').read_bytes()
+    answer = board.call('PUT', certificate=authority.sign(csr), ca=authority.certificate)
+    assert answer.status_code == 200, answer.json
+    assert answer.json['restart_needed'] and not answer.json['own']
+    assert (board.folder / 'active.crt').read_bytes() == served   # nothing changes under a running server
+    assert sorted(board.files()) == ['own-ca.crt', 'own.crt', 'own.key']
+    assert (board.folder / 'own.key').stat().st_mode & 0o777 == 0o600
+
+    board.start()
+    status = board.https()
+    assert status['own'] and not status['restart_needed']
+    download = board.call('GET')
+    assert download.text == authority.certificate
+    assert 'homebase-ca.crt' in download.headers['Content-Disposition']
+
+    # A renewal of the same key needs neither the key nor the CA again.
+    answer = board.call('PUT', certificate=authority.sign(csr))
+    assert answer.status_code == 200, answer.json
+    board.start()
+    assert board.call('GET').text == authority.certificate
+
+    assert board.call('DELETE').json['restart_needed']
+    assert board.files() == {}
+    board.start()
+    assert not board.https()['own']
+    log = (board.path / 'activity.log').read_text()
+    assert all(f'"https.{action}"' in log for action in ('request', 'install', 'remove'))
+
+
+def test_a_certificate_with_its_key(board, authority):
+    certificate, key = authority.pair()
+    # A key pasted into the certificate or CA file must not become downloadable.
+    answer = board.call('PUT', certificate=certificate + key, key=key, ca=authority.certificate + key)
+    assert answer.status_code == 200, answer.json
+    board.start()
+    assert b'PRIVATE' not in board.call('GET').data
+    assert 'PRIVATE' not in (board.path / 'activity.log').read_text()
+    # Without a CA there is nothing to hand to AIs.
+    other = Authority(board.path / 'other')
+    certificate, key = other.pair()
+    assert board.call('PUT', certificate=certificate, key=key).status_code == 200
+    board.start()
+    assert not board.https()['can_download'] and board.call('GET').status_code == 404
+
+
+def test_a_bad_upload_changes_nothing(board, authority):
+    certificate, key = authority.pair()
+    assert board.call('PUT', certificate=certificate, key=key).status_code == 200
+    board.csr()
+    before = board.files()
+    other = Authority(board.path / 'other')
+    _, other_key = other.pair()
+    wrong_name, wrong_name_key = authority.pair(names='DNS:elsewhere')
+    no_names, no_names_key = authority.pair(names='')
+    expired, expired_key = authority.pair(days='0')
+    time.sleep(1.1)
+    for body, message in [
+        ({'certificate': 'hello'}, 'PEM'),
+        ({'certificate': certificate, 'key': 'hello'}, 'private key'),
+        ({'certificate': certificate, 'key': other_key}, "can't be used together"),
+        ({'certificate': wrong_name}, "doesn't belong"),
+        ({'certificate': wrong_name, 'key': wrong_name_key}, "isn't valid for localhost"),
+        ({'certificate': no_names, 'key': no_names_key}, "isn't valid for localhost"),
+        ({'certificate': expired, 'key': expired_key}, 'expired'),
+        ({'certificate': certificate, 'key': key, 'ca': other.certificate}, "can't be verified"),
+        ({'certificate': 5}, 'must be text'),
+    ]:
+        answer = board.call('PUT', **body)
+        assert answer.status_code == 400 and message in answer.json['error'], (message, answer.json)
+        assert str(board.folder) not in answer.json['error']
+    assert board.files() == before
+
+
+def test_a_request_needs_the_addresses(board, monkeypatch):
+    monkeypatch.setattr(config, 'HTTPS_HOSTS', '')
+    answer = board.call('POST', '/api/status/certificate/request')
+    assert answer.status_code == 400 and 'HTTPS_HOSTS' in answer.json['error']
 
 
 @pytest.fixture

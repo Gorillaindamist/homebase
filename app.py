@@ -60,7 +60,7 @@ def create_app(database_path: Path | None = None) -> Flask:
 
     # Read once at startup: the code that is running, not what's on disk later.
     app.config["INSTALLED_COMMIT"] = status.installed_commit(config.BASE_DIR)
-    app.config["HTTPS_CERTIFICATE"] = certificates.to_share(config.HTTPS_DIR) if config.HTTPS else None
+    app.config["HTTPS_CERTIFICATE"] = certificates.active(config.HTTPS_DIR) if config.HTTPS else None
 
     _configure_logging(config.DEBUG)
 

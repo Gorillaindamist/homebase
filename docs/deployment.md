@@ -375,19 +375,44 @@ certificates. Don't use `curl -k`; it turns the check off.
 30 days are left (it lasts 825). Browsers then warn again, and AIs need the new
 file.
 
-**Your own certificate** (for example from your own CA) is used instead if it's
-there, and Homebase never changes it. The key must have no password:
+**Your own certificate** (for example from your own CA) can replace the
+self-signed one. With HTTPS on, open **Server Status** → **Use your own
+certificate** as an admin, then either:
+
+- **Signing request (recommended):** download it, have your CA sign it, and
+  install the certificate you get back. The private key never leaves the server.
+  The request asks for the names in `HTTPS_HOSTS`; check that your CA keeps them
+  (subject alternative names), because some drop them by default.
+- **Certificate and key:** choose both files. The key must have no password.
+
+Files must be PEM (Base-64). Put any intermediate certificates after the server's
+own in the certificate file. Add your **CA certificate** too if AIs or scripts use
+the board: admins can then download it from Server Status for them to trust, and
+it stays the same when you renew.
+
+Homebase checks that the key matches, that the certificate hasn't expired and is
+valid for the address you're using, and that the CA signed it. Otherwise nothing
+changes. **Restart app** puts the new certificate to use.
+
+Homebase can't renew your certificate. Server Status shows when it expires, with
+a warning in the last 30 days. Renew by making a new request. **Use the self-signed
+one** deletes yours and goes back.
+
+Without the browser (or if a bad certificate locks you out), on the server:
 
 ```bash
 docker cp my.crt homebase:/app/data/https/own.crt      # include any intermediate certificates
 docker cp my.key homebase:/app/data/https/own.key
-docker exec -u 0 homebase sh -c 'cd /app/data/https && chown appuser:appuser own.* && chmod 600 own.key'
+docker cp my-ca.crt homebase:/app/data/https/own-ca.crt   # optional, for AIs
+docker exec -u 0 homebase sh -c 'cd /app/data/https && chown appuser:appuser own* && chmod 600 own.key'
+docker compose restart
+
+docker exec homebase sh -c 'rm -f /app/data/https/own*'   # back to self-signed
 docker compose restart
 ```
 
-(The `https` folder is created the first time you start with `HTTPS_PORT` set.)
-**Download certificate** is hidden then: give AIs the certificate of the CA that
-signed yours. Delete both `own.*` files and restart to go back. Homebase doesn't renew it.
+If the container keeps restarting, `docker exec` doesn't work. Use
+`docker compose run --rm homebase sh -c 'rm -f /app/data/https/own*'` instead.
 
 **Turn it off:** remove `HTTPS_PORT` and run `docker compose up -d`. The board is
 back on `http://SERVER_IP:8080`.
