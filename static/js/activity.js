@@ -11,6 +11,7 @@ Homebase.activity = (function () {
     'category.delete': 'Deleted category',
     'category.recolor': 'Recolored category',
     'apikey.reset': 'Reset API key for',
+    'apikey.remove': 'Removed API keys of',
     'card.restore': 'Restored card',
     'card.purge': 'Deleted card forever',
     'card.revert': 'Reverted card',
@@ -92,6 +93,9 @@ Homebase.activity = (function () {
     if (entry.action === 'apikey.reset') {
       return (entry.target_user || '') + '  (new ' + (entry.new_prefix || '') + '…' +
         ((entry.revoked_prefixes || []).length ? ', replaced ' + entry.revoked_prefixes.join(', ') + '…' : '') + ')';
+    }
+    if (entry.action === 'apikey.remove') {
+      return (entry.target_user || '') + '  (' + (entry.revoked_prefixes || []).join('…, ') + '…)';
     }
     if (entry.action === 'update.finish') return entry.message || entry.name || '';
     return entry.name || '';

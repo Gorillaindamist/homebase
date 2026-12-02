@@ -38,11 +38,12 @@ Newest first. Dates are when the work was done.
 | Fix | A refused update request could log the previous update's outcome twice. |
 | Fix | Two workers starting together on an older database could both add the same column, and one crashed. The migration now runs in one `BEGIN IMMEDIATE` transaction, so it happens once and completely or not at all. A database left with only half of a column pair is repaired at startup. |
 | API keys | A key's "last used" time is saved at most every 5 minutes instead of on every write request, and skipped if the database is busy. Before, waiting to save it could fail the request with a 500. The activity log still records every change. |
+| API keys | Deactivating a user deletes their API keys (logged as `apikey.remove`). Before, the keys were only blocked, and worked again if the account was reactivated. A deactivated user can't be given a new key. |
 | Docs | Checked against the code: `hb_` keys in examples, every setting and endpoint listed, git-clone installs. |
 | Docs | [docs/self-hosting.md](docs/self-hosting.md), a runbook for a long-running server. |
 | API keys (breaking) | API keys never have administrator rights, even on an administrator's account. Before, making an account an admin also gave its key admin access. Scripts that used an admin's key for admin actions now get 403. |
 
-Tests: 190 passing. See [docs/testing.md](docs/testing.md).
+Tests: 193 passing. See [docs/testing.md](docs/testing.md).
 
 ## 2026-11-30: activity log and API key reset
 

@@ -107,3 +107,46 @@ def test_browser_reset_requires_csrf(app, setup):
     assert browser.post(f'/api/users/{user_id}/api-key').status_code in (400, 403)
     ok = browser.post(f'/api/users/{user_id}/api-key', headers={'X-CSRF-Token': csrf})
     assert ok.status_code == 201
+
+
+def test_deactivating_a_user_deletes_their_keys_for_good(app, setup):
+    client, admin, user_id, old_key, extra_key = setup
+    bystander = key_for(app, 'admin', 'bystander')
+
+    def set_active(active):
+        response = client.patch(f'/api/users/{user_id}', json={'active': active}, headers=bearer(admin))
+        assert response.status_code == 200
+
+    set_active(False)
+    users = {u['username']: u for u in client.get('/api/users', headers=bearer(admin)).json}
+    assert users['local-ai']['api_key'] is None
+    log = [json.loads(l) for l in app.config['ACTIVITY_LOG_PATH'].read_text().splitlines()]
+    removed = [e for e in log if e['action'] == 'apikey.remove']
+    assert len(removed) == 1 and removed[0]['target_user'] == 'local-ai'
+    assert removed[0]['revoked_prefixes'] == [old_key[:10], extra_key[:10]]
+
+    # No new key while deactivated, and activating doesn't bring the old ones back.
+    assert client.post(f'/api/users/{user_id}/api-key', headers=bearer(admin)).status_code == 400
+    set_active(True)
+    for dead in (old_key, extra_key):
+        assert client.get('/api/workflow', headers=bearer(dead)).status_code == 401
+    assert client.get('/api/workflow', headers=bearer(bystander)).status_code == 200
+    assert client.post(f'/api/users/{user_id}/api-key', headers=bearer(admin)).status_code == 201
+
+
+def test_activating_deletes_keys_left_from_before(app, setup):
+    """Accounts deactivated by earlier versions kept their keys."""
+    client, admin, user_id, old_key, _ = setup
+    conn = database.connect(app.config['DATABASE_PATH'])
+    conn.execute('UPDATE users SET active = 0 WHERE id = ?', (user_id,))
+    conn.commit()
+    conn.close()
+    assert client.patch(f'/api/users/{user_id}', json={'active': True}, headers=bearer(admin)).status_code == 200
+    assert client.get('/api/workflow', headers=bearer(old_key)).status_code == 401
+
+
+def test_other_account_edits_keep_the_keys(app, setup):
+    client, admin, user_id, old_key, _ = setup
+    for changes in ({'name': 'Local AI'}, {'password': 'another-password'}, {'role': 'admin'}, {'active': True}):
+        assert client.patch(f'/api/users/{user_id}', json=changes, headers=bearer(admin)).status_code == 200
+        assert client.get('/api/workflow', headers=bearer(old_key)).status_code == 200
