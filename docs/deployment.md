@@ -133,6 +133,7 @@ chmod 600 .env
 | `TIMEZONE` | IANA time zone for "today" on the server, e.g. the start date filled in when a card moves to In Progress. | `UTC` |
 | `ARCHIVE_AFTER_DAYS` | Done cards unchanged this many days are archived automatically; `0` turns it off. | `30` |
 | `UPDATE_REPO` | GitHub `owner/name` that Server Status → **Check for updates** compares with. Empty turns it off. | `Gorillaindamist/homebase` |
+| `UI_UPDATES` | `true` = admins get **Update now** in Server Status. Needs the host helper, see [Turn on Update now](#turn-on-update-now-optional). | `false` |
 
 > `DATABASE_PATH` is set explicitly in `docker-compose.yml` so the database
 > always lands on the volume, no matter what `.env` says.
@@ -303,6 +304,24 @@ COMPOSE_FILE=docker-compose.yml:docker-compose.updates.yml
   then `systemctl --user reset-failed 'homebase-update.*'` and
   `systemctl --user restart homebase-update.path`.
 - `./install-updater.sh --remove` takes it away.
+
+### Turn on Update now (optional)
+
+With the helper above working, add `UI_UPDATES=true` to `.env` and run
+`docker compose up -d`. Remove the line and run it again to turn it off.
+
+**Before you turn it on:**
+
+- Anything merged to `main` becomes installable with one click. Protect `main`
+  on GitHub (pull requests and passing checks required, an empty bypass list)
+  and turn on two-factor authentication.
+- On plain HTTP, someone on the network could take over an admin's session and
+  press the button. They can only install what is already on `main`, but **keep
+  it off in production until the board is served over HTTPS**.
+- Check what the container can reach. Expect the data volume,
+  `update/request`, and `update/status` with `false` (read-only), and no
+  `docker.sock`:
+  `docker inspect -f '{{range .Mounts}}{{.Destination}} {{.RW}}{{println}}{{end}}' homebase`
 
 ### Stop / start
 

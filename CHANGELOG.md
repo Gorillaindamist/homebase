@@ -29,13 +29,14 @@ Newest first. Dates are when the work was done.
 | Fix | On touch screens, opening Categories no longer focuses the name box and pops up the keyboard. |
 | Board | On touch screens, hold a card briefly (200 ms) before dragging it, so scrolling doesn't move cards. Mouse drags are unchanged. |
 | Icon | Browser tabs and home-screen shortcuts show the HB icon, on the board and the sign-in page. PNG icons may be cached for a day so bookmarks can keep them; everything else is still `no-store`. |
-| Server Status | Admins: profile menu → **Server Status** shows the database size, card counts (created, archived, trash, deleted for good), uptime and the installed commit. **Check for updates** compares it with `main` on GitHub; it never installs anything. `UPDATE_REPO` sets or turns off the repo. |
+| Server Status | Admins: profile menu → **Server Status** shows the database size, card counts (created, archived, trash, deleted for good), uptime and the installed commit. **Check for updates** compares it with `main` on GitHub; the check never installs anything. `UPDATE_REPO` sets or turns off the repo. |
 | Board | Minimize a column to just its header row with the chevron; still a drop target. Remembered per browser. |
 | Board | Columns stretch to full height, so a card can be dropped anywhere down a column. |
 | Updates | `update.sh` updates a git-clone install to the latest `main`: backup, build, health check, and rollback of the code if it fails. `install-updater.sh` (optional) lets a request file start it through systemd. See [Update with `update.sh`](docs/deployment.md#update-with-updatesh). |
+| Update now | Admins can install the latest `main` from Server Status, with progress and the result shown. Off by default; needs the host helper and `UI_UPDATES=true`. See [Turn on Update now](docs/deployment.md#turn-on-update-now-optional). |
 | Docs | [docs/self-hosting.md](docs/self-hosting.md), a runbook for a long-running server. |
 
-Tests: 163 passing. See [docs/testing.md](docs/testing.md).
+Tests: 172 passing. See [docs/testing.md](docs/testing.md).
 
 ## 2026-11-30: activity log and API key reset
 

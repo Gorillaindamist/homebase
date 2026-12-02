@@ -27,6 +27,17 @@ def admin_required(func):
     return wrapped
 
 
+def browser_admin_required(func):
+    """An administrator signed in with a password; API keys are refused."""
+    @wraps(func)
+    @admin_required
+    def wrapped(*args, **kwargs):
+        if 'api_key_id' in g.user.keys():
+            abort(403, description='Sign in as an administrator in a browser to do this. API keys can’t.')
+        return func(*args, **kwargs)
+    return wrapped
+
+
 def csrf_token():
     if 'csrf' not in session:
         session['csrf'] = secrets.token_urlsafe(32)

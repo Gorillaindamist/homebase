@@ -46,6 +46,11 @@ ARCHIVE_AFTER_DAYS = int(os.getenv("ARCHIVE_AFTER_DAYS", "30"))
 # admin presses "Check for updates". Empty turns the check off.
 UPDATE_REPO = os.getenv("UPDATE_REPO", "Gorillaindamist/homebase").strip()
 
+# "Update now" in Server Status (see updates.py). Needs the host helper too.
+UI_UPDATES = _env_bool("UI_UPDATES")
+# The folder shared with the host helper.
+UPDATE_DIR = Path(os.getenv("UPDATE_DIR") or BASE_DIR / "update")
+
 # Field limits shared by the API layer and the repository.
 TITLE_MAX_LENGTH = 200
 DESCRIPTION_MAX_LENGTH = 5000

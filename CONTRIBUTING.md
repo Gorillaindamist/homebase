@@ -34,7 +34,7 @@ The browser always gets fresh CSS and JS (`Cache-Control: no-store`).
 | Path | What |
 |---|---|
 | `app.py` | Application factory, CLI commands (`create-admin`, API keys) |
-| `auth.py`, `cards.py`, `categories.py`, `epics.py`, `comments.py`, `archive.py`, `automation.py`, `activity.py`, `status.py` | Logic for each feature |
+| `auth.py`, `cards.py`, `categories.py`, `epics.py`, `comments.py`, `archive.py`, `automation.py`, `activity.py`, `status.py`, `updates.py` | Logic for each feature |
 | `routes/` | HTTP endpoints (Flask blueprints) |
 | `database.py` | SQLite schema and automatic migrations |
 | `config.py` | Settings from environment variables and `.env` |

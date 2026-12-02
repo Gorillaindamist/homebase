@@ -1,5 +1,5 @@
 /* Server status (administrators only; enforced by the API): database size,
-   card counts, uptime, and a check for newer commits on GitHub. */
+   card counts, uptime, a check for newer commits on GitHub, and Update now. */
 window.Homebase = window.Homebase || {};
 
 Homebase.status = (function () {
@@ -57,6 +57,15 @@ Homebase.status = (function () {
     return 'Update available: ' + plural(result.missing_commits, 'new commit') + ' on ' + result.branch + '.' + extra;
   }
 
+  const UPDATE_PROBLEMS = ['failed', 'rolled_back', 'rollback_failed'];
+
+  function progressMessage(update) {
+    if (update.state === 'requested') return 'Update requested. Waiting for the server to start it…';
+    if (update.state === 'running') return 'Updating: ' + (update.step || 'starting') + '…';
+    if (update.state === 'not_responding') return 'The update helper on the server isn’t responding.';
+    return update.message || '';
+  }
+
   async function open() {
     const root = document.getElementById('modal-root');
     const previous = document.activeElement;
@@ -77,13 +86,18 @@ Homebase.status = (function () {
     const close = el('button', 'btn', 'Close');
     close.type = 'button';
     const footer = el('div', 'form-actions');
-    footer.append(check, close);
+    const update = el('button', 'btn btn-primary', 'Update now');
+    update.type = 'button';
+    update.hidden = true;
+    footer.append(update, check, close);
     dialog.append(el('h2', '', 'Server status'), message, body, result, footer);
     overlay.appendChild(dialog);
     root.appendChild(overlay);
     close.focus();
 
+    let closed = false;
     function closeDialog() {
+      closed = true;
       document.removeEventListener('keydown', onKey);
       root.innerHTML = '';
       if (previous) previous.focus();
@@ -93,8 +107,48 @@ Homebase.status = (function () {
     overlay.addEventListener('mousedown', function (event) { if (event.target === overlay) closeDialog(); });
     close.addEventListener('click', closeDialog);
 
+    // Follow a running update until it ends. The board restarts on the way, so
+    // failed requests are expected.
+    let following = false;
+    async function follow(progress) {
+      if (following) return;
+      following = true;
+      check.disabled = true;
+      update.hidden = true;
+      while (!closed) {
+        if (progress) {
+          result.textContent = progressMessage(progress);
+          if (progress.state === 'succeeded') {
+            result.textContent = 'Updated. Reloading…';
+            setTimeout(function () { window.location.reload(); }, 1500);
+            return;
+          }
+          if (progress.state !== 'requested' && progress.state !== 'running') break;
+        } else {
+          result.textContent = 'Homebase is restarting. Reconnecting…';
+        }
+        await new Promise(function (resolve) { setTimeout(resolve, 2000); });
+        try { progress = await Homebase.api.getUpdate(); } catch (_err) { progress = null; }
+      }
+      following = false;
+      check.disabled = false;
+    }
+
+    update.addEventListener('click', function () {
+      Homebase.confirm({
+        title: 'Update Homebase',
+        message: 'Install the latest version now? The database is backed up first. The board will be briefly unavailable for everyone.',
+        confirmLabel: 'Update now',
+        onConfirm: async function () {
+          const progress = await Homebase.api.startUpdate();
+          follow(progress);   // not awaited, so the confirm box can close
+        },
+      });
+    });
+
     check.addEventListener('click', async function () {
       check.disabled = true;
+      update.hidden = true;
       result.textContent = 'Checking GitHub…';
       try {
         const answer = await Homebase.api.checkUpdate();
@@ -108,10 +162,15 @@ Homebase.status = (function () {
           link.rel = 'noopener noreferrer';
           result.append(link);
         }
+        if (answer.state === 'behind') {
+          const ready = await Homebase.api.getUpdate();
+          if (ready.state === 'requested' || ready.state === 'running') { follow(ready); return; }
+          update.hidden = ready.state === 'off' || ready.state === 'no_helper';
+        }
       } catch (err) {
         result.textContent = err.message;
       } finally {
-        check.disabled = false;
+        check.disabled = following;
       }
     });
 
@@ -142,6 +201,11 @@ Homebase.status = (function () {
         ])
       );
       message.hidden = true;
+      const last = await Homebase.api.getUpdate();
+      if (last.state === 'requested' || last.state === 'running') follow(last);
+      else if (UPDATE_PROBLEMS.indexOf(last.state) >= 0 && !result.textContent) {
+        result.textContent = 'Last update: ' + progressMessage(last);
+      }
     } catch (err) {
       message.textContent = err.message;
     }

@@ -67,6 +67,8 @@ Homebase.api = (function () {
     // Server status (admins).
     getStatus: function () { return request('GET', '/api/status'); },
     checkUpdate: function () { return request('POST', '/api/status/check-update'); },
+    getUpdate: function () { return request('GET', '/api/status/update'); },
+    startUpdate: function () { return request('POST', '/api/status/update'); },
     // Epics: any user can create and edit; deleting is admin-only.
     getEpics: function () { return request('GET', '/api/epics'); },
     createEpic: function (data) { return request('POST', '/api/epics', data); },

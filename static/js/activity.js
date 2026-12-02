@@ -19,6 +19,8 @@ Homebase.activity = (function () {
     'epic.create': 'Created epic',
     'epic.update': 'Edited epic',
     'epic.delete': 'Deleted epic',
+    'update.request': 'Requested a Homebase update',
+    'update.finish': 'Homebase update finished:',
   };
   const FIELD_LABELS = {
     owner_name: 'owner', start_date: 'start', due_date: 'due', epic_title: 'epic',
@@ -90,6 +92,7 @@ Homebase.activity = (function () {
       return (entry.target_user || '') + '  (new ' + (entry.new_prefix || '') + '…' +
         ((entry.revoked_prefixes || []).length ? ', replaced ' + entry.revoked_prefixes.join(', ') + '…' : '') + ')';
     }
+    if (entry.action === 'update.finish') return entry.message || entry.name || '';
     return entry.name || '';
   }
 
