@@ -1,0 +1,21 @@
+"""Sign-in helpers shared by the tests."""
+
+
+def bearer(who):
+    """Headers for an API key, or the headers from admin_session() unchanged."""
+    return who if isinstance(who, dict) else {'Authorization': f'Bearer {who}'}
+
+
+def admin_session(app, username='admin', password='password-12345'):
+    """Headers for a password sign-in, the only way to act as an administrator.
+
+    Use them with app.test_client(use_cookies=False): a client with its own
+    cookie jar replaces the Cookie header.
+    """
+    browser = app.test_client()
+    token = browser.get('/api/auth/csrf').json['csrf_token']
+    login = browser.post('/api/auth/login', json={'username': username, 'password': password},
+                         headers={'X-CSRF-Token': token})
+    assert login.status_code == 200, login.json
+    cookie = browser.get_cookie('session')
+    return {'Cookie': f'session={cookie.value}', 'X-CSRF-Token': login.json['csrf_token']}

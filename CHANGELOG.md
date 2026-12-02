@@ -38,8 +38,9 @@ Newest first. Dates are when the work was done.
 | Fix | A refused update request could log the previous update's outcome twice. |
 | Docs | Checked against the code: `hb_` keys in examples, every setting and endpoint listed, git-clone installs. |
 | Docs | [docs/self-hosting.md](docs/self-hosting.md), a runbook for a long-running server. |
+| API keys (breaking) | API keys never have administrator rights, even on an administrator's account. Before, making an account an admin also gave its key admin access. Scripts that used an admin's key for admin actions now get 403. |
 
-Tests: 179 passing. See [docs/testing.md](docs/testing.md).
+Tests: 183 passing. See [docs/testing.md](docs/testing.md).
 
 ## 2026-11-30: activity log and API key reset
 

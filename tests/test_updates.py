@@ -77,7 +77,7 @@ def test_only_a_signed_in_admin_may_ask(app):
     assert worker.post('/api/status/update', headers=worker_headers).status_code == 403
     refused = app.test_client().post('/api/status/update', headers=key)
     assert refused.status_code == 403 and 'API keys' in refused.json['error']
-    assert app.test_client().get('/api/status/update', headers=key).status_code == 200
+    assert app.test_client().get('/api/status/update', headers=key).status_code == 403
     assert not requested().exists()
 
 

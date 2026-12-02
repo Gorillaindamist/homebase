@@ -10,6 +10,7 @@ import database
 import status
 from app import create_app
 from auth import create_api_key
+from helpers import admin_session
 
 SHA = 'a' * 40
 
@@ -60,7 +61,7 @@ def http_error(code):
 
 
 def test_status_is_admin_only(app):
-    client, admin = app.test_client(), key_for(app, 'admin')
+    client, admin = app.test_client(use_cookies=False), admin_session(app)
     client.post('/api/users', headers=admin,
                 json={'username': 'worker', 'password': 'a-secure-password', 'role': 'user'})
     worker = key_for(app, 'worker')
@@ -70,7 +71,7 @@ def test_status_is_admin_only(app):
 
 
 def test_empty_board(app):
-    data = app.test_client().get('/api/status', headers=key_for(app, 'admin')).json
+    data = app.test_client(use_cookies=False).get('/api/status', headers=admin_session(app)).json
     assert data['cards'] == {'created': 0, 'active': 0, 'by_status': {'todo': 0, 'in_progress': 0, 'done': 0},
                              'archived': 0, 'trash': 0, 'purged': 0}
     assert data['database_bytes'] > 0
@@ -79,7 +80,7 @@ def test_empty_board(app):
 
 
 def test_counts_follow_cards_through_archive_trash_and_purge(app):
-    client, admin = app.test_client(), key_for(app, 'admin')
+    client, admin = app.test_client(use_cookies=False), admin_session(app)
     ids = [client.post('/api/cards', headers=admin, json={'title': 'x', 'status': s}).json['id']
            for s in ('todo', 'in_progress', 'done', 'done', 'done')]
     assert client.post(f'/api/cards/{ids[2]}/archive', headers=admin).status_code == 200
@@ -111,13 +112,13 @@ def test_installed_commit_sources(tmp_path):
 @pytest.mark.parametrize('ahead, behind, state', [(0, 0, 'current'), (0, 2, 'current'), (3, 0, 'behind'), (3, 1, 'behind')])
 def test_update_check_compares_with_main(app, monkeypatch, ahead, behind, state):
     asked = github_says(monkeypatch, {'ahead_by': ahead, 'behind_by': behind})
-    data = app.test_client().post('/api/status/check-update', headers=key_for(app, 'admin')).json
+    data = app.test_client(use_cookies=False).post('/api/status/check-update', headers=admin_session(app)).json
     assert (data['state'], data['missing_commits'], data['extra_commits']) == (state, ahead, behind)
     assert asked == [f'https://api.github.com/repos/someone/homebase/compare/{SHA}...main?per_page=1&page=2']
 
 
 def test_update_check_without_an_answer(app, monkeypatch):
-    client, admin = app.test_client(), key_for(app, 'admin')
+    client, admin = app.test_client(use_cookies=False), admin_session(app)
 
     def check():
         return client.post('/api/status/check-update', headers=admin)

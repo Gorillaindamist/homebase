@@ -19,22 +19,15 @@ bp = Blueprint('auth', __name__)
 
 
 def admin_required(func):
+    """An administrator signed in with a password; API keys are always refused."""
     @wraps(func)
     def wrapped(*args, **kwargs):
+        if g.user and 'api_key_id' in g.user.keys():
+            abort(403, description='Administrator actions need a browser sign-in. API keys can’t do them.')
         if not g.user or g.user['role'] != 'admin':
             abort(403, description='Administrator access required.')
         return func(*args, **kwargs)
-    return wrapped
-
-
-def browser_admin_required(func):
-    """An administrator signed in with a password; API keys are refused."""
-    @wraps(func)
-    @admin_required
-    def wrapped(*args, **kwargs):
-        if 'api_key_id' in g.user.keys():
-            abort(403, description='Sign in as an administrator in a browser to do this. API keys can’t.')
-        return func(*args, **kwargs)
+    wrapped.admin_only = True   # lets the tests find every administrator endpoint
     return wrapped
 
 
@@ -71,7 +64,10 @@ def load_user_and_authorize():
             ).fetchone()
         if row is None or not row['active']:
             abort(401, description='Invalid API key.')
-        g.user = row
+        # A key never carries administrator rights, even if its account is (or
+        # later becomes) an administrator. This also covers the role checks made
+        # outside admin_required, such as deleting someone else's card.
+        g.user = {**dict(row), 'role': 'user'}
         if request.method not in ('GET', 'HEAD', 'OPTIONS'):
             g.conn.execute('UPDATE api_keys SET last_used_at = ? WHERE id = ?',
                            (utcnow_iso(), row['api_key_id']))

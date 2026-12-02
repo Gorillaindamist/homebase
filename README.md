@@ -116,8 +116,9 @@ Homebase is built for a home network. It serves plain HTTP, so passwords and
 API keys cross the network unencrypted. **Don't expose it to the internet.**
 Keep it on your LAN, or put it behind a VPN or an HTTPS reverse proxy (see
 [Phase 2: HTTPS](docs/self-hosting.md#phase-2-https-with-the-private-ca)).
-Sign-ins are rate-limited, AI accounts can't reach admin functions, and only a
-hash of each API key is stored.
+Sign-ins are rate-limited, and only a hash of each API key is stored. API keys
+never have admin rights, even on an admin's account; those need a password
+sign-in, so don't give an AI an account password.
 
 ## Documentation
 

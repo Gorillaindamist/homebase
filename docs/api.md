@@ -11,7 +11,7 @@ without a browser and without CSRF tokens.
 # On the host running the app (or inside the container):
 flask --app app:create_app create-api-key local-ai local-ai
 #   (arguments: USERNAME KEY_NAME; defaults admin / default)
-# Give each AI its own regular-user account; don't hand AIs an admin key.
+# Give each AI its own regular-user account. Keys never have admin rights.
 ```
 
 The command prints a token of the form `hb_...` **exactly once**. Store it
@@ -33,7 +33,7 @@ A reset deletes every key that user has and creates one new key named after
 them. The old keys stop working immediately. The new key is shown once, with
 a Copy button. Put it in `~/.config/homebase/keys.env` and restart the AI that
 uses it. The reset is recorded in the activity log (key prefixes only).
-API: `POST /api/users/<id>/api-key` (admin only) → `201 {"token", "name", "prefix", "revoked"}`.
+API: `POST /api/users/<id>/api-key` (admin signed in with a password; API keys get 403) → `201 {"token", "name", "prefix", "revoked"}`.
 
 ## Authentication
 
@@ -46,8 +46,11 @@ Authorization: Bearer hb_your-key-here
 * No session cookie, no `X-CSRF-Token` — API-key requests are exempt from CSRF.
 * Invalid, missing, or revoked key → `401 {"error": "Invalid API key."}`
   (a bad key never falls back to the session cookie).
-* The key acts as the account it belongs to: a `user`-role key gets 403 on
-  deleting cards it didn't create, category writes, and `/api/users`.
+* The key acts as the account it belongs to, but **always with regular-user
+  rights**, even if the account is an administrator. Every key gets 403 on
+  deleting cards its account didn't create, category writes, `/api/users`, and
+  everything else marked admin here. Those need a password sign-in.
+* `GET /api/auth/me` with a key therefore reports `"role": "user"`.
 
 ## Base URL
 
@@ -349,7 +352,7 @@ All errors are JSON with the message under `error`:
 ```
 400  {"error": "category 'Work' does not exist; create it first ..."}
 401  {"error": "Invalid API key."}
-403  {"error": "Administrator access required."}
+403  {"error": "Administrator actions need a browser sign-in. API keys can’t do them."}
 404  {"error": "Card not found."}
 500  {"error": "Something went wrong. Please try again."}
 ```
@@ -376,5 +379,5 @@ cards they created (403 otherwise).
 
 Every successful card or category change is recorded with the account and
 key that made it, and the old and new values (see "Activity log" in
-[design.md](design.md)). Admins read it in the UI or through `GET /api/activity`; AI keys get
+[design.md](design.md)). Admins read it in the UI (`GET /api/activity`); API keys get
 403 there.
