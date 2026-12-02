@@ -46,12 +46,16 @@ cd homebase
 ./setup.sh
 ```
 
-It asks a few questions (time zone, HTTPS, **Update now**, your admin account),
+It asks a few questions (time zone, HTTPS, **Update now**, nightly backups, your admin account),
 does the rest, and prints the address to open. Press Enter to accept a suggestion.
 
 - **Run it without `sudo`**, signed in as yourself. It asks before using `sudo` for
   the few things that need it.
 - **Run it again** any time to change those settings. Your data stays.
+- **Backups** go to the `backups/` folder. Copy them to another machine now and
+  then: they're lost if the server's disk fails.
+- **To remove Homebase,** run `./uninstall.sh`. Your data is kept unless you type
+  `delete`, and then a last backup is made first.
 
 <details>
 <summary>Set it up by hand instead</summary>

@@ -261,6 +261,9 @@ Then:
 checks it, and keeps the newest 14 in `/srv/homebase/backups/`
 (gitignored). It doesn't include the activity log, so copy that alongside.
 
+If you used `./setup.sh`, nightly backups may already be on. Then add only the second
+line below, for the activity log.
+
 ```bash
 crontab -e     # as the deploy user
 ```

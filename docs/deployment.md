@@ -468,7 +468,18 @@ cd "$DEPLOY_DIR"
 ls -l backups/
 ```
 
-Schedule it nightly with cron (`crontab -e` as the deploy user):
+**Every night:** answer yes in `./setup.sh`, or run `./install-backups.sh` (without
+`sudo`). A systemd timer runs `backup.sh` at 03:15, or when the machine is back on.
+
+```bash
+systemctl --user list-timers homebase-backup.timer     # when it runs next
+journalctl --user -u homebase-backup                   # how it went
+./install-backups.sh --remove                          # turn it off; backups stay
+```
+
+Nothing notifies you if a backup fails, so check the folder now and then.
+
+Without systemd, use cron instead, not both (`crontab -e` as the deploy user):
 
 ```cron
 15 3 * * * /opt/homebase/backup.sh >> /opt/homebase/backups/backup.log 2>&1
@@ -524,6 +535,19 @@ PY
 
 > Bumping `session_version` signs out any existing sessions for that account,
 > matching the app's own behavior on a password change.
+
+### Uninstall
+
+`./uninstall.sh` (without `sudo`) removes the container, its images and the
+background services. It then asks about your data:
+
+- **Press Enter** to keep the Docker volume. `./setup.sh` brings everything back.
+- **Type `delete`** to delete it. If Homebase is running, a last backup goes to
+  `backups/` first: the database, the activity log and purge exports. If that fails,
+  nothing is removed. HTTPS certificates and keys aren't included.
+
+It never deletes the folder itself, which has `.env` and `backups/`. Docker,
+lingering and firewall rules aren't changed either.
 
 ### Reset the whole board (wipe all data)
 
