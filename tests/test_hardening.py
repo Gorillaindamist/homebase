@@ -5,10 +5,9 @@ import threading
 
 import pytest
 
-import cards as card_repo
-import config
-import database
-from app import create_app
+from homebase import config, database
+from homebase.app import create_app
+from homebase.features import cards as card_repo
 
 
 @pytest.fixture

@@ -19,8 +19,8 @@ from pathlib import Path
 
 from flask import current_app, g
 
-import activity
-import config
+from homebase import config
+from homebase.features import activity
 
 PICKUP_SECONDS = 120          # the host normally reacts within a second
 STALLED_SECONDS = 30 * 60     # same as TimeoutStartSec in install-updater.sh

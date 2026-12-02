@@ -1,7 +1,7 @@
 """What the Docker image runs.
 
-    python serve.py           start gunicorn, with HTTPS if HTTPS_PORT is set
-    python serve.py --check   the container's health check
+    python -m homebase.system.serve           start gunicorn, with HTTPS if HTTPS_PORT is set
+    python -m homebase.system.serve --check   the container's health check
 """
 
 import logging
@@ -9,10 +9,12 @@ import os
 import ssl
 import sys
 import urllib.request
+from pathlib import Path
 
-import app
-import certificates
-import config
+from homebase import app, config
+from homebase.system import certificates
+
+GUNICORN_HTTPS = Path(__file__).with_name("gunicorn_https.py")
 
 
 def port() -> int:
@@ -24,7 +26,7 @@ def gunicorn_command() -> list[str]:
     command = ["gunicorn", "--workers", "2", "--bind", f"0.0.0.0:{port()}"]
     if config.HTTPS:
         cert, key = certificates.prepare(config.HTTPS_DIR, config.HTTPS_HOSTS)
-        command += ["--config", "gunicorn_https.py", "--certfile", str(cert), "--keyfile", str(key)]
+        command += ["--config", str(GUNICORN_HTTPS), "--certfile", str(cert), "--keyfile", str(key)]
     return command + ["app:create_app()"]
 
 

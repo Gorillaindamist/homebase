@@ -8,11 +8,11 @@ import logging
 
 from flask import Blueprint, abort, g, jsonify, request
 
-import activity
-import comments as comment_repo
-import epics as epic_repo
-from auth import admin_required
-from cards import CardValidationError
+from homebase.features import activity
+from homebase.features import comments as comment_repo
+from homebase.features import epics as epic_repo
+from homebase.features.auth import admin_required
+from homebase.features.cards import CardValidationError
 
 logger = logging.getLogger("homebase")
 

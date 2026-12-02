@@ -33,17 +33,22 @@ The browser always gets fresh CSS and JS (`Cache-Control: no-store`).
 
 | Path | What |
 |---|---|
-| `app.py` | Application factory |
-| `auth.py`, `cards.py`, `categories.py`, `epics.py`, `comments.py`, `archive.py`, `automation.py`, `activity.py`, `status.py`, `updates.py`, `restart.py` | Logic for each feature (`auth.py` also has the CLI commands: `create-admin`, API keys) |
-| `routes/` | HTTP endpoints (Flask blueprints) |
-| `database.py` | SQLite schema and automatic migrations |
-| `serve.py`, `certificates.py`, `gunicorn_https.py` | Container start and health check, optional HTTPS |
-| `config.py` | Settings from environment variables and `.env` |
-| `static/`, `templates/` | Frontend: plain HTML, CSS and JavaScript |
+| `homebase/` | All the application code |
+| `homebase/app.py` | Application factory |
+| `homebase/config.py` | Settings from environment variables and `.env` |
+| `homebase/database.py` | SQLite schema and automatic migrations |
+| `homebase/features/` | Rules and SQL of each feature: cards, epics, comments and so on (`auth.py` also has the CLI commands: `create-admin`, API keys) |
+| `homebase/routes/` | HTTP endpoints (Flask blueprints) |
+| `homebase/system/` | Container start and health check (`serve.py`), HTTPS, restarts, updates, Server Status |
+| `homebase/static/`, `homebase/templates/` | Frontend: plain HTML, CSS and JavaScript |
+| `app.py` | Starts the app, and keeps `flask --app app:create_app` working |
 | `tests/` | pytest suite |
 | `docker/`, `docker-compose.yml`, `docker-compose.updates.yml` | Container image and compose setup |
 | `setup.sh`, `uninstall.sh`, `install-backups.sh`, `host-checks.sh`, `backup.sh`, `deploy-verify.sh`, `update.sh`, `install-updater.sh` | Operations scripts |
 | `scanners/` | Optional example: send scan findings to the Automation tab |
+
+**Don't move `update.sh`, `backup.sh`, the compose files or `app.py`.** Existing
+installs point to them from systemd units, crontabs, `.env` and commands.
 
 The guidelines below were written for whoever (human or AI) builds features
 here. They still apply.

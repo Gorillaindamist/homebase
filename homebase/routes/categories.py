@@ -8,10 +8,10 @@ import logging
 
 from flask import Blueprint, abort, g, jsonify, request
 
-import activity
-import categories as category_repo
-from cards import CardValidationError
-from auth import admin_required
+from homebase.features import activity
+from homebase.features import categories as category_repo
+from homebase.features.auth import admin_required
+from homebase.features.cards import CardValidationError
 
 logger = logging.getLogger("homebase")
 

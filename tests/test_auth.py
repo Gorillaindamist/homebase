@@ -2,9 +2,8 @@ import sqlite3
 
 import pytest
 
-import config
-import database
-from app import create_app
+from homebase import config, database
+from homebase.app import create_app
 
 
 @pytest.fixture

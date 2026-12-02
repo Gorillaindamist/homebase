@@ -5,11 +5,11 @@ import sqlite3
 
 from flask import Blueprint, abort, current_app, g, jsonify, request
 
-import activity
-import cards as card_repo
-import certificates
-import comments as comment_repo
-from cards import CardValidationError
+from homebase.features import activity
+from homebase.features import cards as card_repo
+from homebase.features import comments as comment_repo
+from homebase.features.cards import CardValidationError
+from homebase.system import certificates
 
 logger = logging.getLogger("homebase")
 

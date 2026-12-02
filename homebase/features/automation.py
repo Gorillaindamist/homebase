@@ -29,12 +29,12 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
-import cards as card_repo
-import categories as category_repo
-import comments as comment_repo
-import database
-import workflow
-from cards import CardValidationError, utcnow_iso
+from homebase import database
+from homebase.features import cards as card_repo
+from homebase.features import categories as category_repo
+from homebase.features import comments as comment_repo
+from homebase.features import workflow
+from homebase.features.cards import CardValidationError, utcnow_iso
 
 SEVERITIES = ("critical", "high", "medium", "low")
 # Card priority for each severity (cards only have low/medium/high).

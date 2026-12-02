@@ -2,8 +2,8 @@
 
 from flask import Blueprint, jsonify, request
 
-import activity
-from auth import admin_required
+from homebase.features import activity
+from homebase.features.auth import admin_required
 
 bp = Blueprint("activity", __name__)
 

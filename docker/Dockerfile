@@ -21,6 +21,6 @@ USER appuser
 EXPOSE 8080 9443
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD ["python", "serve.py", "--check"]
+    CMD ["python", "-m", "homebase.system.serve", "--check"]
 
-CMD ["python", "serve.py"]
+CMD ["python", "-m", "homebase.system.serve"]

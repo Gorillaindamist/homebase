@@ -55,10 +55,15 @@ on_exit() {
   fi
 }
 
-# The commit the running container was built from.
+# The commit the running container was built from. Versions from before the
+# homebase/ folder have these modules at the top level.
 running_commit() {
   docker exec "$CONTAINER" python -c '
-import config, status
+try:
+    from homebase import config
+    from homebase.system import status
+except ImportError:
+    import config, status
 print((status.installed_commit(config.BASE_DIR) or {}).get("sha", ""))'
 }
 
