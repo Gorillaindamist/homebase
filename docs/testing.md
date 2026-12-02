@@ -17,7 +17,7 @@ There are three layers:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt   # once
-.venv/bin/python -m pytest -q                          # everything (187 tests, ~27 s)
+.venv/bin/python -m pytest -q                          # everything (190 tests, ~27 s)
 .venv/bin/python -m pytest -q tests/test_activity.py   # one file
 .venv/bin/python -m pytest -q -k reset                 # tests whose name matches
 ```
@@ -31,7 +31,7 @@ wrong, and say which it was.
 | File | Tests | Covers |
 |---|---|---|
 | `test_auth.py` | 15 | Sign-in and CSRF, admin vs user permissions, last-admin protection, session invalidation on password/role changes, profile edits, schema migrations from older databases, card owners, `/api/users/active` |
-| `test_api_key.py` | 11 | Bearer-key auth without CSRF, only the hash stored, revoked and invalid keys rejected, role limits for user keys, `last_used` updated on writes only, the key CLI commands, `kb_` keys from before the rename still working, keys never getting admin rights when their account is promoted (every `admin_required` endpoint is found and tried) |
+| `test_api_key.py` | 14 | Bearer-key auth without CSRF, only the hash stored, revoked and invalid keys rejected, role limits for user keys, `last_used` updated on writes only, at most every 5 minutes, and skipped when the database is busy, the key CLI commands, `kb_` keys from before the rename still working, keys never getting admin rights when their account is promoted (every `admin_required` endpoint is found and tried) |
 | `test_api_key_reset.py` | 5 | User Mgmt key reset: all old keys revoked, the new key works and is attributed correctly, the token is never stored or logged, admin-only, CSRF required from the browser |
 | `test_legacy_db.py` | 5 | Adopting a `kanban.db` from before the rename: the database and its write-ahead log become `homebase.db` with the data intact, an existing `homebase.db` is never replaced, and other file names are left alone |
 | `test_migrations.py` | 4 | Two worker processes migrating an old database at once, an interrupted migration leaving nothing half-done, completing a half-added column pair |
@@ -133,7 +133,7 @@ Add a check like step 3 for any new endpoint whose permissions matter.
 moves it, deletes it, and leaves the board as it found it.
 
 Reads don't show in `list-api-keys` "last used", which only changes on
-writes.
+writes, at most every 5 minutes per key.
 
 ### Rules for AIs testing against a live board
 

@@ -1,7 +1,10 @@
 import re
+import time
+from datetime import datetime, timedelta, timezone
 
 import pytest
 
+import auth
 import config
 import database
 from app import create_app
@@ -125,6 +128,54 @@ def test_last_used_updates_on_write_only(app):
     after = conn.execute("SELECT last_used_at FROM api_keys WHERE name = 'default'").fetchone()['last_used_at']
     conn.close()
     assert after is not None
+
+
+@pytest.mark.parametrize('minutes_ago, updated', [(4, False), (6, True)])
+def test_last_used_written_at_most_every_five_minutes(app, minutes_ago, updated):
+    token, _ = make_key(app)
+    earlier = (datetime.now(timezone.utc) - timedelta(minutes=minutes_ago)).strftime('%Y-%m-%dT%H:%M:%SZ')
+    conn = database.connect(app.config['DATABASE_PATH'])
+    conn.execute('UPDATE api_keys SET last_used_at = ?', (earlier,))
+    conn.commit()
+
+    assert app.test_client().post('/api/cards', json={'title': 'X'}, headers=bearer(token)).status_code == 201
+
+    after = conn.execute('SELECT last_used_at FROM api_keys').fetchone()['last_used_at']
+    conn.close()
+    assert (after != earlier) is updated
+
+
+def test_busy_database_skips_last_used_and_the_request_goes_on(app, monkeypatch):
+    token, _ = make_key(app)
+    client = app.test_client()
+    other = database.connect(app.config['DATABASE_PATH'])
+    other.execute('BEGIN IMMEDIATE')
+
+    # Editing a missing card writes nothing, so another writer can't delay it.
+    started = time.monotonic()
+    response = client.put('/api/cards/9999', json={'title': 'X'}, headers=bearer(token))
+    assert response.status_code == 404
+    assert time.monotonic() - started < database.BUSY_TIMEOUT_MS / 1000 / 2
+
+    # The other writer finishes after the timestamp was skipped: the same
+    # request's own write must still work, with its normal busy timeout.
+    record = auth._record_key_use
+    seen = []
+
+    def record_then_release(conn, *args):
+        record(conn, *args)
+        seen.append((conn.in_transaction, conn.execute('PRAGMA busy_timeout').fetchone()[0]))
+        other.rollback()
+
+    monkeypatch.setattr(auth, '_record_key_use', record_then_release)
+    assert client.post('/api/cards', json={'title': 'X'}, headers=bearer(token)).status_code == 201
+    assert seen == [(False, database.BUSY_TIMEOUT_MS)]
+    assert other.execute('SELECT last_used_at FROM api_keys').fetchone()['last_used_at'] is None
+
+    # The next write, with the database free, records it.
+    assert client.post('/api/cards', json={'title': 'Y'}, headers=bearer(token)).status_code == 201
+    assert other.execute('SELECT last_used_at FROM api_keys').fetchone()['last_used_at'] is not None
+    other.close()
 
 
 def test_cli_key_management(app):
