@@ -33,8 +33,8 @@ class Machine:
         for name in ('setup.sh', '.env.example', 'docker-compose.yml'):
             shutil.copy2(ROOT / name, self.folder)
         self.command('docker', FAKE_DOCKER)
-        for name in ('systemctl', 'loginctl', 'sudo', 'timedatectl', 'ip', 'uname', 'crontab'):
-            answer = {'loginctl': 'echo yes', 'timedatectl': 'echo America/Chicago', 'uname': 'echo server',
+        for name in ('systemctl', 'loginctl', 'sudo', 'ip', 'uname', 'crontab'):
+            answer = {'loginctl': 'echo yes', 'uname': 'echo server',
                       'ip': 'echo "1.1.1.1 via 10.0.0.1 dev eth0 src 10.0.0.5 uid 1000"'}.get(name, '')
             self.command(name, f'#!/bin/sh\necho "{name} $*" >> "$FAKE/calls"\n{answer}\n')
         self.script('install-updater.sh', 'echo installer >> "$FAKE/calls"')
@@ -92,6 +92,17 @@ def test_a_first_install_with_the_suggestions(machine):
     assert 'installer' not in machine.calls() and 'sudo' not in machine.calls()
 
 
+@pytest.mark.parametrize('answer, expected', [
+    ('', 'America/Chicago'), ('1', 'America/Chicago'), ('2', 'America/New_York'), ('3', 'America/Denver'),
+    ('4', 'America/Los_Angeles'), ('5', 'UTC'), ('Europe/London', 'Europe/London')])
+def test_time_zones(machine, answer, expected):
+    machine.run(answer, '', '', '', '', 'a-long-password')
+    assert machine.env()['TIMEZONE'] == expected
+    (machine.fake / 'users').write_text('1\n')
+    machine.run('', '', '', '')   # the current one is the suggestion next time
+    assert machine.env()['TIMEZONE'] == expected
+
+
 def test_everything_on(machine):
     output = machine.run('UTC', 'y', '', '', 'y', 'y', 'owner', 'a-long-password')
     env = machine.env()
@@ -146,7 +157,7 @@ def test_an_existing_data_volume_is_kept(machine, volume, project, expected):
 
 
 def test_bad_answers_are_asked_again(machine):
-    machine.run('Mars/Base', '../../etc/passwd', 'UTC', 'maybe', 'y', '80', 'x', '9443', 'https://board', 'board:9443',
+    machine.run('9', 'Mars/Base', '../../etc/passwd', 'UTC', 'maybe', 'y', '80', 'x', '9443', 'https://board', 'board:9443',
                 'board, 10.0.0.9', 'n', 'n', 'admin', 'short', 'y', 'admin', 'a-long-password')
     env = machine.env()
     assert env['TIMEZONE'] == 'UTC' and env['HTTPS_PORT'] == '9443' and env['HTTPS_HOSTS'] == 'board,10.0.0.9'

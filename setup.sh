@@ -108,15 +108,27 @@ say "Homebase setup. Press Enter to accept the [suggestion]."
 say
 
 timezone=$(get_env TIMEZONE)
-[ -n "$timezone" ] || timezone=$(timedatectl show -p Timezone --value 2>/dev/null || cat /etc/timezone 2>/dev/null || true)
+say "Time zone:"
+say "  1) Central   America/Chicago"
+say "  2) Eastern   America/New_York"
+say "  3) Mountain  America/Denver"
+say "  4) Pacific   America/Los_Angeles"
+say "  5) UTC"
 while :; do
-  ask timezone "Time zone" "${timezone:-UTC}"
+  ask timezone "Choose a number, or type another name such as Europe/London" "${timezone:-America/Chicago}"
   case $timezone in
-    */../*|../*|/*|*[!A-Za-z0-9/_+-]*) ;;
+    1) timezone=America/Chicago ;;
+    2) timezone=America/New_York ;;
+    3) timezone=America/Denver ;;
+    4) timezone=America/Los_Angeles ;;
+    5) timezone=UTC ;;
+  esac
+  case $timezone in
+    */../*|../*|/*|*[!A-Za-z0-9/_+-]*|[0-9]*) ;;
     *) if [ ! -d /usr/share/zoneinfo ] || [ -f "/usr/share/zoneinfo/$timezone" ]; then break; fi ;;
   esac
-  say "  That isn't a time zone name. Use one like America/Chicago."
-  timezone=UTC
+  say "  That isn't one of the numbers or a time zone name."
+  timezone=
 done
 
 https_port=$(get_env HTTPS_PORT)
