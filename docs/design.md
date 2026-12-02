@@ -980,27 +980,9 @@ Environment variables may be used where appropriate.
 
 Provide sensible development defaults.
 
-The implemented configuration is:
-
-```text
-SECRET_KEY              signs sessions (required)       no default; 32+ random characters
-HTTPS_PORT              serve HTTPS on this port        default empty = off (plain HTTP)
-HTTPS_HOSTS             names in certificates made here  default empty (localhost only)
-SESSION_COOKIE_SECURE   HTTPS-only session cookie       default off; on with HTTPS
-PORT                    HTTP port without Docker        default 8080
-HOST                    bind address                    default 0.0.0.0
-DEBUG                   Flask debug mode                default off
-DATABASE_PATH           SQLite database file            default data/homebase.db
-ACTIVITY_LOG_PATH       activity log file               default activity.log next to the database
-ACTIVITY_LOG_MAX_BYTES  cap for the log + its rotated copy  default 20971520 (20 MB)
-TIMEZONE                time zone for "today"           default UTC
-ARCHIVE_AFTER_DAYS      auto-archive Done cards         default 30; 0 = never
-UPDATE_REPO             repo for Check for updates      default Gorillaindamist/homebase; empty = off
-UI_UPDATES              "Update now" in Server Status   default off
-UPDATE_DIR              folder shared with the host helper  default update/
-```
-
-A `.env` file in the project root is loaded if present (see `.env.example`), and real environment variables always take precedence. Everything except `SECRET_KEY` has a working default; the app refuses to start without a real `SECRET_KEY`.
+All settings and their defaults are in the [README](../README.md#configuration).
+Everything except `SECRET_KEY` has a working default; the app refuses to start
+without a real one.
 
 ---
 

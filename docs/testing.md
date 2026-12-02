@@ -105,7 +105,7 @@ Follow these patterns in new tests:
 - [ ] Activity log entry recorded, if the feature changes cards, categories or keys.
 - [ ] Concurrency, if it writes shared state.
 - [ ] Migration test, if the schema changed.
-- [ ] Docs updated: `docs/design.md` (API list, configuration), `docs/api.md`
+- [ ] Docs updated: `docs/design.md` (API list), the README (settings), `docs/api.md`
       if AIs can use it, `docs/deployment.md` if operations change, and
       `CHANGELOG.md`.
 

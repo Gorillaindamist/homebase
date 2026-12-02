@@ -63,6 +63,7 @@ Newest first. Dates are when the work was done.
 | Activity log | Account changes are recorded: new users, role, active, name and email changes, and that a password was changed. |
 | Updates | When extra or edited files stop an update, the message names them and says what to do. |
 | CI | Every push and pull request also builds the Docker image, waits until it's healthy, and signs in, with HTTP and with HTTPS. |
+| Docs | All settings are in one table, in the README. The self-hosting guide links to the deployment guide instead of repeating its steps. |
 
 Tests: 298 passing. See [docs/testing.md](docs/testing.md).
 
