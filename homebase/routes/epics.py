@@ -6,13 +6,13 @@ one is admin-only and leaves its cards in place, unlinked.
 
 import logging
 
-from flask import Blueprint, abort, g, jsonify, request
+from flask import Blueprint, abort, g, jsonify
 
+from homebase.common.requests import json_object
 from homebase.features import activity
 from homebase.features import comments as comment_repo
 from homebase.features import epics as epic_repo
 from homebase.features.auth import admin_required
-from homebase.features.cards import CardValidationError
 
 logger = logging.getLogger("homebase")
 
@@ -21,13 +21,6 @@ bp = Blueprint("epics", __name__)
 # Derived values that never count as a change to the epic itself.
 _NOT_CHANGES = {"id", "created_at", "updated_at", "created_by", "creator_name",
                 "card_count", "done_count"}
-
-
-def _json_object() -> dict:
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict):
-        raise CardValidationError("Request body must be a JSON object.")
-    return data
 
 
 def _changes(before: dict, after: dict) -> dict:
@@ -65,7 +58,7 @@ def get_epic(epic_id: int):
 
 @bp.post("/epics")
 def create_epic():
-    epic = epic_repo.create_epic(g.conn, _json_object(), g.user["id"])
+    epic = epic_repo.create_epic(g.conn, json_object(), g.user["id"])
     logger.info("Epic created: id=%s title=%r", epic["id"], epic["title"])
     activity.record("epic.create", epic_id=epic["id"], title=epic["title"],
                     changes=_changes({}, epic))
@@ -75,7 +68,7 @@ def create_epic():
 
 @bp.put("/epics/<int:epic_id>")
 def update_epic(epic_id: int):
-    data = _json_object()
+    data = json_object()
     before = epic_repo.get_epic(g.conn, epic_id)
     epic = epic_repo.update_epic(g.conn, epic_id, data)
     if epic is None:

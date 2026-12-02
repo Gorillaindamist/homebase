@@ -12,16 +12,10 @@ import sqlite3
 from typing import Any, Optional
 
 from homebase import config
+from homebase.common.clock import utcnow_iso
+from homebase.common.errors import ValidationError
+from homebase.common.validation import validate_date, validate_description, validate_owner, validate_title
 from homebase.features import workflow
-from homebase.features.cards import (
-    CardValidationError,
-    _validate_description,
-    _validate_due_date,
-    _validate_owner,
-    _validate_start_date,
-    _validate_title,
-    utcnow_iso,
-)
 
 STATUSES = ("open", "done")
 
@@ -36,42 +30,37 @@ _SELECT = """
 """
 
 
-def _done_status() -> str:
-    """The last workflow column counts as done for an epic's progress."""
-    return workflow.ordered_statuses()[-1]
-
-
 def list_epics(conn: sqlite3.Connection) -> list[dict]:
     """Open epics first (by due date, undated last), then done ones."""
     rows = conn.execute(
         _SELECT + """
         ORDER BY e.status = 'done', e.due_date IS NULL, e.due_date, e.title COLLATE NOCASE
         """,
-        (_done_status(),),
+        (workflow.done_status(),),
     ).fetchall()
     return [dict(row) for row in rows]
 
 
 def get_epic(conn: sqlite3.Connection, epic_id: int) -> Optional[dict]:
-    row = conn.execute(_SELECT + " WHERE e.id = ?", (_done_status(), epic_id)).fetchone()
+    row = conn.execute(_SELECT + " WHERE e.id = ?", (workflow.done_status(), epic_id)).fetchone()
     return dict(row) if row else None
 
 
 def _validate_color(color: Any) -> str:
     if color not in config.CATEGORY_COLORS:
-        raise CardValidationError("color must be one of: " + ", ".join(config.CATEGORY_COLORS) + ".")
+        raise ValidationError("color must be one of: " + ", ".join(config.CATEGORY_COLORS) + ".")
     return color
 
 
 def _validate_status(status: Any) -> str:
     if status not in STATUSES:
-        raise CardValidationError("status must be open or done.")
+        raise ValidationError("status must be open or done.")
     return status
 
 
 def _check_dates(start: Optional[str], due: Optional[str]) -> None:
     if start and due and start > due:
-        raise CardValidationError("start_date must be on or before due_date.")
+        raise ValidationError("start_date must be on or before due_date.")
 
 
 def _least_used_color(conn: sqlite3.Connection) -> str:
@@ -83,14 +72,14 @@ def _least_used_color(conn: sqlite3.Connection) -> str:
 
 
 def create_epic(conn: sqlite3.Connection, data: dict, created_by: int) -> dict:
-    title = _validate_title(data.get("title"))
-    description = _validate_description(data.get("description", ""))
+    title = validate_title(data.get("title"))
+    description = validate_description(data.get("description", ""))
     color = _least_used_color(conn) if data.get("color") is None else _validate_color(data["color"])
     status = _validate_status(data.get("status", "open"))
     # Like cards: the owner defaults to the creator; an explicit null leaves it unowned.
-    owner = _validate_owner(conn, data["owner"]) if "owner" in data else created_by
-    start = _validate_start_date(data.get("start_date"))
-    due = _validate_due_date(data.get("due_date"))
+    owner = validate_owner(conn, data["owner"]) if "owner" in data else created_by
+    start = validate_date(data.get("start_date"), "start_date")
+    due = validate_date(data.get("due_date"), "due_date")
     _check_dates(start, due)
     now = utcnow_iso()
     cursor = conn.execute(
@@ -112,14 +101,14 @@ def update_epic(conn: sqlite3.Connection, epic_id: int, data: dict) -> Optional[
         return None
     allowed = {"title", "description", "color", "status", "owner", "start_date", "due_date"}
     if not data or set(data) - allowed:
-        raise CardValidationError("Provide any of: " + ", ".join(sorted(allowed)) + ".")
-    title = _validate_title(data["title"]) if "title" in data else epic["title"]
-    description = _validate_description(data["description"]) if "description" in data else epic["description"]
+        raise ValidationError("Provide any of: " + ", ".join(sorted(allowed)) + ".")
+    title = validate_title(data["title"]) if "title" in data else epic["title"]
+    description = validate_description(data["description"]) if "description" in data else epic["description"]
     color = _validate_color(data["color"]) if "color" in data else epic["color"]
     status = _validate_status(data["status"]) if "status" in data else epic["status"]
-    owner = _validate_owner(conn, data["owner"]) if "owner" in data else epic["owner_id"]
-    start = _validate_start_date(data["start_date"]) if "start_date" in data else epic["start_date"]
-    due = _validate_due_date(data["due_date"]) if "due_date" in data else epic["due_date"]
+    owner = validate_owner(conn, data["owner"]) if "owner" in data else epic["owner_id"]
+    start = validate_date(data["start_date"], "start_date") if "start_date" in data else epic["start_date"]
+    due = validate_date(data["due_date"], "due_date") if "due_date" in data else epic["due_date"]
     _check_dates(start, due)
     conn.execute(
         """

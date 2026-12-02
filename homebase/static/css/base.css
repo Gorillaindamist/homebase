@@ -1,0 +1,174 @@
+/* Homebase - clean, minimal board styling. */
+:root {
+  color-scheme: light;
+  --bg: #f4f6f8;
+  --surface: #ffffff;
+  --text: #1f2933;
+  --text-muted: #616e7c;
+  --border: #d9e2ec;
+  --border-hover: #c3cdd9;
+  --primary: #2563eb;
+  --primary-hover: #1d4ed8;
+  --danger: #dc2626;
+  --danger-hover: #b91c1c;
+  --shadow: 0 1px 3px rgba(15, 23, 42, 0.1), 0 1px 2px rgba(15, 23, 42, 0.06);
+  --radius: 10px;
+  --low: #059669;
+  --medium: #d97706;
+  --high: #dc2626;
+  /* Component surfaces that were previously hard-coded per rule. */
+  --input-bg: #ffffff;
+  --column-bg: #eef2f6;
+  --cal-day-bg: #fbfcfe;
+  --thead-bg: #f8fafc;
+  --hover-bg: #f1f5f9;
+  --today-bg: #eff6ff;
+  --today-bg-hover: #e0ecfd;
+  --badge-bg: #e2e8f0;
+  --badge-text: #334155;
+  --badge-low-bg: #d1fae5;
+  --badge-medium-bg: #fef3c7;
+  --badge-high-bg: #fee2e2;
+  --badge-cat-bg: #e0e7ff;
+  --badge-cat-text: #4338ca;
+  --toast-bg: #1f2933;
+  --toast-text: #ffffff;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f172a;
+  --surface: #1e293b;
+  --text: #e2e8f0;
+  --text-muted: #94a3b8;
+  --border: #334155;
+  --border-hover: #475569;
+  --primary: #3b82f6;
+  --primary-hover: #2563eb;
+  --danger: #ef4444;
+  --danger-hover: #dc2626;
+  --shadow: 0 1px 3px rgba(0, 0, 0, 0.5), 0 1px 2px rgba(0, 0, 0, 0.4);
+  --low: #34d399;
+  --medium: #fbbf24;
+  --high: #f87171;
+  --input-bg: #0f172a;
+  --column-bg: #172033;
+  --cal-day-bg: #131c2e;
+  --thead-bg: #111a2c;
+  --hover-bg: #2e3d57;
+  --today-bg: #172554;
+  --today-bg-hover: #1e3a8a;
+  --badge-bg: #334155;
+  --badge-text: #cbd5e1;
+  --badge-low-bg: #064e3b;
+  --badge-medium-bg: #78350f;
+  --badge-high-bg: #7f1d1d;
+  --badge-cat-bg: #312e81;
+  --badge-cat-text: #a5b4fc;
+  --toast-bg: #e2e8f0;
+  --toast-text: #0f172a;
+}
+
+* { box-sizing: border-box; }
+.login-container { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+
+/* Author "display" rules (e.g. .new-category-row { display: flex }) would
+   otherwise override the user-agent [hidden] rule and keep hidden elements
+   visible. Keep every [hidden] element reliably hidden. */
+[hidden] { display: none !important; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  min-height: 100vh;
+}
+
+.app-header {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 24px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.app-header h1 { font-size: 1.25rem; margin: 0; grid-column: 1; justify-self: start; }
+
+/* Keep card actions beside search and account actions in the right cell. */
+.header-search { grid-column: 2; justify-self: center; display: flex; gap: 8px; align-items: center; }
+.header-search .btn, .header-actions .btn { white-space: nowrap; }
+
+.search-input {
+  font: inherit;
+  padding: 8px 12px 8px 34px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--input-bg)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23616e7c' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cpath d='m21 21-4.35-4.35'/%3E%3C/svg%3E")
+    no-repeat 10px 50%;
+  color: var(--text);
+  width: min(360px, 42vw);
+  min-width: 220px;
+}
+.search-input::placeholder { color: var(--text-muted); }
+.search-input:focus {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+  border-color: var(--primary);
+}
+
+.owner-filter {
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--input-bg);
+  color: var(--text);
+  max-width: 160px;
+}
+.owner-filter:focus {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+  border-color: var(--primary);
+}
+
+.header-actions { grid-column: 3; justify-self: end; display: flex; gap: 8px; align-items: center; }
+
+/* View tabs (Kanban / Table) */
+.view-tabs {
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 24px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.tab {
+  font: inherit;
+  font-size: 0.9rem;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  padding: 10px 12px;
+  margin-bottom: -1px;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+.tab:hover { color: var(--text); }
+.tab.is-active {
+  color: var(--primary);
+  font-weight: 600;
+  border-bottom-color: var(--primary);
+}
+.tab:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+
+.views { min-height: calc(100vh - 125px); }
+.view[hidden] { display: none; }
+
+/* The same tabs inside the User Mgmt dialog */
+.user-tabs { padding: 0; margin-bottom: 14px; }
+

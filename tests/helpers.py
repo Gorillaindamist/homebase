@@ -1,7 +1,7 @@
 """Sign-in helpers shared by the tests."""
 
 from homebase import database
-from homebase.features.auth import create_api_key
+from homebase.features.api_keys import create_api_key
 
 
 def key_for(app, username, name=None):

@@ -26,6 +26,11 @@ def ordered_statuses():
     return [status for status, _ in WORKFLOWS]
 
 
+def done_status() -> str:
+    """The last column counts as done."""
+    return ordered_statuses()[-1]
+
+
 def is_valid_status(status) -> bool:
     return status in _VALID_STATUSES
 

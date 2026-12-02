@@ -26,10 +26,11 @@ from pathlib import Path
 from typing import Any, Optional
 
 from homebase import config
+from homebase.common.clock import utcnow_iso
+from homebase.common.errors import ValidationError
 from homebase.features import cards as card_repo
 from homebase.features import comments as comment_repo
 from homebase.features import workflow
-from homebase.features.cards import CardValidationError, utcnow_iso
 
 AUTO_ARCHIVE_EVERY_SECONDS = 300
 LIST_MAX = 200
@@ -39,10 +40,6 @@ EXPORT_NAME_RE = re.compile(r"^purge-\d{8}-\d{6}\.(json|csv)$")
 # monotonic clock starts near zero at boot, so 0.0 would skip the first runs
 # on a machine that has been up for less than AUTO_ARCHIVE_EVERY_SECONDS.)
 _last_auto_run: Optional[float] = None
-
-
-def done_status() -> str:
-    return workflow.ordered_statuses()[-1]
 
 
 def _renumber(conn: sqlite3.Connection, status: str) -> None:
@@ -60,9 +57,9 @@ def archive_card(conn: sqlite3.Connection, card_id: int, user_id: Optional[int])
     if card is None:
         return None
     if card["archived_at"]:
-        raise CardValidationError("That card is already archived.")
-    if card["status"] != done_status():
-        raise CardValidationError(f"Only cards in {workflow.label_for(done_status())} can be archived.")
+        raise ValidationError("That card is already archived.")
+    if card["status"] != workflow.done_status():
+        raise ValidationError(f"Only cards in {workflow.label_for(workflow.done_status())} can be archived.")
     try:
         conn.execute("BEGIN IMMEDIATE")
         conn.execute(
@@ -114,13 +111,13 @@ def auto_archive(conn: sqlite3.Connection, days: int, now: Optional[datetime] = 
             WHERE status = ? AND archived_at IS NULL AND deleted_at IS NULL AND updated_at < ?
             ORDER BY id
             """,
-            (done_status(), cutoff),
+            (workflow.done_status(), cutoff),
         )]
         if ids:
             marks = ",".join("?" * len(ids))
             conn.execute(f"UPDATE cards SET archived_at = ?, archived_by = NULL WHERE id IN ({marks})",
                          (stamp, *ids))
-            _renumber(conn, done_status())
+            _renumber(conn, workflow.done_status())
         conn.commit()
     except Exception:
         conn.rollback()
@@ -179,11 +176,11 @@ def list_archive(conn: sqlite3.Connection, query: str = "", limit: int = 50, off
 
 def _validate_before(before: Any) -> str:
     if not isinstance(before, str):
-        raise CardValidationError("before must be a YYYY-MM-DD date.")
+        raise ValidationError("before must be a YYYY-MM-DD date.")
     try:
         return date.fromisoformat(before.strip()).isoformat()
     except ValueError as exc:
-        raise CardValidationError("before must be a valid YYYY-MM-DD date.") from exc
+        raise ValidationError("before must be a valid YYYY-MM-DD date.") from exc
 
 
 def _purge_ids(conn: sqlite3.Connection, before: str) -> list[int]:

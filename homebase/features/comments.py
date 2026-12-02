@@ -18,7 +18,8 @@ import sqlite3
 from typing import Optional
 
 from homebase import database
-from homebase.features.cards import CardValidationError, utcnow_iso
+from homebase.common.clock import utcnow_iso
+from homebase.common.errors import ValidationError
 
 COMMENT_MAX_LENGTH = 2000
 # Each user keeps at most this many notifications; older ones are pruned.
@@ -85,10 +86,10 @@ def get_comment(conn: sqlite3.Connection, comment_id: int) -> Optional[dict]:
 
 def _validate_body(body) -> str:
     if not isinstance(body, str) or not body.strip():
-        raise CardValidationError("body is required and must be a non-empty string.")
+        raise ValidationError("body is required and must be a non-empty string.")
     body = body.strip()
     if len(body) > COMMENT_MAX_LENGTH:
-        raise CardValidationError(f"body must be at most {COMMENT_MAX_LENGTH} characters.")
+        raise ValidationError(f"body must be at most {COMMENT_MAX_LENGTH} characters.")
     return body
 
 
@@ -203,7 +204,7 @@ def mark_read(conn: sqlite3.Connection, user_id: int, ids=None) -> int:
         )
     else:
         if not isinstance(ids, list) or not all(isinstance(i, int) and not isinstance(i, bool) for i in ids):
-            raise CardValidationError("ids must be a list of notification ids.")
+            raise ValidationError("ids must be a list of notification ids.")
         if not ids:
             return 0
         marks = ",".join("?" * len(ids))

@@ -7,7 +7,7 @@ import pytest
 from helpers import admin_session, bearer
 from homebase import database
 from homebase.features import auth
-from homebase.features.auth import create_api_key, revoke_api_key
+from homebase.features.api_keys import create_api_key, revoke_api_key
 
 
 def make_key(app, username='admin', name='default'):

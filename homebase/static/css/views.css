@@ -1,0 +1,365 @@
+.board {
+  display: flex;
+  gap: 16px;
+  padding: 20px 24px;
+  /* Columns stretch to the tallest one, so every column is a drop target
+     all the way down, even beside a long column. align-content keeps a
+     "no matches" banner on its own line from taking a share of the height. */
+  align-items: stretch;
+  align-content: flex-start;
+  justify-content: center;
+  flex-wrap: wrap;
+  min-height: calc(100vh - 130px);
+}
+
+.board-loading { color: var(--text-muted); padding: 40px; }
+
+.board-error { padding: 40px; text-align: center; color: var(--text-muted); }
+.board-error .btn { margin-top: 14px; }
+
+.column {
+  flex: 1 1 0;
+  min-width: 240px;
+  max-width: 420px;
+  /* At least the visible board height (board min-height minus its padding). */
+  min-height: calc(100vh - 170px);
+  display: flex;
+  flex-direction: column;
+  background: var(--column-bg);
+  border-radius: var(--radius);
+  padding: 12px;
+  border: 1px solid var(--border);
+}
+
+.column-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 4px 4px 12px;
+}
+
+.column-header h2 {
+  font-size: 0.85rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin: 0;
+  color: var(--text-muted);
+}
+
+/* Minimize/expand button, left of the column title. */
+.column-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-right: 6px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+.column-toggle:hover { background: var(--surface); border-color: var(--border); }
+.column-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.column-toggle svg { transition: transform 0.15s ease; }
+.column-header h2 { flex: 1 1 auto; }
+
+/* Collapsed column: just its header row (chevron, title, count), at the
+   top of the board, as wide as the header needs. Its cards stay in the DOM
+   (hidden), so a card can still be dropped on it. */
+.column.column--collapsed {
+  flex: 0 0 auto;
+  min-width: 0;
+  min-height: 0;
+  align-self: flex-start;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+.column--collapsed .column-header { margin: 0; gap: 8px; }
+.column--collapsed .column-header h2 { white-space: nowrap; }
+/* Chevron points up when open, down when minimized. */
+.column-toggle svg { transform: rotate(90deg); }
+.column--collapsed .column-toggle svg { transform: rotate(-90deg); }
+.column--collapsed .card,
+.column--collapsed .empty-hint { display: none; }
+.column--collapsed .card-list { min-height: 8px; }
+/* A card dragged over the strip shows as a thin bar, not a squashed card. */
+.column--collapsed .card-list .sortable-ghost {
+  display: block;
+  height: 6px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: var(--primary);
+  opacity: 0.6;
+}
+.column--collapsed .card-list .sortable-ghost > * { display: none; }
+
+.count {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.75rem;
+  padding: 2px 10px;
+  color: var(--text-muted);
+}
+
+.card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 60px;
+  /* Fill the rest of the column: the empty space below the last card is
+     still part of the list, so a drop there appends to this column. */
+  flex: 1 1 auto;
+}
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 12px 14px;
+  box-shadow: var(--shadow);
+  cursor: grab;
+  transition: box-shadow 0.15s ease;
+}
+
+/* Touch: holding a card to drag it shouldn't select its text or open the
+   iOS long-press menu. */
+@media (pointer: coarse) {
+  .card { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+}
+
+.card:hover { box-shadow: 0 4px 10px rgba(15, 23, 42, 0.12); }
+.card:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* Search filtering: non-matching cards stay in the DOM (so drag-and-drop
+   positions are still computed over the full column order) but are hidden. */
+.card--hidden { display: none; }
+
+.card-title { margin: 0 0 6px; font-size: 0.95rem; }
+
+.card-description {
+  margin: 0 0 8px;
+  color: var(--text-muted);
+  font-size: 0.83rem;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.card-meta {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 0.75rem;
+}
+
+.badge {
+  border-radius: 999px;
+  padding: 2px 10px;
+  font-weight: 600;
+  text-transform: capitalize;
+  background: var(--badge-bg);
+  color: var(--badge-text);
+}
+.badge-low { background: var(--badge-low-bg); color: var(--low); }
+.badge-medium { background: var(--badge-medium-bg); color: var(--medium); }
+.badge-high { background: var(--badge-high-bg); color: var(--high); }
+.badge-owner { background: var(--today-bg); color: var(--primary); text-transform: none; }
+
+.due { color: var(--text-muted); }
+.due.overdue { color: var(--danger); font-weight: 600; }
+
+.empty-hint {
+  border: 1.5px dashed var(--border);
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  text-align: center;
+  padding: 18px 8px;
+}
+
+.board-no-results {
+  flex-basis: 100%;
+  background: var(--surface);
+  border: 1.5px dashed var(--border);
+  border-radius: var(--radius);
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  text-align: center;
+  padding: 18px 16px;
+}
+
+/* Table view */
+.table-wrap { padding: 20px 24px; }
+
+.table-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow-x: auto;
+}
+
+.card-table {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+.card-table th,
+.card-table td {
+  text-align: left;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  vertical-align: top;
+}
+
+.card-table thead th {
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  background: var(--thead-bg);
+  white-space: nowrap;
+}
+
+.card-table tbody tr { cursor: pointer; }
+.card-table tbody tr:hover { background: var(--hover-bg); }
+.card-table tbody tr:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.card-table tbody tr:last-child td { border-bottom: none; }
+
+.cell-title { font-weight: 600; }
+.cell-muted { color: var(--text-muted); }
+.cell-description { color: var(--text-muted); }
+
+/* Calendar view */
+.calendar-wrap { padding: 20px 24px; }
+
+.calendar-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 16px;
+}
+
+.calendar-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.calendar-nav { display: flex; gap: 6px; }
+
+.cal-nav {
+  width: 34px;
+  padding: 7px 0;
+  line-height: 1;
+  text-align: center;
+  font-size: 1rem;
+  color: var(--text);
+}
+
+.cal-month-label {
+  flex: 1;
+  margin: 0;
+  font-size: 1.05rem;
+  text-align: center;
+}
+
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: 6px;
+}
+
+.cal-weekday {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  text-align: center;
+  padding: 4px 0;
+}
+
+.cal-day {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-height: 96px;
+  padding: 6px;
+  background: var(--cal-day-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.cal-day:hover { background: var(--hover-bg); border-color: var(--border-hover); }
+.cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+/* Neighboring-month days are decorative: dimmed, not clickable. */
+.cal-day--out { opacity: 0.45; cursor: default; }
+.cal-day--out:hover { background: var(--cal-day-bg); border-color: var(--border); }
+
+.cal-day--today { background: var(--today-bg); border-color: var(--primary); }
+.cal-day--today:hover { background: var(--today-bg-hover); }
+.cal-day--today .cal-daynum { background: var(--primary); color: #fff; }
+
+.cal-daynum {
+  width: 24px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+/* Cards render as bars spanning their date range across the day cells,
+   placed below the day number and stacked (lanes) within a week row. */
+.cal-bar {
+  font: inherit;
+  font-size: 0.72rem;
+  text-align: left;
+  padding: 3px 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  align-self: start;
+  justify-self: stretch;
+  z-index: 1;
+  box-shadow: var(--shadow);
+}
+
+.cal-bar:hover { background: var(--hover-bg); }
+.cal-bar:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.cal-bar-low { border-left-color: var(--low); }
+.cal-bar-medium { border-left-color: var(--medium); }
+.cal-bar-high { border-left-color: var(--high); }
+.cal-bar-overdue { color: var(--danger); font-weight: 600; }
+
+.calendar-hint { margin-top: 12px; }
+
+/* SortableJS drag states */
+.sortable-ghost { opacity: 0.4; }
+.sortable-drag { cursor: grabbing; }
+

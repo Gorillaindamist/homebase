@@ -13,7 +13,7 @@ Homebase.toast = function (message, kind) {
   setTimeout(function () { toast.remove(); }, 3500);
 };
 
-// Category palette (matches config.CATEGORY_COLORS; shades are in styles.css).
+// Category palette (matches config.CATEGORY_COLORS; shades are in dialogs.css).
 Homebase.CATEGORY_COLORS = ['slate', 'red', 'orange', 'amber', 'green', 'teal',
   'blue', 'indigo', 'purple', 'pink'];
 

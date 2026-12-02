@@ -129,7 +129,7 @@ Homebase.notifications = (function () {
   }
 
   async function open() {
-    // Phones show the list pinned to the screen (see styles.css); start it just under the bell.
+    // Phones show the list pinned to the screen (see controls.css); start it just under the bell.
     pop().style.setProperty('--notif-top', Math.round(button().getBoundingClientRect().bottom + 6) + 'px');
     pop().hidden = false;
     button().setAttribute('aria-expanded', 'true');

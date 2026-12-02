@@ -6,23 +6,16 @@ itself and persisted in the categories table (see categories.py).
 
 import logging
 
-from flask import Blueprint, abort, g, jsonify, request
+from flask import Blueprint, abort, g, jsonify
 
+from homebase.common.requests import json_object
 from homebase.features import activity
 from homebase.features import categories as category_repo
 from homebase.features.auth import admin_required
-from homebase.features.cards import CardValidationError
 
 logger = logging.getLogger("homebase")
 
 bp = Blueprint("categories", __name__)
-
-
-def _json_object() -> dict:
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict):
-        raise CardValidationError("Request body must be a JSON object.")
-    return data
 
 
 @bp.get("/categories")
@@ -34,7 +27,7 @@ def list_categories():
 @bp.post("/categories")
 @admin_required
 def create_category():
-    data = _json_object()
+    data = json_object()
     category = category_repo.create_category(g.conn, data.get("name"), data.get("color"))
     logger.info("Category created: id=%s name=%r", category["id"], category["name"])
     activity.record("category.create", category_id=category["id"], name=category["name"],
@@ -49,7 +42,7 @@ def rename_category(category_id: int):
 
     Cards using the old name follow the new name.
     """
-    data = _json_object()
+    data = json_object()
     fields = {key: data[key] for key in ("name", "color") if key in data}
     before = category_repo.get_category(g.conn, category_id)
     category = category_repo.update_category(g.conn, category_id, **fields)
