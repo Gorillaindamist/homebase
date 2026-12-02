@@ -35,7 +35,10 @@ AUTO_ARCHIVE_EVERY_SECONDS = 300
 LIST_MAX = 200
 EXPORT_NAME_RE = re.compile(r"^purge-\d{8}-\d{6}\.(json|csv)$")
 
-_last_auto_run = 0.0
+# time.monotonic() of the last run; None until the first one. (Not 0.0: the
+# monotonic clock starts near zero at boot, so 0.0 would skip the first runs
+# on a machine that has been up for less than AUTO_ARCHIVE_EVERY_SECONDS.)
+_last_auto_run: Optional[float] = None
 
 
 def done_status() -> str:
@@ -128,9 +131,10 @@ def auto_archive(conn: sqlite3.Connection, days: int, now: Optional[datetime] = 
 def maybe_auto_archive(conn: sqlite3.Connection) -> list[int]:
     """auto_archive, at most once per AUTO_ARCHIVE_EVERY_SECONDS in this process."""
     global _last_auto_run
-    if time.monotonic() - _last_auto_run < AUTO_ARCHIVE_EVERY_SECONDS:
+    now = time.monotonic()
+    if _last_auto_run is not None and now - _last_auto_run < AUTO_ARCHIVE_EVERY_SECONDS:
         return []
-    _last_auto_run = time.monotonic()
+    _last_auto_run = now
     return auto_archive(conn, config.ARCHIVE_AFTER_DAYS)
 
 

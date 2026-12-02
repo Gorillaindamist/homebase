@@ -10,7 +10,7 @@ spec.loader.exec_module(rf)
 
 
 def args(**over):
-    base = dict(source='ansible', owner='spencer', category='', min_severity='high',
+    base = dict(source='ansible', owner='alice', category='', min_severity='high',
                 remind_after_days=30, partial=False)
     return argparse.Namespace(**{**base, **over})
 
@@ -35,7 +35,7 @@ def test_builds_fingerprints_filters_and_warns():
     assert [f['fingerprint'] for f in report['findings']] == ['pve2:disk_usage:/var', 'nas:pending_updates:security']
     assert report['findings'][0]['title'] == '[PVE2] /var full'
     assert report['findings'][1]['severity'] == 'high'
-    assert report['owner'] == 'spencer' and report['complete'] is True
+    assert report['owner'] == 'alice' and report['complete'] is True
     assert len(warnings) == 3   # missing check, duplicate, bad severity
 
 

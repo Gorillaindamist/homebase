@@ -1,4 +1,4 @@
-"""Personal Kanban application entry point.
+"""Homebase application entry point.
 
 Run with either:
 

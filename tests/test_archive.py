@@ -122,18 +122,29 @@ def test_auto_archive_after_30_days_of_no_changes(app, ctx):
     age(app, old, 31)
     age(app, recent, 5)
     age(app, open_old, 90)
-    archive._last_auto_run = 0.0
+    archive._last_auto_run = None
     assert sorted(board_ids(client, admin)) == [recent, open_old]   # loading the board runs it
     entries = [json.loads(l) for l in app.config['ACTIVITY_LOG_PATH'].read_text().splitlines()]
     auto = [e for e in entries if e['action'] == 'archive.auto']
     assert auto[0]['card_ids'] == [old] and auto[0]['user'] == 'system'
 
 
+def test_auto_archive_runs_first_time_soon_after_boot(app, ctx, monkeypatch):
+    # The monotonic clock starts near zero at boot (as on a fresh CI runner or
+    # a server that just restarted). The first run must still happen.
+    client, admin, _ai = ctx
+    card_id = make(client, admin)
+    age(app, card_id, 40)
+    monkeypatch.setattr(archive.time, 'monotonic', lambda: 12.0)
+    archive._last_auto_run = None
+    assert board_ids(client, admin) == []
+
+
 def test_auto_archive_is_throttled_and_can_be_off(app, ctx, monkeypatch):
     client, admin, _ai = ctx
     card_id = make(client, admin)
     age(app, card_id, 40)
-    archive._last_auto_run = 0.0
+    archive._last_auto_run = None
     monkeypatch.setattr(config, 'ARCHIVE_AFTER_DAYS', 0)
     assert board_ids(client, admin) == [card_id]
     monkeypatch.setattr(config, 'ARCHIVE_AFTER_DAYS', 30)
