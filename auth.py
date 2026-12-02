@@ -17,6 +17,10 @@ from cards import CardValidationError, utcnow_iso
 
 bp = Blueprint('auth', __name__)
 
+# last_used_at shows whether a key is still in use; the activity log has the
+# details. So it is written at most this often per key, not on every request.
+KEY_LAST_USED_INTERVAL = timedelta(minutes=5)
+
 
 def admin_required(func):
     """An administrator signed in with a password; API keys are always refused."""
@@ -41,6 +45,26 @@ def _token_hash(token):
     return hashlib.sha256(token.encode('utf-8')).hexdigest()
 
 
+def _record_key_use(conn, key_id, last_used_at):
+    """Update a key's last_used_at, unless it is recent or the database is busy."""
+    if last_used_at is not None:
+        last_used = datetime.fromisoformat(last_used_at)
+        if datetime.now(timezone.utc) - last_used < KEY_LAST_USED_INTERVAL:
+            return
+    # Never hold up or fail the request for this: don't wait for another
+    # writer, just leave it to the key's next write.
+    conn.execute('PRAGMA busy_timeout = 0')
+    try:
+        conn.execute('UPDATE api_keys SET last_used_at = ? WHERE id = ?', (utcnow_iso(), key_id))
+        conn.commit()
+    except sqlite3.OperationalError as exc:
+        conn.rollback()   # sqlite3 opened a transaction before the UPDATE failed
+        if exc.sqlite_errorcode & 0xFF != sqlite3.SQLITE_BUSY:
+            raise
+    finally:
+        conn.execute(f'PRAGMA busy_timeout = {database.BUSY_TIMEOUT_MS}')
+
+
 def load_user_and_authorize():
     g.user = None
 
@@ -55,7 +79,8 @@ def load_user_and_authorize():
         if token:
             row = g.conn.execute(
                 """
-                SELECT u.*, k.id AS api_key_id, k.name AS api_key_name
+                SELECT u.*, k.id AS api_key_id, k.name AS api_key_name,
+                       k.last_used_at AS api_key_last_used_at
                 FROM api_keys k
                 JOIN users u ON u.id = k.user_id
                 WHERE k.token_hash = ?
@@ -69,9 +94,7 @@ def load_user_and_authorize():
         # outside admin_required, such as deleting someone else's card.
         g.user = {**dict(row), 'role': 'user'}
         if request.method not in ('GET', 'HEAD', 'OPTIONS'):
-            g.conn.execute('UPDATE api_keys SET last_used_at = ? WHERE id = ?',
-                           (utcnow_iso(), row['api_key_id']))
-            g.conn.commit()
+            _record_key_use(g.conn, row['api_key_id'], row['api_key_last_used_at'])
         return
 
     user_id = session.get('user_id')
