@@ -130,6 +130,8 @@ chmod 600 .env
 | `DATABASE_PATH` | SQLite file location. **Overridden by compose** to `/app/data/kanban.db`. | `data/kanban.db` |
 | `ACTIVITY_LOG_PATH` | Activity log file. Empty means `activity.log` next to the database, which in Docker is on the volume. | (empty) |
 | `ACTIVITY_LOG_MAX_BYTES` | Cap for `activity.log` plus its one rotated copy, together. | `20971520` (20 MB) |
+| `TIMEZONE` | IANA time zone for "today" on the server, e.g. the start date filled in when a card moves to In Progress. | `UTC` |
+| `ARCHIVE_AFTER_DAYS` | Done cards unchanged this many days are archived automatically; `0` turns it off. | `30` |
 
 > `DATABASE_PATH` is set explicitly in `docker-compose.yml` so the database
 > always lands on the volume, no matter what `.env` says.
@@ -264,7 +266,11 @@ with SQLite's backup API while the app is running, checks its integrity,
 saves it as `backups/kanban-auto-<TS>.db`, and keeps the newest 14
 (`KEEP=30 ./backup.sh` to change). Other files in `backups/` are never pruned.
 
-`backup.sh` saves the database only. The activity log is on the same volume
+`backup.sh` saves the database only. Purge exports (the record of archived
+cards deleted from the Archive tab) are in `archive-exports/` on the same
+volume; copy them off the server too if you want to keep them long term:
+`docker cp kanbanapp:/app/data/archive-exports backups/`.
+ The activity log is on the same volume
 and survives redeploys, but isn't in these backups. To keep a copy:
 `docker cp kanbanapp:/app/data/activity.log backups/activity-$(date +%Y%m%d).log`.
 

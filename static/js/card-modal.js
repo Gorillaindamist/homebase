@@ -72,6 +72,22 @@ Kanban.modal = (function () {
     const actions = document.createElement('div');
     actions.className = 'form-actions';
 
+    // Extra buttons (e.g. Archive / Restore): [{label, onClick}]; each closes the dialog first.
+    for (const extra of options.extraActions || []) {
+      const extraButton = document.createElement('button');
+      extraButton.type = 'button';
+      extraButton.className = 'btn';
+      extraButton.textContent = extra.label;
+      if (extra.title) extraButton.title = extra.title;
+      extraButton.addEventListener('click', function () {
+        close();
+        Promise.resolve(extra.onClick()).catch(function (error) {
+          Kanban.toast(error.message, 'error');
+        });
+      });
+      actions.appendChild(extraButton);
+    }
+
     if (typeof options.onDelete === 'function') {
       const deleteButton = document.createElement('button');
       deleteButton.type = 'button';

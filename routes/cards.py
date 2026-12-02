@@ -10,6 +10,7 @@ import comments as comment_repo
 import workflow
 from cards import CardValidationError
 from auth import admin_required
+from routes.archive import run_auto_archive
 
 logger = logging.getLogger("kanban")
 
@@ -48,6 +49,8 @@ def get_workflow():
 
 @bp.get("/cards")
 def list_cards():
+    """Cards on the board (archived and trashed cards are left out)."""
+    run_auto_archive()
     return jsonify(card_repo.list_cards(g.conn))
 
 

@@ -95,6 +95,11 @@
             aria-selected="false" aria-controls="view-table">Table</button>
     <button class="tab" id="tab-calendar" type="button" role="tab"
             aria-selected="false" aria-controls="view-calendar">Calendar</button>
+    <button class="tab" id="tab-automation" type="button" role="tab"
+            aria-selected="false" aria-controls="view-automation">Automation
+      <span id="automation-count" class="tab-count" hidden></span></button>
+    <button class="tab" id="tab-archive" type="button" role="tab"
+            aria-selected="false" aria-controls="view-archive">Archive</button>
   </nav>
 
   <main class="views">
@@ -156,6 +161,47 @@
         </div>
       </div>
     </section>
+
+    <section id="view-automation" class="view" role="tabpanel" aria-labelledby="tab-automation" hidden>
+      <div class="auto-wrap">
+        <header class="auto-intro">
+          <h2>Security automation updates</h2>
+          <p>Findings reported by automated scans of your systems. New ones wait here until you
+             accept them onto the board or dismiss them.</p>
+        </header>
+        <div id="automation-root"></div>
+      </div>
+    </section>
+
+    <section id="view-archive" class="view" role="tabpanel" aria-labelledby="tab-archive" hidden>
+      <div class="auto-wrap">
+        <header class="auto-intro">
+          <h2>Archive</h2>
+          <p>Done cards move here automatically after 30 days without changes, or when you archive
+             them from the card. They keep their comments and history, and you can restore them.</p>
+        </header>
+        <input id="archive-search" class="search-input archive-search" type="search"
+               placeholder="Search archived cards" aria-label="Search archived cards" autocomplete="off">
+        <p id="archive-summary" class="auto-empty" aria-live="polite"></p>
+        <ul id="archive-list" class="auto-list"></ul>
+        <button id="archive-more" class="btn archive-more" type="button" hidden>Load more</button>
+        <details id="archive-purge" class="auto-section archive-purge" hidden>
+          <summary class="auto-section-title">Purge old archived cards (admin)</summary>
+          <p class="auto-empty">Permanently deletes archived cards archived before the date you pick.
+             A full export (JSON with comments and history, plus a CSV) is saved first and downloaded
+             to you.</p>
+          <div class="archive-purge-row">
+            <label for="purge-before">Archived before</label>
+            <input id="purge-before" type="date">
+            <button id="purge-check" class="btn" type="button">Check</button>
+            <button id="purge-run" class="btn btn-danger" type="button" disabled>Export and purge</button>
+          </div>
+          <p id="purge-status" class="auto-empty" aria-live="polite"></p>
+          <h3 class="archive-exports-title">Saved exports</h3>
+          <ul id="purge-exports" class="archive-exports"></ul>
+        </details>
+      </div>
+    </section>
   </main>
 
   <div id="modal-root"></div>
@@ -177,6 +223,8 @@
   <script src="{{ url_for('static', filename='js/epics.js') }}"></script>
   <script src="{{ url_for('static', filename='js/trash.js') }}"></script>
   <script src="{{ url_for('static', filename='js/notifications.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/automation.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/archive.js') }}"></script>
   <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 </body>
 </html>

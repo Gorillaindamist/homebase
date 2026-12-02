@@ -112,6 +112,25 @@ CREATE TABLE IF NOT EXISTS notifications (
 
 CREATE INDEX IF NOT EXISTS idx_notifications_user
     ON notifications (user_id, id);
+
+-- Automated findings (see automation.py): one row per (source, fingerprint),
+-- linked to the card that tracks it. Lets repeated scans update the same card
+-- instead of creating duplicates.
+CREATE TABLE IF NOT EXISTS automation_findings (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    card_id          INTEGER NOT NULL UNIQUE REFERENCES cards(id) ON DELETE CASCADE,
+    source           TEXT    NOT NULL,
+    fingerprint      TEXT    NOT NULL,
+    severity         TEXT    NOT NULL,
+    first_seen       TEXT    NOT NULL,
+    last_seen        TEXT    NOT NULL,
+    missing_since    TEXT,
+    last_reminded_at TEXT,
+    reviewed_at      TEXT,
+    reviewed_by      INTEGER REFERENCES users(id),
+    dismissed_at     TEXT,
+    UNIQUE (source, fingerprint)
+);
 """
 
 # How long a connection waits for another writer before raising
@@ -169,6 +188,10 @@ def _migrate(conn: sqlite3.Connection) -> None:
         # Trash: a deleted card keeps its row (and comments) until purged.
         conn.execute("ALTER TABLE cards ADD COLUMN deleted_at TEXT")
         conn.execute("ALTER TABLE cards ADD COLUMN deleted_by INTEGER REFERENCES users(id)")
+    if "archived_at" not in columns:
+        # Archive: done cards hidden from the board but kept (see archive.py).
+        conn.execute("ALTER TABLE cards ADD COLUMN archived_at TEXT")
+        conn.execute("ALTER TABLE cards ADD COLUMN archived_by INTEGER REFERENCES users(id)")
     if "epic_id" not in columns:
         conn.execute("ALTER TABLE cards ADD COLUMN epic_id INTEGER REFERENCES epics(id) ON DELETE SET NULL")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_cards_epic ON cards (epic_id)")

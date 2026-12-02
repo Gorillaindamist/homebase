@@ -7,6 +7,8 @@ up automatically.
 """
 
 DEFAULT_STATUS = "todo"
+# Moving a card into this column fills in an empty start date with today.
+STARTED_STATUS = "in_progress"
 
 # Ordered list of columns: (status value, display label)
 WORKFLOWS = (

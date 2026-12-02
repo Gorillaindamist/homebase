@@ -56,7 +56,8 @@ def card_changes(before: dict, after: dict) -> dict:
     return {
         field: [before.get(field), after.get(field)]
         for field in sorted(set(before) | set(after))
-        if field not in _IGNORED_FIELDS and before.get(field) != after.get(field)
+        if field not in _IGNORED_FIELDS and not field.startswith("automation_")
+        and before.get(field) != after.get(field)
     }
 
 

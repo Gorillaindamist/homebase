@@ -8,6 +8,7 @@ Who gets notified (never the person who did it):
 - `assigned` - a card was assigned to you
 - `moved`    - someone moved a card you own to another column
 - `epic_assigned` - an epic was assigned to you
+- `automation` - an automated scan created a card for you (detail = severity)
 
 All SQL for comments and notifications lives here, like cards.py.
 """

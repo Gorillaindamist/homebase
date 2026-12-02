@@ -233,7 +233,19 @@ Kanban.board = (function () {
     const listEl = event.to;
     const status = listEl.dataset.status;
     const cardsInList = Array.from(listEl.querySelectorAll('.card'));
-    const position = Math.max(0, cardsInList.indexOf(cardEl));
+    // The server's position counts every card in the column, including ones
+    // not drawn on the board (automated findings still waiting in the
+    // Automation tab). So place the card just before whichever card now
+    // follows it, counted in the full column, or at the very end.
+    const next = cardsInList[cardsInList.indexOf(cardEl) + 1];
+    const others = (Kanban.state.cards || [])
+      .filter((c) => c.status === status && String(c.id) !== String(cardEl.dataset.id))
+      .sort((a, b) => a.position - b.position);
+    let position = others.length;
+    if (next) {
+      const index = others.findIndex((c) => String(c.id) === String(next.dataset.id));
+      if (index >= 0) position = index;
+    }
 
     // Keep local state in sync immediately; the DOM is already moved.
     const card = (Kanban.state.cards || []).find(

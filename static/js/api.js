@@ -75,6 +75,19 @@ Kanban.api = (function () {
     deleteComment: function (id) { return request('DELETE', '/api/comments/' + id); },
     getNotifications: function (limit) { return request('GET', '/api/notifications?limit=' + (limit || 20)); },
     markNotificationsRead: function (ids) { return request('POST', '/api/notifications/read', ids ? { ids: ids } : {}); },
+    // Archive: done cards kept off the board; purge is admin-only.
+    getArchive: function (q, limit, offset) {
+      return request('GET', '/api/archive?q=' + encodeURIComponent(q || '') +
+        '&limit=' + (limit || 50) + '&offset=' + (offset || 0));
+    },
+    archiveCard: function (id) { return request('POST', '/api/cards/' + id + '/archive'); },
+    restoreArchived: function (id) { return request('POST', '/api/archive/' + id + '/restore'); },
+    purgePreview: function (before) { return request('GET', '/api/archive/purge-preview?before=' + encodeURIComponent(before)); },
+    purgeArchive: function (before) { return request('POST', '/api/archive/purge', { before: before }); },
+    getExports: function () { return request('GET', '/api/archive/exports'); },
+    // Automated findings (Automation tab).
+    reviewFinding: function (cardId) { return request('POST', '/api/automation/cards/' + cardId + '/review'); },
+    dismissFinding: function (cardId, dismissed) { return request('POST', '/api/automation/cards/' + cardId + '/dismiss', { dismissed: dismissed }); },
     deleteCategory: function (id) { return request('DELETE', '/api/categories/' + id); },
 
     // Active users (id/username/name) for card-owner pickers and filters.

@@ -35,6 +35,13 @@ ACTIVITY_LOG_PATH = os.getenv("ACTIVITY_LOG_PATH", "")
 # Cap for activity.log plus its one rotated copy, together.
 ACTIVITY_LOG_MAX_BYTES = int(os.getenv("ACTIVITY_LOG_MAX_BYTES", str(20 * 1024 * 1024)))
 
+# Time zone for "today" on the server (e.g. the start date filled in when a
+# card moves to In Progress). An IANA name such as America/Chicago.
+TIMEZONE = os.getenv("TIMEZONE", "UTC")
+
+# Done cards untouched this many days are archived automatically (0 = never).
+ARCHIVE_AFTER_DAYS = int(os.getenv("ARCHIVE_AFTER_DAYS", "30"))
+
 # Field limits shared by the API layer and the repository.
 TITLE_MAX_LENGTH = 200
 DESCRIPTION_MAX_LENGTH = 5000

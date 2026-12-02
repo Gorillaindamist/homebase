@@ -1,0 +1,54 @@
+# Scanners → Kanban Automation tab
+
+Templates for sending homelab scan results to the board. Nothing here runs
+by itself yet; this is the starting point to test and tune.
+
+```
+Ansible scan playbook → facts on disk → local AI (llm-prompt.md)
+  → findings JSON → report_findings.py → POST /api/automation/report
+  → cards in the Automation tab (+ bell notification for the owner)
+```
+
+| File | What it is |
+|---|---|
+| `report_findings.py` | Sender. Standard library only; copy it to the Ansible server. |
+| `llm-prompt.md` | Prompt that makes the local AI answer with findings JSON, using fixed check ids. |
+| `sample-findings.json` | Example input, for trying the pipeline end to end. |
+
+## Try it
+
+```bash
+export KANBAN_URL=http://<board>:8080
+export KANBAN_API_KEY=<the local AI's key>      # from ~/.config/kanban/keys.env
+./report_findings.py sample-findings.json --owner spencer --dry-run   # see what would be sent
+./report_findings.py sample-findings.json --owner spencer             # send it
+./report_findings.py sample-findings.json --owner spencer             # again: nothing new
+```
+
+The second run creates nothing: each finding's fingerprint (`host:check`)
+already has a card. Remove one finding from the file and run again: its card
+gets a "no longer reported" comment. Move a card to Done and send it again:
+it reopens into the Automation tab.
+
+## Weekly run (example cron on the Ansible server)
+
+```cron
+# Sundays 03:00: scan, have the local AI review it, send critical/high findings.
+0 3 * * 0  cd /opt/homelab-scan && ansible-playbook scan.yml \
+  && local-ai-review --prompt llm-prompt.md out/*.json > findings.json \
+  && ./report_findings.py findings.json --owner spencer >> report.log 2>&1
+```
+
+(`local-ai-review` stands for however you call the local model.) Keep the key
+in an environment file readable only by the cron user, not in the crontab.
+
+## Things to tune while testing
+
+- **Stable check ids.** If the model names the same problem differently from
+  one week to the next, you get duplicate cards. Tighten the check list in
+  `llm-prompt.md`, or compute fingerprints from the scan data yourself.
+- **Threshold.** `--min-severity` defaults to `high`; use `critical` for
+  fewer cards, `medium` for more.
+- **Reminders.** `--remind-after-days` (default 30, `0` = off).
+- **Partial runs.** If a run only covers some hosts, pass `--partial`, or
+  everything on the other hosts gets a "no longer reported" comment.

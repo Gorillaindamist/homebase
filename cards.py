@@ -7,6 +7,7 @@ later means rewriting only these modules.
 
 import sqlite3
 from datetime import date, datetime, timezone
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from typing import Any, Optional
 
 import config
@@ -17,22 +18,49 @@ class CardValidationError(Exception):
     """Card data failed validation; the API layer renders this as HTTP 400."""
 
 
+def today_local() -> str:
+    """Today's date (YYYY-MM-DD) in config.TIMEZONE, falling back to UTC."""
+    try:
+        zone = ZoneInfo(config.TIMEZONE)
+    except (ZoneInfoNotFoundError, ValueError):
+        zone = timezone.utc
+    return datetime.now(zone).date().isoformat()
+
+
+def _start_date_for(status: Optional[str], start_date: Optional[str]) -> Optional[str]:
+    """Fill an empty start date when a card goes into the In Progress column.
+    A start date that's already set is never changed."""
+    if status == workflow.STARTED_STATUS and not start_date:
+        return today_local()
+    return start_date
+
+
 def utcnow_iso() -> str:
     """Current UTC time as ISO-8601 (portable between SQLite and Postgres)."""
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+# Automation-finding fields (see automation.py), NULL for ordinary cards.
+_AUTOMATION_COLUMNS = """af.source AS automation_source, af.fingerprint AS automation_fingerprint,
+               af.severity AS automation_severity, af.first_seen AS automation_first_seen,
+               af.last_seen AS automation_last_seen, af.missing_since AS automation_missing_since,
+               af.reviewed_at AS automation_reviewed_at, af.dismissed_at AS automation_dismissed_at"""
+
+
 def list_cards(conn: sqlite3.Connection) -> list[dict]:
+    """Cards on the board: not in the trash and not archived."""
     rows = conn.execute(
-        """
+        f"""
         SELECT cards.*, creator.username AS creator_name, owner.username AS owner_name,
                epic.title AS epic_title,
-               (SELECT COUNT(*) FROM card_comments cc WHERE cc.card_id = cards.id) AS comment_count
+               (SELECT COUNT(*) FROM card_comments cc WHERE cc.card_id = cards.id) AS comment_count,
+               {_AUTOMATION_COLUMNS}
         FROM cards
         LEFT JOIN users AS creator ON creator.id = cards.created_by
         LEFT JOIN users AS owner ON owner.id = cards.owner_id
         LEFT JOIN epics AS epic ON epic.id = cards.epic_id
-        WHERE cards.deleted_at IS NULL
+        LEFT JOIN automation_findings AS af ON af.card_id = cards.id
+        WHERE cards.deleted_at IS NULL AND cards.archived_at IS NULL
         ORDER BY cards.position, cards.id
         """
     ).fetchall()
@@ -42,14 +70,16 @@ def list_cards(conn: sqlite3.Connection) -> list[dict]:
 def get_card(conn: sqlite3.Connection, card_id: int, include_deleted: bool = False) -> Optional[dict]:
     """One card; cards in the trash count as missing unless include_deleted."""
     row = conn.execute(
-        """
+        f"""
         SELECT cards.*, creator.username AS creator_name, owner.username AS owner_name,
                epic.title AS epic_title,
-               (SELECT COUNT(*) FROM card_comments cc WHERE cc.card_id = cards.id) AS comment_count
+               (SELECT COUNT(*) FROM card_comments cc WHERE cc.card_id = cards.id) AS comment_count,
+               {_AUTOMATION_COLUMNS}
         FROM cards
         LEFT JOIN users AS creator ON creator.id = cards.created_by
         LEFT JOIN users AS owner ON owner.id = cards.owner_id
         LEFT JOIN epics AS epic ON epic.id = cards.epic_id
+        LEFT JOIN automation_findings AS af ON af.card_id = cards.id
         WHERE cards.id = ? AND (? OR cards.deleted_at IS NULL)
         """,
         (card_id, int(include_deleted)),
@@ -59,7 +89,8 @@ def get_card(conn: sqlite3.Connection, card_id: int, include_deleted: bool = Fal
 
 def _column_ids(conn: sqlite3.Connection, status: str) -> list[int]:
     rows = conn.execute(
-        "SELECT id FROM cards WHERE status = ? AND deleted_at IS NULL ORDER BY position, id",
+        "SELECT id FROM cards WHERE status = ? AND deleted_at IS NULL AND archived_at IS NULL "
+        "ORDER BY position, id",
         (status,),
     ).fetchall()
     return [row["id"] for row in rows]
@@ -200,6 +231,13 @@ def _current_status(conn: sqlite3.Connection, card_id: int) -> Optional[str]:
     return row["status"] if row else None
 
 
+def _unarchive(conn: sqlite3.Connection, card_id: int) -> None:
+    """Take a card out of the archive (no commit; positions are set by the caller)."""
+    conn.execute(
+        "UPDATE cards SET archived_at = NULL, archived_by = NULL WHERE id = ?", (card_id,)
+    )
+
+
 def _place(
     conn: sqlite3.Connection,
     card_id: int,
@@ -242,7 +280,7 @@ def create_card(
     clean_status = _validate_status(status)
     clean_priority = _validate_priority(priority)
     clean_category = _validate_category(conn, category)
-    clean_start_date = _validate_start_date(start_date)
+    clean_start_date = _start_date_for(clean_status, _validate_start_date(start_date))
     clean_due_date = _validate_due_date(due_date)
     clean_owner = _validate_owner(conn, owner)
     clean_epic = _validate_epic(conn, epic)
@@ -336,6 +374,8 @@ def update_card(conn: sqlite3.Connection, card_id: int, payload: dict) -> Option
         if current_status is None:
             conn.rollback()
             return None
+        if new_status is not None and new_status != current_status:
+            new_start_date = _start_date_for(new_status, new_start_date)
         conn.execute(
             """
             UPDATE cards
@@ -357,6 +397,7 @@ def update_card(conn: sqlite3.Connection, card_id: int, payload: dict) -> Option
             ),
         )
         if new_status is not None and new_status != current_status:
+            _unarchive(conn, card_id)
             # The card is not in the new column yet, so the column length is
             # the append index.
             _place(conn, card_id, current_status, new_status, _next_position(conn, new_status))
@@ -390,6 +431,13 @@ def move_card(
         if current_status is None:
             conn.rollback()
             return None
+        # Moving an archived card (e.g. from the Archive view) puts it back on the board.
+        _unarchive(conn, card_id)
+        if clean_status == workflow.STARTED_STATUS and current_status != clean_status:
+            conn.execute(
+                "UPDATE cards SET start_date = ? WHERE id = ? AND (start_date IS NULL OR start_date = '')",
+                (today_local(), card_id),
+            )
         _place(conn, card_id, current_status, clean_status or current_status, position)
         conn.commit()
     except Exception:

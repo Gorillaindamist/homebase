@@ -18,7 +18,7 @@ There are three layers:
 
 ```bash
 cd ~/git/testground/Kanbanapp
-.venv/bin/python -m pytest -q                          # everything (84 tests, ~12 s)
+.venv/bin/python -m pytest -q                          # everything (133 tests, ~17 s)
 .venv/bin/python -m pytest -q tests/test_activity.py   # one file
 .venv/bin/python -m pytest -q -k reset                 # tests whose name matches
 ```
@@ -39,6 +39,10 @@ wrong, and say which it was.
 | `test_category_colors.py` | 8 | Palette validation, automatic least-used colors, recolor and rename, admin-only, color changes logged, upgrading a database from before colors |
 | `test_comments.py` | 10 | Comments, @mention parsing (trailing punctuation, emails, inactive users), who gets notified and never yourself, notification privacy and read status, delete permissions, trash hiding, pruning, logging |
 | `test_epics.py` | 9 | Anyone creates and edits, only admins delete, validation, linking cards and progress counts, deleting keeps cards, list order, colors, owner notifications, logging, upgrading an older database |
+| `test_archive.py` | 13 | Archiving hides but keeps cards, Done only, restore and move-to-restore, dense positions, 30-day auto-archive (logged as system, throttled, can be off), search and paging, export-then-purge (JSON and CSV contents, files listed and downloadable, logged), nothing written when nothing qualifies, admin-only and path checks, recurring findings leave the archive, upgrading an older database |
+| `test_automation.py` | 27 | Scan reports: one card per fingerprint, no duplicate or noise on repeats, silent title and description updates, severity changes, the default Security category (created once, backfilled, never overriding a chosen one), separate sources, "no longer reported" once and never auto-closing, partial reports, done cards reopening into the inbox, monthly reminders, review and dismiss, trash suppression, whole-report validation, logging, upgrading an older database |
+| `test_report_script.py` | 3 | `scanners/report_findings.py`: JSON out of a chatty AI answer, fingerprints, severity aliases and threshold, duplicates and warnings, the sample file |
+| `test_start_date.py` | 6 | An empty start date filled with today on drag, edit or create into In Progress; set dates kept; other moves, reorders and a cleared date left alone; the configured time zone and its UTC fallback |
 | `test_trash_and_revert.py` | 8 | Creator-only delete, trashed cards vanishing from every view and count, restore with comments, delete forever and empty trash (logged first), Revert including skipped fields, status, owner and epic |
 
 ### How the tests are written

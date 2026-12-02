@@ -249,7 +249,10 @@ Kanban.refresh = async function () {
   Kanban.filters.populateCategories();  // categories may have been added, renamed or deleted
   Kanban.filters.populateEpics();
   if (Kanban.epics) Kanban.epics.rerender();
-  Kanban.board.render(Kanban.state.workflows, cards);
+  // Findings waiting in the Automation tab stay off the board, table and calendar.
+  Kanban.automation.render(cards);
+  const shown = Kanban.automation.onBoard(cards);
+  Kanban.board.render(Kanban.state.workflows, shown);
   // A re-render rebuilds the DOM with every card visible; if the user has a
   // search, owner or category filter active (or just edited a card) re-apply
   // them to all views.
@@ -257,8 +260,9 @@ Kanban.refresh = async function () {
   if (Kanban.filters.anyActive()) {
     Kanban.board.applyFilter(filters.query, filters.ownerId);
   }
-  Kanban.table.render(cards, filters.query, filters.ownerId);
-  Kanban.calendar.render(cards, filters.query, filters.ownerId);
+  if (Kanban.archive) Kanban.archive.refreshIfVisible();
+  Kanban.table.render(shown, filters.query, filters.ownerId);
+  Kanban.calendar.render(shown, filters.query, filters.ownerId);
   return cards;
 };
 
@@ -279,9 +283,33 @@ function applyAllFilters() {
 }
 
 Kanban.modal.openEdit = function (card) {
+  const workflows = Kanban.state.workflows || [];
+  const doneStatus = workflows.length ? workflows[workflows.length - 1].status : 'done';
+  const extraActions = [];
+  if (card.archived_at) {
+    extraActions.push({
+      label: 'Restore to board',
+      onClick: async function () {
+        await Kanban.api.restoreArchived(card.id);
+        Kanban.toast('Card restored to the board.');
+        await Kanban.refresh();
+      },
+    });
+  } else if (card.status === doneStatus) {
+    extraActions.push({
+      label: 'Archive',
+      title: 'Hide it from the board; it stays in the Archive tab',
+      onClick: async function () {
+        await Kanban.api.archiveCard(card.id);
+        Kanban.toast('Card archived.');
+        await Kanban.refresh();
+      },
+    });
+  }
   Kanban.modal.open({
-    title: 'Edit card',
+    title: card.archived_at ? 'Archived card' : 'Edit card',
     value: card,
+    extraActions: extraActions,
     onSubmit: function (data) { return Kanban.api.updateCard(card.id, data); },
     onSaved: async function () {
       Kanban.toast('Card updated.');
@@ -407,7 +435,7 @@ function wireSearch() {
 // and the browser back button land on the view the user was looking at.
 // ---------------------------------------------------------------------------
 
-const VIEWS = ['kanban', 'table', 'calendar'];
+const VIEWS = ['kanban', 'table', 'calendar', 'automation', 'archive'];
 
 function viewFromHash() {
   const name = (location.hash || '').replace(/^#\/?/, '');
@@ -424,6 +452,7 @@ function switchView(name) {
       tab.setAttribute('aria-selected', key === name ? 'true' : 'false');
     }
   }
+  if (name === 'archive' && Kanban.archive) Kanban.archive.load();
 }
 
 function wireTabs() {
@@ -472,6 +501,7 @@ async function boot() {
     Kanban.trash.wire();
     Kanban.notifications.wire();
     Kanban.profile.wire();
+    Kanban.archive.wire();
     const [workflows, cards, categories, users, epics] = await Promise.all([
       Kanban.api.getWorkflow(),
       Kanban.api.getCards(),
@@ -487,9 +517,11 @@ async function boot() {
     populateOwnerFilter(users);
     Kanban.filters.populateCategories();
     Kanban.filters.populateEpics();
-    Kanban.board.render(workflows, cards);
-    Kanban.table.render(cards);
-    Kanban.calendar.render(cards);
+    Kanban.automation.render(cards);
+    const shown = Kanban.automation.onBoard(cards);
+    Kanban.board.render(workflows, shown);
+    Kanban.table.render(shown);
+    Kanban.calendar.render(shown);
   } catch (error) {
     board.innerHTML = '';
     const errorBox = document.createElement('div');

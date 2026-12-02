@@ -1,0 +1,34 @@
+[
+  {
+    "host": "pve2",
+    "check": "disk_usage:/var",
+    "severity": "critical",
+    "title": "/var is 94% full",
+    "details": "/var is at 94% (47G of 50G). Largest: /var/log/journal (18G), /var/lib/docker (21G).",
+    "recommendation": "Vacuum the journal (journalctl --vacuum-size=2G) and prune unused Docker images."
+  },
+  {
+    "host": "nas01",
+    "check": "pending_updates:security",
+    "severity": "high",
+    "title": "12 security updates pending",
+    "details": "12 security updates have been pending for 41 days, including openssh-server and libc6.",
+    "recommendation": "Run the patch playbook against nas01 and reboot in the next maintenance window."
+  },
+  {
+    "host": "web01",
+    "check": "tls_cert_expiry:web01.lan",
+    "severity": "high",
+    "title": "TLS certificate expires in 9 days",
+    "details": "The certificate for web01.lan expires on 2026-12-09.",
+    "recommendation": "Check why automatic renewal failed (certbot timer) and renew it."
+  },
+  {
+    "host": "pihole",
+    "check": "uptime:reboot_required",
+    "severity": "medium",
+    "title": "Reboot required after kernel update",
+    "details": "/var/run/reboot-required is present since 2026-11-18.",
+    "recommendation": "Reboot during a quiet hour."
+  }
+]

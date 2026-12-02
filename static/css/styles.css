@@ -596,6 +596,13 @@ body {
   background: var(--input-bg);
   color: var(--text);
 }
+/* Text boxes grow taller only: dragging the corner sideways used to widen them
+   past the dialog, off screen, with no handle left to drag them back. */
+textarea {
+  resize: vertical;
+  max-width: 100%;
+  box-sizing: border-box;
+}
 .form-field input:focus,
 .form-field select:focus,
 .form-field textarea:focus {
@@ -1138,3 +1145,97 @@ body {
 .modal p.trash-intro { font-size: 0.83rem; margin: 0 0 10px; }
 .trash-list { max-height: 55vh; }
 .activity-undo { margin-left: auto; padding: 2px 10px; font-size: 0.75rem; }
+
+/* Automation tab: findings from automated scans (see automation.js). */
+.tab-count {
+  display: inline-block;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  vertical-align: 1px;
+}
+.tab-count[hidden] { display: none; }
+.auto-wrap { max-width: 960px; margin: 0 auto; padding: 20px 24px 40px; }
+.auto-intro h2 { margin: 0 0 4px; font-size: 1.15rem; }
+.auto-intro p { margin: 0 0 16px; color: var(--text-muted); font-size: 0.9rem; }
+.auto-section { margin-bottom: 20px; }
+.auto-section-title { font-size: 0.95rem; font-weight: 600; margin: 0 0 8px; }
+details.auto-section > summary { cursor: pointer; }
+.auto-empty { color: var(--text-muted); font-size: 0.875rem; margin: 0; }
+.auto-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.auto-item {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 12px 14px;
+}
+.auto-item.is-closed { opacity: 0.75; }
+.auto-head { display: flex; align-items: center; gap: 8px; }
+.auto-title {
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  color: var(--text);
+  background: none;
+  border: none;
+  padding: 0;
+  cursor: pointer;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.auto-title:hover { color: var(--primary); text-decoration: underline; }
+.auto-desc {
+  margin: 6px 0 0;
+  white-space: pre-wrap;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+  max-height: 7.5em;
+  overflow: hidden;
+}
+.auto-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  margin-top: 8px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.auto-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.auto-sev { text-transform: capitalize; flex: none; }
+.auto-sev-critical { background: var(--danger); color: #fff; }
+.auto-sev-high { background: var(--badge-high-bg); color: var(--high); }
+.auto-sev-medium { background: var(--badge-medium-bg); color: var(--medium); }
+.auto-sev-low { background: var(--badge-low-bg); color: var(--low); }
+.auto-missing { background: var(--badge-low-bg); color: var(--low); }
+@media (max-width: 640px) {
+  .auto-wrap { padding: 16px 12px 32px; }
+}
+
+/* Archive tab (see archive.js); reuses the Automation tab's list styles. */
+.archive-search { width: 100%; max-width: 420px; margin-bottom: 8px; }
+.archive-more { margin-top: 12px; }
+.archive-purge { margin-top: 28px; border-top: 1px solid var(--border); padding-top: 16px; }
+.archive-purge-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; }
+.archive-purge-row label { font-size: 0.85rem; font-weight: 600; }
+.archive-purge-row input[type="date"] {
+  font: inherit;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--input-bg);
+  color: var(--text);
+}
+.archive-exports-title { font-size: 0.85rem; margin: 14px 0 6px; }
+.archive-exports { margin: 0; padding-left: 18px; font-size: 0.85rem; }
+.archive-exports a { color: var(--primary); }

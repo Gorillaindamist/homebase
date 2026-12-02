@@ -1,0 +1,323 @@
+"""Automated findings: scanners report what they see, the board keeps one card per issue.
+
+A background job (e.g. the weekly Ansible scan plus a local AI) sends the whole
+set of findings from one run to POST /api/automation/report. Each finding has
+a stable `fingerprint` (e.g. "pve2:disk_usage:/var") that identifies the issue
+across runs, scoped by the report's `source` (e.g. "ansible"). For each one:
+
+- new fingerprint            -> create a card (lands in the Automation tab)
+- card still open            -> refresh title, description and priority. Title and
+                                description changes are silent (scans often carry
+                                timestamps and counts); a comment is added only for a
+                                severity change or the issue coming back, plus a
+                                reminder every `remind_after_days`
+- card in Done, seen again   -> move it back to the first column, back into
+                                the Automation tab, with a comment
+- dismissed, or in the trash -> leave it alone (suppressed)
+
+A `complete` report (the default) is the full picture for its source, so an
+open card whose fingerprint is missing gets one "not detected" comment. It is
+never closed automatically: the person decides whether it's really fixed.
+
+New cards wait in the Automation tab (`reviewed_at` is NULL) until someone
+accepts them onto the board or dismisses them.
+
+All SQL for findings lives here, like cards.py.
+"""
+
+import sqlite3
+from datetime import datetime, timedelta, timezone
+from typing import Any, Optional
+
+import cards as card_repo
+import categories as category_repo
+import comments as comment_repo
+import workflow
+from cards import CardValidationError, utcnow_iso
+
+SEVERITIES = ("critical", "high", "medium", "low")
+# Card priority for each severity (cards only have low/medium/high).
+SEVERITY_PRIORITY = {"critical": "high", "high": "high", "medium": "medium", "low": "low"}
+# Default due date for a new card, in days from today; None = no due date.
+SEVERITY_DUE_DAYS = {"critical": 3, "high": 14, "medium": 30, "low": None}
+
+SOURCE_MAX_LENGTH = 50
+FINGERPRINT_MAX_LENGTH = 200
+FINDINGS_MAX = 200
+REMIND_AFTER_DAYS_DEFAULT = 30
+# Category for automation cards when a report doesn't name one. Created on
+# first use (by the server, so the reporting AI needs no admin rights).
+DEFAULT_CATEGORY = "Security"
+DEFAULT_CATEGORY_COLOR = "red"
+
+
+# ---------------------------------------------------------------------------
+# Validation
+# ---------------------------------------------------------------------------
+
+def _text(value: Any, field: str, max_length: int) -> str:
+    if not isinstance(value, str) or not value.strip():
+        raise CardValidationError(f"{field} is required and must be a non-empty string.")
+    value = value.strip()
+    if len(value) > max_length:
+        raise CardValidationError(f"{field} must be at most {max_length} characters.")
+    return value
+
+
+def _severity(value: Any, where: str) -> str:
+    if not isinstance(value, str) or value.strip().lower() not in SEVERITIES:
+        raise CardValidationError(f"{where}.severity must be one of: {', '.join(SEVERITIES)}.")
+    return value.strip().lower()
+
+
+def _owner_id(conn: sqlite3.Connection, owner: Any) -> Optional[int]:
+    """Owner as a user id, or a username (scripts know names, not ids)."""
+    if owner in (None, ""):
+        return None
+    if isinstance(owner, str) and not owner.strip().isdigit():
+        row = conn.execute(
+            "SELECT id FROM users WHERE username = ? AND active = 1", (owner.strip(),)
+        ).fetchone()
+        if row is None:
+            raise CardValidationError(f"owner {owner!r} is not an active user.")
+        return row["id"]
+    if isinstance(owner, str):
+        owner = int(owner)
+    return owner  # an id; cards.create_card validates it
+
+
+def validate_report(conn: sqlite3.Connection, data: dict) -> dict:
+    """Check the whole report before touching the board, so a bad finding
+    halfway through can't leave a half-applied run."""
+    source = _text(data.get("source"), "source", SOURCE_MAX_LENGTH)
+    findings = data.get("findings")
+    if not isinstance(findings, list):
+        raise CardValidationError("findings must be a list (it may be empty).")
+    if len(findings) > FINDINGS_MAX:
+        raise CardValidationError(f"a report may hold at most {FINDINGS_MAX} findings.")
+    complete = data.get("complete", True)
+    if not isinstance(complete, bool):
+        raise CardValidationError("complete must be true or false.")
+    remind = data.get("remind_after_days", REMIND_AFTER_DAYS_DEFAULT)
+    if remind is not None and (isinstance(remind, bool) or not isinstance(remind, int) or remind < 1):
+        raise CardValidationError("remind_after_days must be a positive integer, or null for no reminders.")
+
+    clean, seen = [], set()
+    for index, finding in enumerate(findings):
+        where = f"findings[{index}]"
+        if not isinstance(finding, dict):
+            raise CardValidationError(f"{where} must be an object.")
+        fingerprint = _text(finding.get("fingerprint"), f"{where}.fingerprint", FINGERPRINT_MAX_LENGTH)
+        if fingerprint in seen:
+            raise CardValidationError(f"{where}.fingerprint {fingerprint!r} appears twice in this report.")
+        seen.add(fingerprint)
+        title = card_repo._validate_title(finding.get("title"))
+        description = card_repo._validate_description(finding.get("description"))
+        due_date = card_repo._validate_due_date(finding.get("due_date"))
+        clean.append({
+            "fingerprint": fingerprint,
+            "title": title,
+            "description": description,
+            "severity": _severity(finding.get("severity"), where),
+            "due_date": due_date,
+        })
+
+    owner = _owner_id(conn, data.get("owner"))
+    card_repo._validate_owner(conn, owner)
+    category = card_repo._validate_category(conn, data.get("category"))
+    return {"source": source, "findings": clean, "complete": complete,
+            "remind_after_days": remind, "owner": owner, "category": category}
+
+
+# ---------------------------------------------------------------------------
+# Applying a report
+# ---------------------------------------------------------------------------
+
+def _default_category(conn: sqlite3.Connection) -> str:
+    """The stored name of the default category, creating it if missing."""
+    existing = category_repo._find_by_name(conn, DEFAULT_CATEGORY)
+    if existing is not None:
+        return existing
+    try:
+        return category_repo.create_category(conn, DEFAULT_CATEGORY, DEFAULT_CATEGORY_COLOR)["name"]
+    except CardValidationError:  # created by a concurrent report just now
+        return category_repo._find_by_name(conn, DEFAULT_CATEGORY)
+
+
+def _finding_rows(conn: sqlite3.Connection, source: str) -> dict[str, dict]:
+    rows = conn.execute(
+        """
+        SELECT af.*, c.status AS card_status, c.deleted_at AS card_deleted_at
+        FROM automation_findings af JOIN cards c ON c.id = af.card_id
+        WHERE af.source = ?
+        """,
+        (source,),
+    ).fetchall()
+    return {row["fingerprint"]: dict(row) for row in rows}
+
+
+def _days_since(iso: str, now: datetime) -> int:
+    then = datetime.strptime(iso, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    return (now - then).days
+
+
+def _comment(conn, card_id: int, actor_id: int, body: str) -> None:
+    card = card_repo.get_card(conn, card_id)
+    comment_repo.create_comment(conn, card, actor_id, body)
+
+
+def apply_report(conn: sqlite3.Connection, report: dict, actor_id: int,
+                 now: Optional[datetime] = None) -> dict:
+    """Bring the board in line with one report. Returns what happened, by card id.
+
+    `now` is injectable so tests can fast-forward to reminder time.
+    """
+    now = now or datetime.now(timezone.utc)
+    now_iso = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    today = now.date().isoformat()
+    source = report["source"]
+    existing = _finding_rows(conn, source)
+    category = report["category"] or _default_category(conn)
+    result = {key: [] for key in ("created", "updated", "reopened", "reminded",
+                                  "unchanged", "missing", "suppressed")}
+    first_column = workflow.ordered_statuses()[0]
+    done_column = workflow.ordered_statuses()[-1]
+
+    for finding in report["findings"]:
+        row = existing.get(finding["fingerprint"])
+        severity = finding["severity"]
+
+        if row is None:
+            due = finding["due_date"]
+            if due is None and SEVERITY_DUE_DAYS[severity] is not None:
+                due = (now.date() + timedelta(days=SEVERITY_DUE_DAYS[severity])).isoformat()
+            card = card_repo.create_card(
+                conn, title=finding["title"], description=finding["description"],
+                status=first_column, priority=SEVERITY_PRIORITY[severity],
+                category=category, due_date=due,
+                created_by=actor_id, owner=report["owner"],
+            )
+            conn.execute(
+                """
+                INSERT INTO automation_findings
+                    (card_id, source, fingerprint, severity, first_seen, last_seen)
+                VALUES (?, ?, ?, ?, ?, ?)
+                """,
+                (card["id"], source, finding["fingerprint"], severity, now_iso, now_iso),
+            )
+            conn.commit()
+            comment_repo.notify(conn, card["owner_id"], actor_id, "automation", card["id"],
+                                detail=severity)
+            result["created"].append(card["id"])
+            continue
+
+        card_id = row["card_id"]
+        conn.execute("UPDATE automation_findings SET last_seen = ? WHERE id = ?", (now_iso, row["id"]))
+        conn.commit()
+        if row["dismissed_at"] or row["card_deleted_at"]:
+            result["suppressed"].append(card_id)
+            continue
+
+        card = card_repo.get_card(conn, card_id)
+        notes = []
+        changes = {}
+        if not card["category"]:
+            # Cards from before the default category existed; a category
+            # someone chose by hand is never overwritten.
+            changes["category"] = category
+        if finding["title"] != card["title"]:
+            changes["title"] = finding["title"]
+        if finding["description"] != card["description"]:
+            changes["description"] = finding["description"]
+        if severity != row["severity"]:
+            changes["priority"] = SEVERITY_PRIORITY[severity]
+            notes.append(f"severity {row['severity']} → {severity}")
+            conn.execute("UPDATE automation_findings SET severity = ? WHERE id = ?", (severity, row["id"]))
+            conn.commit()
+
+        if row["card_status"] == done_column:
+            changes["status"] = first_column
+            card_repo.update_card(conn, card_id, changes)
+            conn.execute(
+                "UPDATE automation_findings SET reviewed_at = NULL, reviewed_by = NULL, "
+                "missing_since = NULL, last_reminded_at = NULL, first_seen = ? WHERE id = ?",
+                (now_iso, row["id"]),
+            )
+            conn.commit()
+            _comment(conn, card_id, actor_id,
+                     f"Detected again on {today} after being marked done, so it's back in the "
+                     "Automation tab for review.")
+            result["reopened"].append(card_id)
+            continue
+
+        if changes:
+            card_repo.update_card(conn, card_id, changes)
+        if row["missing_since"]:
+            conn.execute("UPDATE automation_findings SET missing_since = NULL WHERE id = ?", (row["id"],))
+            conn.commit()
+            notes.insert(0, "detected again after it went missing")
+        if notes:
+            _comment(conn, card_id, actor_id, f"Scan on {today}: " + "; ".join(notes) + ".")
+        if notes or changes:
+            result["updated"].append(card_id)
+
+        remind = report["remind_after_days"]
+        since = row["last_reminded_at"] or row["first_seen"]
+        if remind and _days_since(since, now) >= remind:
+            age = _days_since(row["first_seen"], now)
+            _comment(conn, card_id, actor_id,
+                     f"Reminder: this has been open for {age} days and the scan on {today} "
+                     "still detects it.")
+            conn.execute("UPDATE automation_findings SET last_reminded_at = ? WHERE id = ?",
+                         (now_iso, row["id"]))
+            conn.commit()
+            result["reminded"].append(card_id)
+        elif not (notes or changes):
+            result["unchanged"].append(card_id)
+
+    if report["complete"]:
+        reported = {f["fingerprint"] for f in report["findings"]}
+        for fingerprint, row in existing.items():
+            if (fingerprint in reported or row["missing_since"] or row["dismissed_at"]
+                    or row["card_deleted_at"] or row["card_status"] == done_column):
+                continue
+            conn.execute("UPDATE automation_findings SET missing_since = ? WHERE id = ?",
+                         (now_iso, row["id"]))
+            conn.commit()
+            _comment(conn, row["card_id"], actor_id,
+                     f"No longer reported by the scan on {today}. If it's fixed, move this card to Done.")
+            result["missing"].append(row["card_id"])
+
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Review actions (from the Automation tab)
+# ---------------------------------------------------------------------------
+
+def get_finding(conn: sqlite3.Connection, card_id: int) -> Optional[dict]:
+    row = conn.execute("SELECT * FROM automation_findings WHERE card_id = ?", (card_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def mark_reviewed(conn: sqlite3.Connection, card_id: int, user_id: int) -> None:
+    """Accept onto the board."""
+    conn.execute(
+        "UPDATE automation_findings SET reviewed_at = ?, reviewed_by = ? WHERE card_id = ?",
+        (utcnow_iso(), user_id, card_id),
+    )
+    conn.commit()
+
+
+def set_dismissed(conn: sqlite3.Connection, card_id: int, user_id: int, dismissed: bool) -> None:
+    """Dismiss (won't fix / false positive): later scans leave the card alone.
+    The card itself goes to Done. Un-dismissing only lifts the suppression."""
+    if dismissed:
+        conn.execute(
+            "UPDATE automation_findings SET dismissed_at = ?, reviewed_at = COALESCE(reviewed_at, ?), "
+            "reviewed_by = COALESCE(reviewed_by, ?) WHERE card_id = ?",
+            (utcnow_iso(), utcnow_iso(), user_id, card_id),
+        )
+    else:
+        conn.execute("UPDATE automation_findings SET dismissed_at = NULL WHERE card_id = ?", (card_id,))
+    conn.commit()

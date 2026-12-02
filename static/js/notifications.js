@@ -61,6 +61,7 @@ Kanban.notifications = (function () {
       assigned: [' assigned you '],
       moved: [' moved your card ', ' to ' + (item.detail || 'another column')],
       epic_assigned: [' made you the owner of the epic '],
+      automation: [' flagged a ' + (item.detail || 'new') + ' finding: '],
     };
     const parts = verbs[item.kind] || [' updated '];
     line.append(who, parts[0], card);
@@ -91,9 +92,13 @@ Kanban.notifications = (function () {
           else Kanban.toast('That epic no longer exists.', 'error');
           return;
         }
+        if (item.kind === 'automation') { location.hash = 'automation'; return; }
         const card = (Kanban.state.cards || []).find(function (c) { return c.id === item.card_id; });
-        if (card) Kanban.modal.openEdit(card);
-        else Kanban.toast('That card no longer exists.', 'error');
+        if (card) { Kanban.modal.openEdit(card); return; }
+        // Not on the board: it may be archived.
+        Kanban.api.getCard(item.card_id).then(Kanban.modal.openEdit, function () {
+          Kanban.toast('That card no longer exists.', 'error');
+        });
       });
       entry.appendChild(open);
       list.appendChild(entry);

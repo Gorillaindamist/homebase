@@ -99,7 +99,7 @@ curl -X POST http://192.168.1.218:8080/api/cards \
 | `priority`    | `low` \| `medium` \| `high` or omitted                       |
 | `owner`       | user id from `GET /api/users/active`, or `null` for unassigned; omitted → defaults to the account creating the card |
 | `category`    | name of an existing category (see below) or omitted          |
-| `start_date`  | `YYYY-MM-DD` or omitted                                      |
+| `start_date`  | `YYYY-MM-DD` or omitted. Left empty, it's filled with today when the card is created in or moved to `in_progress`. |
 | `due_date`    | `YYYY-MM-DD` or omitted                                      |
 
 ### Read
@@ -248,6 +248,80 @@ card's comments; an AI can delete only its own (`DELETE /api/comments/<id>`).
 `GET /api/notifications` returns the AI account's own notifications, for
 example when someone @mentions it.
 
+## Archive
+
+Done cards that haven't changed in 30 days are archived automatically
+(`ARCHIVE_AFTER_DAYS`, `0` = off). Archived cards are left out of
+`GET /api/cards` but keep their comments and history; `GET /api/cards/<id>`
+still returns them, with `archived_at` set.
+
+* `GET /api/archive?q=&limit=&offset=`: archived cards, newest first
+  (`{"total": n, "items": [...]}`; `limit` up to 200).
+* `POST /api/cards/<id>/archive`: archive a card in Done (400 otherwise).
+* `POST /api/archive/<id>/restore`: back to the end of its column. Moving an
+  archived card to another column (`PUT` with `status`, or `PATCH`) restores
+  it too.
+* Admins only: `GET /api/archive/purge-preview?before=YYYY-MM-DD`, then
+  `POST /api/archive/purge` `{"before": "YYYY-MM-DD"}` deletes cards archived
+  before that date, after saving a JSON export (cards, comments, finding
+  history) and a CSV to `archive-exports/` beside the database.
+  `GET /api/archive/exports` lists them; `GET /api/archive/exports/<name>`
+  downloads one.
+
+## Automated findings (scanners)
+
+For scan results, don't create cards one by one: send everything one run
+found in a single report, and the board keeps **one card per issue** across
+runs.
+
+```bash
+curl -X POST http://192.168.1.218:8080/api/automation/report \
+  -H "Authorization: Bearer kb_..." -H 'Content-Type: application/json' \
+  -d '{"source": "ansible", "owner": "spencer", "findings": [
+        {"fingerprint": "pve2:disk_usage:/var", "title": "[pve2] /var is 94% full",
+         "severity": "critical", "description": "..."}]}'
+```
+
+| Field | |
+|---|---|
+| `source` | required; scanner name. Fingerprints are unique per source. |
+| `findings` | required list (may be empty, at most 200). Each: `fingerprint` (stable id of the issue, e.g. `host:check`), `title`, `severity` (`critical`, `high`, `medium`, `low`), optional `description`, `due_date`. |
+| `owner` | username or id for new cards; they get a bell notification. |
+| `category` | existing category for new cards. Default: **Security** (created automatically, in red, the first time it's needed). Finding cards with no category get Security on the next report; a category someone picked by hand is kept. |
+| `complete` | default `true`: this is everything the source sees now, so open cards missing from it get one "no longer reported" comment. They are never closed automatically. |
+| `remind_after_days` | default 30; `null` turns reminders off. |
+
+What happens to each finding:
+
+* **New fingerprint**: a card is created in the first column, waiting in the
+  **Automation** tab (not on the board yet). Priority comes from severity
+  (critical and high → high). Due date defaults to 3 days (critical), 14 (high),
+  30 (medium), none (low).
+* **Card still open**: description, title and priority are refreshed. Title
+  and description changes are silent, so timestamps and counts in them don't
+  cause noise. A comment is added only when the severity changes or the issue
+  comes back after going missing, plus a reminder comment every
+  `remind_after_days` while it stays open. Comments ring the owner's bell.
+* **Card in Done**: it reopens into the first column and back into the
+  Automation tab, with a comment.
+* **Dismissed, or in the trash**: left alone (`suppressed`).
+
+The response lists card ids under `created`, `updated`, `reopened`, `reminded`,
+`unchanged`, `missing` and `suppressed`. The whole report is validated first; a
+`400` means nothing was changed.
+
+Cards from findings carry extra fields: `automation_source`,
+`automation_fingerprint`, `automation_severity`, `automation_first_seen`,
+`automation_last_seen`, `automation_missing_since`, `automation_reviewed_at`,
+`automation_dismissed_at` (all `null` on ordinary cards).
+`POST /api/automation/cards/<id>/review` accepts a finding onto the board;
+`POST /api/automation/cards/<id>/dismiss` (`{"dismissed": false}` to undo)
+moves it to Done and stops later scans reopening it. The Automation tab uses
+both.
+
+A ready-made sender for the homelab pipeline is in `scanners/` (see its
+README).
+
 ## Typical AI workflows
 
 * **"Add a task: …"** → `POST /api/cards` (check `GET /api/categories` first if
@@ -286,7 +360,8 @@ A ready-made MCP server wrapping this API lives at `~/mcp/kanban` (stdio,
 `mcp` SDK `MCPServer` + `httpx2`). It exposes the card CRUD above as tools
 (`kanban_ping`, `kanban_get_workflow`, `kanban_list_categories`,
 `kanban_list_cards`, `kanban_get_card`, `kanban_create_card`,
-`kanban_update_card`, `kanban_move_card`, `kanban_delete_card`) and is
+`kanban_update_card`, `kanban_move_card`, `kanban_delete_card`,
+`kanban_report_findings`) and is
 configured with two environment variables:
 
 ```
