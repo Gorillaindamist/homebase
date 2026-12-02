@@ -44,6 +44,11 @@ check_background_docker() {
   fi
 }
 
+# Folders systemd made for our units, only if nothing else is in them.
+remove_empty_unit_folders() {
+  rmdir "$1"/default.target.wants "$1"/timers.target.wants "$1" 2>/dev/null || true
+}
+
 warn_lingering() {
   if [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null)" != yes ]; then
     echo "WARNING: lingering is off, so this only works while you're signed in. Turn it on with:"

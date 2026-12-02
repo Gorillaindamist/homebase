@@ -20,6 +20,7 @@ check_user_session
 if [ "${1:-}" = --remove ]; then
   systemctl --user disable --now homebase-update.path || true
   rm -f "$UNITS/homebase-update.path" "$UNITS/homebase-update.service"
+  remove_empty_unit_folders "$UNITS"
   systemctl --user daemon-reload
   rm -f update/status/status.json update/request/requested
   echo "Removed. Also take UI_UPDATES and COMPOSE_FILE out of .env, then: docker compose up -d"

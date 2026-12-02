@@ -541,16 +541,45 @@ PY
 
 ### Uninstall
 
-`./uninstall.sh` (without `sudo`) removes the container, its images and the
-background services. It then asks about your data:
+In the Homebase folder, without `sudo`:
 
-- **Press Enter** to keep the Docker volume. `./setup.sh` brings everything back.
+```bash
+./uninstall.sh
+```
+
+It asks whether to continue, then about your data:
+
+- **Press Enter** to keep the Docker volume. `./setup.sh` in the same folder brings
+  everything back. Keep `.env`: it has the `SECRET_KEY` and the name of the volume.
 - **Type `delete`** to delete it. If Homebase is running, a last backup goes to
   `backups/` first: the database, the activity log and purge exports. If that fails,
-  nothing is removed. HTTPS certificates and keys aren't included.
+  nothing is removed. If Homebase isn't running, **no backup is made**, so start it
+  first if you want one.
 
-It never deletes the folder itself, which has `.env` and `backups/`. Docker,
-lingering and firewall rules aren't changed either.
+Any other answer changes nothing.
+
+| What | What happens to it |
+|---|---|
+| Container, its network, the app's images | Removed |
+| Update helper and nightly backups (systemd), and what they left in your home folder | Removed |
+| `update/` folder | Removed |
+| Data volume: cards, accounts, API keys, activity log, HTTPS certificates | **Kept**, unless you type `delete` |
+| Lingering, `docker` group membership | Asks if they're on; kept unless you say yes. Not asked with rootless Docker |
+| The Homebase folder, with `.env` and `backups/` | Kept. If you delete the data, it prints the command to delete the folder |
+| A crontab line for this folder | Kept, but it tells you |
+| Docker, its build cache and base image, firewall rules | Kept |
+
+**HTTPS certificates and keys aren't in the last backup.** If you installed one from
+your own CA, keep your own copy. A new self-signed certificate is a different one, so
+AIs and browsers that trusted the old one need the new one.
+
+**To come back after deleting the data:** run `./setup.sh` (in a new clone if you
+deleted the folder, with your backup copied into `backups/`) and create any admin
+account. Then follow [Restore the data](#restore-the-data). The accounts and API keys
+from the backup replace the new ones.
+
+**On other machines,** remove what pointed to the board: the AIs' `keys.env`, and the
+certificate if you added it to a browser or system.
 
 ### Reset the whole board (wipe all data)
 
@@ -701,4 +730,5 @@ docker compose build && docker compose up -d            # deploy copied source
 ./backup.sh                                             # backup (WAL-safe)
 ./deploy-verify.sh                                      # smoke test (prompts for password)
 docker compose down && docker compose up -d             # clean restart
+./uninstall.sh                                          # remove Homebase (asks about your data)
 ```
