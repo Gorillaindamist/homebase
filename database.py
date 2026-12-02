@@ -205,6 +205,12 @@ def initialize(database_path: Path) -> None:
         # file, so setting it once at startup covers every later connection.
         conn.execute("PRAGMA journal_mode = WAL")
         conn.executescript(SCHEMA)
+        # Every gunicorn worker runs this at the same moment. IMMEDIATE takes
+        # the write lock before _migrate looks at which columns exist, so a
+        # second worker waits and then finds them already added. It also makes
+        # the migration all-or-nothing if startup is interrupted. It must come
+        # after executescript, which commits any open transaction.
+        conn.execute("BEGIN IMMEDIATE")
         _migrate(conn)
         conn.commit()
     finally:
@@ -225,10 +231,12 @@ def _migrate(conn: sqlite3.Connection) -> None:
     if "deleted_at" not in columns:
         # Trash: a deleted card keeps its row (and comments) until purged.
         conn.execute("ALTER TABLE cards ADD COLUMN deleted_at TEXT")
+    if "deleted_by" not in columns:
         conn.execute("ALTER TABLE cards ADD COLUMN deleted_by INTEGER REFERENCES users(id)")
     if "archived_at" not in columns:
         # Archive: done cards hidden from the board but kept (see archive.py).
         conn.execute("ALTER TABLE cards ADD COLUMN archived_at TEXT")
+    if "archived_by" not in columns:
         conn.execute("ALTER TABLE cards ADD COLUMN archived_by INTEGER REFERENCES users(id)")
     if "epic_id" not in columns:
         conn.execute("ALTER TABLE cards ADD COLUMN epic_id INTEGER REFERENCES epics(id) ON DELETE SET NULL")

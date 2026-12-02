@@ -17,7 +17,7 @@ There are three layers:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt   # once
-.venv/bin/python -m pytest -q                          # everything (183 tests, ~27 s)
+.venv/bin/python -m pytest -q                          # everything (187 tests, ~27 s)
 .venv/bin/python -m pytest -q tests/test_activity.py   # one file
 .venv/bin/python -m pytest -q -k reset                 # tests whose name matches
 ```
@@ -34,6 +34,7 @@ wrong, and say which it was.
 | `test_api_key.py` | 11 | Bearer-key auth without CSRF, only the hash stored, revoked and invalid keys rejected, role limits for user keys, `last_used` updated on writes only, the key CLI commands, `kb_` keys from before the rename still working, keys never getting admin rights when their account is promoted (every `admin_required` endpoint is found and tried) |
 | `test_api_key_reset.py` | 5 | User Mgmt key reset: all old keys revoked, the new key works and is attributed correctly, the token is never stored or logged, admin-only, CSRF required from the browser |
 | `test_legacy_db.py` | 5 | Adopting a `kanban.db` from before the rename: the database and its write-ahead log become `homebase.db` with the data intact, an existing `homebase.db` is never replaced, and other file names are left alone |
+| `test_migrations.py` | 4 | Two worker processes migrating an old database at once, an interrupted migration leaving nothing half-done, completing a half-added column pair |
 | `test_hardening.py` | 12 | Login throttling (per username, per IP, expiry, pruning), SQLite WAL and foreign keys, atomic edits, dense card positions, concurrent creates, new cards landing in the chosen column, only icons cacheable |
 | `test_activity.py` | 12 | Activity log attribution (browser vs each API key), old → new diffs, the 20 MB cap and rotation, four processes writing at once, write failures not blocking changes, the `/api/activity` endpoint, reading backwards across rotated files |
 | `test_category_colors.py` | 8 | Palette validation, automatic least-used colors, recolor and rename, admin-only, color changes logged, upgrading a database from before colors |
