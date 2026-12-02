@@ -182,6 +182,16 @@ elif ! systemctl --user show-environment >/dev/null 2>&1; then
 elif yes "Back up the database every night at 03:15?" y; then
   backups=y
 fi
+if [ "$backups" != n ]; then
+  keep=$(get_env BACKUP_KEEP)
+  say "  Older backups are deleted. Updates and setup make one too, so 14 is up to two weeks."
+  while :; do
+    ask keep "  How many backups to keep" "${keep:-14}"
+    if [[ $keep =~ ^[1-9][0-9]{0,3}$ ]]; then break; fi
+    say "  Use a number from 1 to 9999."
+    keep=
+  done
+fi
 
 # --- Apply ----------------------------------------------------------------------
 
@@ -229,6 +239,7 @@ if [ "${#secret}" -lt 32 ]; then
 fi
 set_env COMPOSE_PROJECT_NAME "$project"
 set_env TIMEZONE "$timezone"
+[ "$backups" = n ] || set_env BACKUP_KEEP "$keep"
 if [ -n "$https_port" ]; then
   set_env HTTPS_PORT "$https_port"
   set_env HTTPS_HOSTS "$hosts"
@@ -285,7 +296,7 @@ if [ "$backups" = y ]; then
   if systemctl --user start homebase-backup.service; then
     say "Nightly backups are on, and the first one worked. They are in:"
     say "  $DIR/backups"
-    say "Copy them to another machine now and then: they're lost if this disk fails."
+    say "The newest $keep are kept. Copy them to another machine now and then: they're lost if this disk fails."
   else
     say "The first nightly backup FAILED. See why with: journalctl --user -u homebase-backup"
   fi

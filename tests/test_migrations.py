@@ -1,6 +1,10 @@
 """Schema migrations when workers start together or a startup is interrupted."""
 import multiprocessing
 import sqlite3
+import subprocess
+import sys
+import time
+from pathlib import Path
 
 import pytest
 
@@ -109,3 +113,20 @@ def test_half_added_column_pair_is_completed(tmp_path, monkeypatch, missing):
     conn = sqlite3.connect(path)
     assert conn.execute(f'SELECT title, {missing} FROM cards').fetchall() == [('Old card', None)]
     conn.close()
+
+
+def test_workers_can_set_up_a_new_database_at_the_same_moment(tmp_path):
+    """Switching a new database to WAL ignores SQLite's busy timeout."""
+    script = (
+        'import sys, time, pathlib, database\n'
+        'for path in sys.argv[2:]:\n'
+        '    while time.time() < float(sys.argv[1]) + 0.02 * sys.argv.index(path): pass\n'
+        '    database.initialize(pathlib.Path(path))\n')
+    paths = [str(tmp_path / f'{n}.db') for n in range(40)]
+    start = str(time.time() + 2)
+    workers = [subprocess.Popen([sys.executable, '-c', script, start, *paths], text=True,
+                                cwd=Path(__file__).resolve().parent.parent, stderr=subprocess.PIPE)
+               for _ in range(2)]
+    for worker in workers:
+        _, errors = worker.communicate(timeout=60)
+        assert worker.returncode == 0, errors

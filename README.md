@@ -173,6 +173,7 @@ Settings come from environment variables or `.env` (see `.env.example`).
 | `ACTIVITY_LOG_MAX_BYTES` | `20971520` | Cap for the log and its one rotated copy (20 MB) |
 | `TIMEZONE` | `UTC` | Time zone for "today" on the server, for example `America/Chicago` |
 | `ARCHIVE_AFTER_DAYS` | `30` | Archive Done cards unchanged this long; `0` turns it off |
+| `BACKUP_KEEP` | `14` | How many automatic backups `backup.sh` keeps; older ones are deleted |
 | `UPDATE_REPO` | `Gorillaindamist/homebase` | GitHub repo **Check for updates** compares with; empty turns it off |
 | `UI_UPDATES` | `false` | Show **Update now**. Needs the [host helper](docs/deployment.md#turn-on-update-now-optional). |
 

@@ -81,10 +81,10 @@ def machine(tmp_path):
 
 
 def test_a_first_install_with_the_suggestions(machine):
-    output = machine.run('', '', '', '', '', 'a-long-password')
+    output = machine.run('', '', '', '', '', '', 'a-long-password')
     env = machine.env()
     assert len(env.pop('SECRET_KEY')) == 48
-    assert env == {'COMPOSE_PROJECT_NAME': 'homebase', 'TIMEZONE': 'America/Chicago'}
+    assert env == {'COMPOSE_PROJECT_NAME': 'homebase', 'TIMEZONE': 'America/Chicago', 'BACKUP_KEEP': '14'}
     assert (machine.folder / '.env').stat().st_mode & 0o777 == 0o600
     assert 'http://10.0.0.5:8080' in output
     assert 'create-admin admin' in machine.calls() and 'password a-long-password' in machine.calls()
@@ -96,15 +96,15 @@ def test_a_first_install_with_the_suggestions(machine):
     ('', 'America/Chicago'), ('1', 'America/Chicago'), ('2', 'America/New_York'), ('3', 'America/Denver'),
     ('4', 'America/Los_Angeles'), ('5', 'UTC'), ('Europe/London', 'Europe/London')])
 def test_time_zones(machine, answer, expected):
-    machine.run(answer, '', '', '', '', 'a-long-password')
+    machine.run(answer, '', '', '', '', '', 'a-long-password')
     assert machine.env()['TIMEZONE'] == expected
     (machine.fake / 'users').write_text('1\n')
-    machine.run('', '', '', '')   # the current one is the suggestion next time
+    machine.run('', '', '', '', '')   # the current one is the suggestion next time
     assert machine.env()['TIMEZONE'] == expected
 
 
 def test_everything_on(machine):
-    output = machine.run('UTC', 'y', '', '', 'y', 'y', 'owner', 'a-long-password')
+    output = machine.run('UTC', 'y', '', '', 'y', 'y', '', 'owner', 'a-long-password')
     env = machine.env()
     assert (env['HTTPS_PORT'], env['HTTPS_HOSTS']) == ('9443', '10.0.0.5,server')
     assert env['UI_UPDATES'] == 'true'
@@ -115,19 +115,19 @@ def test_everything_on(machine):
 
 
 def test_running_it_again_keeps_the_settings_and_the_data(machine):
-    machine.run('', 'y', '9444', 'board.lan', 'y', '', '', 'a-long-password')
+    machine.run('', 'y', '9444', 'board.lan', 'y', '', '30', '', 'a-long-password')
     with (machine.folder / '.env').open('a') as env:
         env.write('ARCHIVE_AFTER_DAYS=90\n')
     before = machine.env()
     (machine.fake / 'users').write_text('3\n')
     (machine.fake / 'running').touch()
-    output = machine.run('', '', '', '', '', '')
-    assert machine.env() == before
+    output = machine.run('', '', '', '', '', '', '')
+    assert machine.env() == before and before['BACKUP_KEEP'] == '30'
     assert 'create-admin' not in machine.calls()
     assert machine.calls().index('\nbackup\n') < machine.calls().index('compose build')
     assert 'board.lan:9444' in output
 
-    machine.run('', 'n', 'n', '')   # HTTPS and Update now off again
+    machine.run('', 'n', 'n', '', '')   # HTTPS and Update now off again
     env = machine.env()
     assert not {'HTTPS_PORT', 'UI_UPDATES', 'COMPOSE_FILE'} & set(env)
     assert env['SECRET_KEY'] == before['SECRET_KEY'] and env['ARCHIVE_AFTER_DAYS'] == '90'
@@ -137,7 +137,7 @@ def test_a_hand_written_env_is_understood(machine):
     (machine.folder / '.env').write_text(
         f'SECRET_KEY="{"s" * 40}"\nTIMEZONE=UTC\nTIMEZONE="Europe/Paris"  # home\nPORT=9443\n'
         'COMPOSE_FILE=docker-compose.yml:mine.yml:docker-compose.updates.yml\nUI_UPDATES=true\n')
-    machine.run('', '', 'n', '', '', 'a-long-password')
+    machine.run('', '', 'n', '', '', '', 'a-long-password')
     env = machine.env()
     assert env['TIMEZONE'] == 'Europe/Paris' and env['SECRET_KEY'] == f'"{"s" * 40}"'
     assert env['COMPOSE_FILE'] == 'docker-compose.yml:mine.yml' and 'UI_UPDATES' not in env
@@ -151,16 +151,17 @@ def test_a_hand_written_env_is_understood(machine):
 def test_an_existing_data_volume_is_kept(machine, volume, project, expected):
     (machine.fake / 'volumes').write_text(volume + '\n')
     (machine.fake / 'project').write_text(project)
-    output = machine.run('', '', '', '', '', 'a-long-password')
+    output = machine.run('', '', '', '', '', '', 'a-long-password')
     assert machine.env()['COMPOSE_PROJECT_NAME'] == expected
     assert ('Keeping the existing data' in output) == bool(volume)
 
 
 def test_bad_answers_are_asked_again(machine):
     machine.run('9', 'Mars/Base', '../../etc/passwd', 'UTC', 'maybe', 'y', '80', 'x', '9443', 'https://board', 'board:9443',
-                'board, 10.0.0.9', 'n', 'n', 'admin', 'short', 'y', 'admin', 'a-long-password')
+                'board, 10.0.0.9', 'n', 'y', '0', 'all', '7', 'admin', 'short', 'y', 'admin', 'a-long-password')
     env = machine.env()
     assert env['TIMEZONE'] == 'UTC' and env['HTTPS_PORT'] == '9443' and env['HTTPS_HOSTS'] == 'board,10.0.0.9'
+    assert env['BACKUP_KEEP'] == '7'
     assert machine.calls().count('create-admin') == 2
 
 
@@ -188,22 +189,22 @@ def test_sudo_is_refused(machine):
 
 def test_a_failed_update_helper_leaves_a_working_board(machine):
     machine.script('install-updater.sh', 'echo "no docker for the helper" >&2; exit 1')
-    output = machine.run('', '', 'y', '', '', 'a-long-password')
+    output = machine.run('', '', 'y', '', '', '', 'a-long-password')
     assert 'no docker for the helper' in output and 'left off' in output
     assert not {'UI_UPDATES', 'COMPOSE_FILE'} & set(machine.env())
 
 
 def test_update_now_is_not_offered_outside_main(machine):
     subprocess.run(['git', '-C', str(machine.folder), 'symbolic-ref', 'HEAD', 'refs/heads/other'], check=True)
-    assert 'Skipping Update now' in machine.run('', '', '', '', 'a-long-password')
+    assert 'Skipping Update now' in machine.run('', '', '', '', '', 'a-long-password')
 
 
 def test_a_failed_backup_or_start_is_reported(machine):
     (machine.fake / 'fail-up').touch()
-    assert "didn't start" in machine.run('', '', '', '', ok=False)
+    assert "didn't start" in machine.run('', '', '', '', '', ok=False)
     (machine.fake / 'running').touch()
     machine.script('backup.sh', 'exit 1')
-    assert 'backup failed' in machine.run('', '', '', '', ok=False)
+    assert 'backup failed' in machine.run('', '', '', '', '', ok=False)
     assert 'compose build' not in machine.calls()
 
 
@@ -220,13 +221,13 @@ def test_nightly_backups_can_be_declined_and_turned_off(machine):
 
 def test_backups_from_a_crontab_are_left_alone(machine):
     machine.command('crontab', f'#!/bin/sh\necho "15 3 * * * {machine.folder}/backup.sh >> log"\n')
-    assert 'already run from your crontab' in machine.run('', '', '', '', 'a-long-password')
+    assert 'already run from your crontab' in machine.run('', '', '', '', '', 'a-long-password')
     assert 'install-backups' not in machine.calls()
 
 
 def test_a_failing_first_backup_is_reported(machine):
     machine.command('systemctl', '#!/bin/sh\n[ "$2" != start ]\n')
-    assert 'first nightly backup FAILED' in machine.run('', '', '', '', '', 'a-long-password')
+    assert 'first nightly backup FAILED' in machine.run('', '', '', '', '', '', 'a-long-password')
 
 
 @pytest.mark.parametrize('script', ['install-updater.sh', 'install-backups.sh', 'uninstall.sh'])

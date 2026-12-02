@@ -17,7 +17,7 @@ There are three layers:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt   # once
-.venv/bin/python -m pytest -q                          # everything (264 tests, ~40 s)
+.venv/bin/python -m pytest -q                          # everything (279 tests, ~40 s)
 .venv/bin/python -m pytest -q tests/test_activity.py   # one file
 .venv/bin/python -m pytest -q -k reset                 # tests whose name matches
 ```
@@ -34,7 +34,7 @@ wrong, and say which it was.
 | `test_api_key.py` | 14 | Bearer-key auth without CSRF, only the hash stored, revoked and invalid keys rejected, role limits for user keys, `last_used` updated on writes only, at most every 5 minutes, and skipped when the database is busy, the key CLI commands, `kb_` keys from before the rename still working, keys never getting admin rights when their account is promoted (every `admin_required` endpoint is found and tried) |
 | `test_api_key_reset.py` | 8 | User Mgmt key reset: all old keys revoked, the new key works and is attributed correctly, the token is never stored or logged, admin-only, CSRF required from the browser; deactivating a user deletes their keys for good, other account edits keep them |
 | `test_legacy_db.py` | 5 | Adopting a `kanban.db` from before the rename: the database and its write-ahead log become `homebase.db` with the data intact, an existing `homebase.db` is never replaced, and other file names are left alone |
-| `test_migrations.py` | 4 | Two worker processes migrating an old database at once, an interrupted migration leaving nothing half-done, completing a half-added column pair |
+| `test_migrations.py` | 5 | Two worker processes migrating an old database or creating a new one at once, an interrupted migration leaving nothing half-done, completing a half-added column pair |
 | `test_hardening.py` | 12 | Login throttling (per username, per IP, expiry, pruning), SQLite WAL and foreign keys, atomic edits, dense card positions, concurrent creates, new cards landing in the chosen column, only icons cacheable |
 | `test_activity.py` | 12 | Activity log attribution (browser vs each API key), old → new diffs, the 20 MB cap and rotation, four processes writing at once, write failures not blocking changes, the `/api/activity` endpoint, reading backwards across rotated files |
 | `test_category_colors.py` | 8 | Palette validation, automatic least-used colors, recolor and rename, admin-only, color changes logged, upgrading a database from before colors |
@@ -49,6 +49,7 @@ wrong, and say which it was.
 | `test_restart.py` | 6 | Restart app: signed-in admins only (API keys and missing CSRF refused), gunicorn told to stop once and logged, refused outside Docker and during an update, shown only when supported |
 | `test_https.py` | 27 | Optional HTTPS: host names checked, a certificate that isn't a CA, kept or remade, your own certificate, the separate cookie name, off by default, admins downloading the certificate but never the key, installing their own with a throwaway CA (signing request, renewal, bad uploads changing nothing, nothing until a restart), expiry reminders for admins only, and the real gunicorn: verified connections, and idle ones closed |
 | `test_setup_script.py` | 26 | `setup.sh` against a throwaway folder and fake system commands: first install, everything on, running it again, hand-written `.env` files, keeping the data volume, bad answers, stopping before changing anything, `sudo` refused, failures reported, nightly backups on and off |
+| `test_backup_script.py` | 14 | `backup.sh` with a fake docker: how many backups are kept, and a typo deleting nothing |
 | `test_uninstall_script.py` | 15 | `uninstall.sh` with fake commands: data kept by default, deleted only on request and after a last backup, unclear answers and failed backups changing nothing, other installs left alone; `install-backups.sh` |
 | `test_update_script.py` | 13 | `update.sh` against throwaway git repos and a fake `docker`: a normal update, up to date, finishing a cut-off update, refusals (branch, uncommitted changes, local commits), unreachable remote, failed backup and build, rollback, failed rollback, one at a time |
 | `test_trash_and_revert.py` | 8 | Creator-only delete, trashed cards vanishing from every view and count, restore with comments, delete forever and empty trash (logged first), Revert including skipped fields, status, owner and epic |

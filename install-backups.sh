@@ -56,4 +56,4 @@ systemctl --user daemon-reload
 systemctl --user enable homebase-backup.timer
 systemctl --user restart homebase-backup.timer
 warn_lingering
-echo "Nightly backups are on. The newest 14 are kept in $DIR/backups."
+echo "Nightly backups are on. They are in $DIR/backups; BACKUP_KEEP in .env says how many to keep (default 14)."
