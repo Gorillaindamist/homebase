@@ -17,7 +17,7 @@ There are three layers:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt   # once
-.venv/bin/python -m pytest -q                          # everything (193 tests, ~27 s)
+.venv/bin/python -m pytest -q                          # everything (196 tests, ~27 s)
 .venv/bin/python -m pytest -q tests/test_activity.py   # one file
 .venv/bin/python -m pytest -q -k reset                 # tests whose name matches
 ```
@@ -41,7 +41,7 @@ wrong, and say which it was.
 | `test_comments.py` | 10 | Comments, @mention parsing (trailing punctuation, emails, inactive users), who gets notified and never yourself, notification privacy and read status, delete permissions, trash hiding, pruning, logging |
 | `test_epics.py` | 9 | Anyone creates and edits, only admins delete, validation, linking cards and progress counts, deleting keeps cards, list order, colors, owner notifications, logging, upgrading an older database |
 | `test_archive.py` | 14 | Archiving hides but keeps cards, Done only, restore and move-to-restore, dense positions, 30-day auto-archive (logged as system, throttled, can be off), search and paging, export-then-purge (JSON and CSV contents, files listed and downloadable, logged), nothing written when nothing qualifies, admin-only and path checks, recurring findings leave the archive, upgrading an older database |
-| `test_automation.py` | 27 | Scan reports: one card per fingerprint, no duplicate or noise on repeats, silent title and description updates, severity changes, the default Security category (created once, backfilled, never overriding a chosen one), separate sources, "no longer reported" once and never auto-closing, partial reports, done cards reopening into the inbox, monthly reminders, review and dismiss, trash suppression, whole-report validation, logging, upgrading an older database |
+| `test_automation.py` | 30 | Scan reports: all-or-nothing in one commit, two sent at once, one card per fingerprint, no duplicate or noise on repeats, silent title and description updates, severity changes, the default Security category (created once, backfilled, never overriding a chosen one), separate sources, "no longer reported" once and never auto-closing, partial reports, done cards reopening into the inbox, monthly reminders, review and dismiss, trash suppression, whole-report validation, logging, upgrading an older database |
 | `test_report_script.py` | 3 | `scanners/report_findings.py`: JSON out of a chatty AI answer, fingerprints, severity aliases and threshold, duplicates and warnings, the sample file |
 | `test_start_date.py` | 6 | An empty start date filled with today on drag, edit or create into In Progress; set dates kept; other moves, reorders and a cleared date left alone; the configured time zone and its UTC fallback |
 | `test_status.py` | 9 | Admin-only, card counts through archive, trash and purge, where the installed commit is read from, the update check with a stubbed GitHub (current, behind, unpublished, errors, turned off) |

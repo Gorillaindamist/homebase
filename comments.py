@@ -17,6 +17,7 @@ import re
 import sqlite3
 from typing import Optional
 
+import database
 from cards import CardValidationError, utcnow_iso
 
 COMMENT_MAX_LENGTH = 2000
@@ -116,10 +117,10 @@ def _notify(conn: sqlite3.Connection, user_id, actor_id, kind: str, card_id,
 def notify(conn: sqlite3.Connection, user_id, actor_id, kind: str, card_id,
            detail=None, epic_id=None) -> bool:
     """Notify one user about a card or epic change, and commit. Never notifies the actor."""
-    sent = _notify(conn, user_id, actor_id, kind, card_id, detail=detail, epic_id=epic_id)
-    if sent:
-        conn.commit()
-    return sent
+    if user_id is None or user_id == actor_id:
+        return False   # nothing to write, so don't wait for the write lock
+    with database.transaction(conn):
+        return _notify(conn, user_id, actor_id, kind, card_id, detail=detail, epic_id=epic_id)
 
 
 def create_comment(conn: sqlite3.Connection, card: dict, author_id: int, body) -> tuple[dict, list[str]]:
@@ -128,8 +129,7 @@ def create_comment(conn: sqlite3.Connection, card: dict, author_id: int, body) -
     Returns (comment, [mentioned usernames]).
     """
     clean = _validate_body(body)
-    try:
-        conn.execute("BEGIN IMMEDIATE")
+    with database.transaction(conn):
         cursor = conn.execute(
             "INSERT INTO card_comments (card_id, user_id, body, created_at) VALUES (?, ?, ?, ?)",
             (card["id"], author_id, clean, utcnow_iso()),
@@ -143,10 +143,6 @@ def create_comment(conn: sqlite3.Connection, card: dict, author_id: int, body) -
         owner = card.get("owner_id")
         if owner is not None and owner not in notified:
             _notify(conn, owner, author_id, "comment", card["id"], comment_id)
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
     return _comment_row(conn, comment_id), [u["username"] for u in mentioned]
 
 

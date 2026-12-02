@@ -32,6 +32,7 @@ from typing import Any, Optional
 import cards as card_repo
 import categories as category_repo
 import comments as comment_repo
+import database
 import workflow
 from cards import CardValidationError, utcnow_iso
 
@@ -138,10 +139,8 @@ def _default_category(conn: sqlite3.Connection) -> str:
     existing = category_repo._find_by_name(conn, DEFAULT_CATEGORY)
     if existing is not None:
         return existing
-    try:
-        return category_repo.create_category(conn, DEFAULT_CATEGORY, DEFAULT_CATEGORY_COLOR)["name"]
-    except CardValidationError:  # created by a concurrent report just now
-        return category_repo._find_by_name(conn, DEFAULT_CATEGORY)
+    # Runs inside the report's transaction, so no other report can create it first.
+    return category_repo.create_category(conn, DEFAULT_CATEGORY, DEFAULT_CATEGORY_COLOR)["name"]
 
 
 def _finding_rows(conn: sqlite3.Connection, source: str) -> dict[str, dict]:
@@ -170,9 +169,17 @@ def apply_report(conn: sqlite3.Connection, report: dict, actor_id: int,
                  now: Optional[datetime] = None) -> dict:
     """Bring the board in line with one report. Returns what happened, by card id.
 
+    The whole report is one transaction: it applies completely or not at all,
+    and a second report sent at the same moment waits, then sees its cards.
+
     `now` is injectable so tests can fast-forward to reminder time.
     """
-    now = now or datetime.now(timezone.utc)
+    with database.transaction(conn):
+        return _apply(conn, report, actor_id, now or datetime.now(timezone.utc))
+
+
+def _apply(conn: sqlite3.Connection, report: dict, actor_id: int, now: datetime) -> dict:
+    """The work of apply_report, inside its transaction: nothing here may commit."""
     now_iso = now.strftime("%Y-%m-%dT%H:%M:%SZ")
     today = now.date().isoformat()
     source = report["source"]
@@ -205,7 +212,6 @@ def apply_report(conn: sqlite3.Connection, report: dict, actor_id: int,
                 """,
                 (card["id"], source, finding["fingerprint"], severity, now_iso, now_iso),
             )
-            conn.commit()
             comment_repo.notify(conn, card["owner_id"], actor_id, "automation", card["id"],
                                 detail=severity)
             result["created"].append(card["id"])
@@ -213,7 +219,6 @@ def apply_report(conn: sqlite3.Connection, report: dict, actor_id: int,
 
         card_id = row["card_id"]
         conn.execute("UPDATE automation_findings SET last_seen = ? WHERE id = ?", (now_iso, row["id"]))
-        conn.commit()
         if row["dismissed_at"] or row["card_deleted_at"]:
             result["suppressed"].append(card_id)
             continue
@@ -233,7 +238,6 @@ def apply_report(conn: sqlite3.Connection, report: dict, actor_id: int,
             changes["priority"] = SEVERITY_PRIORITY[severity]
             notes.append(f"severity {row['severity']} → {severity}")
             conn.execute("UPDATE automation_findings SET severity = ? WHERE id = ?", (severity, row["id"]))
-            conn.commit()
 
         if row["card_status"] == done_column:
             changes["status"] = first_column
@@ -243,7 +247,6 @@ def apply_report(conn: sqlite3.Connection, report: dict, actor_id: int,
                 "missing_since = NULL, last_reminded_at = NULL, first_seen = ? WHERE id = ?",
                 (now_iso, row["id"]),
             )
-            conn.commit()
             _comment(conn, card_id, actor_id,
                      f"Detected again on {today} after being marked done, so it's back in the "
                      "Automation tab for review.")
@@ -254,7 +257,6 @@ def apply_report(conn: sqlite3.Connection, report: dict, actor_id: int,
             card_repo.update_card(conn, card_id, changes)
         if row["missing_since"]:
             conn.execute("UPDATE automation_findings SET missing_since = NULL WHERE id = ?", (row["id"],))
-            conn.commit()
             notes.insert(0, "detected again after it went missing")
         if notes:
             _comment(conn, card_id, actor_id, f"Scan on {today}: " + "; ".join(notes) + ".")
@@ -270,7 +272,6 @@ def apply_report(conn: sqlite3.Connection, report: dict, actor_id: int,
                      "still detects it.")
             conn.execute("UPDATE automation_findings SET last_reminded_at = ? WHERE id = ?",
                          (now_iso, row["id"]))
-            conn.commit()
             result["reminded"].append(card_id)
         elif not (notes or changes):
             result["unchanged"].append(card_id)
@@ -283,7 +284,6 @@ def apply_report(conn: sqlite3.Connection, report: dict, actor_id: int,
                 continue
             conn.execute("UPDATE automation_findings SET missing_since = ? WHERE id = ?",
                          (now_iso, row["id"]))
-            conn.commit()
             _comment(conn, row["card_id"], actor_id,
                      f"No longer reported by the scan on {today}. If it's fixed, move this card to Done.")
             result["missing"].append(row["card_id"])

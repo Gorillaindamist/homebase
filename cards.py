@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from typing import Any, Optional
 
 import config
+import database
 import workflow
 
 
@@ -286,8 +287,7 @@ def create_card(
     clean_epic = _validate_epic(conn, epic)
     now = utcnow_iso()
 
-    try:
-        _begin(conn)
+    with database.transaction(conn):
         # Read the append position under the write lock, so two cards created
         # at the same moment cannot be given the same position.
         position = _next_position(conn, clean_status)
@@ -314,10 +314,6 @@ def create_card(
                 clean_epic,
             ),
         )
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
 
     return get_card(conn, cursor.lastrowid)
 
@@ -366,13 +362,11 @@ def update_card(conn: sqlite3.Connection, card_id: int, payload: dict) -> Option
         _validate_epic(conn, payload["epic"]) if "epic" in payload else card["epic_id"]
     )
 
-    try:
-        _begin(conn)
+    with database.transaction(conn):
         # Re-read the status under the write lock: another request may have
         # moved (or deleted) the card since it was read above.
         current_status = _current_status(conn, card_id)
         if current_status is None:
-            conn.rollback()
             return None
         if new_status is not None and new_status != current_status:
             new_start_date = _start_date_for(new_status, new_start_date)
@@ -401,10 +395,6 @@ def update_card(conn: sqlite3.Connection, card_id: int, payload: dict) -> Option
             # The card is not in the new column yet, so the column length is
             # the append index.
             _place(conn, card_id, current_status, new_status, _next_position(conn, new_status))
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
 
     return get_card(conn, card_id)
 

@@ -41,11 +41,12 @@ Newest first. Dates are when the work was done.
 | API keys | Deactivating a user deletes their API keys (logged as `apikey.remove`). Before, the keys were only blocked, and worked again if the account was reactivated. A deactivated user can't be given a new key. |
 | User Mgmt | **Active** and **Deactivated** tabs with counts. It opens on Active. **Create user** is on that tab, and its fields open when you click it. |
 | Fix | On touch screens, swiping in a pop-up no longer scrolls the page behind it, which could leave the pop-up stuck. |
+| Fix | A scan report is now one database transaction. Before, two reports sent at once could create a stray duplicate card and fail with a 500, and a report that failed midway stayed half applied. |
 | Docs | Checked against the code: `hb_` keys in examples, every setting and endpoint listed, git-clone installs. |
 | Docs | [docs/self-hosting.md](docs/self-hosting.md), a runbook for a long-running server. |
 | API keys (breaking) | API keys never have administrator rights, even on an administrator's account. Before, making an account an admin also gave its key admin access. Scripts that used an admin's key for admin actions now get 403. |
 
-Tests: 193 passing. See [docs/testing.md](docs/testing.md).
+Tests: 196 passing. See [docs/testing.md](docs/testing.md).
 
 ## 2026-11-30: activity log and API key reset
 

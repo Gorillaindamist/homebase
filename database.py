@@ -9,6 +9,7 @@ data conversion.
 import fcntl
 import os
 import sqlite3
+from contextlib import contextmanager
 from pathlib import Path
 
 SCHEMA = """
@@ -190,6 +191,28 @@ def connect(database_path: Path) -> sqlite3.Connection:
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute(f"PRAGMA busy_timeout = {BUSY_TIMEOUT_MS}")
     return conn
+
+
+@contextmanager
+def transaction(conn: sqlite3.Connection):
+    """Commit everything in the block together, or nothing if it raises.
+
+    IMMEDIATE takes the write lock up front, so what the block reads can't be
+    changed by another worker before it commits. Inside an open transaction it
+    joins that one, whose owner commits or rolls back: this lets a scan report
+    (automation.py) use the ordinary card and comment functions and still be
+    all-or-nothing.
+    """
+    if conn.in_transaction:
+        yield
+        return
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        yield
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
 
 
 def initialize(database_path: Path) -> None:
