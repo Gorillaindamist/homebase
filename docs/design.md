@@ -540,6 +540,7 @@ GET    /api/status            database size, counts, uptime, installed commit  a
 POST   /api/status/check-update  compare the installed commit with GitHub  admin
 GET    /api/status/update     progress or last result of an update        admin
 POST   /api/status/update     ask the host to install the latest main      admin, browser only
+POST   /api/status/restart    restart the app, not the machine (Docker)    admin, browser only
 POST   /api/cards/<id>/revert {"changes": {field: [old, new]}} from a log entry    admin
 
 GET    /api/trash             cards in the trash, newest first            admin
@@ -861,7 +862,7 @@ card and its comments), `comment.create`, `comment.delete`, `epic.create`,
 `epic.update`, `epic.delete`,
 `category.create`, `category.rename`, `category.recolor`, `category.delete`, `apikey.reset`
 (an admin replaced a user's API key from User Mgmt; key prefixes only),
-`update.request` and `update.finish` (the result, under whoever asked for it).
+`app.restart`, `update.request` and `update.finish` (the result, under whoever asked for it).
 
 - **Location:** next to the database (`/app/data/activity.log` in Docker, on
   the data volume, so it survives redeploys). Override with `ACTIVITY_LOG_PATH`.
@@ -902,6 +903,10 @@ Admins open **Server Status** from the profile menu (`status.py`).
   Docker socket. API keys are refused, even an admin's.
 - **Update outcomes** are logged the first time an admin opens Server Status
   afterwards, because the app restarts during an update.
+- **Restart app** (`restart.py`) appears only in the Docker setup. The app asks
+  gunicorn to stop, and Docker's restart policy starts the container again. It
+  doesn't reboot the machine, rebuild the image or re-read `.env` (that takes
+  `docker compose up -d`). Refused for API keys and while an update is running.
 - **Installed commit:** read from `.git` in a clone (the Docker image gets only
   `HEAD` and the refs), or from the `COMMIT` file an rsync deploy writes.
 

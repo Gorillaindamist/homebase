@@ -70,6 +70,16 @@ def _host_uptime() -> Optional[float]:
         return None
 
 
+def _start_ticks() -> Optional[int]:
+    """When the process group leader (the gunicorn master) started, in clock
+    ticks since boot."""
+    try:
+        # Fields after the "(name)"; starttime is field 22 of the whole line.
+        return int(_read(Path(f"/proc/{os.getpgrp()}/stat")).rpartition(")")[2].split()[19])
+    except (IndexError, ValueError):
+        return None
+
+
 def _app_uptime() -> float:
     """Seconds since the app started.
 
@@ -77,14 +87,9 @@ def _app_uptime() -> float:
     every worker gives the same answer and a replaced worker doesn't reset it.
     """
     host = _host_uptime()
-    try:
-        # Fields after the "(name)"; starttime is field 22 of the whole line.
-        stat = _read(Path(f"/proc/{os.getpgrp()}/stat")).rpartition(")")[2].split()
-        started = int(stat[19]) / os.sysconf("SC_CLK_TCK")
-        if host is not None:
-            return max(0.0, host - started)
-    except (IndexError, ValueError, OSError):
-        pass
+    ticks = _start_ticks()
+    if host is not None and ticks is not None:
+        return max(0.0, host - ticks / os.sysconf("SC_CLK_TCK"))
     return max(0.0, time.time() - _loaded_at)
 
 
@@ -142,6 +147,7 @@ def collect(conn: sqlite3.Connection, database_path: Path) -> dict:
         "comments": count("SELECT COUNT(*) FROM card_comments"),
         "active_users": count("SELECT COUNT(*) FROM users WHERE active = 1"),
         "app_uptime_seconds": int(_app_uptime()),
+        "app_instance": _start_ticks(),   # changes when the app restarts
         "host_uptime_seconds": None if host is None else int(host),
     }
 

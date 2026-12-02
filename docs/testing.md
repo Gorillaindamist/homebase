@@ -17,7 +17,7 @@ There are three layers:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt   # once
-.venv/bin/python -m pytest -q                          # everything (173 tests, ~21 s)
+.venv/bin/python -m pytest -q                          # everything (179 tests, ~21 s)
 .venv/bin/python -m pytest -q tests/test_activity.py   # one file
 .venv/bin/python -m pytest -q -k reset                 # tests whose name matches
 ```
@@ -45,6 +45,7 @@ wrong, and say which it was.
 | `test_start_date.py` | 6 | An empty start date filled with today on drag, edit or create into In Progress; set dates kept; other moves, reorders and a cleared date left alone; the configured time zone and its UTC fallback |
 | `test_status.py` | 9 | Admin-only, card counts through archive, trash and purge, where the installed commit is read from, the update check with a stubbed GitHub (current, behind, unpublished, errors, turned off) |
 | `test_updates.py` | 10 | Update now: signed-in admins only (API keys and missing CSRF refused), off or no helper, one request at a time, running and stalled updates, a silent helper, an old result never mistaken for a new one, outcome logged once under the requester |
+| `test_restart.py` | 6 | Restart app: signed-in admins only (API keys and missing CSRF refused), gunicorn told to stop once and logged, refused outside Docker and during an update, shown only when supported |
 | `test_update_script.py` | 13 | `update.sh` against throwaway git repos and a fake `docker`: a normal update, up to date, finishing a cut-off update, refusals (branch, uncommitted changes, local commits), unreachable remote, failed backup and build, rollback, failed rollback, one at a time |
 | `test_trash_and_revert.py` | 8 | Creator-only delete, trashed cards vanishing from every view and count, restore with comments, delete forever and empty trash (logged first), Revert including skipped fields, status, owner and epic |
 
