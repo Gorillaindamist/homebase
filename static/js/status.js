@@ -76,12 +76,11 @@ Homebase.status = (function () {
 
     function draw() {
       box.innerHTML = '';
-      const days = (new Date(https.expires) - new Date()) / 86400000;
       box.append(section('HTTPS certificate', [
         ['In use', https.own ? 'Your own' : 'Self-signed'],
-        ['Expires', https.expires + (days < 30 ? ' (soon!)' : '')],
+        ['Expires', https.expires + (https.expires_soon ? ' (soon!)' : '')],
       ]), el('p', 'status-note status-fingerprint', 'SHA-256: ' + https.fingerprint));
-      if (days < 30) {
+      if (https.expires_soon) {
         box.append(el('p', 'status-note status-warning', https.own
           ? 'Install a renewed certificate before it expires.'
           : 'Restart the app to renew it. Browsers will warn again, and AIs need the new file.'));

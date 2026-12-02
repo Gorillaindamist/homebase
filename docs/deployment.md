@@ -371,9 +371,10 @@ secret; the `.key` file is, and it can't be downloaded. Without a browser:
 Set these only for the Homebase calls: they replace the usual list of trusted
 certificates. Don't use `curl -k`; it turns the check off.
 
-**A new certificate** is made at startup when `HTTPS_HOSTS` changes or less than
+**A new self-signed certificate** is made at startup, never while running, when `HTTPS_HOSTS` changes or less than
 30 days are left (it lasts 825). Browsers then warn again, and AIs need the new
-file.
+file, so you choose when: admins get a bell notification 30 and 7 days before it
+expires. **Restart app** renews it.
 
 **Your own certificate** (for example from your own CA) can replace the
 self-signed one. With HTTPS on, open **Server Status** → **Use your own
@@ -397,7 +398,7 @@ valid for the address you're using, and that the CA signed it. Otherwise nothing
 changes. **Restart app** puts the new certificate to use.
 
 Homebase can't renew your certificate. Server Status shows when it expires, with
-a warning in the last 30 days. Renew by making a new request. **Use the self-signed
+a warning in the last 30 days, and admins get the same bell notifications. Renew by making a new request. **Use the self-signed
 one** deletes yours and goes back.
 
 Without the browser (or if a bad certificate locks you out), on the server:

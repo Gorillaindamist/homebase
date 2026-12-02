@@ -52,6 +52,15 @@ Homebase.notifications = (function () {
   // "alice mentioned you on “Fix the gate”", built from text nodes only.
   function describe(item) {
     const line = el('span', 'notif-text');
+    if (item.kind === 'certificate') {
+      // "30 2029-03-06 self-signed AB:CD:..." (see routes/comments.py)
+      const [notice, expires, type] = (item.detail || '').split(' ');
+      line.append(el('strong', '', notice === '0' ? 'The HTTPS certificate expired on ' + expires + '. '
+        : 'The HTTPS certificate expires on ' + expires + '. '),
+        type === 'own' ? 'Install a renewed one in Server Status.'
+          : 'Restart the app in Server Status to renew it, then give AIs and scripts the new file.');
+      return line;
+    }
     const who = el('strong', '', item.actor_name || item.actor || 'Someone');
     const card = el('strong', '', '“' + (item.kind === 'epic_assigned'
       ? (item.epic_title || 'a deleted epic')
@@ -97,6 +106,7 @@ Homebase.notifications = (function () {
           else Homebase.toast('That epic no longer exists.', 'error');
           return;
         }
+        if (item.kind === 'certificate') { Homebase.status.open(); return; }
         if (item.kind === 'automation') { location.hash = 'automation'; return; }
         const card = (Homebase.state.cards || []).find(function (c) { return c.id === item.card_id; });
         if (card) { Homebase.modal.openEdit(card); return; }

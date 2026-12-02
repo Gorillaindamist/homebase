@@ -843,6 +843,7 @@ unread count and your recent notifications:
 | moved | someone moved a card you own to another column |
 | epic_assigned | you were made the owner of an epic |
 | automation | a scan report created a card for you |
+| certificate | admins: the HTTPS certificate expires within 30 days, within 7 days, or has expired |
 
 You're never notified of your own actions. Opening the bell marks
 everything read; clicking an entry opens the card. The bell refreshes every

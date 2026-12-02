@@ -7,6 +7,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -298,6 +299,46 @@ def test_a_bad_upload_changes_nothing(board, authority):
         assert answer.status_code == 400 and message in answer.json['error'], (message, answer.json)
         assert str(board.folder) not in answer.json['error']
     assert board.files() == before
+
+
+def test_notice_never_comes_before_a_restart_would_renew():
+    running = {'expires': '2029-03-06'}
+    due = {day: certificates.expiry_notice(running, date.fromisoformat(day)) for day in (
+        '2029-02-04', '2029-02-05', '2029-02-27', '2029-02-28', '2029-03-06', '2029-03-07')}
+    assert list(due.values()) == [None, '30', '30', '7', '7', '0']
+    # Midnight on the first day of the notice, for a certificate ending at 23:59:59.
+    left = datetime(2029, 3, 6, 23, 59, 59) - datetime(2029, 2, 5)
+    assert left.total_seconds() < certificates.RENEW_WITHIN_SECONDS
+
+
+def test_admins_are_reminded_once_per_stage(board):
+    def bell(headers):
+        items = board.client.get('/api/notifications', headers=headers).json['items']
+        return [item['detail'].split()[:3] for item in items if item['kind'] == 'certificate']
+
+    def expires_in(days):
+        day = (datetime.now(timezone.utc) + timedelta(days=days)).date().isoformat()
+        board.app.config['HTTPS_CERTIFICATE']['expires'] = day
+        return day
+
+    assert bell(board.headers) == [] and not board.https()['expires_soon']
+    month = expires_in(20)
+    assert board.https()['expires_soon']
+    assert bell(board.headers) == bell(board.headers) == [['30', month, 'self-signed']]
+    board.call('POST', '/api/notifications/read')
+    assert len(bell(board.headers)) == 1   # reading it doesn't bring it back
+    week = expires_in(3)
+    assert bell(board.headers) == [['7', week, 'self-signed'], ['30', month, 'self-signed']]
+
+    # Not for regular users, nor for an API key on an administrator's account.
+    for username, role in [('alice', 'user'), ('second', 'admin')]:
+        assert board.call('POST', '/api/users', username=username, password='password-12345',
+                          role=role).status_code == 201
+    users = {user['username']: user['id'] for user in board.call('GET', '/api/users').json}
+    key = board.call('POST', f'/api/users/{users["second"]}/api-key').json['token']
+    assert bell(admin_session(board.app, 'alice')) == []
+    assert bell({'Authorization': 'Bearer ' + key}) == []
+    assert bell(admin_session(board.app, 'second')) == [['7', week, 'self-signed']]
 
 
 def test_a_request_needs_the_addresses(board, monkeypatch):

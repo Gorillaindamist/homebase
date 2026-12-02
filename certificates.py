@@ -25,6 +25,7 @@ import re
 import ssl
 import subprocess
 import tempfile
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 logger = logging.getLogger("homebase")
@@ -220,6 +221,19 @@ def active(folder: Path) -> dict | None:
             "trust": _blocks(folder / "active-trust.crt")}
 
 
+def expiry_notice(running: dict, today: date | None = None) -> str | None:
+    """Which reminder is due, "30", "7" or "0" (expired), or None.
+
+    Counts whole days from the expiry date, so "30" never starts before a restart
+    would renew a self-signed certificate (RENEW_WITHIN_SECONDS).
+    """
+    today = today or datetime.now(timezone.utc).date()
+    days = (date.fromisoformat(running["expires"]) - today).days
+    if days < 0:
+        return "0"
+    return "7" if days < 7 else "30" if days < 30 else None
+
+
 def describe(folder: Path, running: dict) -> dict:
     """For the browser: what is served, and whether a restart would change it."""
     own = (folder / "own.crt").exists()
@@ -227,6 +241,7 @@ def describe(folder: Path, running: dict) -> dict:
     trust = _blocks(folder / ("own-ca.crt" if own else "homebase.crt"))
     return {
         "own": running["own"], "fingerprint": running["fingerprint"], "expires": running["expires"],
+        "expires_soon": expiry_notice(running) is not None,
         "can_download": bool(running["trust"]),
         "own_installed": own,
         "request_waiting": (folder / "request.csr").exists(),
