@@ -10,7 +10,7 @@ import archive
 from auth import admin_required
 from cards import CardValidationError
 
-logger = logging.getLogger("kanban")
+logger = logging.getLogger("homebase")
 
 bp = Blueprint("archive", __name__)
 

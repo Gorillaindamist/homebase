@@ -1,6 +1,6 @@
 /* Administrator account management; authorization is enforced by the API. */
-window.Kanban = window.Kanban || {};
-Kanban.users = (function () {
+window.Homebase = window.Homebase || {};
+Homebase.users = (function () {
   function button(label, handler) {
     const el = document.createElement('button');
     el.type = 'button';
@@ -83,13 +83,13 @@ Kanban.users = (function () {
     async function update(user, changes) {
       error.textContent = '';
       try {
-        const updated = await Kanban.api.request('PATCH', '/api/users/' + user.id, changes);
-        if (user.id === Kanban.state.user.id) {
+        const updated = await Homebase.api.request('PATCH', '/api/users/' + user.id, changes);
+        if (user.id === Homebase.state.user.id) {
           if (changes.role !== undefined || changes.active !== undefined || changes.password !== undefined) {
             window.location.assign('/login');
             return;
           }
-          Kanban.state.user = updated;
+          Homebase.state.user = updated;
           const label = document.getElementById('user-menu-label');
           if (label) label.textContent = updated.name || updated.username;
         }
@@ -97,7 +97,7 @@ Kanban.users = (function () {
       } catch (err) { error.textContent = err.message; }
     }
     async function render() {
-      const users = await Kanban.api.request('GET', '/api/users');
+      const users = await Homebase.api.request('GET', '/api/users');
       list.innerHTML = '';
       for (const user of users) {
         const row = document.createElement('div');
@@ -183,7 +183,7 @@ Kanban.users = (function () {
           }),
           button(user.api_key ? 'Reset API key' : 'Create API key', function () {
             const replacing = !!user.api_key;
-            Kanban.confirm({
+            Homebase.confirm({
               title: (replacing ? 'Reset' : 'Create') + ' API key for ' + user.username + '?',
               message: replacing
                 ? 'The current key stops working immediately. Anything using it (such as an AI) ' +
@@ -193,7 +193,7 @@ Kanban.users = (function () {
               onConfirm: async function () {
                 error.textContent = '';
                 try {
-                  const result = await Kanban.api.request('POST', '/api/users/' + user.id + '/api-key');
+                  const result = await Homebase.api.request('POST', '/api/users/' + user.id + '/api-key');
                   await render();
                   showNewKey(user.username, result.token);
                 } catch (err) { error.textContent = err.message; }
@@ -214,7 +214,7 @@ Kanban.users = (function () {
       const note = document.createElement('span');
       note.className = 'user-details';
       note.textContent = 'Copy it now. It will not be shown again. Put it in the AI\'s key file ' +
-        '(~/.config/kanban/keys.env) and restart that AI.';
+        '(~/.config/homebase/keys.env) and restart that AI.';
       const field = document.createElement('input');
       field.className = 'api-key-value';
       field.readOnly = true;
@@ -250,7 +250,7 @@ Kanban.users = (function () {
       submit.disabled = true;
       error.textContent = '';
       try {
-        await Kanban.api.request('POST', '/api/users', {
+        await Homebase.api.request('POST', '/api/users', {
           username: username.value,
           name: name.value.trim(),
           email: email.value.trim(),
@@ -274,8 +274,8 @@ Kanban.users = (function () {
       users.dataset.wired = 'true';
       users.addEventListener('click', open);
       document.getElementById('menu-logout').addEventListener('click', async function () {
-        try { await Kanban.api.request('POST', '/api/auth/logout'); window.location.assign('/login'); }
-        catch (err) { Kanban.toast(err.message, 'error'); }
+        try { await Homebase.api.request('POST', '/api/auth/logout'); window.location.assign('/login'); }
+        catch (err) { Homebase.toast(err.message, 'error'); }
       });
     }
   }

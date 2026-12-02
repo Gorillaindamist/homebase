@@ -1,10 +1,11 @@
 /* Theme (light/dark) toggle. The active theme is applied before first paint
    by the inline <head> script (no flash); this module wires the top-right
    button, keeps its icon/aria state in sync, and persists the choice. */
-window.Kanban = window.Kanban || {};
+window.Homebase = window.Homebase || {};
 
-Kanban.theme = (function () {
-  const STORAGE_KEY = 'kanban.theme';
+Homebase.theme = (function () {
+  const STORAGE_KEY = 'homebase.theme';
+  const LEGACY_KEY = 'kanban.theme';   // before the rename; read by the inline <head> script
 
   const ICONS = {
     // Shown in light mode (click switches to dark).
@@ -22,6 +23,7 @@ Kanban.theme = (function () {
   function store(theme) {
     try {
       localStorage.setItem(STORAGE_KEY, theme);
+      localStorage.removeItem(LEGACY_KEY);
     } catch (_err) {
       /* Storage unavailable (private mode): theme still applies this session. */
     }

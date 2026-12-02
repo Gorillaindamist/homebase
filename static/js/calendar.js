@@ -5,9 +5,9 @@
    pre-filled with that date as the start. The header search box filters
    bars through the same matchesQuery() the board uses. Cards with neither
    date do not appear here. */
-window.Kanban = window.Kanban || {};
+window.Homebase = window.Homebase || {};
 
-Kanban.calendar = (function () {
+Homebase.calendar = (function () {
   const MONTHS = [
     'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December',
@@ -30,14 +30,14 @@ Kanban.calendar = (function () {
 
   function localTodayKey() {
     // Single source of truth, shared with the board/table overdue highlights.
-    return Kanban.todayKey();
+    return Homebase.todayKey();
   }
 
   function matches(card) {
-    if (!Kanban.filters.matches(card)) return false;
+    if (!Homebase.filters.matches(card)) return false;
     if (activeOwner && String(card.owner_id || '') !== String(activeOwner)) return false;
     if (!activeQuery) return true;
-    const mq = Kanban.board && Kanban.board.matchesQuery;
+    const mq = Homebase.board && Homebase.board.matchesQuery;
     return mq ? mq(card, activeQuery) : true;
   }
 
@@ -45,7 +45,7 @@ Kanban.calendar = (function () {
   // Board order (workflow status, then position), same as the table view.
   function byCardOrder(a, b) {
     const order = {};
-    (Kanban.state.workflows || []).forEach(function (w, i) { order[w.status] = i; });
+    (Homebase.state.workflows || []).forEach(function (w, i) { order[w.status] = i; });
     const sa = order[a.status] === undefined ? Number.MAX_SAFE_INTEGER : order[a.status];
     const sb = order[b.status] === undefined ? Number.MAX_SAFE_INTEGER : order[b.status];
     if (sa !== sb) return sa - sb;
@@ -87,19 +87,19 @@ Kanban.calendar = (function () {
     el.style.gridRow = String(Math.floor(segStart / 7) + 2);
     el.style.gridColumn = (segStart % 7) + 1 + ' / span ' + (segEnd - segStart + 1);
     el.style.marginTop = String(32 + lane * 24) + 'px';
-    el.addEventListener('click', function () { Kanban.modal.openEdit(card); });
+    el.addEventListener('click', function () { Homebase.modal.openEdit(card); });
     return el;
   }
 
   function openNewForDate(key) {
-    Kanban.modal.open({
+    Homebase.modal.open({
       title: 'New card',
       saveLabel: 'Create card',
       value: { start_date: key },
-      onSubmit: function (data) { return Kanban.api.createCard(data); },
+      onSubmit: function (data) { return Homebase.api.createCard(data); },
       onSaved: async function () {
-        Kanban.toast('Card created.');
-        await Kanban.refresh();
+        Homebase.toast('Card created.');
+        await Homebase.refresh();
       },
     });
   }
@@ -141,10 +141,10 @@ Kanban.calendar = (function () {
     const emptyEl = document.getElementById('calendar-empty');
     const noResEl = document.getElementById('calendar-no-results');
 
-    if (total > 0 && totalDated > 0 && monthVisible === 0 && (activeQuery || activeOwner || Kanban.filters.anyActive())) {
+    if (total > 0 && totalDated > 0 && monthVisible === 0 && (activeQuery || activeOwner || Homebase.filters.anyActive())) {
       if (emptyEl) emptyEl.hidden = true;
       if (noResEl) {
-        noResEl.textContent = Kanban.filters.noResultsMessage('calendar');
+        noResEl.textContent = Homebase.filters.noResultsMessage('calendar');
         noResEl.hidden = false;
       }
       return;

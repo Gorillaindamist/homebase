@@ -1,10 +1,10 @@
 /* API client: thin fetch wrappers around the /api endpoints. */
-window.Kanban = window.Kanban || {};
+window.Homebase = window.Homebase || {};
 
-Kanban.api = (function () {
+Homebase.api = (function () {
   async function request(method, path, body) {
     const options = { method: method, headers: {} };
-    if (method !== 'GET') options.headers['X-CSRF-Token'] = Kanban.csrfToken || '';
+    if (method !== 'GET') options.headers['X-CSRF-Token'] = Homebase.csrfToken || '';
     if (body !== undefined) {
       options.headers['Content-Type'] = 'application/json';
       options.body = JSON.stringify(body);
@@ -39,9 +39,9 @@ Kanban.api = (function () {
     return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
   }
 
-  // Exposed at the namespace level (Kanban.todayKey) - the single shared
+  // Exposed at the namespace level (Homebase.todayKey) - the single shared
   // helper the board, table, and calendar call directly.
-  Kanban.todayKey = todayKey;
+  Homebase.todayKey = todayKey;
 
   return {
     request: request,

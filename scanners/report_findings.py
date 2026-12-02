@@ -8,7 +8,7 @@ Example pipeline (a template to adapt):
 
 Standard library only, so it runs on the Ansible server as is.
 
-    export KANBAN_URL=http://homebase:8080 KANBAN_API_KEY=kb_...   # the local AI's key
+    export HOMEBASE_URL=http://homebase:8080 HOMEBASE_API_KEY=hb_...   # the local AI's key
     ./report_findings.py findings.json --source ansible --owner admin
     ./report_findings.py findings.json --dry-run      # print what would be sent
     local-ai ... | ./report_findings.py -             # read from stdin
@@ -131,10 +131,10 @@ def build_report(data, args, warnings: list) -> dict:
 
 
 def send(report: dict) -> dict:
-    url = os.environ.get("KANBAN_URL", "").rstrip("/")
-    key = os.environ.get("KANBAN_API_KEY", "")
+    url = os.environ.get("HOMEBASE_URL", "").rstrip("/")
+    key = os.environ.get("HOMEBASE_API_KEY", "")
     if not url or not key:
-        raise SystemExit("Set KANBAN_URL and KANBAN_API_KEY (the local AI's key).")
+        raise SystemExit("Set HOMEBASE_URL and HOMEBASE_API_KEY (the local AI's key).")
     request = urllib.request.Request(
         url + "/api/automation/report", data=json.dumps(report).encode(), method="POST",
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"})

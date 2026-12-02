@@ -1,9 +1,9 @@
 /* Application bootstrap: state, toasts, confirm dialog, board wiring. */
-window.Kanban = window.Kanban || {};
+window.Homebase = window.Homebase || {};
 
-Kanban.state = { workflows: [], cards: [], categories: [] };
+Homebase.state = { workflows: [], cards: [], categories: [] };
 
-Kanban.toast = function (message, kind) {
+Homebase.toast = function (message, kind) {
   const rootEl = document.getElementById('toast-root');
   const toast = document.createElement('div');
   toast.className = 'toast' + (kind === 'error' ? ' toast-error' : '');
@@ -14,16 +14,16 @@ Kanban.toast = function (message, kind) {
 };
 
 // Category palette (matches config.CATEGORY_COLORS; shades are in styles.css).
-Kanban.CATEGORY_COLORS = ['slate', 'red', 'orange', 'amber', 'green', 'teal',
+Homebase.CATEGORY_COLORS = ['slate', 'red', 'orange', 'amber', 'green', 'teal',
   'blue', 'indigo', 'purple', 'pink'];
 
-Kanban.categoryColor = function (name) {
-  const match = (Kanban.state.categories || []).find(function (c) { return c.name === name; });
-  return match && Kanban.CATEGORY_COLORS.indexOf(match.color) >= 0 ? match.color : 'indigo';
+Homebase.categoryColor = function (name) {
+  const match = (Homebase.state.categories || []).find(function (c) { return c.name === name; });
+  return match && Homebase.CATEGORY_COLORS.indexOf(match.color) >= 0 ? match.color : 'indigo';
 };
 
 // A small colored dot, the category's icon.
-Kanban.categoryDot = function (color) {
+Homebase.categoryDot = function (color) {
   const dot = document.createElement('span');
   dot.className = 'cat-dot cat-' + color;
   dot.setAttribute('aria-hidden', 'true');
@@ -31,17 +31,17 @@ Kanban.categoryDot = function (color) {
 };
 
 // Category badge for cards: colored dot plus the name, tinted in the category's color.
-Kanban.categoryBadge = function (name) {
-  const color = Kanban.categoryColor(name);
+Homebase.categoryBadge = function (name) {
+  const color = Homebase.categoryColor(name);
   const badge = document.createElement('span');
   badge.className = 'badge badge-category cat-' + color;
-  badge.append(Kanban.categoryDot(color), document.createTextNode(name));
+  badge.append(Homebase.categoryDot(color), document.createTextNode(name));
   return badge;
 };
 
 // Header filters shared by the board, table and calendar. The category filter
 // holds a category id (so it survives a rename), NO_CATEGORY, or '' for all.
-Kanban.filters = (function () {
+Homebase.filters = (function () {
   const NO_CATEGORY = '__none__';
 
   function value(id) {
@@ -51,7 +51,7 @@ Kanban.filters = (function () {
   function categoryName() {
     const id = value('category-filter');
     if (!id || id === NO_CATEGORY) return '';
-    const match = (Kanban.state.categories || []).find(function (c) { return String(c.id) === id; });
+    const match = (Homebase.state.categories || []).find(function (c) { return String(c.id) === id; });
     return match ? match.name : '';
   }
   function matchesCategory(card) {
@@ -71,12 +71,12 @@ Kanban.filters = (function () {
     return matchesCategory(card) && matchesEpic(card);
   }
   function epicTitle() {
-    const epic = Kanban.epicFor(Number(value('epic-filter')));
+    const epic = Homebase.epicFor(Number(value('epic-filter')));
     return epic ? epic.title : '';
   }
   function ownerName() {
     const id = value('owner-filter');
-    const user = (Kanban.state.users || []).find(function (u) { return String(u.id) === id; });
+    const user = (Homebase.state.users || []).find(function (u) { return String(u.id) === id; });
     return user ? (user.name || user.username) : '';
   }
   function anyActive() {
@@ -99,7 +99,7 @@ Kanban.filters = (function () {
     return text + '. Change the filters, or clear them to see the whole ' +
       (scope === 'calendar' ? 'calendar' : 'board') + '.';
   }
-  // Rebuild the category options from Kanban.state.categories, keeping the
+  // Rebuild the category options from Homebase.state.categories, keeping the
   // selection if that category still exists.
   function populateCategories() {
     const select = document.getElementById('category-filter');
@@ -113,7 +113,7 @@ Kanban.filters = (function () {
       select.appendChild(option);
     };
     add('', 'All categories');
-    const categories = (Kanban.state.categories || []).slice().sort(function (a, b) {
+    const categories = (Homebase.state.categories || []).slice().sort(function (a, b) {
       return a.name.localeCompare(b.name);
     });
     for (const c of categories) add(String(c.id), c.name);
@@ -134,7 +134,7 @@ Kanban.filters = (function () {
       select.appendChild(option);
     };
     add('', 'All epics');
-    for (const e of Kanban.state.epics || []) {
+    for (const e of Homebase.state.epics || []) {
       add(String(e.id), e.status === 'done' ? e.title + ' (done)' : e.title);
     }
     add(NO_CATEGORY, 'No epic');
@@ -159,12 +159,12 @@ Kanban.filters = (function () {
 })();
 
 // Epic badge for cards: a small square (epics) vs. a dot (categories).
-Kanban.epicFor = function (id) {
-  return (Kanban.state.epics || []).find(function (e) { return e.id === id; }) || null;
+Homebase.epicFor = function (id) {
+  return (Homebase.state.epics || []).find(function (e) { return e.id === id; }) || null;
 };
-Kanban.epicBadge = function (card) {
-  const epic = Kanban.epicFor(card.epic_id);
-  const color = epic && Kanban.CATEGORY_COLORS.indexOf(epic.color) >= 0 ? epic.color : 'blue';
+Homebase.epicBadge = function (card) {
+  const epic = Homebase.epicFor(card.epic_id);
+  const color = epic && Homebase.CATEGORY_COLORS.indexOf(epic.color) >= 0 ? epic.color : 'blue';
   const badge = document.createElement('span');
   badge.className = 'badge badge-epic cat-' + color;
   const mark = document.createElement('span');
@@ -175,7 +175,7 @@ Kanban.epicBadge = function (card) {
   return badge;
 };
 
-Kanban.confirm = function (options) {
+Homebase.confirm = function (options) {
   // Own root, so the confirm box can appear on top of an already-open dialog
   // (e.g. the Categories dialog) instead of replacing it.
   const rootEl = document.getElementById('confirm-root');
@@ -225,7 +225,7 @@ Kanban.confirm = function (options) {
   confirmButton.addEventListener('click', function () {
     close();
     Promise.resolve(options.onConfirm()).catch(function (error) {
-      Kanban.toast(error.message, 'error');
+      Homebase.toast(error.message, 'error');
     });
   });
 
@@ -242,27 +242,27 @@ Kanban.confirm = function (options) {
   confirmButton.focus();
 };
 
-Kanban.refresh = async function () {
-  const [cards, epics] = await Promise.all([Kanban.api.getCards(), Kanban.api.getEpics()]);
-  Kanban.state.cards = cards;
-  Kanban.state.epics = epics;           // progress changes as cards move
-  Kanban.filters.populateCategories();  // categories may have been added, renamed or deleted
-  Kanban.filters.populateEpics();
-  if (Kanban.epics) Kanban.epics.rerender();
+Homebase.refresh = async function () {
+  const [cards, epics] = await Promise.all([Homebase.api.getCards(), Homebase.api.getEpics()]);
+  Homebase.state.cards = cards;
+  Homebase.state.epics = epics;           // progress changes as cards move
+  Homebase.filters.populateCategories();  // categories may have been added, renamed or deleted
+  Homebase.filters.populateEpics();
+  if (Homebase.epics) Homebase.epics.rerender();
   // Findings waiting in the Automation tab stay off the board, table and calendar.
-  Kanban.automation.render(cards);
-  const shown = Kanban.automation.onBoard(cards);
-  Kanban.board.render(Kanban.state.workflows, shown);
+  Homebase.automation.render(cards);
+  const shown = Homebase.automation.onBoard(cards);
+  Homebase.board.render(Homebase.state.workflows, shown);
   // A re-render rebuilds the DOM with every card visible; if the user has a
   // search, owner or category filter active (or just edited a card) re-apply
   // them to all views.
   const filters = currentFilters();
-  if (Kanban.filters.anyActive()) {
-    Kanban.board.applyFilter(filters.query, filters.ownerId);
+  if (Homebase.filters.anyActive()) {
+    Homebase.board.applyFilter(filters.query, filters.ownerId);
   }
-  if (Kanban.archive) Kanban.archive.refreshIfVisible();
-  Kanban.table.render(shown, filters.query, filters.ownerId);
-  Kanban.calendar.render(shown, filters.query, filters.ownerId);
+  if (Homebase.archive) Homebase.archive.refreshIfVisible();
+  Homebase.table.render(shown, filters.query, filters.ownerId);
+  Homebase.calendar.render(shown, filters.query, filters.ownerId);
   return cards;
 };
 
@@ -277,22 +277,22 @@ function currentFilters() {
 
 function applyAllFilters() {
   const filters = currentFilters();
-  Kanban.board.applyFilter(filters.query, filters.ownerId);
-  Kanban.table.applyFilter(filters.query, filters.ownerId);
-  Kanban.calendar.applyFilter(filters.query, filters.ownerId);
+  Homebase.board.applyFilter(filters.query, filters.ownerId);
+  Homebase.table.applyFilter(filters.query, filters.ownerId);
+  Homebase.calendar.applyFilter(filters.query, filters.ownerId);
 }
 
-Kanban.modal.openEdit = function (card) {
-  const workflows = Kanban.state.workflows || [];
+Homebase.modal.openEdit = function (card) {
+  const workflows = Homebase.state.workflows || [];
   const doneStatus = workflows.length ? workflows[workflows.length - 1].status : 'done';
   const extraActions = [];
   if (card.archived_at) {
     extraActions.push({
       label: 'Restore to board',
       onClick: async function () {
-        await Kanban.api.restoreArchived(card.id);
-        Kanban.toast('Card restored to the board.');
-        await Kanban.refresh();
+        await Homebase.api.restoreArchived(card.id);
+        Homebase.toast('Card restored to the board.');
+        await Homebase.refresh();
       },
     });
   } else if (card.status === doneStatus) {
@@ -300,26 +300,26 @@ Kanban.modal.openEdit = function (card) {
       label: 'Archive',
       title: 'Hide it from the board; it stays in the Archive tab',
       onClick: async function () {
-        await Kanban.api.archiveCard(card.id);
-        Kanban.toast('Card archived.');
-        await Kanban.refresh();
+        await Homebase.api.archiveCard(card.id);
+        Homebase.toast('Card archived.');
+        await Homebase.refresh();
       },
     });
   }
-  Kanban.modal.open({
+  Homebase.modal.open({
     title: card.archived_at ? 'Archived card' : 'Edit card',
     value: card,
     extraActions: extraActions,
-    onSubmit: function (data) { return Kanban.api.updateCard(card.id, data); },
+    onSubmit: function (data) { return Homebase.api.updateCard(card.id, data); },
     onSaved: async function () {
-      Kanban.toast('Card updated.');
-      await Kanban.refresh();
+      Homebase.toast('Card updated.');
+      await Homebase.refresh();
     },
     // Admins can delete any card; everyone else only cards they created.
-    onDelete: (Kanban.state.user.role === 'admin' || card.created_by === Kanban.state.user.id) ? async function () {
-      await Kanban.api.deleteCard(card.id);
-      Kanban.toast('Card moved to the trash.');
-      await Kanban.refresh();
+    onDelete: (Homebase.state.user.role === 'admin' || card.created_by === Homebase.state.user.id) ? async function () {
+      await Homebase.api.deleteCard(card.id);
+      Homebase.toast('Card moved to the trash.');
+      await Homebase.refresh();
     } : null,
   });
 };
@@ -340,11 +340,11 @@ function wireCategoriesButton() {
   const button = document.getElementById('categories-button');
   if (!button || button.dataset.wired === 'true') return; // guard against double-binding
   button.dataset.wired = 'true';
-  button.addEventListener('click', function () { Kanban.categories.open(); });
+  button.addEventListener('click', function () { Homebase.categories.open(); });
   const epicsButton = document.getElementById('epics-button');
   if (epicsButton && epicsButton.dataset.wired !== 'true') {
     epicsButton.dataset.wired = 'true';
-    epicsButton.addEventListener('click', function () { Kanban.epics.open(); });
+    epicsButton.addEventListener('click', function () { Homebase.epics.open(); });
   }
 }
 
@@ -354,13 +354,13 @@ function wireNewCardButton() {
   button.dataset.wired = 'true';
 
   button.addEventListener('click', function () {
-    Kanban.modal.open({
+    Homebase.modal.open({
       title: 'New card',
       saveLabel: 'Create card',
-      onSubmit: function (data) { return Kanban.api.createCard(data); },
+      onSubmit: function (data) { return Homebase.api.createCard(data); },
       onSaved: async function () {
-        Kanban.toast('Card created.');
-        await Kanban.refresh();
+        Homebase.toast('Card created.');
+        await Homebase.refresh();
       },
     });
   });
@@ -452,7 +452,7 @@ function switchView(name) {
       tab.setAttribute('aria-selected', key === name ? 'true' : 'false');
     }
   }
-  if (name === 'archive' && Kanban.archive) Kanban.archive.load();
+  if (name === 'archive' && Homebase.archive) Homebase.archive.load();
 }
 
 function wireTabs() {
@@ -479,12 +479,12 @@ async function boot() {
   wireNewCardButton();
   wireSearch();
   wireUserMenu();
-  Kanban.calendar.wire();
+  Homebase.calendar.wire();
 
   try {
-    const identity = await Kanban.api.request('GET', '/api/auth/me');
-    Kanban.state.user = identity.user;
-    Kanban.csrfToken = identity.csrf_token;
+    const identity = await Homebase.api.request('GET', '/api/auth/me');
+    Homebase.state.user = identity.user;
+    Homebase.csrfToken = identity.csrf_token;
     const menuButton = document.getElementById('user-menu-button');
     if (menuButton) {
       menuButton.title = identity.user.username + ' (' + identity.user.role + ')';
@@ -496,32 +496,32 @@ async function boot() {
     document.getElementById('menu-users').hidden = !admin;
     document.getElementById('menu-activity').hidden = !admin;
     document.getElementById('menu-trash').hidden = !admin;
-    Kanban.users.wire();
-    Kanban.activity.wire();
-    Kanban.trash.wire();
-    Kanban.notifications.wire();
-    Kanban.profile.wire();
-    Kanban.archive.wire();
+    Homebase.users.wire();
+    Homebase.activity.wire();
+    Homebase.trash.wire();
+    Homebase.notifications.wire();
+    Homebase.profile.wire();
+    Homebase.archive.wire();
     const [workflows, cards, categories, users, epics] = await Promise.all([
-      Kanban.api.getWorkflow(),
-      Kanban.api.getCards(),
-      Kanban.api.getCategories(),
-      Kanban.api.getUsers(),
-      Kanban.api.getEpics(),
+      Homebase.api.getWorkflow(),
+      Homebase.api.getCards(),
+      Homebase.api.getCategories(),
+      Homebase.api.getUsers(),
+      Homebase.api.getEpics(),
     ]);
-    Kanban.state.workflows = workflows;
-    Kanban.state.cards = cards;
-    Kanban.state.categories = categories;
-    Kanban.state.users = users;
-    Kanban.state.epics = epics;
+    Homebase.state.workflows = workflows;
+    Homebase.state.cards = cards;
+    Homebase.state.categories = categories;
+    Homebase.state.users = users;
+    Homebase.state.epics = epics;
     populateOwnerFilter(users);
-    Kanban.filters.populateCategories();
-    Kanban.filters.populateEpics();
-    Kanban.automation.render(cards);
-    const shown = Kanban.automation.onBoard(cards);
-    Kanban.board.render(workflows, shown);
-    Kanban.table.render(shown);
-    Kanban.calendar.render(shown);
+    Homebase.filters.populateCategories();
+    Homebase.filters.populateEpics();
+    Homebase.automation.render(cards);
+    const shown = Homebase.automation.onBoard(cards);
+    Homebase.board.render(workflows, shown);
+    Homebase.table.render(shown);
+    Homebase.calendar.render(shown);
   } catch (error) {
     board.innerHTML = '';
     const errorBox = document.createElement('div');

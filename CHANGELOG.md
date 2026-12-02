@@ -6,7 +6,9 @@ Newest first. Dates are when the work was done.
 
 | Area | Change |
 |---|---|
-| Name | The project is now **Homebase**. The page title, header, docs, scripts and messages say so. "Kanban" stays as the name of the board view, and the Docker names (`kanbanapp`, `kanban-data`), `KANBAN_*` variables and file paths are unchanged so existing data, volumes and keys keep working. |
+| Name | The project is now **Homebase**, inside and out. "Kanban" stays only as the name of the board view. |
+| Rename (breaking) | Docker service and container `homebase`, volume `homebase-data`, database `homebase.db`, backups `homebase-auto-*.db`, env vars `HOMEBASE_*`, keys folder `~/.config/homebase`, JS namespace `Homebase`, logger `homebase`. The app renames an old `kanban.db` on start. Existing installs: see [Upgrading from a Kanban-named install](docs/deployment.md#upgrading-from-a-kanban-named-install). |
+| API keys | New keys start with `hb_`. Existing `kb_` keys keep working. |
 | Repo | Moved into its own repository, with its history. Docs moved to `docs/`, with a new README, CONTRIBUTING and this changelog. |
 | Requirements | `pytest` moved to `requirements-dev.txt`, so the Docker image no longer installs it. |
 | CI | GitHub Actions runs the test suite on every push and pull request. |
@@ -27,7 +29,7 @@ Newest first. Dates are when the work was done.
 | Board | Columns stretch to full height, so a card can be dropped anywhere down a column. |
 | Docs | [docs/self-hosting.md](docs/self-hosting.md), a runbook for a long-running server. |
 
-Tests: 134 passing. See [docs/testing.md](docs/testing.md).
+Tests: 140 passing. See [docs/testing.md](docs/testing.md).
 
 ## 2026-11-30: activity log and API key reset
 

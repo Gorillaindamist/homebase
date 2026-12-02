@@ -1,9 +1,9 @@
 /* Card comments with @mentions (shown in the card edit dialog).
    Typing "@" suggests active users; mentioned users are notified by the
    server (see comments.py). All text is inserted as text, never as HTML. */
-window.Kanban = window.Kanban || {};
+window.Homebase = window.Homebase || {};
 
-Kanban.comments = (function () {
+Homebase.comments = (function () {
   const MENTION_RE = /(^|[^A-Za-z0-9_.@-])@([A-Za-z0-9_.-]{3,50})/g;
   const MAX_SUGGESTIONS = 6;
 
@@ -14,7 +14,7 @@ Kanban.comments = (function () {
     return node;
   }
 
-  function users() { return (Kanban.state && Kanban.state.users) || []; }
+  function users() { return (Homebase.state && Homebase.state.users) || []; }
 
   function findUser(name) {
     const lower = name.toLowerCase();
@@ -36,7 +36,7 @@ Kanban.comments = (function () {
   // Comment text with @mentions of real users highlighted.
   function renderBody(text) {
     const fragment = document.createDocumentFragment();
-    const me = Kanban.state.user ? Kanban.state.user.username.toLowerCase() : '';
+    const me = Homebase.state.user ? Homebase.state.user.username.toLowerCase() : '';
     let last = 0;
     MENTION_RE.lastIndex = 0;
     let match;
@@ -97,7 +97,7 @@ Kanban.comments = (function () {
       const time = el('time', 'comment-time', timeLabel(comment.created_at));
       time.dateTime = comment.created_at;
       head.append(time);
-      const me = Kanban.state.user;
+      const me = Homebase.state.user;
       if (me && (me.id === comment.user_id || me.role === 'admin')) {
         const del = el('button', 'comment-delete', 'Delete');
         del.type = 'button';
@@ -105,12 +105,12 @@ Kanban.comments = (function () {
         del.addEventListener('click', async function () {
           del.disabled = true;
           try {
-            await Kanban.api.deleteComment(comment.id);
+            await Homebase.api.deleteComment(comment.id);
             item.remove();
             updateStatus();
-            Kanban.refresh().catch(function () {});
+            Homebase.refresh().catch(function () {});
           } catch (err) {
-            Kanban.toast(err.message, 'error');
+            Homebase.toast(err.message, 'error');
             del.disabled = false;
           }
         });
@@ -127,7 +127,7 @@ Kanban.comments = (function () {
       status.textContent = 'No comments yet.';
     }
 
-    Kanban.api.getComments(card.id).then(function (comments) {
+    Homebase.api.getComments(card.id).then(function (comments) {
       list.innerHTML = '';
       for (const c of comments) list.appendChild(commentElement(c));
       updateStatus();
@@ -215,14 +215,14 @@ Kanban.comments = (function () {
       if (!body) { input.focus(); return; }
       submit.disabled = true;
       try {
-        const comment = await Kanban.api.addComment(card.id, body);
+        const comment = await Homebase.api.addComment(card.id, body);
         list.appendChild(commentElement(comment));
         updateStatus();
         input.value = '';
         closeSuggest();
-        Kanban.refresh().catch(function () {});  // update the comment count on the card
+        Homebase.refresh().catch(function () {});  // update the comment count on the card
       } catch (err) {
-        Kanban.toast(err.message, 'error');
+        Homebase.toast(err.message, 'error');
       } finally {
         submit.disabled = false;
         input.focus();

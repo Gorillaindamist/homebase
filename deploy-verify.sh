@@ -3,17 +3,17 @@
 #
 # Usage:   ./deploy-verify.sh [BASE_URL]        (default http://127.0.0.1:8080)
 #
-# Signs in as $KANBAN_USER (default admin; it must be an admin, to empty the trash). The password is read from
-# $KANBAN_PASSWORD or prompted for; it is never read from a file on disk and
+# Signs in as $HOMEBASE_USER (default admin; it must be an admin, to empty the trash). The password is read from
+# $HOMEBASE_PASSWORD or prompted for; it is never read from a file on disk and
 # never appears on a command line. Creates one test card, moves it, and
 # deletes it again (then removes it from the trash), so the board is left as it was found.
 set -u
 B=${1:-http://127.0.0.1:8080}
-export KANBAN_USER=${KANBAN_USER:-admin}
-if [ -z "${KANBAN_PASSWORD:-}" ]; then
-  read -r -s -p "Password for $KANBAN_USER: " KANBAN_PASSWORD; echo
+export HOMEBASE_USER=${HOMEBASE_USER:-admin}
+if [ -z "${HOMEBASE_PASSWORD:-}" ]; then
+  read -r -s -p "Password for $HOMEBASE_USER: " HOMEBASE_PASSWORD; echo
 fi
-export KANBAN_PASSWORD
+export HOMEBASE_PASSWORD
 CJ=$(mktemp)
 trap 'rm -f "$CJ"' EXIT
 
@@ -29,7 +29,7 @@ echo "GET /api/cards (unauthenticated): $(curl -s -o /dev/null -w '%{http_code}'
 # The login body goes in on stdin, so the password is not visible in `ps`.
 # Login clears the session and returns a fresh CSRF token; use that one for
 # the mutating calls below (the pre-login token is no longer valid).
-LOGIN_RESP=$(python3 -c 'import json,os; print(json.dumps({"username": os.environ["KANBAN_USER"], "password": os.environ["KANBAN_PASSWORD"]}))' |
+LOGIN_RESP=$(python3 -c 'import json,os; print(json.dumps({"username": os.environ["HOMEBASE_USER"], "password": os.environ["HOMEBASE_PASSWORD"]}))' |
   curl -s -b "$CJ" -c "$CJ" -H "X-CSRF-Token: $CSRF" -H 'Content-Type: application/json' -d @- "$B/api/auth/login")
 CSRF=$(echo "$LOGIN_RESP" | python3 -c 'import sys,json; print(json.load(sys.stdin).get("csrf_token", ""))' 2>/dev/null)
 if [ -z "$CSRF" ]; then

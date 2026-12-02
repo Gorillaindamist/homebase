@@ -10,7 +10,9 @@
        is wired in static/js/theme.js. */
     (function () {
       var theme = null;
-      try { theme = localStorage.getItem('kanban.theme'); } catch (e) {}
+      try {
+        theme = localStorage.getItem('homebase.theme') || localStorage.getItem('kanban.theme');
+      } catch (e) {}
       if (theme !== 'dark' && theme !== 'light') {
         theme = (window.matchMedia &&
           window.matchMedia('(prefers-color-scheme: dark)').matches)

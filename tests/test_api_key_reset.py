@@ -49,7 +49,7 @@ def test_reset_replaces_all_keys_with_one_working_key(app, setup):
     response = client.post(f'/api/users/{user_id}/api-key', headers=bearer(admin))
     assert response.status_code == 201
     body = response.json
-    assert body['token'].startswith('kb_') and body['prefix'] == body['token'][:10]
+    assert body['token'].startswith('hb_') and body['prefix'] == body['token'][:10]
     assert body['name'] == 'local-ai' and body['revoked'] == 2
 
     for dead in (old_key, extra_key):

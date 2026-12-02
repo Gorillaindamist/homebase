@@ -35,7 +35,7 @@ def test_only_hash_is_stored(app):
     import hashlib
 
     token, row = make_key(app)
-    assert token.startswith('kb_')
+    assert token.startswith('hb_')
     assert row['prefix'] == token[:10]
     assert row['token_hash'] == hashlib.sha256(token.encode('utf-8')).hexdigest()
     conn = database.connect(app.config['DATABASE_PATH'])
@@ -73,7 +73,7 @@ def test_bearer_full_card_lifecycle_without_csrf(app):
 
 def test_invalid_and_revoked_keys_rejected(app):
     client = app.test_client()
-    assert client.get('/api/cards', headers={'Authorization': 'Bearer kb_not-a-real-key'}).status_code == 401
+    assert client.get('/api/cards', headers={'Authorization': 'Bearer hb_not-a-real-key'}).status_code == 401
     assert client.get('/api/cards', headers={'Authorization': 'Bearer '}).status_code == 401
     # A bad key must not fall back to whatever the session cookie says.
     token, _ = make_key(app)
@@ -131,7 +131,7 @@ def test_last_used_updates_on_write_only(app):
 def test_cli_key_management(app):
     result = app.test_cli_runner().invoke(args=['create-api-key', 'admin', 'ci'])
     assert result.exit_code == 0, result.output
-    token = [line for line in result.output.splitlines() if line.startswith('kb_')][0]
+    token = [line for line in result.output.splitlines() if line.startswith('hb_')][0]
     assert app.test_client().get('/api/cards', headers={'Authorization': f'Bearer {token}'}).status_code == 200
 
     result = app.test_cli_runner().invoke(args=['list-api-keys'])
@@ -145,3 +145,23 @@ def test_cli_key_management(app):
 
     result = app.test_cli_runner().invoke(args=['revoke-api-key', 'ci'])
     assert result.exit_code != 0
+
+
+def test_keys_from_before_the_rename_still_work(app):
+    # Keys used to start with kb_. They're looked up by hash, so an existing
+    # kb_ key keeps working after new keys switched to hb_.
+    import hashlib
+
+    old_token = 'kb_' + 'x' * 43
+    conn = database.connect(app.config['DATABASE_PATH'])
+    try:
+        admin_id = conn.execute("SELECT id FROM users WHERE username = 'admin'").fetchone()['id']
+        conn.execute(
+            'INSERT INTO api_keys (user_id, name, prefix, token_hash, created_at) VALUES (?, ?, ?, ?, ?)',
+            (admin_id, 'old-key', old_token[:10], hashlib.sha256(old_token.encode()).hexdigest(),
+             '2026-11-01T00:00:00Z'))
+        conn.commit()
+    finally:
+        conn.close()
+    client = app.test_client()
+    assert client.get('/api/cards', headers=bearer(old_token)).status_code == 200

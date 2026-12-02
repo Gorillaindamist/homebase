@@ -21,8 +21,8 @@ Ansible scan playbook → facts on disk → local AI (llm-prompt.md)
 ## Try it
 
 ```bash
-export KANBAN_URL=http://<board>:8080
-export KANBAN_API_KEY=<a User account's API key>   # e.g. from ~/.config/kanban/keys.env
+export HOMEBASE_URL=http://<board>:8080
+export HOMEBASE_API_KEY=<a User account's API key>   # e.g. from ~/.config/homebase/keys.env
 ./report_findings.py sample-findings.json --owner admin --dry-run   # see what would be sent
 ./report_findings.py sample-findings.json --owner admin             # send it
 ./report_findings.py sample-findings.json --owner admin             # again: nothing new

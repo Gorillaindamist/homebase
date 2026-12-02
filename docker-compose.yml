@@ -1,9 +1,9 @@
 services:
-  kanban:
+  homebase:
     build:
       context: .
       dockerfile: docker/Dockerfile
-    container_name: kanbanapp
+    container_name: homebase
     restart: unless-stopped
     ports:
       - "8080:8080"
@@ -11,9 +11,9 @@ services:
       - .env
     environment:
       # Always store the database inside the container's data dir, on the volume.
-      DATABASE_PATH: /app/data/kanban.db
+      DATABASE_PATH: /app/data/homebase.db
     volumes:
-      - kanban-data:/app/data
+      - homebase-data:/app/data
 
 volumes:
-  kanban-data:
+  homebase-data:

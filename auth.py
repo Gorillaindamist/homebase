@@ -40,7 +40,8 @@ def _token_hash(token):
 def load_user_and_authorize():
     g.user = None
 
-    # API-key clients (Authorization: Bearer kb_...) are machines, not browsers:
+    # API-key clients (Authorization: Bearer hb_..., or kb_... from before the
+    # rename; keys are looked up by hash, so both work) are machines, not browsers:
     # no session cookie, no CSRF token. A Bearer header present but invalid is a
     # hard 401 (never falls back to the session cookie).
     header = request.headers.get('Authorization', '')
@@ -239,7 +240,7 @@ def reset_user_api_key(user_id):
     The old keys stop working immediately. The new token is in this response
     only; just its hash is stored.
     """
-    token = 'kb_' + secrets.token_urlsafe(32)
+    token = 'hb_' + secrets.token_urlsafe(32)
     try:
         g.conn.execute('BEGIN IMMEDIATE')
         user = g.conn.execute('SELECT * FROM users WHERE id = ?', (user_id,)).fetchone()
@@ -364,7 +365,7 @@ def create_api_key(conn, user_id, name):
     The plaintext token is shown exactly once; only its SHA-256 hash is
     stored, so a leaked database does not leak usable credentials.
     """
-    token = 'kb_' + secrets.token_urlsafe(32)
+    token = 'hb_' + secrets.token_urlsafe(32)
     token_hash = _token_hash(token)
     conn.execute(
         'INSERT INTO api_keys (user_id, name, prefix, token_hash, created_at) VALUES (?, ?, ?, ?, ?)',

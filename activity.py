@@ -29,7 +29,7 @@ from flask import current_app, g
 import config
 from cards import utcnow_iso
 
-logger = logging.getLogger("kanban")
+logger = logging.getLogger("homebase")
 
 # Card fields that never carry a user-visible change.
 _IGNORED_FIELDS = {"id", "created_at", "updated_at", "created_by", "creator_name", "comment_count"}

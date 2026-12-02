@@ -1,7 +1,7 @@
 /* Card create/edit modal (plain DOM, no framework). */
-window.Kanban = window.Kanban || {};
+window.Homebase = window.Homebase || {};
 
-Kanban.modal = (function () {
+Homebase.modal = (function () {
   let lastFocused = null;
 
   function open(options) {
@@ -49,7 +49,7 @@ Kanban.modal = (function () {
       rows: 4,
     }));
     form.appendChild(makeField('select', 'status', 'Status', value.status || 'todo', {
-      options: (Kanban.state.workflows || []).map(function (w) { return [w.status, w.label]; }),
+      options: (Homebase.state.workflows || []).map(function (w) { return [w.status, w.label]; }),
     }));
     // New cards default to the creator (preselected below); only the edit
     // modal offers "Unassigned", since clearing ownership only makes sense
@@ -57,7 +57,7 @@ Kanban.modal = (function () {
     const editing = value.id != null;
     form.appendChild(makeField('select', 'owner', 'Owner',
       editing ? (value.owner_id != null ? String(value.owner_id) : '')
-              : String((Kanban.state.user && Kanban.state.user.id) || ''),
+              : String((Homebase.state.user && Homebase.state.user.id) || ''),
       { options: ownerOptions(editing, editing ? value.owner_id : undefined) }));
     form.appendChild(makeField('select', 'epic', 'Epic',
       value.epic_id != null ? String(value.epic_id) : '',
@@ -82,7 +82,7 @@ Kanban.modal = (function () {
       extraButton.addEventListener('click', function () {
         close();
         Promise.resolve(extra.onClick()).catch(function (error) {
-          Kanban.toast(error.message, 'error');
+          Homebase.toast(error.message, 'error');
         });
       });
       actions.appendChild(extraButton);
@@ -95,7 +95,7 @@ Kanban.modal = (function () {
       deleteButton.textContent = 'Delete';
       deleteButton.addEventListener('click', function () {
         close();
-        Kanban.confirm({
+        Homebase.confirm({
           title: 'Delete card',
           message: 'Move this card to the trash? An admin can restore it from Trash.',
           confirmLabel: 'Delete',
@@ -135,13 +135,13 @@ Kanban.modal = (function () {
       };
 
       if (!data.title) {
-        Kanban.toast('Title is required.', 'error');
+        Homebase.toast('Title is required.', 'error');
         form.title.focus();
         return;
       }
 
       if (form.category.value === NEW_CATEGORY) {
-        Kanban.toast('Add the new category first.', 'error');
+        Homebase.toast('Add the new category first.', 'error');
         return;
       }
 
@@ -152,7 +152,7 @@ Kanban.modal = (function () {
           if (typeof options.onSaved === 'function') options.onSaved();
         })
         .catch(function (error) {
-          Kanban.toast(error.message, 'error');
+          Homebase.toast(error.message, 'error');
           saveButton.disabled = false;
         });
     });
@@ -165,7 +165,7 @@ Kanban.modal = (function () {
 
     dialog.append(heading, form);
     // Existing cards get a comments section under the form.
-    if (editing && Kanban.comments) Kanban.comments.mount(dialog, value);
+    if (editing && Homebase.comments) Homebase.comments.mount(dialog, value);
     overlay.appendChild(dialog);
     rootEl.appendChild(overlay);
 
@@ -220,7 +220,7 @@ Kanban.modal = (function () {
   function ownerOptions(includeUnassigned, currentOwnerId) {
     const options = [];
     if (includeUnassigned) options.push(['', 'Unassigned']);
-    ((Kanban.state && Kanban.state.users) || []).forEach(function (u) {
+    ((Homebase.state && Homebase.state.users) || []).forEach(function (u) {
       options.push([String(u.id), u.name || u.username]);
     });
     // A deactivated user may still own cards; keep a placeholder option for
@@ -237,7 +237,7 @@ Kanban.modal = (function () {
   // Open epics, plus the card's current epic even if it's done.
   function epicOptions(currentId) {
     const options = [['', 'No epic']];
-    (Kanban.state.epics || []).forEach(function (e) {
+    (Homebase.state.epics || []).forEach(function (e) {
       if (e.status === 'open' || e.id === currentId) {
         options.push([String(e.id), e.status === 'done' ? e.title + ' (done)' : e.title]);
       }
@@ -247,8 +247,8 @@ Kanban.modal = (function () {
 
   function categoryOptions() {
     const options = [['', 'No category']];
-    (Kanban.state.categories || []).forEach(function (c) { options.push([c.name, c.name]); });
-    if (Kanban.state.user && Kanban.state.user.role === 'admin') options.push([NEW_CATEGORY, '+ New category\u2026']);
+    (Homebase.state.categories || []).forEach(function (c) { options.push([c.name, c.name]); });
+    if (Homebase.state.user && Homebase.state.user.role === 'admin') options.push([NEW_CATEGORY, '+ New category\u2026']);
     return options;
   }
 
@@ -299,21 +299,21 @@ Kanban.modal = (function () {
     const add = function () {
       const name = input.value.trim();
       if (!name) {
-        Kanban.toast('Enter a name for the new category.', 'error');
+        Homebase.toast('Enter a name for the new category.', 'error');
         return;
       }
       addButton.disabled = true;
-      Kanban.api.createCategory(name)
+      Homebase.api.createCategory(name)
         .then(function (created) {
           // Keep local state in sync and refresh the select in place.
-          Kanban.state.categories = (Kanban.state.categories || []).concat([created]);
+          Homebase.state.categories = (Homebase.state.categories || []).concat([created]);
           rebuildCategorySelect(select, created.name);
           row.hidden = true;
           input.value = '';
-          Kanban.toast('Category \u201C' + created.name + '\u201D created.');
+          Homebase.toast('Category \u201C' + created.name + '\u201D created.');
         })
         .catch(function (error) {
-          Kanban.toast(error.message, 'error');
+          Homebase.toast(error.message, 'error');
         })
         .then(function () { addButton.disabled = false; });
     };
