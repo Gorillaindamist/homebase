@@ -3,18 +3,12 @@ people review them in the Automation tab. See automation.py for the rules."""
 
 from flask import Blueprint, abort, g, jsonify, request
 
+from homebase.common.errors import ValidationError
+from homebase.common.requests import json_object
 from homebase.features import activity, automation, workflow
 from homebase.features import cards as card_repo
-from homebase.features.cards import CardValidationError
 
 bp = Blueprint("automation", __name__)
-
-
-def _json_object() -> dict:
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict):
-        raise CardValidationError("Request body must be a JSON object.")
-    return data
 
 
 def _finding_or_404(card_id: int) -> dict:
@@ -27,7 +21,7 @@ def _finding_or_404(card_id: int) -> dict:
 @bp.post("/automation/report")
 def report():
     """One scan's findings for one source; see automation.py for the body and rules."""
-    report = automation.validate_report(g.conn, _json_object())
+    report = automation.validate_report(g.conn, json_object())
     result = automation.apply_report(g.conn, report, g.user["id"])
     for card_id in result["created"]:
         card = card_repo.get_card(g.conn, card_id)
@@ -57,10 +51,10 @@ def dismiss(card_id: int):
     data = request.get_json(silent=True) or {}
     dismissed = data.get("dismissed", True) if isinstance(data, dict) else True
     if not isinstance(dismissed, bool):
-        raise CardValidationError("dismissed must be true or false.")
+        raise ValidationError("dismissed must be true or false.")
     automation.set_dismissed(g.conn, card_id, g.user["id"], dismissed)
     if dismissed:
-        card_repo.update_card(g.conn, card_id, {"status": workflow.ordered_statuses()[-1]})
+        card_repo.update_card(g.conn, card_id, {"status": workflow.done_status()})
     card = card_repo.get_card(g.conn, card_id)
     activity.record("automation.dismiss" if dismissed else "automation.undismiss",
                     card_id=card_id, title=card["title"])

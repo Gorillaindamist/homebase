@@ -207,5 +207,5 @@ def test_only_icons_may_be_cached(app):
         response = client.get(url)
         assert response.status_code == 200
         assert response.headers['Cache-Control'] == 'private, max-age=86400'
-    for url in ('/login', '/static/css/styles.css', '/static/missing.png', '/api/cards'):
+    for url in ('/login', '/static/css/base.css', '/static/missing.png', '/api/cards'):
         assert client.get(url).headers['Cache-Control'] == 'no-store', url

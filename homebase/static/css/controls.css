@@ -1,0 +1,217 @@
+/* Buttons */
+.btn {
+  font: inherit;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  padding: 8px 14px;
+  cursor: pointer;
+}
+.btn:hover { background: var(--hover-bg); }
+.btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+.btn-primary:hover { background: var(--primary-hover); }
+.btn-danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+.btn-danger:hover { background: var(--danger-hover); }
+
+/* Top-right light/dark theme toggle (icon button, wired in theme.js). */
+.theme-toggle {
+  font: inherit;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  padding: 7px 10px;
+  cursor: pointer;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.theme-toggle:hover { background: var(--hover-bg); }
+.theme-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+/* Account dropdown: user icon button + popup menu (Profile / User Mgmt / Logout). */
+.user-menu { position: relative; }
+.user-menu-button {
+  font: inherit;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  padding: 7px 10px;
+  cursor: pointer;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.user-menu-button:hover { background: var(--hover-bg); }
+.user-menu-button:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.user-menu-icon { width: 16px; height: 16px; flex-shrink: 0; }
+.user-menu-pop {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 6px);
+  min-width: 160px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 10px 25px rgba(15, 23, 42, 0.2);
+  padding: 6px;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.user-menu-item {
+  font: inherit;
+  text-align: left;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  padding: 7px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.user-menu-item:hover { background: var(--hover-bg); }
+.user-menu-item:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.user-menu-sep { height: 1px; background: var(--border); margin: 4px 6px; }
+
+/* Modal */
+.modal-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  z-index: 50;
+}
+
+.modal {
+  background: var(--surface);
+  border-radius: 12px;
+  box-shadow: 0 20px 40px rgba(15, 23, 42, 0.25);
+  width: 100%;
+  max-width: 480px;
+  padding: 20px 22px;
+  max-height: 90vh;
+  max-height: 90dvh;   /* what is visible now, with a phone's address bar showing */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+/* On touch screens, a swipe that went past the end of a pop-up, or started
+   beside it, scrolled the page behind and left the pop-up stuck. Touch only:
+   hiding a desktop scrollbar would make the page jump sideways. */
+@media (pointer: coarse) {
+  html:has(.modal-overlay) { overflow: hidden; }
+  .modal-overlay { touch-action: pinch-zoom; }
+  .modal { touch-action: pan-y pinch-zoom; }
+}
+
+.modal h2 { margin: 0 0 14px; font-size: 1.1rem; }
+.modal p { color: var(--text-muted); margin: 0 0 14px; }
+
+.form-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+.form-field label { font-size: 0.83rem; font-weight: 600; }
+.form-field input,
+.form-field select,
+.form-field textarea {
+  font: inherit;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--input-bg);
+  color: var(--text);
+}
+/* Text boxes grow taller only: dragging the corner sideways used to widen them
+   past the dialog, off screen, with no handle left to drag them back. */
+textarea {
+  resize: vertical;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.form-field input:focus,
+.form-field select:focus,
+.form-field textarea:focus {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+  border-color: var(--primary);
+}
+
+.form-actions { display: flex; gap: 10px; justify-content: flex-end; align-items: center; margin-top: 16px; }
+.form-actions .btn-danger { margin-right: auto; }
+
+/* Toasts */
+#toast-root {
+  position: fixed;
+  bottom: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 100;
+  align-items: center;
+}
+.toast {
+  background: var(--toast-bg);
+  color: var(--toast-text);
+  padding: 10px 16px;
+  border-radius: 8px;
+  font-size: 0.88rem;
+  box-shadow: var(--shadow);
+  animation: toast-in 0.18s ease;
+}
+.toast-error { background: var(--danger); }
+@keyframes toast-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+
+/* Small screens: stack the header and columns vertically. */
+@media (max-width: 1400px) {
+  .app-header { grid-template-columns: minmax(0, 1fr) auto; }
+  .app-header h1 { grid-column: 1; justify-self: start; }
+  .header-search { grid-column: 1 / -1; grid-row: 2; justify-self: stretch; flex-wrap: wrap; }
+  .header-actions { grid-column: 2; grid-row: 1; flex-wrap: wrap; justify-content: flex-end; }
+  .search-input { flex: 1 1 220px; width: auto; min-width: 0; }
+}
+
+@media (max-width: 860px) {
+  /* On phones the notification list is pinned to the screen, just under the
+     bell (notifications.js sets --notif-top), and sized to the visible
+     screen height so every entry can be scrolled to. */
+  .notif-pop {
+    position: fixed;
+    top: var(--notif-top, 64px);
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-height: calc(100dvh - var(--notif-top, 64px) - 12px);
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+  }
+  .view-tabs { padding: 0 12px; }
+  /* Stacked columns: no wrapping and no shrinking. Safari wrapped the stack
+     into side-by-side columns mid-drag and squeezed them down to their
+     headers, leaving the cards spilling out behind them. */
+  .board { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; }
+  .column { flex: 0 0 auto; max-width: none; width: 100%; min-height: 0; }  /* stacked: no full-height columns */
+  .column.column--collapsed { width: 100%; align-self: stretch; }  /* stacked: full-width header row */
+  .table-wrap { padding: 16px 12px; }
+  .calendar-wrap { padding: 16px 12px; }
+  .calendar-card { padding: 10px; }
+  .cal-month-label { font-size: 0.9rem; }
+  .cal-day { min-height: 64px; padding: 4px; }
+  .cal-daynum { width: 20px; height: 20px; font-size: 0.65rem; }
+  .cal-bar { font-size: 0.62rem; padding: 2px 4px; }
+  .cal-weekday { font-size: 0.6rem; }
+}
+

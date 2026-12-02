@@ -5,9 +5,9 @@ from urllib.parse import urlsplit
 from flask import Blueprint, Response, abort, current_app, g, jsonify, request
 
 from homebase import config
+from homebase.common.errors import ValidationError
 from homebase.features import activity
 from homebase.features.auth import admin_required
-from homebase.features.cards import CardValidationError
 from homebase.system import certificates, restart, status, updates
 
 bp = Blueprint("status", __name__)
@@ -54,7 +54,7 @@ def certificate_request():
     try:
         csr = certificates.signing_request(config.HTTPS_DIR, config.HTTPS_HOSTS)
     except certificates.CertificateError as error:
-        raise CardValidationError(str(error)) from None
+        raise ValidationError(str(error)) from None
     activity.record("https.request")
     return jsonify(csr=csr)
 
@@ -67,12 +67,12 @@ def install_certificate():
     data = request.get_json(silent=True)
     fields = ("certificate", "key", "ca")
     if not isinstance(data, dict) or not all(isinstance(data.get(f, ""), str) for f in fields):
-        raise CardValidationError("certificate, key and ca must be text.")
+        raise ValidationError("certificate, key and ca must be text.")
     try:
         installed = certificates.install(config.HTTPS_DIR, urlsplit("//" + request.host).hostname or "",
                                          *(data.get(field, "") for field in fields))
     except certificates.CertificateError as error:
-        raise CardValidationError(str(error)) from None
+        raise ValidationError(str(error)) from None
     activity.record("https.install", name=installed["fingerprint"])
     return jsonify(certificates.describe(config.HTTPS_DIR, _running_certificate()))
 

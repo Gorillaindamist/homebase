@@ -11,17 +11,19 @@ from pathlib import Path
 from flask import Flask, g, jsonify, redirect, render_template, request, url_for
 from werkzeug.exceptions import HTTPException
 
-from homebase import config, database
+from homebase import cli, config, database
+from homebase.common.errors import ValidationError
 from homebase.features import auth
-from homebase.features.cards import CardValidationError
 from homebase.routes.activity import bp as activity_bp
 from homebase.routes.archive import bp as archive_bp
+from homebase.routes.auth import bp as auth_bp
 from homebase.routes.automation import bp as automation_bp
 from homebase.routes.cards import bp as cards_bp
 from homebase.routes.categories import bp as categories_bp
 from homebase.routes.comments import bp as comments_bp
 from homebase.routes.epics import bp as epics_bp
 from homebase.routes.status import bp as status_bp
+from homebase.routes.users import bp as users_bp
 from homebase.system import certificates, status
 
 
@@ -68,14 +70,15 @@ def create_app(database_path: Path | None = None) -> Flask:
 
     app.register_blueprint(cards_bp, url_prefix="/api")
     app.register_blueprint(categories_bp, url_prefix="/api")
-    app.register_blueprint(auth.bp, url_prefix="/api")
+    app.register_blueprint(auth_bp, url_prefix="/api")
+    app.register_blueprint(users_bp, url_prefix="/api")
     app.register_blueprint(activity_bp, url_prefix="/api")
     app.register_blueprint(comments_bp, url_prefix="/api")
     app.register_blueprint(epics_bp, url_prefix="/api")
     app.register_blueprint(automation_bp, url_prefix="/api")
     app.register_blueprint(archive_bp, url_prefix="/api")
     app.register_blueprint(status_bp, url_prefix="/api")
-    auth.register_cli(app)
+    cli.register_cli(app)
 
     @app.get("/")
     def index():
@@ -122,8 +125,8 @@ def _configure_logging(debug: bool) -> None:
 
 
 def _register_error_handlers(app: Flask) -> None:
-    @app.errorhandler(CardValidationError)
-    def handle_validation_error(error: CardValidationError):
+    @app.errorhandler(ValidationError)
+    def handle_validation_error(error: ValidationError):
         return jsonify(error=str(error)), 400
 
     @app.errorhandler(Exception)

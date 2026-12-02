@@ -5,9 +5,9 @@ from pathlib import Path
 
 from flask import Blueprint, abort, current_app, g, jsonify, request, send_from_directory
 
+from homebase.common.requests import json_object
 from homebase.features import activity, archive
 from homebase.features.auth import admin_required
-from homebase.features.cards import CardValidationError
 
 logger = logging.getLogger("homebase")
 
@@ -79,9 +79,7 @@ def purge_preview():
 @admin_required
 def purge():
     """Export, then delete, archived cards archived before {"before": "YYYY-MM-DD"}."""
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict):
-        raise CardValidationError("Request body must be a JSON object.")
+    data = json_object()
     result = archive.export_and_purge(g.conn, data.get("before"), export_dir(), g.user["username"])
     if result["purged"]:
         logger.info("Purged %d archived cards; export %s", result["purged"], result["files"])

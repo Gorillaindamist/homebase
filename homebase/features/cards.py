@@ -1,30 +1,16 @@
 """Card repository: all card database access and business rules.
 
-Every SQL query in the project lives here (or in categories.py, for the
-user-defined category registry), so migrating from SQLite to PostgreSQL
-later means rewriting only these modules.
+The SQL for cards lives here; the other features keep theirs in their own module.
 """
 
 import sqlite3
-from datetime import date, datetime, timezone
 from typing import Any, Optional
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from homebase import config, database
+from homebase.common.clock import today_local, utcnow_iso
+from homebase.common.errors import ValidationError
+from homebase.common.validation import validate_date, validate_description, validate_owner, validate_title
 from homebase.features import workflow
-
-
-class CardValidationError(Exception):
-    """Card data failed validation; the API layer renders this as HTTP 400."""
-
-
-def today_local() -> str:
-    """Today's date (YYYY-MM-DD) in config.TIMEZONE, falling back to UTC."""
-    try:
-        zone = ZoneInfo(config.TIMEZONE)
-    except (ZoneInfoNotFoundError, ValueError):
-        zone = timezone.utc
-    return datetime.now(zone).date().isoformat()
 
 
 def _start_date_for(status: Optional[str], start_date: Optional[str]) -> Optional[str]:
@@ -33,11 +19,6 @@ def _start_date_for(status: Optional[str], start_date: Optional[str]) -> Optiona
     if status == workflow.STARTED_STATUS and not start_date:
         return today_local()
     return start_date
-
-
-def utcnow_iso() -> str:
-    """Current UTC time as ISO-8601 (portable between SQLite and Postgres)."""
-    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 # Automation-finding fields (see automation.py), NULL for ordinary cards.
@@ -104,33 +85,12 @@ def _next_position(conn: sqlite3.Connection, status: str) -> int:
 # Validation
 # ---------------------------------------------------------------------------
 
-def _validate_title(title: Any) -> str:
-    if not isinstance(title, str) or not title.strip():
-        raise CardValidationError("title is required and must be a non-empty string.")
-    title = title.strip()
-    if len(title) > config.TITLE_MAX_LENGTH:
-        raise CardValidationError(f"title must be at most {config.TITLE_MAX_LENGTH} characters.")
-    return title
-
-
-def _validate_description(description: Any) -> str:
-    if description is None:
-        return ""
-    if not isinstance(description, str):
-        raise CardValidationError("description must be a string.")
-    description = description.strip()
-    if len(description) > config.DESCRIPTION_MAX_LENGTH:
-        raise CardValidationError(
-            f"description must be at most {config.DESCRIPTION_MAX_LENGTH} characters."
-        )
-    return description
-
 
 def _validate_priority(priority: Any) -> Optional[str]:
     if priority in (None, ""):
         return None
     if priority not in config.PRIORITIES:
-        raise CardValidationError(f"priority must be one of: {', '.join(config.PRIORITIES)}.")
+        raise ValidationError(f"priority must be one of: {', '.join(config.PRIORITIES)}.")
     return priority
 
 
@@ -144,53 +104,16 @@ def _validate_category(conn: sqlite3.Connection, category: Any) -> Optional[str]
     if category in (None, ""):
         return None
     if not isinstance(category, str):
-        raise CardValidationError("category must be a string.")
+        raise ValidationError("category must be a string.")
     name = category.strip()
     if not name:
         return None
     row = conn.execute("SELECT name FROM categories WHERE name = ?", (name,)).fetchone()
     if row is None:
-        raise CardValidationError(
+        raise ValidationError(
             f"category {category!r} does not exist; create it first (e.g. POST /api/categories)."
         )
     return row["name"]
-
-
-def _validate_due_date(due_date: Any) -> Optional[str]:
-    if due_date in (None, ""):
-        return None
-    if not isinstance(due_date, str):
-        raise CardValidationError("due_date must be a YYYY-MM-DD date string.")
-    try:
-        return date.fromisoformat(due_date.strip()).isoformat()
-    except ValueError as exc:
-        raise CardValidationError("due_date must be a valid YYYY-MM-DD date.") from exc
-
-
-def _validate_start_date(start_date: Any) -> Optional[str]:
-    if start_date in (None, ""):
-        return None
-    if not isinstance(start_date, str):
-        raise CardValidationError("start_date must be a YYYY-MM-DD date string.")
-    try:
-        return date.fromisoformat(start_date.strip()).isoformat()
-    except ValueError as exc:
-        raise CardValidationError("start_date must be a valid YYYY-MM-DD date.") from exc
-
-
-def _validate_owner(conn: sqlite3.Connection, owner: Any) -> Optional[int]:
-    """Resolve the card's owner against the users table.
-
-    None/empty clears ownership; any other value must be an id of an
-    existing user (deactivated users may still own cards).
-    """
-    if owner in (None, ""):
-        return None
-    if isinstance(owner, bool) or not isinstance(owner, int):
-        raise CardValidationError("owner must be a user id (integer).")
-    if conn.execute("SELECT id FROM users WHERE id = ?", (owner,)).fetchone() is None:
-        raise CardValidationError(f"owner {owner} does not exist.")
-    return owner
 
 
 def _validate_epic(conn: sqlite3.Connection, epic: Any) -> Optional[int]:
@@ -198,16 +121,16 @@ def _validate_epic(conn: sqlite3.Connection, epic: Any) -> Optional[int]:
     if epic in (None, ""):
         return None
     if isinstance(epic, bool) or not isinstance(epic, int):
-        raise CardValidationError("epic must be an epic id (integer).")
+        raise ValidationError("epic must be an epic id (integer).")
     if conn.execute("SELECT id FROM epics WHERE id = ?", (epic,)).fetchone() is None:
-        raise CardValidationError(f"epic {epic} does not exist.")
+        raise ValidationError(f"epic {epic} does not exist.")
     return epic
 
 
 def _validate_status(status: Any) -> str:
     if not workflow.is_valid_status(status):
         valid = ", ".join(workflow.ordered_statuses())
-        raise CardValidationError(f"status must be one of: {valid}.")
+        raise ValidationError(f"status must be one of: {valid}.")
     return status
 
 
@@ -275,14 +198,14 @@ def create_card(
     owner: Optional[int] = None,
     epic: Optional[int] = None,
 ) -> dict:
-    clean_title = _validate_title(title)
-    clean_description = _validate_description(description)
+    clean_title = validate_title(title)
+    clean_description = validate_description(description)
     clean_status = _validate_status(status)
     clean_priority = _validate_priority(priority)
     clean_category = _validate_category(conn, category)
-    clean_start_date = _start_date_for(clean_status, _validate_start_date(start_date))
-    clean_due_date = _validate_due_date(due_date)
-    clean_owner = _validate_owner(conn, owner)
+    clean_start_date = _start_date_for(clean_status, validate_date(start_date, "start_date"))
+    clean_due_date = validate_date(due_date, "due_date")
+    clean_owner = validate_owner(conn, owner)
     clean_epic = _validate_epic(conn, epic)
     now = utcnow_iso()
 
@@ -331,9 +254,9 @@ def update_card(conn: sqlite3.Connection, card_id: int, payload: dict) -> Option
     if "title" not in payload:
         payload = {"title": card["title"], **payload}
 
-    new_title = _validate_title(payload["title"])
+    new_title = validate_title(payload["title"])
     new_description = (
-        _validate_description(payload["description"])
+        validate_description(payload["description"])
         if "description" in payload
         else card["description"]
     )
@@ -346,16 +269,16 @@ def update_card(conn: sqlite3.Connection, card_id: int, payload: dict) -> Option
         else card["category"]
     )
     new_start_date = (
-        _validate_start_date(payload["start_date"]) if "start_date" in payload else card["start_date"]
+        validate_date(payload["start_date"], "start_date") if "start_date" in payload else card["start_date"]
     )
     new_due_date = (
-        _validate_due_date(payload["due_date"]) if "due_date" in payload else card["due_date"]
+        validate_date(payload["due_date"], "due_date") if "due_date" in payload else card["due_date"]
     )
     new_status = (
         _validate_status(payload["status"]) if "status" in payload else None
     )
     new_owner = (
-        _validate_owner(conn, payload["owner"]) if "owner" in payload else card["owner_id"]
+        validate_owner(conn, payload["owner"]) if "owner" in payload else card["owner_id"]
     )
     new_epic = (
         _validate_epic(conn, payload["epic"]) if "epic" in payload else card["epic_id"]
@@ -412,7 +335,7 @@ def move_card(
     """
     clean_status = None if status is None else _validate_status(status)
     if isinstance(position, bool) or not isinstance(position, int) or position < 0:
-        raise CardValidationError("position must be a non-negative integer.")
+        raise ValidationError("position must be a non-negative integer.")
 
     try:
         _begin(conn)

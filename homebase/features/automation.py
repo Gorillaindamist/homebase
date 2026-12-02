@@ -30,11 +30,13 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from homebase import database
+from homebase.common.clock import utcnow_iso
+from homebase.common.errors import ValidationError
+from homebase.common.validation import validate_date, validate_description, validate_owner, validate_title
 from homebase.features import cards as card_repo
 from homebase.features import categories as category_repo
 from homebase.features import comments as comment_repo
 from homebase.features import workflow
-from homebase.features.cards import CardValidationError, utcnow_iso
 
 SEVERITIES = ("critical", "high", "medium", "low")
 # Card priority for each severity (cards only have low/medium/high).
@@ -58,16 +60,16 @@ DEFAULT_CATEGORY_COLOR = "red"
 
 def _text(value: Any, field: str, max_length: int) -> str:
     if not isinstance(value, str) or not value.strip():
-        raise CardValidationError(f"{field} is required and must be a non-empty string.")
+        raise ValidationError(f"{field} is required and must be a non-empty string.")
     value = value.strip()
     if len(value) > max_length:
-        raise CardValidationError(f"{field} must be at most {max_length} characters.")
+        raise ValidationError(f"{field} must be at most {max_length} characters.")
     return value
 
 
 def _severity(value: Any, where: str) -> str:
     if not isinstance(value, str) or value.strip().lower() not in SEVERITIES:
-        raise CardValidationError(f"{where}.severity must be one of: {', '.join(SEVERITIES)}.")
+        raise ValidationError(f"{where}.severity must be one of: {', '.join(SEVERITIES)}.")
     return value.strip().lower()
 
 
@@ -80,7 +82,7 @@ def _owner_id(conn: sqlite3.Connection, owner: Any) -> Optional[int]:
             "SELECT id FROM users WHERE username = ? AND active = 1", (owner.strip(),)
         ).fetchone()
         if row is None:
-            raise CardValidationError(f"owner {owner!r} is not an active user.")
+            raise ValidationError(f"owner {owner!r} is not an active user.")
         return row["id"]
     if isinstance(owner, str):
         owner = int(owner)
@@ -93,28 +95,28 @@ def validate_report(conn: sqlite3.Connection, data: dict) -> dict:
     source = _text(data.get("source"), "source", SOURCE_MAX_LENGTH)
     findings = data.get("findings")
     if not isinstance(findings, list):
-        raise CardValidationError("findings must be a list (it may be empty).")
+        raise ValidationError("findings must be a list (it may be empty).")
     if len(findings) > FINDINGS_MAX:
-        raise CardValidationError(f"a report may hold at most {FINDINGS_MAX} findings.")
+        raise ValidationError(f"a report may hold at most {FINDINGS_MAX} findings.")
     complete = data.get("complete", True)
     if not isinstance(complete, bool):
-        raise CardValidationError("complete must be true or false.")
+        raise ValidationError("complete must be true or false.")
     remind = data.get("remind_after_days", REMIND_AFTER_DAYS_DEFAULT)
     if remind is not None and (isinstance(remind, bool) or not isinstance(remind, int) or remind < 1):
-        raise CardValidationError("remind_after_days must be a positive integer, or null for no reminders.")
+        raise ValidationError("remind_after_days must be a positive integer, or null for no reminders.")
 
     clean, seen = [], set()
     for index, finding in enumerate(findings):
         where = f"findings[{index}]"
         if not isinstance(finding, dict):
-            raise CardValidationError(f"{where} must be an object.")
+            raise ValidationError(f"{where} must be an object.")
         fingerprint = _text(finding.get("fingerprint"), f"{where}.fingerprint", FINGERPRINT_MAX_LENGTH)
         if fingerprint in seen:
-            raise CardValidationError(f"{where}.fingerprint {fingerprint!r} appears twice in this report.")
+            raise ValidationError(f"{where}.fingerprint {fingerprint!r} appears twice in this report.")
         seen.add(fingerprint)
-        title = card_repo._validate_title(finding.get("title"))
-        description = card_repo._validate_description(finding.get("description"))
-        due_date = card_repo._validate_due_date(finding.get("due_date"))
+        title = validate_title(finding.get("title"))
+        description = validate_description(finding.get("description"))
+        due_date = validate_date(finding.get("due_date"), "due_date")
         clean.append({
             "fingerprint": fingerprint,
             "title": title,
@@ -124,7 +126,7 @@ def validate_report(conn: sqlite3.Connection, data: dict) -> dict:
         })
 
     owner = _owner_id(conn, data.get("owner"))
-    card_repo._validate_owner(conn, owner)
+    validate_owner(conn, owner)
     category = card_repo._validate_category(conn, data.get("category"))
     return {"source": source, "findings": clean, "complete": complete,
             "remind_after_days": remind, "owner": owner, "category": category}
@@ -188,7 +190,7 @@ def _apply(conn: sqlite3.Connection, report: dict, actor_id: int, now: datetime)
     result = {key: [] for key in ("created", "updated", "reopened", "reminded",
                                   "unchanged", "missing", "suppressed")}
     first_column = workflow.ordered_statuses()[0]
-    done_column = workflow.ordered_statuses()[-1]
+    done_column = workflow.done_status()
 
     for finding in report["findings"]:
         row = existing.get(finding["fingerprint"])

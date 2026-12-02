@@ -9,7 +9,7 @@ import pytest
 from homebase import config, database
 from homebase.app import create_app
 from homebase.features import activity
-from homebase.features.auth import create_api_key
+from homebase.features.api_keys import create_api_key
 from homebase.system import updates
 
 PASSWORD = 'password-12345'

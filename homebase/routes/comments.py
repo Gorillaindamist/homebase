@@ -5,10 +5,11 @@ import sqlite3
 
 from flask import Blueprint, abort, current_app, g, jsonify, request
 
+from homebase.common.errors import ValidationError
+from homebase.common.requests import json_object
 from homebase.features import activity
 from homebase.features import cards as card_repo
 from homebase.features import comments as comment_repo
-from homebase.features.cards import CardValidationError
 from homebase.system import certificates
 
 logger = logging.getLogger("homebase")
@@ -17,13 +18,6 @@ bp = Blueprint("comments", __name__)
 
 NOTIFICATIONS_DEFAULT = 20
 NOTIFICATIONS_MAX = 100
-
-
-def _json_object() -> dict:
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict):
-        raise CardValidationError("Request body must be a JSON object.")
-    return data
 
 
 def _card_or_404(card_id: int) -> dict:
@@ -43,7 +37,7 @@ def list_comments(card_id: int):
 def add_comment(card_id: int):
     """Comment on a card ({"body": "..."}); @username mentions notify that user."""
     card = _card_or_404(card_id)
-    data = _json_object()
+    data = json_object()
     comment, mentioned = comment_repo.create_comment(g.conn, card, g.user["id"], data.get("body"))
     activity.record("comment.create", card_id=card_id, title=card["title"],
                     comment_id=comment["id"], mentions=mentioned)
@@ -105,6 +99,6 @@ def mark_notifications_read():
     """Mark notifications read: {"ids": [...]} or {} for all of yours."""
     data = request.get_json(silent=True) or {}
     if not isinstance(data, dict):
-        raise CardValidationError("Request body must be a JSON object.")
+        raise ValidationError("Request body must be a JSON object.")
     marked = comment_repo.mark_read(g.conn, g.user["id"], data.get("ids"))
     return jsonify(marked=marked)

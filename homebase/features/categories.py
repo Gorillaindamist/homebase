@@ -6,15 +6,15 @@ in their own table, so the list persists across restarts. Cards reference
 a category by its stored name; renaming and deleting a category keeps the
 cards in sync inside the same transaction.
 
-All SQL for categories lives here, mirroring cards.py, so migrating from
-SQLite to PostgreSQL later means rewriting only this module and cards.py.
+All SQL for categories lives here, like cards.py.
 """
 
 import sqlite3
 from typing import Any, Optional
 
 from homebase import config, database
-from homebase.features.cards import CardValidationError, utcnow_iso
+from homebase.common.clock import utcnow_iso
+from homebase.common.errors import ValidationError
 
 
 def list_categories(conn: sqlite3.Connection) -> list[dict]:
@@ -40,10 +40,10 @@ def get_category(conn: sqlite3.Connection, category_id: int) -> Optional[dict]:
 
 def _validate_name(name: Any) -> str:
     if not isinstance(name, str) or not name.strip():
-        raise CardValidationError("name is required and must be a non-empty string.")
+        raise ValidationError("name is required and must be a non-empty string.")
     name = name.strip()
     if len(name) > config.CATEGORY_MAX_LENGTH:
-        raise CardValidationError(
+        raise ValidationError(
             f"name must be at most {config.CATEGORY_MAX_LENGTH} characters."
         )
     return name
@@ -51,7 +51,7 @@ def _validate_name(name: Any) -> str:
 
 def _validate_color(color: Any) -> str:
     if color not in config.CATEGORY_COLORS:
-        raise CardValidationError(
+        raise ValidationError(
             "color must be one of: " + ", ".join(config.CATEGORY_COLORS) + "."
         )
     return color
@@ -84,7 +84,7 @@ def create_category(conn: sqlite3.Connection, name: Any, color: Any = None) -> d
     clean_color = _least_used_color(conn) if color is None else _validate_color(color)
     existing = _find_by_name(conn, clean_name)
     if existing is not None:
-        raise CardValidationError(f"A category named {existing!r} already exists.")
+        raise ValidationError(f"A category named {existing!r} already exists.")
     try:
         with database.transaction(conn):
             cursor = conn.execute(
@@ -95,7 +95,7 @@ def create_category(conn: sqlite3.Connection, name: Any, color: Any = None) -> d
         # Lost a race: another request created this name between the check
         # above and the insert (the UNIQUE constraint caught it). Report it
         # as a validation error (400), not a server error (500).
-        raise CardValidationError(
+        raise ValidationError(
             f"A category named {clean_name!r} already exists."
         ) from None
     return get_category(conn, cursor.lastrowid)
@@ -109,7 +109,7 @@ def update_category(
 ) -> Optional[dict]:
     """Rename and/or recolor a category. A rename moves every card that used the old name."""
     if name is _UNSET and color is _UNSET:
-        raise CardValidationError("Provide name and/or color.")
+        raise ValidationError("Provide name and/or color.")
     clean_name = None if name is _UNSET else _validate_name(name)
     clean_color = None if color is _UNSET else _validate_color(color)
     category = get_category(conn, category_id)
@@ -119,7 +119,7 @@ def update_category(
         clean_name = category["name"]
     existing = _find_by_name(conn, clean_name)
     if existing is not None and existing != category["name"]:
-        raise CardValidationError(f"A category named {existing!r} already exists.")
+        raise ValidationError(f"A category named {existing!r} already exists.")
     try:
         conn.execute("UPDATE categories SET name = ?, color = ? WHERE id = ?",
                      (clean_name, clean_color or category["color"], category_id))

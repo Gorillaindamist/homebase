@@ -37,10 +37,14 @@ The browser always gets fresh CSS and JS (`Cache-Control: no-store`).
 | `homebase/app.py` | Application factory |
 | `homebase/config.py` | Settings from environment variables and `.env` |
 | `homebase/database.py` | SQLite schema and automatic migrations |
-| `homebase/features/` | Rules and SQL of each feature: cards, epics, comments and so on (`auth.py` also has the CLI commands: `create-admin`, API keys) |
+| `homebase/cli.py` | Commands: `create-admin`, API keys |
+| `homebase/common/` | Helpers the rest shares: errors, times, field checks, reading JSON |
+| `homebase/features/` | Rules and SQL of each feature: cards, epics, comments, sign-in and so on |
 | `homebase/routes/` | HTTP endpoints (Flask blueprints) |
 | `homebase/system/` | Container start and health check (`serve.py`), HTTPS, restarts, updates, Server Status |
-| `homebase/static/`, `homebase/templates/` | Frontend: plain HTML, CSS and JavaScript |
+| `homebase/templates/` | The two HTML pages. They list the CSS and JavaScript files, and the order matters |
+| `homebase/static/js/` | `core/` (API client, startup, bell), `views/` (the tabs), `dialogs/` (the pop-ups) |
+| `homebase/static/css/` | Styles by area |
 | `app.py` | Starts the app, and keeps `flask --app app:create_app` working |
 | `tests/app/`, `tests/scripts/` | pytest suite |
 | `docker/`, `docker-compose.yml`, `docker-compose.updates.yml` | Container image and compose setup |

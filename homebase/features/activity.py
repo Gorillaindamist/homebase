@@ -27,7 +27,7 @@ from pathlib import Path
 from flask import current_app, g
 
 from homebase import config
-from homebase.features.cards import utcnow_iso
+from homebase.common.clock import utcnow_iso
 
 logger = logging.getLogger("homebase")
 

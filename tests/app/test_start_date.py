@@ -7,7 +7,7 @@ import pytest
 from homebase import config, database
 from homebase.app import create_app
 from homebase.features import cards
-from homebase.features.auth import create_api_key
+from homebase.features.api_keys import create_api_key
 
 
 @pytest.fixture

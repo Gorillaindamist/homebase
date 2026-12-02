@@ -2,25 +2,19 @@
 
 import logging
 
-from flask import Blueprint, abort, g, jsonify, request
+from flask import Blueprint, abort, g, jsonify
 
+from homebase.common.errors import ValidationError
+from homebase.common.requests import json_object
 from homebase.features import activity, workflow
 from homebase.features import cards as card_repo
 from homebase.features import comments as comment_repo
 from homebase.features.auth import admin_required
-from homebase.features.cards import CardValidationError
 from homebase.routes.archive import run_auto_archive
 
 logger = logging.getLogger("homebase")
 
 bp = Blueprint("cards", __name__)
-
-
-def _json_object() -> dict:
-    data = request.get_json(silent=True)
-    if not isinstance(data, dict):
-        raise CardValidationError("Request body must be a JSON object.")
-    return data
 
 
 def _notify_changes(before: dict, after: dict) -> None:
@@ -55,7 +49,7 @@ def list_cards():
 
 @bp.post("/cards")
 def create_card():
-    data = _json_object()
+    data = json_object()
     card = card_repo.create_card(
         g.conn,
         title=data.get("title"),
@@ -88,7 +82,7 @@ def get_card(card_id: int):
 
 @bp.put("/cards/<int:card_id>")
 def update_card(card_id: int):
-    data = _json_object()
+    data = json_object()
     before = card_repo.get_card(g.conn, card_id)
     card = card_repo.update_card(g.conn, card_id, data)
     if card is None:
@@ -104,9 +98,9 @@ def update_card(card_id: int):
 @bp.patch("/cards/<int:card_id>")
 def move_card(card_id: int):
     """Move/reorder a card (drag-and-drop): body is {status?, position?}."""
-    data = _json_object()
+    data = json_object()
     if not data:
-        raise CardValidationError("Request body must include status and/or position.")
+        raise ValidationError("Request body must include status and/or position.")
     before = card_repo.get_card(g.conn, card_id)
     card = card_repo.move_card(g.conn, card_id, data.get("status"), data.get("position", 0))
     if card is None:
@@ -211,10 +205,10 @@ def revert_card(card_id: int):
     changed again since are skipped and listed, so a later edit is never
     silently overwritten.
     """
-    data = _json_object()
+    data = json_object()
     changes = data.get("changes")
     if not isinstance(changes, dict) or not changes:
-        raise CardValidationError("changes must be the activity entry's {field: [old, new]} object.")
+        raise ValidationError("changes must be the activity entry's {field: [old, new]} object.")
     card = card_repo.get_card(g.conn, card_id)
     if card is None:
         abort(404, description="Card not found (it may be in the trash; restore it first).")
@@ -223,7 +217,7 @@ def revert_card(card_id: int):
         if field not in _REVERTIBLE:
             continue
         if not isinstance(pair, list) or len(pair) != 2:
-            raise CardValidationError(f"changes.{field} must be [old, new].")
+            raise ValidationError(f"changes.{field} must be [old, new].")
         old_value, new_value = pair
         if card.get(field) == new_value:
             payload[_REVERTIBLE[field]] = old_value
