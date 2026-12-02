@@ -69,9 +69,8 @@ volume.
 DEPLOY_DIR=/opt/kanban        # example; or /srv/kanban, ~/kanban, ...
 ```
 
-> The test deployment uses `/srv/ai-workspace/projects/kanban-docker`, giving
-> project `kanban-docker`, container `kanbanapp`, and volume
-> `kanban-docker_kanban-data`.
+> For example, `/opt/kanban` gives project `kanban`, container `kanbanapp`,
+> and volume `kanban_kanban-data`.
 
 ---
 
@@ -283,7 +282,7 @@ ls -l backups/
 Schedule it nightly with cron (`crontab -e` as the deploy user):
 
 ```cron
-15 3 * * * /srv/ai-workspace/projects/kanban-docker/backup.sh >> /srv/ai-workspace/projects/kanban-docker/backups/backup.log 2>&1
+15 3 * * * /opt/kanban/backup.sh >> /opt/kanban/backups/backup.log 2>&1
 ```
 
 ### Restore the data

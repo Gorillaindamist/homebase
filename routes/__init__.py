@@ -1,1 +1,1 @@
-"""HTTP API blueprints for the kanban application."""
+"""HTTP API blueprints for the Homebase application."""

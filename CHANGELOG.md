@@ -6,7 +6,7 @@ Newest first. Dates are when the work was done.
 
 | Area | Change |
 |---|---|
-| Name | The project is now **Homebase**. The page title and header say so; Docker names (`kanbanapp`, `kanban-data`) are unchanged so existing data volumes keep working. |
+| Name | The project is now **Homebase**. The page title, header, docs, scripts and messages say so. "Kanban" stays as the name of the board view, and the Docker names (`kanbanapp`, `kanban-data`), `KANBAN_*` variables and file paths are unchanged so existing data, volumes and keys keep working. |
 | Repo | Moved into its own repository, with its history. Docs moved to `docs/`, with a new README, CONTRIBUTING and this changelog. |
 | Requirements | `pytest` moved to `requirements-dev.txt`, so the Docker image no longer installs it. |
 | CI | GitHub Actions runs the test suite on every push and pull request. |
