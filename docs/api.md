@@ -317,7 +317,8 @@ What happens to each finding:
 
 The response lists card ids under `created`, `updated`, `reopened`, `reminded`,
 `unchanged`, `missing` and `suppressed`. The whole report is validated first; a
-`400` means nothing was changed.
+`400` means nothing was changed. A report is applied completely or not at all, so
+after any error it's safe to send it again.
 
 Cards from findings carry extra fields: `automation_source`,
 `automation_fingerprint`, `automation_severity`, `automation_first_seen`,

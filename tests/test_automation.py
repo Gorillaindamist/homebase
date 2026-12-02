@@ -1,6 +1,7 @@
 """Automated findings: one card per issue across repeated scans, the review inbox,
 reminders, reopen and dismiss."""
 import json
+import threading
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -293,3 +294,88 @@ def test_report_category_overrides_the_default(ctx):
     client.post('/api/categories', json={'name': 'HomeLab'}, headers=bearer(admin))
     card_id = report(client, ai, [finding()], category='HomeLab')['created'][0]
     assert card(client, admin, card_id)['category'] == 'HomeLab'
+
+
+# --- One transaction per report -------------------------------------------------
+
+def board_rows(app):
+    """(cards, findings, notifications) in the database."""
+    conn = database.connect(app.config['DATABASE_PATH'])
+    try:
+        return tuple(conn.execute(f'SELECT COUNT(*) FROM {table}').fetchone()[0]
+                     for table in ('cards', 'automation_findings', 'notifications'))
+    finally:
+        conn.close()
+
+
+def test_simultaneous_reports_create_one_card_per_finding(app, ctx):
+    _, _, key = ctx
+    rounds, per_report = 5, 10
+    for number in range(rounds):
+        findings = [finding(f'round{number}:{n}') for n in range(per_report)]
+        barrier, responses = threading.Barrier(2), []
+
+        def send():
+            client = app.test_client(use_cookies=False)
+            barrier.wait(timeout=30)
+            responses.append(client.post('/api/automation/report', headers=bearer(key), json={
+                'source': 'ansible', 'owner': 'admin', 'complete': False, 'findings': findings}))
+
+        threads = [threading.Thread(target=send) for _ in range(2)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join(timeout=60)
+
+        assert [r.status_code for r in responses] == [200, 200]
+        # One report created every card; the other found them all there.
+        assert sorted(len(r.json['created']) for r in responses) == [0, per_report]
+        assert sorted(len(r.json['unchanged']) for r in responses) == [0, per_report]
+        assert board_rows(app)[:2] == ((number + 1) * per_report,) * 2
+
+
+def test_report_that_fails_midway_changes_nothing(app, ctx, monkeypatch):
+    client, _, key = ctx
+    existing = report(client, key, [finding('old', severity='low')])['created'][0]
+    before = board_rows(app)
+    notify, calls = automation.comment_repo.notify, []
+
+    def failing_notify(*args, **kwargs):
+        calls.append(args)
+        if len(calls) == 2:
+            raise RuntimeError('stopped')
+        return notify(*args, **kwargs)
+
+    # "old" changes and gets a comment, "a" is created, then "b" fails.
+    findings = [finding('old', severity='critical'), finding('a'), finding('b')]
+    app.config['PROPAGATE_EXCEPTIONS'] = False
+    with monkeypatch.context() as patch:
+        patch.setattr(automation.comment_repo, 'notify', failing_notify)
+        response = client.post('/api/automation/report', headers=bearer(key),
+                               json={'source': 'ansible', 'owner': 'admin', 'findings': findings})
+    assert response.status_code == 500 and len(calls) == 2
+    assert board_rows(app) == before
+    assert card(client, key, existing)['priority'] == 'low'
+    assert comments(client, key, existing) == []
+
+    # Sending it again applies all of it, with no duplicates.
+    result = report(client, key, findings)
+    assert len(result['created']) == 2 and result['updated'] == [existing]
+    assert board_rows(app)[:2] == (3, 3)
+
+
+def test_report_commits_once(app, ctx):
+    client, _, key = ctx
+    report(client, key, [finding('changed', severity='low'), finding('missing')])
+    conn = database.connect(app.config['DATABASE_PATH'])
+    try:
+        actor = conn.execute("SELECT id FROM users WHERE username = 'local-ai'").fetchone()['id']
+        clean = automation.validate_report(conn, {'source': 'ansible', 'owner': 'admin', 'findings': [
+            finding('changed'), finding('new-1'), finding('new-2')]})
+        statements = []
+        conn.set_trace_callback(statements.append)
+        result = automation.apply_report(conn, clean, actor)
+    finally:
+        conn.close()
+    assert result['created'] and result['updated'] and result['missing']
+    assert [s for s in statements if s.startswith('COMMIT')] == ['COMMIT']
