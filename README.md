@@ -38,11 +38,25 @@ step.
 
 ## Quick start with Docker
 
-You need Docker with the Compose plugin.
+You need Linux, Docker with the Compose plugin, and git.
 
 ```bash
 git clone https://github.com/Gorillaindamist/homebase.git
 cd homebase
+./setup.sh
+```
+
+It asks a few questions (time zone, HTTPS, **Update now**, your admin account),
+does the rest, and prints the address to open. Press Enter to accept a suggestion.
+
+- **Run it without `sudo`**, signed in as yourself. It asks before using `sudo` for
+  the few things that need it.
+- **Run it again** any time to change those settings. Your data stays.
+
+<details>
+<summary>Set it up by hand instead</summary>
+
+```bash
 cp .env.example .env
 python3 -c 'import secrets; print(secrets.token_urlsafe(48))'
 # Paste that output into .env as the SECRET_KEY value.
@@ -56,22 +70,24 @@ Once `docker compose ps` says `healthy`, open `http://<serverip>:8080` (or
 `http://localhost:8080` on the server itself) and sign in as `admin`.
 `hostname -I` on the server shows its IP.
 
+</details>
+
 Your data lives in a Docker volume, so rebuilding or updating the container
 keeps it.
 
-This serves plain HTTP. To encrypt it, see the next section.
+Without HTTPS, traffic isn't encrypted. To turn it on, see the next section.
 
 ## Turn on HTTPS (optional)
 
-It's free and needs no domain, proxy or extra software. Add two lines to `.env`,
-with the addresses people use to open the board (no `https://`, no port):
+It's free and needs no domain, proxy or extra software. Run `./setup.sh` and answer
+yes to HTTPS. Or add two lines to `.env` yourself, with the addresses people use to open the board (no `https://`, no port):
 
 ```bash
 HTTPS_PORT=9443
 HTTPS_HOSTS=192.168.1.50,homebase.local
 ```
 
-Run `docker compose up -d` and open `https://<serverip>:9443`.
+then run `docker compose up -d`. Open `https://<serverip>:9443`.
 
 > **Before you turn it on:**
 > - **Your browser shows a warning the first time.** The certificate comes from

@@ -42,7 +42,7 @@ The browser always gets fresh CSS and JS (`Cache-Control: no-store`).
 | `static/`, `templates/` | Frontend: plain HTML, CSS and JavaScript |
 | `tests/` | pytest suite |
 | `docker/`, `docker-compose.yml`, `docker-compose.updates.yml` | Container image and compose setup |
-| `backup.sh`, `deploy-verify.sh`, `update.sh`, `install-updater.sh` | Operations scripts |
+| `setup.sh`, `backup.sh`, `deploy-verify.sh`, `update.sh`, `install-updater.sh` | Operations scripts |
 | `scanners/` | Optional example: send scan findings to the Automation tab |
 
 The guidelines below were written for whoever (human or AI) builds features

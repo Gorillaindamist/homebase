@@ -49,8 +49,11 @@ Newest first. Dates are when the work was done.
 | Docs | [docs/self-hosting.md](docs/self-hosting.md) covers following `main` with `update.sh` as well as a fixed version. [docs/design.md](docs/design.md) lists every tab and notification. |
 | HTTPS | Optional HTTPS with no proxy: `HTTPS_PORT=9443` and `HTTPS_HOSTS` in `.env` make Homebase serve HTTPS on that port (instead of HTTP on 8080) and create its own self-signed certificate, or use yours. In Server Status, admins download the certificate for AIs and scripts, and can install their own: from a signing request for their CA, or with its key. The bell reminds admins before a certificate expires. Off by default. See [Turn on HTTPS](docs/deployment.md#turn-on-https-optional). |
 | Ports | The port line in `docker-compose.yml` changed. If you edited it, run `git checkout docker-compose.yml` before updating, then put your port back. Nothing changes for other plain-HTTP installs. |
+| Setup | `./setup.sh` sets up Homebase with Docker by asking a few questions, including HTTPS and **Update now**. Run it again to change settings; data, `SECRET_KEY` and other settings are kept. |
+| Setup | `install-updater.sh` stops with an explanation, before changing anything, when run with `sudo`, when files belong to another user, or when the background helper can't use Docker. |
+| Setup | `.env.example` no longer sets `PORT` and `HOST`, which do nothing in Docker. The app logs a warning if `PORT` is changed there. |
 
-Tests: 223 passing. See [docs/testing.md](docs/testing.md).
+Tests: 237 passing. See [docs/testing.md](docs/testing.md).
 
 ## 2026-11-30: activity log and API key reset
 

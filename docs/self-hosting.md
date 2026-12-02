@@ -119,7 +119,10 @@ cd /srv/homebase
 git checkout v1.1            # fixed version only; skip it to follow main
 ```
 
-**Create `.env`.** It isn't in git, and the app refuses to start without
+**If you follow `main`,** run `./setup.sh` now: it does the rest of this step, and can
+set up HTTPS and **Update now** too. Then go on with step 4.
+
+**Create `.env`** by hand otherwise. It isn't in git, and the app refuses to start without
 a real `SECRET_KEY`:
 
 ```bash

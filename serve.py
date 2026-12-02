@@ -4,6 +4,7 @@
     python serve.py --check   the container's health check
 """
 
+import logging
 import os
 import ssl
 import sys
@@ -41,6 +42,9 @@ def main() -> None:
         check()
         return
     app._configure_logging(config.DEBUG)
+    if config.PORT not in (8080, config.HTTPS_PORT) and not config.HTTPS:
+        logging.getLogger("homebase").warning(
+            "PORT=%s does nothing in Docker. For HTTPS, set HTTPS_PORT instead.", config.PORT)
     try:
         command = gunicorn_command()
     except certificates.CertificateError as error:
