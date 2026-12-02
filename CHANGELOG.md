@@ -45,6 +45,8 @@ Newest first. Dates are when the work was done.
 | Docs | Checked against the code: `hb_` keys in examples, every setting and endpoint listed, git-clone installs. |
 | Docs | [docs/self-hosting.md](docs/self-hosting.md), a runbook for a long-running server. |
 | API keys (breaking) | API keys never have administrator rights, even on an administrator's account. Before, making an account an admin also gave its key admin access. Scripts that used an admin's key for admin actions now get 403. |
+| Fix (docs) | The restore steps in [docs/deployment.md](docs/deployment.md#restore-the-data) could fail with "Permission denied" after already removing the write-ahead log. They now run as root in the container and replace the database only after the copy succeeded. |
+| Docs | [docs/self-hosting.md](docs/self-hosting.md) covers following `main` with `update.sh` as well as a fixed version. [docs/design.md](docs/design.md) lists every tab and notification. |
 
 Tests: 196 passing. See [docs/testing.md](docs/testing.md).
 

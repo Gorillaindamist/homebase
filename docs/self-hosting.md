@@ -1,7 +1,7 @@
 # Self-hosting Homebase
 
 How to run Homebase as a long-running service on a server in your home: an
-internal, LAN-only service in Docker, deployed from a fixed version in git.
+internal, LAN-only service in Docker, deployed from git.
 This setup serves plain HTTP; see
 [Phase 2: HTTPS](#phase-2-https-with-the-private-ca) for what changes when you
 add TLS.
@@ -32,8 +32,8 @@ variables, restore, admin password recovery). After a deploy, run the checks in
   container never touches it.
 - **AIs never log in to the server.** They reach the board only through the
   REST API, each with its own regular-user API key.
-- **Releases are git tags.** The server always runs a tag, never a branch
-  or a working copy.
+- **The server runs a fixed version** (a git tag), or follows `main` with
+  `update.sh`. Pick one in step 1.
 
 | Setting | Production value |
 |---|---|
@@ -46,8 +46,12 @@ variables, restore, admin password recovery). After a deploy, run the checks in
 
 ## 1. Pick a version
 
-Run a fixed version, not whatever `main` happens to be that day. Use a release
-tag if there is one (`git tag --list`), or a specific commit. If you change
+**Follow `main`** if you want `./update.sh` or **Update now** to do the updates.
+Skip the `git checkout v1.1` in step 3, and update with `./update.sh` in step 8.
+
+**Or run a fixed version**, so nothing changes until you choose it. Use a release
+tag if there is one (`git tag --list`; this repo has none yet), or a specific
+commit. If you change
 the code yourself, run the tests first (`.venv/bin/python -m pytest -q`), try
 the change on a test copy, then tag it in your fork:
 
@@ -113,7 +117,7 @@ This applies to containers created afterwards, so do it before step 3.
 sudo mkdir -p /srv/homebase && sudo chown deploy: /srv/homebase
 git clone https://github.com/Gorillaindamist/homebase.git /srv/homebase
 cd /srv/homebase
-git checkout v1.1
+git checkout v1.1            # fixed version only; skip it to follow main
 ```
 
 **Create `.env`.** It isn't in git, and the app refuses to start without
@@ -275,6 +279,13 @@ using a snapshot from this server.
 
 ## 8. Updating
 
+**Following `main`:** run `./update.sh`. It backs up, builds, checks health and
+rolls back the code if the new version doesn't start
+([details](deployment.md#update-with-updatesh)). Then repeat the checks in
+step 6.
+
+**On a fixed version:**
+
 ```bash
 cd /srv/homebase
 ./backup.sh                                   # always, before an update
@@ -287,10 +298,10 @@ docker compose ps                             # wait for "healthy"
 Then repeat the checks in step 6. Schema changes are migrated automatically
 on startup.
 
-`update.sh` (see [deployment.md](deployment.md#update-with-updatesh)) follows
-`main`, so it refuses to run on a server pinned to a release tag like this one.
+`update.sh` refuses to run on a fixed version. To start following `main`, run
+`git switch main` first.
 
-**Rolling back:**
+**Rolling back** (fixed version):
 
 ```bash
 cd /srv/homebase
@@ -323,7 +334,7 @@ against a newer schema, but don't rely on it.
 
 Before the first real use:
 
-- [ ] The server runs a **tag**, and `git status` in `/srv/homebase` is clean.
+- [ ] The server runs a **tag** or `main`, and `git status` in `/srv/homebase` is clean.
 - [ ] `.env` is mode `600` with a fresh `SECRET_KEY` (not a test copy's), and
       that key is in your password manager.
 - [ ] The admin password is in your password manager, not in a file on the server.

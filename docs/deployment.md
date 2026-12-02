@@ -374,17 +374,22 @@ with the app stopped:
 cd "$DEPLOY_DIR"
 docker compose down
 IMG=$(docker compose config --images homebase)
-VOL=$(docker volume ls -q | grep homebase-data)
-docker run --rm \
+docker volume ls -q | grep homebase-data     # should list one volume
+VOL=homebase_homebase-data                   # set it to that name
+docker run --rm --user 0 \
   -v "$VOL":/data \
   -v "$PWD/backups":/backup:ro \
   --entrypoint sh "$IMG" -c \
-  'rm -f /data/homebase.db-wal /data/homebase.db-shm && cp /backup/homebase-auto-<TS>.db /data/homebase.db'
+  'cp /backup/homebase-auto-<TS>.db /data/restore.tmp && chown appuser:appuser /data/restore.tmp &&
+   rm -f /data/homebase.db-wal /data/homebase.db-shm && mv /data/restore.tmp /data/homebase.db'
 docker compose up -d
 ```
 
 Removing `homebase.db-wal` and `homebase.db-shm` matters: left in place, SQLite
-would replay the old WAL file on top of the restored database.
+would replay the old WAL file on top of the restored database. `--user 0` is
+needed because backups are readable only by the user who made them; the
+`chown` gives the restored file back to the app. If the copy fails, the current
+database is left as it was.
 
 ### Reset the admin password (lost access)
 
