@@ -1,12 +1,17 @@
 """Server status API (mounted at /api by app.py). Administrators only."""
 
-from flask import Blueprint, current_app, g, jsonify
+from urllib.parse import urlsplit
 
+from flask import Blueprint, Response, abort, current_app, g, jsonify, request
+
+import activity
+import certificates
 import config
 import restart
 import status
 import updates
 from auth import admin_required
+from cards import CardValidationError
 
 bp = Blueprint("status", __name__)
 
@@ -15,11 +20,74 @@ bp = Blueprint("status", __name__)
 @admin_required
 def show_status():
     updates.current()   # logs the outcome of an update nobody watched
+    certificate = current_app.config["HTTPS_CERTIFICATE"]
     return jsonify(
         **status.collect(g.conn, current_app.config["DATABASE_PATH"]),
         commit=current_app.config["INSTALLED_COMMIT"],
         can_restart=restart.supported(),
+        https=certificate and certificates.describe(config.HTTPS_DIR, certificate),
     )
+
+
+def _running_certificate() -> dict:
+    """What is being served. 404 on plain HTTP, so a key is never sent unencrypted."""
+    certificate = current_app.config["HTTPS_CERTIFICATE"]
+    if certificate is None:
+        abort(404, description="Homebase isn’t serving HTTPS. Set HTTPS_PORT in .env first.")
+    return certificate
+
+
+@bp.get("/status/certificate")
+@admin_required
+def download_certificate():
+    """What AIs and scripts should trust (public certificates; never a key)."""
+    certificate = _running_certificate()
+    if not certificate["trust"]:
+        abort(404, description="Add your CA’s certificate first, or give AIs the one you already have.")
+    name = "homebase-ca.crt" if certificate["own"] else "homebase.crt"
+    return Response(certificate["trust"], mimetype="application/x-pem-file",
+                    headers={"Content-Disposition": f"attachment; filename={name}"})
+
+
+@bp.post("/status/certificate/request")
+@admin_required
+def certificate_request():
+    """A signing request for the owner's CA; its key stays on the server."""
+    _running_certificate()
+    try:
+        csr = certificates.signing_request(config.HTTPS_DIR, config.HTTPS_HOSTS)
+    except certificates.CertificateError as error:
+        raise CardValidationError(str(error)) from None
+    activity.record("https.request")
+    return jsonify(csr=csr)
+
+
+@bp.put("/status/certificate")
+@admin_required
+def install_certificate():
+    """Check and keep the owner's certificate. It is used after a restart."""
+    _running_certificate()
+    data = request.get_json(silent=True)
+    fields = ("certificate", "key", "ca")
+    if not isinstance(data, dict) or not all(isinstance(data.get(f, ""), str) for f in fields):
+        raise CardValidationError("certificate, key and ca must be text.")
+    try:
+        installed = certificates.install(config.HTTPS_DIR, urlsplit("//" + request.host).hostname or "",
+                                         *(data.get(field, "") for field in fields))
+    except certificates.CertificateError as error:
+        raise CardValidationError(str(error)) from None
+    activity.record("https.install", name=installed["fingerprint"])
+    return jsonify(certificates.describe(config.HTTPS_DIR, _running_certificate()))
+
+
+@bp.delete("/status/certificate")
+@admin_required
+def remove_certificate():
+    """Back to the self-signed certificate after a restart."""
+    _running_certificate()
+    if certificates.remove_own(config.HTTPS_DIR):
+        activity.record("https.remove")
+    return jsonify(certificates.describe(config.HTTPS_DIR, _running_certificate()))
 
 
 @bp.post("/status/check-update")

@@ -1,11 +1,17 @@
 """Comment and notification API endpoints (mounted at /api by app.py)."""
 
-from flask import Blueprint, abort, g, jsonify, request
+import logging
+import sqlite3
+
+from flask import Blueprint, abort, current_app, g, jsonify, request
 
 import activity
 import cards as card_repo
+import certificates
 import comments as comment_repo
 from cards import CardValidationError
+
+logger = logging.getLogger("homebase")
 
 bp = Blueprint("comments", __name__)
 
@@ -61,6 +67,27 @@ def delete_comment(comment_id: int):
     return "", 204
 
 
+def _remind_of_certificate_expiry() -> None:
+    """Admins get a bell notification 30 and 7 days before, and once expired.
+
+    Done when their bell asks for news, so it needs no background job. API keys
+    never count as administrators, so AIs don't get it.
+    """
+    running = current_app.config["HTTPS_CERTIFICATE"]
+    if running is None or g.user["role"] != "admin":
+        return
+    notice = certificates.expiry_notice(running)
+    if notice is None:
+        return
+    # The fingerprint makes a renewed certificate start over.
+    detail = " ".join([notice, running["expires"], "own" if running["own"] else "self-signed",
+                       running["fingerprint"][:23]])
+    try:
+        comment_repo.notify_once(g.conn, g.user["id"], "certificate", detail)
+    except sqlite3.Error:
+        logger.exception("Could not add the certificate reminder")   # the next poll tries again
+
+
 @bp.get("/notifications")
 def list_notifications():
     """The signed-in user's newest notifications and unread count. `?limit=` 1-100."""
@@ -69,6 +96,7 @@ def list_notifications():
     except ValueError:
         limit = NOTIFICATIONS_DEFAULT
     limit = max(1, min(limit, NOTIFICATIONS_MAX))
+    _remind_of_certificate_expiry()
     return jsonify(comment_repo.list_notifications(g.conn, g.user["id"], limit))
 
 

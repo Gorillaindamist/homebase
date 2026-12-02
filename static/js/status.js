@@ -1,5 +1,5 @@
 /* Server status (administrators only; enforced by the API): database size,
-   card counts, uptime, a check for newer commits on GitHub, Update now, and Restart app. */
+   card counts, uptime, a check for newer commits on GitHub, Update now, Restart app, and the HTTPS certificate. */
 window.Homebase = window.Homebase || {};
 
 Homebase.status = (function () {
@@ -39,6 +39,124 @@ Homebase.status = (function () {
       list.append(line);
     }
     box.append(list);
+    return box;
+  }
+
+  function saveFile(name, text) {
+    const link = el('a');
+    link.href = URL.createObjectURL(new Blob([text], { type: 'application/x-pem-file' }));
+    link.download = name;
+    link.click();
+    setTimeout(function () { URL.revokeObjectURL(link.href); }, 1000);
+  }
+
+  function filePicker(id, label, hint) {
+    const field = el('div', 'form-field');
+    const name = el('label', '', label);
+    name.htmlFor = id;
+    const input = el('input');
+    input.type = 'file';
+    input.id = id;
+    input.accept = '.pem,.crt,.cer,.key,.txt';
+    field.append(name, input);
+    if (hint) field.append(el('span', 'status-note', hint));
+    return { field: field, text: async function () { return input.files[0] ? input.files[0].text() : ''; } };
+  }
+
+  // The certificate in use, its download for AIs, and the owner's own one.
+  // https: see certificates.describe().
+  function certificateSection(https) {
+    const box = el('section', 'status-section');
+    function button(label, action) {
+      const node = el('button', 'btn btn-small', label);
+      node.type = 'button';
+      node.addEventListener('click', action);
+      return node;
+    }
+
+    function draw() {
+      box.innerHTML = '';
+      box.append(section('HTTPS certificate', [
+        ['In use', https.own ? 'Your own' : 'Self-signed'],
+        ['Expires', https.expires + (https.expires_soon ? ' (soon!)' : '')],
+      ]), el('p', 'status-note status-fingerprint', 'SHA-256: ' + https.fingerprint));
+      if (https.expires_soon) {
+        box.append(el('p', 'status-note status-warning', https.own
+          ? 'Install a renewed certificate before it expires.'
+          : 'Restart the app to renew it. Browsers will warn again, and AIs need the new file.'));
+      }
+      if (https.restart_needed) {
+        box.append(el('p', 'status-note status-warning',
+          'The certificate was changed. Restart the app to use it, then reload this page. ' +
+          'Your browser may ask you to accept the new certificate.'));
+      }
+
+      const error = el('p', 'category-error');
+      error.setAttribute('role', 'alert');
+      function guarded(action) {
+        return async function () {
+          error.textContent = '';
+          try { await action(); } catch (err) { error.textContent = err.message; }
+        };
+      }
+
+      const form = el('div');
+      form.id = 'own-certificate';
+      form.hidden = true;
+      const certificate = filePicker('own-crt', 'Certificate', 'PEM (Base-64), followed by any intermediate certificates.');
+      const key = filePicker('own-key', 'Private key', 'Leave empty if you used the signing request.');
+      const ca = filePicker('own-ca', 'CA certificate (optional)', 'Offered as a download for AIs and scripts to trust.');
+      const install = button('Install', guarded(async function () {
+        install.disabled = true;
+        try {
+          https = await Homebase.api.installCertificate({
+            certificate: await certificate.text(), key: await key.text(), ca: await ca.text(),
+          });
+          draw();
+        } finally { install.disabled = false; }
+      }));
+      install.className = 'btn btn-primary';
+      form.append(
+        el('p', 'status-note', 'Have your CA sign a request made here (the private key never leaves the server), ' +
+          'or choose a certificate and key you already have.'),
+        button(https.request_waiting ? 'Download signing request again' : 'Download signing request',
+          guarded(async function () {
+            saveFile('homebase.csr', (await Homebase.api.requestCertificate()).csr);
+          })),
+        certificate.field, key.field, ca.field, install);
+
+      const actions = el('div', 'status-buttons');
+      if (https.can_download) {
+        const link = el('a', 'btn btn-small', https.own ? 'Download CA certificate' : 'Download certificate');
+        link.href = '/api/status/certificate';
+        link.download = '';
+        actions.append(link);
+      }
+      const toggle = button(https.own_installed ? 'Replace your certificate' : 'Use your own certificate', function () {
+        form.hidden = !form.hidden;
+        toggle.setAttribute('aria-expanded', String(!form.hidden));
+      });
+      toggle.setAttribute('aria-controls', form.id);
+      toggle.setAttribute('aria-expanded', 'false');
+      actions.append(toggle);
+      if (https.own_installed) {
+        actions.append(button('Use the self-signed one', function () {
+          Homebase.confirm({
+            title: 'Use the self-signed certificate?',
+            message: 'Your own certificate and its key are deleted from this server. ' +
+              'This takes effect when the app restarts.',
+            confirmLabel: 'Delete and switch',
+            onConfirm: async function () { https = await Homebase.api.removeCertificate(); draw(); },
+          });
+        }));
+      }
+      if (https.can_download) {
+        box.append(el('p', 'status-note', 'AIs and scripts need the downloaded file to connect. Save it on the machine ' +
+          'that runs them, then set CURL_CA_BUNDLE (curl) or SSL_CERT_FILE (Python) to its path. It isn’t secret.'));
+      }
+      box.append(actions, form, error);
+    }
+    draw();
     return box;
   }
 
@@ -158,7 +276,8 @@ Homebase.status = (function () {
           }
         } catch (_err) { /* expected while it's down */ }
         if (Date.now() - started > 60000) {
-          result.textContent = 'Homebase hasn’t restarted yet. Still trying; if this goes on, check the server.';
+          result.textContent = 'Homebase hasn’t restarted yet. Still trying; if this goes on, reload the page ' +
+            '(a changed HTTPS certificate may need accepting) or check the server.';
         }
       }
     }
@@ -243,6 +362,7 @@ Homebase.status = (function () {
           ['Active users', data.active_users],
         ])
       );
+      if (data.https) body.append(certificateSection(data.https));
       message.hidden = true;
       const last = await Homebase.api.getUpdate();
       if (last.state === 'requested' || last.state === 'running') follow(last);

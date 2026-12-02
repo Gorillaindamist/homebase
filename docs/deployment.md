@@ -32,7 +32,7 @@ Browser
 +--------------------------------------------------------------------+
 ```
 
-- **One container**, one published port (`8080`).
+- **One container**, one published port (`8080`, or `HTTPS_PORT`).
 - **One named volume** holds the database; rebuilding or replacing the
   container never touches it.
 - Keep `.env` (which holds `SECRET_KEY`) and any separately saved credentials
@@ -130,9 +130,11 @@ chmod 600 .env
 | Variable | Purpose | Default |
 |---|---|---|
 | `SECRET_KEY` | **Required.** Signs session cookies. Must be random and stable. | — |
-| `SESSION_COOKIE_SECURE` | `true` = only send the session cookie over HTTPS. Set `true` once you serve via HTTPS. | `false` |
+| `HTTPS_PORT` | Set to `9443` to serve HTTPS on that port instead of HTTP on 8080, see [Turn on HTTPS](#turn-on-https-optional). | (empty: off) |
+| `HTTPS_HOSTS` | Addresses people use to open the board, separated by commas, for the self-signed certificate and signing requests. | (empty) |
+| `SESSION_COOKIE_SECURE` | `true` = only send the session cookie over HTTPS. Set it for an HTTPS reverse proxy; `HTTPS_PORT` turns it on by itself. | `false` |
 | `DEBUG` | Enables verbose (DEBUG-level) logging. | `false` |
-| `PORT` | App port (used by the dev server). In Docker the container listens on `8080` regardless. | `8080` |
+| `PORT` | App port (used by the dev server). In Docker the container listens on `8080`, or on `HTTPS_PORT` when set. | `8080` |
 | `HOST` | Bind address (dev server). In Docker the container binds `0.0.0.0`. | `0.0.0.0` |
 | `DATABASE_PATH` | SQLite file location. **Overridden by compose** to `/app/data/homebase.db`. | `data/homebase.db` |
 | `ACTIVITY_LOG_PATH` | Activity log file. Empty means `activity.log` next to the database, which in Docker is on the volume. | (empty) |
@@ -213,6 +215,9 @@ From any machine on the same network, open:
 ```
 http://SERVER_IP:8080
 ```
+
+(With [HTTPS on](#turn-on-https-optional), both use `https://` and port 9443, and
+the `curl` needs `-k` or the certificate.)
 
 Sign in with the admin credentials from step 4, then confirm the board loads
 and that creating a card survives a page refresh.
@@ -322,11 +327,109 @@ With the helper above working, add `UI_UPDATES=true` to `.env` and run
   and turn on two-factor authentication.
 - On plain HTTP, someone on the network could take over an admin's session and
   press the button. They can only install what is already on `main`, but **keep
-  it off in production until the board is served over HTTPS**.
+  it off in production until the board is served over HTTPS**
+  ([turn it on](#turn-on-https-optional)).
 - Check what the container can reach. Expect the data volume,
   `update/request`, and `update/status` with `false` (read-only), and no
   `docker.sock`:
   `docker inspect -f '{{range .Mounts}}{{.Destination}} {{.RW}}{{println}}{{end}}' homebase`
+
+### Turn on HTTPS (optional)
+
+Homebase can make its own certificate. It's free and needs no domain, proxy or
+extra software. Add this to `.env`, with the addresses people use to open the
+board (no `https://`, no port):
+
+```bash
+HTTPS_PORT=9443
+HTTPS_HOSTS=192.168.1.50,homebase.local
+```
+
+Then run `docker compose up -d` and open `https://192.168.1.50:9443`. HTTP on
+port 8080 is turned off, so update bookmarks and any firewall rule for 8080.
+Everyone signs in again.
+
+**If 9443 is taken** (Portainer uses it too), choose another free port above
+1024, such as `HTTPS_PORT=9444`.
+
+**The browser warning.** The certificate comes from your server, not a public
+authority, so each browser warns the first time (some ask again later). To be
+sure you're talking to your own server, compare the SHA-256 fingerprint in the
+browser's certificate details with the one in `docker compose logs`, then
+continue. This keeps others on the network from reading the traffic. If people
+click through without checking, it doesn't stop someone who actively
+impersonates the server.
+
+**AIs and scripts** refuse the certificate until they're told to trust it. As an
+admin, open **Server Status** → **Download certificate**, and save `homebase.crt`
+on the machine that runs them, for example in `~/.config/homebase/`. It isn't
+secret; the `.key` file is, and it can't be downloaded. Without a browser:
+`docker cp homebase:/app/data/https/homebase.crt .`
+
+| Client | How |
+|---|---|
+| `HOMEBASE_URL` | change it to `https://SERVER_IP:9443` |
+| curl, `deploy-verify.sh` | `export CURL_CA_BUNDLE=/path/to/homebase.crt`, or `curl --cacert` |
+| Python (`report_findings.py`) | `export SSL_CERT_FILE=/path/to/homebase.crt` |
+
+Set these only for the Homebase calls: they replace the usual list of trusted
+certificates. Don't use `curl -k`; it turns the check off.
+
+**Renewal.** The self-signed certificate lasts 825 days. It is renewed only when
+the app starts with less than 30 days left, never while it's running, because
+browsers then warn again and AIs need the new file. The bell reminds admins 30 and
+7 days before it expires; **Restart app** renews it when it suits you. Changing
+`HTTPS_HOSTS` (and running `docker compose up -d`) also makes a new one.
+
+**Your own certificate** (for example from your own CA) can replace the
+self-signed one. With HTTPS on, open **Server Status** → **Use your own
+certificate** as an admin, then either:
+
+- **Signing request (recommended):** download it, have your CA sign it, and
+  install the certificate you get back. The private key never leaves the server.
+  The request asks for the names in `HTTPS_HOSTS`; check that your CA keeps them
+  (subject alternative names), because some drop them by default.
+- **Certificate and key:** choose both files. The key must have no password.
+
+Files must be PEM (Base-64). Put any intermediate certificates after the server's
+own in the certificate file. Add your **CA certificate** too if AIs or scripts use
+the board: admins can then download it from Server Status for them to trust, and
+it stays the same when you renew. Python 3.13 and newer refuse a CA made without a key usage; if you make one with
+`openssl req -x509`, add `-addext keyUsage=critical,keyCertSign,cRLSign`.
+
+Homebase checks that the key matches, that the certificate hasn't expired and is
+valid for the address you're using, and that the CA signed it. Otherwise nothing
+changes. **Restart app** puts the new certificate to use.
+
+Homebase can't renew your certificate. Server Status shows when it expires, with
+a warning in the last 30 days, and admins get the same bell notifications. Renew by
+making a new request. **Use the self-signed one** deletes yours and goes back.
+
+**Backups.** `backup.sh` doesn't copy certificates or keys. After moving to a new
+server, the self-signed certificate is made again (AIs need the new file), and your
+own must be installed again.
+
+Without the browser (or if a bad certificate locks you out), on the server:
+
+```bash
+docker cp my.crt homebase:/app/data/https/own.crt      # include any intermediate certificates
+docker cp my.key homebase:/app/data/https/own.key
+docker cp my-ca.crt homebase:/app/data/https/own-ca.crt   # optional, for AIs
+docker exec -u 0 homebase sh -c 'cd /app/data/https && chown appuser:appuser own* && chmod 600 own.key'
+docker compose restart
+
+docker exec homebase sh -c 'rm -f /app/data/https/own*'   # back to self-signed
+docker compose restart
+```
+
+If the container keeps restarting, `docker exec` doesn't work. Use
+`docker compose run --rm homebase sh -c 'rm -f /app/data/https/own*'` instead.
+
+**Turn it off:** remove `HTTPS_PORT` and run `docker compose up -d`. The board is
+back on `http://SERVER_IP:8080`.
+
+**If the container keeps restarting**, `docker compose logs` says what's wrong,
+for example a typo in `HTTPS_HOSTS`.
 
 ### Stop / start
 
@@ -473,15 +576,18 @@ Scripts and keys files that used `KANBAN_URL`, `KANBAN_API_KEY`,
 
 ### Change the published port
 
-The container always listens on `8080` internally (baked into the image). To
-expose it on a different host port, edit the left side of the compose mapping:
+With HTTPS, set `HTTPS_PORT` instead. With plain HTTP, the container always
+listens on `8080` internally. To expose it on a different host port, replace the
+mapping in `docker-compose.yml`:
 
 ```yaml
     ports:
       - "9000:8080"        # host:9000 -> container:8080
 ```
 
-then `docker compose up -d`.
+then `docker compose up -d`. In a git clone this is an uncommitted change, so
+`update.sh` and **Update now** refuse to run until you undo it
+(`git checkout docker-compose.yml`). With this mapping, `HTTPS_PORT` doesn't work.
 
 ---
 
@@ -490,10 +596,10 @@ then `docker compose up -d`.
 The app is fine for a trusted LAN. Before exposing it beyond a trusted
 network, work through this:
 
-- [ ] **Serve over HTTPS** via a reverse proxy (nginx/Caddy/Traefik) in front
-      of the container, or terminate TLS at the load balancer.
-- [ ] Set `SESSION_COOKIE_SECURE=true` in `.env` and recreate the container
-      once TLS is in place.
+- [ ] **Serve over HTTPS:** [turn it on in Homebase](#turn-on-https-optional), or use a
+      reverse proxy (nginx/Caddy/Traefik) in front of the container.
+- [ ] With a reverse proxy, set `SESSION_COOKIE_SECURE=true` in `.env` and recreate
+      the container. (`HTTPS_PORT` does this by itself; leave it unset behind a proxy.)
 - [ ] **Rate limiting** at the proxy for general traffic. The app throttles
       sign-ins itself (5 failures per username per client IP, or 20 per IP,
       within 15 minutes → HTTP 429), keyed on the client IP, so behind a
@@ -530,12 +636,17 @@ CSRF token; you must use the token from the *login response* for subsequent
 mutating calls, not the one fetched before login. (GET endpoints are exempt.)
 
 **Port already in use / `bind: address already in use`**
-Something else is on host port `8080`. Change the published port (see "Change
+Something else is on host port `8080`, or on `HTTPS_PORT` (Portainer uses 9443):
+choose another `HTTPS_PORT`. For 8080, change the published port (see "Change
 the published port") or stop the other service.
 
 **Container restarts repeatedly**
-Check `docker compose logs`. The two usual causes are a missing/invalid
-`SECRET_KEY` and a corrupt database file (restore from backup).
+Check `docker compose logs`. The usual causes are a missing/invalid
+`SECRET_KEY`, a corrupt database file (restore from backup), and a line starting
+with `HTTPS can't start:`, which says what to fix.
+
+**The board stopped opening after turning on HTTPS**
+Use `https://` and port 9443; `http://...:8080` is off. Check the firewall allows 9443.
 
 ---
 

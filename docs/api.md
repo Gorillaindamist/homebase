@@ -60,6 +60,7 @@ Authorization: Bearer hb_your-key-here
 ```
 local:            http://localhost:8080
 on your network:  http://SERVER_IP:8080
+with HTTPS on:    https://SERVER_IP:9443   (HTTP is off; see "Connecting an AI")
 ```
 
 The examples below use `http://localhost:8080`; replace it with your board's
@@ -374,6 +375,12 @@ the AI's own key only:
 set -a; . ~/.config/homebase/keys.env; set +a
 curl -s "$HOMEBASE_URL/api/workflow" -H "Authorization: Bearer $HOMEBASE_CLAUDE_KEY"
 ```
+
+If the board uses HTTPS with its self-signed certificate, the AI must be given
+that certificate: an admin downloads it from Server Status (or the CA's, if the
+board has its own certificate), then set
+`CURL_CA_BUNDLE` (curl) or `SSL_CERT_FILE` (Python) to its path. Never turn the
+check off (`curl -k`): the key could go to another machine posing as Homebase.
 
 Don't paste a key into an AI client's config file. Each AI uses its own key,
 so every change is attributed to the right account. AIs can delete only

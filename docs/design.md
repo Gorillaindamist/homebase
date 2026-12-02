@@ -542,6 +542,10 @@ GET    /api/users/active      id/username/name of active users (owner picker)
 
 GET    /api/activity          recent activity, newest first (?limit=1-1000) admin
 GET    /api/status            database size, counts, uptime, installed commit  admin
+GET    /api/status/certificate  what AIs should trust: the self-signed certificate or your CA's  admin
+POST   /api/status/certificate/request  a signing request for your own CA  admin
+PUT    /api/status/certificate  install your own ("certificate", optional "key", "ca")  admin
+DELETE /api/status/certificate  back to the self-signed one                admin
 POST   /api/status/check-update  compare the installed commit with GitHub  admin
 GET    /api/status/update     progress or last result of an update        admin
 POST   /api/status/update     ask the host to install the latest main      admin
@@ -751,9 +755,9 @@ server. `deploy-verify.sh` takes the password from `$HOMEBASE_PASSWORD` or
 prompts for it.
 
 The default host is `0.0.0.0`, which listens on all network interfaces. Set
-`HOST=127.0.0.1` for local-only access. For network access use HTTPS through a
-properly configured production server/reverse proxy and set
-`SESSION_COOKIE_SECURE=true`. The development server is not intended
+`HOST=127.0.0.1` for local-only access. To encrypt network access, turn on
+[HTTPS](#https), or use a reverse proxy and set `SESSION_COOKIE_SECURE=true`.
+The development server is not intended
 for production. Sign-ins are throttled per client IP: 5 failures for one
 username, or 20 in total, within 15 minutes return HTTP 429 until the window
 passes. There is no self-service account recovery; apply access restrictions
@@ -839,6 +843,7 @@ unread count and your recent notifications:
 | moved | someone moved a card you own to another column |
 | epic_assigned | you were made the owner of an epic |
 | automation | a scan report created a card for you |
+| certificate | admins: the HTTPS certificate expires within 30 days, within 7 days, or has expired |
 
 You're never notified of your own actions. Opening the bell marks
 everything read; clicking an entry opens the card. The bell refreshes every
@@ -875,6 +880,7 @@ card and its comments), `comment.create`, `comment.delete`, `epic.create`,
 (an admin replaced a user's API key from User Mgmt; key prefixes only),
 `apikey.remove` (a user's keys were deleted because the account was deactivated
 or activated; key prefixes only),
+`https.request`, `https.install` and `https.remove` (your own certificate; fingerprint only),
 `app.restart`, `update.request` and `update.finish` (the result, under whoever asked for it).
 
 - **Location:** next to the database (`/app/data/activity.log` in Docker, on
@@ -923,6 +929,30 @@ Admins open **Server Status** from the profile menu (`status.py`).
 - **Installed commit:** read from `.git` in a clone (the Docker image gets only
   `HEAD` and the refs), or from the `COMMIT` file an rsync deploy writes.
 
+## HTTPS
+
+Off by default; `HTTPS_PORT=9443` turns it on (setup:
+[deployment.md](deployment.md#turn-on-https-optional)).
+
+- `serve.py` is the container's command and health check. With HTTPS it asks
+  `certificates.py` for a certificate, then becomes gunicorn. A bad setting stops
+  the start with a message; it never falls back to HTTP.
+- One setting turns it on and picks the port, so `docker-compose.yml` publishes
+  only the port in use: 8080 for HTTP, or `HTTPS_PORT`. They never run together.
+- The certificate and key are in `https/` next to the database, so they survive
+  updates. `backup.sh` doesn't copy them. The self-signed certificate is not a CA.
+- Admins download the self-signed certificate, or their CA's, from Server Status
+  for AIs and scripts to trust. Private keys can be uploaded, never downloaded.
+- Admins can install their own certificate there. It is checked first, and used
+  after a restart: gunicorn reads its certificate files for every connection, so it
+  is given `active.*` copies made at startup. These endpoints don't exist on plain
+  HTTP, so a key is never sent unencrypted.
+- `gunicorn_https.py` uses threaded workers with a 10-second limit on silent
+  connections. Plain HTTP keeps the settings it always had.
+- The session cookie is called `session_https`. Browsers don't let an `http://`
+  page replace a Secure cookie, so one name would block sign-in after turning
+  HTTPS off.
+
 ---
 
 # Configuration
@@ -946,8 +976,10 @@ The implemented configuration is:
 
 ```text
 SECRET_KEY              signs sessions (required)       no default; 32+ random characters
-SESSION_COOKIE_SECURE   HTTPS-only session cookie       default off
-PORT                    listen port                     default 8080
+HTTPS_PORT              serve HTTPS on this port        default empty = off (plain HTTP)
+HTTPS_HOSTS             names in certificates made here  default empty (localhost only)
+SESSION_COOKIE_SECURE   HTTPS-only session cookie       default off; on with HTTPS
+PORT                    HTTP port without Docker        default 8080
 HOST                    bind address                    default 0.0.0.0
 DEBUG                   Flask debug mode                default off
 DATABASE_PATH           SQLite database file            default data/homebase.db

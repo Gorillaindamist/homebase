@@ -21,7 +21,8 @@ Ansible scan playbook → facts on disk → local AI (llm-prompt.md)
 ## Try it
 
 ```bash
-export HOMEBASE_URL=http://<board>:8080
+export HOMEBASE_URL=http://<board>:8080        # with HTTPS: https://<board>:9443, and
+                                               # export SSL_CERT_FILE=/path/to/homebase.crt
 export HOMEBASE_API_KEY=<a User account's API key>   # e.g. from ~/.config/homebase/keys.env
 ./report_findings.py sample-findings.json --owner admin --dry-run   # see what would be sent
 ./report_findings.py sample-findings.json --owner admin             # send it

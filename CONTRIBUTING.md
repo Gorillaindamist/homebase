@@ -37,6 +37,7 @@ The browser always gets fresh CSS and JS (`Cache-Control: no-store`).
 | `auth.py`, `cards.py`, `categories.py`, `epics.py`, `comments.py`, `archive.py`, `automation.py`, `activity.py`, `status.py`, `updates.py`, `restart.py` | Logic for each feature (`auth.py` also has the CLI commands: `create-admin`, API keys) |
 | `routes/` | HTTP endpoints (Flask blueprints) |
 | `database.py` | SQLite schema and automatic migrations |
+| `serve.py`, `certificates.py`, `gunicorn_https.py` | Container start and health check, optional HTTPS |
 | `config.py` | Settings from environment variables and `.env` |
 | `static/`, `templates/` | Frontend: plain HTML, CSS and JavaScript |
 | `tests/` | pytest suite |

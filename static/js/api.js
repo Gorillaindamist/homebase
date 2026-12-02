@@ -70,6 +70,9 @@ Homebase.api = (function () {
     getUpdate: function () { return request('GET', '/api/status/update'); },
     startUpdate: function () { return request('POST', '/api/status/update'); },
     restartApp: function () { return request('POST', '/api/status/restart'); },
+    requestCertificate: function () { return request('POST', '/api/status/certificate/request'); },
+    installCertificate: function (data) { return request('PUT', '/api/status/certificate', data); },
+    removeCertificate: function () { return request('DELETE', '/api/status/certificate'); },
     // Epics: any user can create and edit; deleting is admin-only.
     getEpics: function () { return request('GET', '/api/epics'); },
     createEpic: function (data) { return request('POST', '/api/epics', data); },

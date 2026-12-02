@@ -123,6 +123,18 @@ def notify(conn: sqlite3.Connection, user_id, actor_id, kind: str, card_id,
         return _notify(conn, user_id, actor_id, kind, card_id, detail=detail, epic_id=epic_id)
 
 
+def notify_once(conn: sqlite3.Connection, user_id: int, kind: str, detail: str) -> None:
+    """A notification from Homebase itself, unless the user already has this one."""
+    def already() -> bool:
+        return conn.execute("SELECT 1 FROM notifications WHERE user_id = ? AND kind = ? AND detail = ?",
+                            (user_id, kind, detail)).fetchone() is not None
+    if already():
+        return   # the usual case, without taking the write lock
+    with database.transaction(conn):
+        if not already():
+            _notify(conn, user_id, None, kind, None, detail=detail)
+
+
 def create_comment(conn: sqlite3.Connection, card: dict, author_id: int, body) -> tuple[dict, list[str]]:
     """Add a comment and notify mentioned users and the card's owner.
 

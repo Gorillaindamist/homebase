@@ -17,9 +17,10 @@ RUN useradd --create-home appuser \
 
 USER appuser
 
-EXPOSE 8080
+# HTTP, and the usual HTTPS_PORT. Only one of them is in use.
+EXPOSE 8080 9443
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/login', timeout=3)"
+    CMD ["python", "serve.py", "--check"]
 
-CMD ["gunicorn", "--workers", "2", "--bind", "0.0.0.0:8080", "app:create_app()"]
+CMD ["python", "serve.py"]
