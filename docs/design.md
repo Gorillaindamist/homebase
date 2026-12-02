@@ -923,6 +923,22 @@ Admins open **Server Status** from the profile menu (`status.py`).
 - **Installed commit:** read from `.git` in a clone (the Docker image gets only
   `HEAD` and the refs), or from the `COMMIT` file an rsync deploy writes.
 
+## HTTPS
+
+Off by default; `HTTPS=true` turns it on (setup:
+[deployment.md](deployment.md#turn-on-https-optional)).
+
+- `serve.py` is the container's command and health check. With HTTPS it asks
+  `certificates.py` for a certificate, then becomes gunicorn. A bad setting stops
+  the start with a message; it never falls back to HTTP.
+- The certificate and key are in `https/` next to the database, so they survive
+  updates. `backup.sh` doesn't copy them. The self-signed certificate is not a CA.
+- `gunicorn_https.py` uses threaded workers with a 10-second limit on silent
+  connections. Plain HTTP keeps the settings it always had.
+- The session cookie is called `session_https`. Browsers don't let an `http://`
+  page replace a Secure cookie, so one name would block sign-in after turning
+  HTTPS off.
+
 ---
 
 # Configuration
@@ -946,7 +962,9 @@ The implemented configuration is:
 
 ```text
 SECRET_KEY              signs sessions (required)       no default; 32+ random characters
-SESSION_COOKIE_SECURE   HTTPS-only session cookie       default off
+HTTPS                   built-in HTTPS                  default off
+HTTPS_HOSTS             names in the self-signed certificate  default empty (localhost only)
+SESSION_COOKIE_SECURE   HTTPS-only session cookie       default off; on with HTTPS
 PORT                    listen port                     default 8080
 HOST                    bind address                    default 0.0.0.0
 DEBUG                   Flask debug mode                default off

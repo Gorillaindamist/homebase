@@ -32,6 +32,8 @@ step.
 - **Server Status** for admins: size, counts, uptime and a check for new
   versions, plus **Restart app** in Docker. Optionally, an **Update now** button
   ([setup](docs/deployment.md#turn-on-update-now-optional)).
+- **Optional HTTPS at no extra cost**, with a self-signed certificate Homebase
+  makes itself, or your own ([setup](docs/deployment.md#turn-on-https-optional)).
 - Light and dark mode, works on a phone.
 
 ## Quick start with Docker
@@ -101,7 +103,9 @@ Settings come from environment variables or `.env` (see `.env.example`).
 | `PORT` | `8080` | Listen port |
 | `HOST` | `0.0.0.0` | Bind address; `127.0.0.1` for this machine only |
 | `DEBUG` | `false` | Flask debug mode. Never on a shared network. |
-| `SESSION_COOKIE_SECURE` | `false` | Set `true` only when serving over HTTPS |
+| `HTTPS` | `false` | Serve HTTPS with a certificate Homebase makes itself ([details](docs/deployment.md#turn-on-https-optional)) |
+| `HTTPS_HOSTS` | empty | Addresses people use to open the board, for that certificate: `192.168.1.50,homebase.local` |
+| `SESSION_COOKIE_SECURE` | `false` | Only for an HTTPS reverse proxy; `HTTPS=true` turns it on by itself |
 | `DATABASE_PATH` | `data/homebase.db` | SQLite file (Docker always uses its volume) |
 | `ACTIVITY_LOG_PATH` | next to the database | Activity log file |
 | `ACTIVITY_LOG_MAX_BYTES` | `20971520` | Cap for the log and its one rotated copy (20 MB) |
@@ -112,10 +116,13 @@ Settings come from environment variables or `.env` (see `.env.example`).
 
 ## Security
 
-Homebase is built for a home network. It serves plain HTTP, so passwords and
-API keys cross the network unencrypted. **Don't expose it to the internet.**
-Keep it on your LAN, or put it behind a VPN or an HTTPS reverse proxy (see
-[Phase 2: HTTPS](docs/self-hosting.md#phase-2-https-with-the-private-ca)).
+Homebase is built for a home network. By default it serves plain HTTP, so
+passwords and API keys cross the network unencrypted; use a password you don't
+use anywhere else. To encrypt them, set `HTTPS=true` and `HTTPS_HOSTS` in `.env`
+([details](docs/deployment.md#turn-on-https-optional)). Your browser will show a
+warning the first time, because the certificate comes from your own server and
+not a public authority. **Don't expose Homebase to the internet** either way:
+keep it on your LAN or behind a VPN.
 Sign-ins are rate-limited, and only a hash of each API key is stored. API keys
 never have admin rights, even on an admin's account; those need a password
 sign-in, so don't give an AI an account password.

@@ -22,6 +22,7 @@ from werkzeug.exceptions import HTTPException
 import config
 import database
 import auth
+import certificates
 import status
 from cards import CardValidationError
 from routes.cards import bp as cards_bp
@@ -45,6 +46,10 @@ def create_app(database_path: Path | None = None) -> Flask:
     app.config.update(SECRET_KEY=config.SECRET_KEY, SESSION_COOKIE_HTTPONLY=True,
                       SESSION_COOKIE_SAMESITE='Lax', SESSION_COOKIE_SECURE=config.SESSION_COOKIE_SECURE,
                       PERMANENT_SESSION_LIFETIME=timedelta(hours=12), MAX_CONTENT_LENGTH=64 * 1024)
+    if config.HTTPS:
+        # Browsers don't let an http:// page replace a Secure cookie, so with one
+        # name, turning HTTPS off again would block sign-in until it expired.
+        app.config['SESSION_COOKIE_NAME'] = 'session_https'
     app.config["DATABASE_PATH"] = db_path
     app.config["ACTIVITY_LOG_PATH"] = (
         Path(config.ACTIVITY_LOG_PATH) if config.ACTIVITY_LOG_PATH
@@ -142,8 +147,12 @@ def _register_error_handlers(app: Flask) -> None:
 def main() -> None:
     app = create_app()
     logger = logging.getLogger("homebase")
-    logger.info("Application started: http://%s:%s", config.HOST, config.PORT)
-    app.run(host=config.HOST, port=config.PORT, debug=config.DEBUG)
+    ssl_context = None
+    if config.HTTPS:
+        ssl_context = tuple(map(str, certificates.prepare(config.HTTPS_DIR, config.HTTPS_HOSTS)))
+    logger.info("Application started: %s://%s:%s", "https" if ssl_context else "http",
+                config.HOST, config.PORT)
+    app.run(host=config.HOST, port=config.PORT, debug=config.DEBUG, ssl_context=ssl_context)
 
 
 if __name__ == "__main__":

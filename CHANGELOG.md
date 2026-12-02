@@ -47,8 +47,9 @@ Newest first. Dates are when the work was done.
 | API keys (breaking) | API keys never have administrator rights, even on an administrator's account. Before, making an account an admin also gave its key admin access. Scripts that used an admin's key for admin actions now get 403. |
 | Fix (docs) | The restore steps in [docs/deployment.md](docs/deployment.md#restore-the-data) could fail with "Permission denied" after already removing the write-ahead log. They now run as root in the container and replace the database only after the copy succeeded. |
 | Docs | [docs/self-hosting.md](docs/self-hosting.md) covers following `main` with `update.sh` as well as a fixed version. [docs/design.md](docs/design.md) lists every tab and notification. |
+| HTTPS | Optional HTTPS with no proxy: `HTTPS=true` and `HTTPS_HOSTS` in `.env` make Homebase create its own self-signed certificate, or use yours. Off by default. See [Turn on HTTPS](docs/deployment.md#turn-on-https-optional). |
 
-Tests: 196 passing. See [docs/testing.md](docs/testing.md).
+Tests: 213 passing. See [docs/testing.md](docs/testing.md).
 
 ## 2026-11-30: activity log and API key reset
 

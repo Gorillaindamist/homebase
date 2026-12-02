@@ -2,7 +2,8 @@
 
 How to run Homebase as a long-running service on a server in your home: an
 internal, LAN-only service in Docker, deployed from git.
-This setup serves plain HTTP; see
+This setup serves plain HTTP. For HTTPS without a proxy or a CA, see
+[Turn on HTTPS](deployment.md#turn-on-https-optional), or see
 [Phase 2: HTTPS](#phase-2-https-with-the-private-ca) for what changes when you
 add TLS.
 
@@ -130,7 +131,7 @@ cat > .env <<EOF
 # Pins the Docker volume name to homebase_homebase-data, whatever this folder is called.
 COMPOSE_PROJECT_NAME=homebase
 SECRET_KEY=$SECRET
-# Must stay false until the site is served over HTTPS, or sign-in breaks.
+# Must stay false on plain HTTP, or sign-in breaks. HTTPS=true turns it on by itself.
 SESSION_COOKIE_SECURE=false
 DEBUG=false
 EOF
@@ -353,6 +354,11 @@ them. That's the trade-off until phase 2.
 ---
 
 ## Phase 2: HTTPS with the private CA
+
+**Simplest:** let Homebase serve HTTPS itself with a certificate from your CA
+([Your own certificate](deployment.md#turn-on-https-optional)). It needs no
+proxy and no code change, and the login throttle keeps working. The steps below
+are for a reverse proxy instead.
 
 When the CA is ready:
 

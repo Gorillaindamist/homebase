@@ -130,7 +130,9 @@ chmod 600 .env
 | Variable | Purpose | Default |
 |---|---|---|
 | `SECRET_KEY` | **Required.** Signs session cookies. Must be random and stable. | — |
-| `SESSION_COOKIE_SECURE` | `true` = only send the session cookie over HTTPS. Set `true` once you serve via HTTPS. | `false` |
+| `HTTPS` | `true` = serve HTTPS, see [Turn on HTTPS](#turn-on-https-optional). | `false` |
+| `HTTPS_HOSTS` | Addresses people use to open the board, separated by commas, for the self-signed certificate. | (empty) |
+| `SESSION_COOKIE_SECURE` | `true` = only send the session cookie over HTTPS. Set it for an HTTPS reverse proxy; `HTTPS=true` turns it on by itself. | `false` |
 | `DEBUG` | Enables verbose (DEBUG-level) logging. | `false` |
 | `PORT` | App port (used by the dev server). In Docker the container listens on `8080` regardless. | `8080` |
 | `HOST` | Bind address (dev server). In Docker the container binds `0.0.0.0`. | `0.0.0.0` |
@@ -328,6 +330,67 @@ With the helper above working, add `UI_UPDATES=true` to `.env` and run
   `docker.sock`:
   `docker inspect -f '{{range .Mounts}}{{.Destination}} {{.RW}}{{println}}{{end}}' homebase`
 
+### Turn on HTTPS (optional)
+
+Homebase can make its own certificate. It's free and needs no domain, proxy or
+extra software. Add this to `.env`, with the addresses people use to open the
+board (no `https://`, no port):
+
+```bash
+HTTPS=true
+HTTPS_HOSTS=192.168.1.50,homebase.local
+```
+
+Then run `docker compose up -d` and open `https://192.168.1.50:8080`. The port
+stays the same and `http://` links stop working, so update bookmarks. Everyone
+signs in again.
+
+**The browser warning.** The certificate comes from your server, not a public
+authority, so each browser warns the first time (some ask again later). To be
+sure you're talking to your own server, compare the SHA-256 fingerprint in the
+browser's certificate details with the one in `docker compose logs`, then
+continue. This keeps others on the network from reading the traffic. If people
+click through without checking, it doesn't stop someone who actively
+impersonates the server.
+
+**AIs and scripts** refuse the certificate until they're told to trust it. Copy
+it (never the `.key` file) to the machine that runs them:
+
+```bash
+docker cp homebase:/app/data/https/homebase.crt .
+```
+
+| Client | How |
+|---|---|
+| `HOMEBASE_URL` | change it to `https://...` |
+| curl, `deploy-verify.sh` | `export CURL_CA_BUNDLE=/path/to/homebase.crt`, or `curl --cacert` |
+| Python (`report_findings.py`) | `export SSL_CERT_FILE=/path/to/homebase.crt` |
+
+Set these only for the Homebase calls: they replace the usual list of trusted
+certificates. Don't use `curl -k`; it turns the check off.
+
+**A new certificate** is made at startup when `HTTPS_HOSTS` changes or less than
+30 days are left (it lasts 825). Browsers then warn again, and AIs need the new
+file.
+
+**Your own certificate** (for example from your own CA) is used instead if it's
+there, and Homebase never changes it. The key must have no password:
+
+```bash
+docker cp my.crt homebase:/app/data/https/own.crt      # include any intermediate certificates
+docker cp my.key homebase:/app/data/https/own.key
+docker exec -u 0 homebase sh -c 'cd /app/data/https && chown appuser:appuser own.* && chmod 600 own.key'
+docker compose restart
+```
+
+(The `https` folder is created the first time you start with `HTTPS=true`.)
+Delete both `own.*` files and restart to go back. Homebase doesn't renew it.
+
+**Turn it off:** remove `HTTPS=true` and run `docker compose up -d`.
+
+**If the container keeps restarting**, `docker compose logs` says what's wrong,
+for example a typo in `HTTPS_HOSTS`.
+
 ### Stop / start
 
 ```bash
@@ -490,7 +553,7 @@ then `docker compose up -d`.
 The app is fine for a trusted LAN. Before exposing it beyond a trusted
 network, work through this:
 
-- [ ] **Serve over HTTPS** via a reverse proxy (nginx/Caddy/Traefik) in front
+- [ ] **Serve over HTTPS:** [turn it on in Homebase](#turn-on-https-optional), or use a reverse proxy (nginx/Caddy/Traefik) in front
       of the container, or terminate TLS at the load balancer.
 - [ ] Set `SESSION_COOKIE_SECURE=true` in `.env` and recreate the container
       once TLS is in place.
