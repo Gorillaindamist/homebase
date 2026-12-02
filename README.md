@@ -50,8 +50,12 @@ docker compose run --rm homebase flask --app app:create_app create-admin admin  
 docker compose up -d
 ```
 
-Open <http://localhost:8080> and sign in as `admin`. Your data lives in a
-Docker volume, so rebuilding or updating the container keeps it.
+Once `docker compose ps` says `healthy`, open `http://<serverip>:8080` (or
+`http://localhost:8080` on the server itself) and sign in as `admin`.
+`hostname -I` on the server shows its IP.
+
+Your data lives in a Docker volume, so rebuilding or updating the container
+keeps it.
 
 ## Quick start without Docker
 
@@ -67,8 +71,8 @@ cp .env.example .env          # then set SECRET_KEY as above
 .venv/bin/python app.py
 ```
 
-Open <http://localhost:8080>. The database is created in `data/homebase.db` on
-first start.
+Open `http://<serverip>:8080` (or `http://localhost:8080` on the server
+itself). The database is created in `data/homebase.db` on first start.
 
 ## Connect an AI
 
@@ -78,8 +82,10 @@ first start.
 3. Have the AI send it with every request:
 
 ```bash
-curl http://localhost:8080/api/cards -H "Authorization: Bearer hb_..."
+curl "http://<serverip>:8080/api/cards" -H "Authorization: Bearer hb_..."
 ```
+
+Use `localhost` instead of `<serverip>` if the AI runs on the server itself.
 
 Keep keys in a file only you can read (for example `~/.config/homebase/keys.env`,
 mode `600`), not in an AI tool's config. The full API, written so an AI can
