@@ -140,23 +140,6 @@ Homebase.modal = (function () {
     }
     const opened = readForm();
 
-    // Only the fields edited here, so a change someone else made to the others
-    // since this page loaded stays. `expected` has the old values of the edited
-    // ones: the server refuses the save if those were changed too.
-    function editedFields(data) {
-      const edited = {};
-      const expected = {};
-      for (const field of Object.keys(data)) {
-        if (data[field] === opened[field]) continue;
-        edited[field] = data[field];
-        const seen = value[{ owner: 'owner_id', epic: 'epic_id' }[field] || field];
-        expected[field] = seen === undefined ? null : seen;
-      }
-      if (!Object.keys(edited).length) return null;
-      edited.expected = expected;
-      return edited;
-    }
-
     form.addEventListener('submit', function (event) {
       event.preventDefault();
 
@@ -173,7 +156,7 @@ Homebase.modal = (function () {
         return;
       }
 
-      const changes = editing ? editedFields(data) : data;
+      const changes = editing ? Homebase.editedFields(value, opened, data) : data;
       if (!changes) { close(); return; }
 
       saveButton.disabled = true;

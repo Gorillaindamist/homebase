@@ -13,6 +13,24 @@ Homebase.toast = function (message, kind) {
   setTimeout(function () { toast.remove(); }, 3500);
 };
 
+// What an edit form should send: only the fields edited in it, so a change someone
+// else made to the others since this page loaded stays. `expected` has the old
+// values of the edited ones: the server refuses the save (409) if those were
+// changed too. Returns null if nothing was edited.
+Homebase.editedFields = function (item, opened, now) {
+  const edited = {};
+  const expected = {};
+  for (const field of Object.keys(now)) {
+    if (now[field] === opened[field]) continue;
+    edited[field] = now[field];
+    const seen = item[{ owner: 'owner_id', epic: 'epic_id' }[field] || field];
+    expected[field] = seen === undefined ? null : seen;
+  }
+  if (!Object.keys(edited).length) return null;
+  edited.expected = expected;
+  return edited;
+};
+
 // Category palette (matches config.CATEGORY_COLORS; shades are in dialogs.css).
 Homebase.CATEGORY_COLORS = ['slate', 'red', 'orange', 'amber', 'green', 'teal',
   'blue', 'indigo', 'purple', 'pink'];

@@ -8,8 +8,14 @@ from typing import Any, Optional
 
 from homebase import config, database
 from homebase.common.clock import today_local, utcnow_iso
-from homebase.common.errors import ConflictError, ValidationError
-from homebase.common.validation import validate_date, validate_description, validate_owner, validate_title
+from homebase.common.errors import ValidationError
+from homebase.common.validation import (
+    check_expected,
+    validate_date,
+    validate_description,
+    validate_owner,
+    validate_title,
+)
 from homebase.features import workflow
 
 
@@ -240,24 +246,12 @@ def create_card(
     return get_card(conn, cursor.lastrowid)
 
 
-# API field -> card column, for the fields a caller can say it saw.
+# API fields a caller can say it saw (see check_expected), and their columns.
 _EXPECTED_COLUMNS = {
     "title": "title", "description": "description", "status": "status", "priority": "priority",
     "category": "category", "start_date": "start_date", "due_date": "due_date",
     "owner": "owner_id", "epic": "epic_id",
 }
-
-
-def _check_expected(card: dict, expected: Any) -> None:
-    if expected is None:
-        return
-    if not isinstance(expected, dict) or set(expected) - set(_EXPECTED_COLUMNS):
-        raise ValidationError("expected must be an object of card fields and the values you last saw.")
-    changed = [field for field, seen in expected.items()
-               if (card[_EXPECTED_COLUMNS[field]] or None) != (seen or None)]
-    if changed:
-        names = ", ".join(field.replace("_", " ") for field in changed)
-        raise ConflictError(f"Not saved: someone else changed this card's {names} after you opened it.")
 
 
 def update_card(conn: sqlite3.Connection, card_id: int, payload: dict) -> Optional[dict]:
@@ -278,7 +272,7 @@ def update_card(conn: sqlite3.Connection, card_id: int, payload: dict) -> Option
         card = get_card(conn, card_id)
         if card is None:
             return None
-        _check_expected(card, payload.get("expected"))
+        check_expected("card", card, payload.get("expected"), _EXPECTED_COLUMNS)
 
         if "title" not in payload:
             payload = {"title": card["title"], **payload}

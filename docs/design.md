@@ -827,10 +827,10 @@ categories.
 
 ## Editing at the same time
 
-The edit dialog sends only the fields you changed, with the values it showed you
+The card and epic edit forms send only the fields you changed, with the values they showed you
 (`expected`). Changes others made to the other fields stay. If someone changed the
-same field after you opened the page, nothing is saved, and the dialog stays open
-with a message (`409`), so you can copy your text and reopen the card.
+same field after you opened the page, nothing is saved, and the form stays open
+with a message (`409`), so you can copy your text and open it again.
 
 ## Comments and notifications
 

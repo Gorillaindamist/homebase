@@ -40,7 +40,7 @@ scanner example (the `*_script.py` files below).
 | `test_migrations.py` | 5 | Two worker processes migrating an old database or creating a new one at once, an interrupted migration leaving nothing half-done, completing a half-added column pair |
 | `test_hardening.py` | 12 | Login throttling (per username, per IP, expiry, pruning), SQLite WAL and foreign keys, atomic edits, dense card positions, concurrent creates, new cards landing in the chosen column, only icons cacheable |
 | `test_activity.py` | 13 | Account changes without passwords, Activity log attribution (browser vs each API key), old → new diffs, the 20 MB cap and rotation, four processes writing at once, write failures not blocking changes, the `/api/activity` endpoint, reading backwards across rotated files |
-| `test_card_conflicts.py` | 6 | Two people editing one card: other fields kept, the same field refused with nothing saved, bad `expected` values |
+| `test_edit_conflicts.py` | 10 | Two people editing one card or epic: other fields kept, the same field refused with nothing saved, bad `expected` values |
 | `test_category_colors.py` | 8 | Palette validation, automatic least-used colors, recolor and rename, admin-only, color changes logged, upgrading a database from before colors |
 | `test_comments.py` | 10 | Comments, @mention parsing (trailing punctuation, emails, inactive users), who gets notified and never yourself, notification privacy and read status, delete permissions, trash hiding, pruning, logging |
 | `test_epics.py` | 9 | Anyone creates and edits, only admins delete, validation, linking cards and progress counts, deleting keeps cards, list order, colors, owner notifications, logging, upgrading an older database |

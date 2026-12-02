@@ -11,10 +11,16 @@ All SQL for epics lives here, mirroring cards.py and categories.py.
 import sqlite3
 from typing import Any, Optional
 
-from homebase import config
+from homebase import config, database
 from homebase.common.clock import utcnow_iso
 from homebase.common.errors import ValidationError
-from homebase.common.validation import validate_date, validate_description, validate_owner, validate_title
+from homebase.common.validation import (
+    check_expected,
+    validate_date,
+    validate_description,
+    validate_owner,
+    validate_title,
+)
 from homebase.features import workflow
 
 STATUSES = ("open", "done")
@@ -94,31 +100,43 @@ def create_epic(conn: sqlite3.Connection, data: dict, created_by: int) -> dict:
     return get_epic(conn, cursor.lastrowid)
 
 
+# API fields that can be edited, and their columns.
+_COLUMNS = {
+    "title": "title", "description": "description", "color": "color", "status": "status",
+    "owner": "owner_id", "start_date": "start_date", "due_date": "due_date",
+}
+
+
 def update_epic(conn: sqlite3.Connection, epic_id: int, data: dict) -> Optional[dict]:
-    """Apply only the fields present in `data`."""
-    epic = get_epic(conn, epic_id)
-    if epic is None:
-        return None
-    allowed = {"title", "description", "color", "status", "owner", "start_date", "due_date"}
-    if not data or set(data) - allowed:
-        raise ValidationError("Provide any of: " + ", ".join(sorted(allowed)) + ".")
-    title = validate_title(data["title"]) if "title" in data else epic["title"]
-    description = validate_description(data["description"]) if "description" in data else epic["description"]
-    color = _validate_color(data["color"]) if "color" in data else epic["color"]
-    status = _validate_status(data["status"]) if "status" in data else epic["status"]
-    owner = validate_owner(conn, data["owner"]) if "owner" in data else epic["owner_id"]
-    start = validate_date(data["start_date"], "start_date") if "start_date" in data else epic["start_date"]
-    due = validate_date(data["due_date"], "due_date") if "due_date" in data else epic["due_date"]
-    _check_dates(start, due)
-    conn.execute(
-        """
-        UPDATE epics SET title = ?, description = ?, color = ?, status = ?, owner_id = ?,
-                         start_date = ?, due_date = ?, updated_at = ?
-        WHERE id = ?
-        """,
-        (title, description, color, status, owner, start, due, utcnow_iso(), epic_id),
-    )
-    conn.commit()
+    """Apply only the fields present in `data`, unless `data["expected"]` is out of date."""
+    data = dict(data)
+    expected = data.pop("expected", None)
+    if get_epic(conn, epic_id) is None:
+        return None   # nothing to write, so don't wait for the write lock
+    if not data or set(data) - set(_COLUMNS):
+        raise ValidationError("Provide any of: " + ", ".join(sorted(_COLUMNS)) + ".")
+    with database.transaction(conn):
+        # Read under the write lock, like cards.update_card.
+        epic = get_epic(conn, epic_id)
+        if epic is None:
+            return None
+        check_expected("epic", epic, expected, _COLUMNS)
+        title = validate_title(data["title"]) if "title" in data else epic["title"]
+        description = validate_description(data["description"]) if "description" in data else epic["description"]
+        color = _validate_color(data["color"]) if "color" in data else epic["color"]
+        status = _validate_status(data["status"]) if "status" in data else epic["status"]
+        owner = validate_owner(conn, data["owner"]) if "owner" in data else epic["owner_id"]
+        start = validate_date(data["start_date"], "start_date") if "start_date" in data else epic["start_date"]
+        due = validate_date(data["due_date"], "due_date") if "due_date" in data else epic["due_date"]
+        _check_dates(start, due)
+        conn.execute(
+            """
+            UPDATE epics SET title = ?, description = ?, color = ?, status = ?, owner_id = ?,
+                             start_date = ?, due_date = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (title, description, color, status, owner, start, due, utcnow_iso(), epic_id),
+        )
     return get_epic(conn, epic_id)
 
 

@@ -249,6 +249,8 @@ curl -X PUT http://localhost:8080/api/cards/7 \
 - Epic fields: `title` (required), `description`, `color` (the category
   palette), `owner` (user id or `null`), `status` (`open` | `done`),
   `start_date`, `due_date` (`start_date` can't be after `due_date`).
+- `PUT /api/epics/<id>` applies only the fields you send, and takes
+  [`expected`](#update-including-status-change) like cards do (`409` if one changed).
 - Cards carry `epic_id` and `epic_title`; set `"epic": <id>` or
   `"epic": null` on `POST`/`PUT /api/cards`.
 - Before creating an epic, check `GET /api/epics` for an existing one with
