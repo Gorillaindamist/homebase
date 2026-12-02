@@ -5,6 +5,7 @@ window.Homebase = window.Homebase || {};
 
 Homebase.notifications = (function () {
   const POLL_MS = 60 * 1000;
+  const EXCERPT_CHARS = 90;  // a preview; the full comment is on the card
   let items = [];
   let timer = null;
 
@@ -83,7 +84,11 @@ Homebase.notifications = (function () {
       const open = el('button', 'notif-item' + (item.read_at ? '' : ' is-unread'));
       open.type = 'button';
       open.append(describe(item));
-      if (item.excerpt) open.append(el('span', 'notif-excerpt', item.excerpt));
+      if (item.excerpt) {
+        const text = item.excerpt.replace(/\s+/g, ' ').trim();
+        open.append(el('span', 'notif-excerpt',
+          text.length > EXCERPT_CHARS ? text.slice(0, EXCERPT_CHARS).trimEnd() + '…' : text));
+      }
       open.append(el('span', 'notif-time', relative(item.created_at)));
       open.addEventListener('click', function () {
         close();
@@ -114,6 +119,8 @@ Homebase.notifications = (function () {
   }
 
   async function open() {
+    // Phones show the list pinned to the screen (see styles.css); start it just under the bell.
+    pop().style.setProperty('--notif-top', Math.round(button().getBoundingClientRect().bottom + 6) + 'px');
     pop().hidden = false;
     button().setAttribute('aria-expanded', 'true');
     render();                 // show what we have right away

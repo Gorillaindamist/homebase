@@ -169,8 +169,15 @@ Homebase.modal = (function () {
     overlay.appendChild(dialog);
     rootEl.appendChild(overlay);
 
-    const firstField = dialog.querySelector('input, textarea, select');
-    if (firstField) firstField.focus();
+    // On touch devices, focusing a text field pops up the on-screen keyboard;
+    // focus the dialog itself there and let a tap on a field bring it up.
+    if (window.matchMedia('(pointer: coarse)').matches) {
+      dialog.tabIndex = -1;
+      dialog.focus({ preventScroll: true });
+    } else {
+      const firstField = dialog.querySelector('input, textarea, select');
+      if (firstField) firstField.focus();
+    }
   }
 
   function makeField(type, name, label, value, opts) {

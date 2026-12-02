@@ -147,7 +147,8 @@ Homebase.epics = (function () {
         save.disabled = false;
       }
     });
-    setTimeout(function () { title.focus(); }, 0);
+    // No autofocus on touch devices: it would pop up the on-screen keyboard.
+    if (!window.matchMedia('(pointer: coarse)').matches) setTimeout(function () { title.focus(); }, 0);
     return form;
   }
 
@@ -299,7 +300,7 @@ Homebase.epics = (function () {
       if (epic && epic.status === 'done') showDone = doneBox.checked = true;
     }
     render();
-    if (!focusId) input.focus();
+    if (!focusId && !window.matchMedia('(pointer: coarse)').matches) input.focus();
     try { await reload(); render(); } catch (err) { error.textContent = err.message; }
   }
 

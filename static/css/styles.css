@@ -651,9 +651,26 @@ textarea {
 }
 
 @media (max-width: 860px) {
+  /* On phones the notification list is pinned to the screen, just under the
+     bell (notifications.js sets --notif-top), and sized to the visible
+     screen height so every entry can be scrolled to. */
+  .notif-pop {
+    position: fixed;
+    top: var(--notif-top, 64px);
+    left: 12px;
+    right: 12px;
+    width: auto;
+    max-height: calc(100dvh - var(--notif-top, 64px) - 12px);
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+  }
   .view-tabs { padding: 0 12px; }
-  .board { flex-direction: column; align-items: stretch; justify-content: flex-start; }
-  .column { max-width: none; width: 100%; min-height: 0; }  /* stacked: no full-height columns */
+  /* Stacked columns: no wrapping and no shrinking. Safari wrapped the stack
+     into side-by-side columns mid-drag and squeezed them down to their
+     headers, leaving the cards spilling out behind them. */
+  .board { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; }
+  .column { flex: 0 0 auto; max-width: none; width: 100%; min-height: 0; }  /* stacked: no full-height columns */
   .table-wrap { padding: 16px 12px; }
   .calendar-wrap { padding: 16px 12px; }
   .calendar-card { padding: 10px; }
@@ -933,6 +950,7 @@ textarea {
   width: min(360px, calc(100vw - 32px));
   max-height: 70vh;
   overflow-y: auto;
+  overflow-x: hidden;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 10px;
@@ -973,11 +991,18 @@ textarea {
   background: var(--primary);
 }
 .notif-text { overflow-wrap: anywhere; }
+/* Excerpts are a preview only (cut to EXCERPT_CHARS in notifications.js and
+   to two lines here); tap the entry to read the whole thing on the card. */
 .notif-excerpt {
   color: var(--text-muted);
+  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 .notif-time { color: var(--text-muted); font-size: 0.75rem; }
 
