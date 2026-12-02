@@ -17,6 +17,12 @@ UNITS=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
 
 say() { printf '%s\n' "$*"; }
 die() { printf '\n%s\n' "$*" >&2; exit 1; }
+# yes QUESTION: only a clear yes counts.
+yes() {
+  local answer
+  read -r -p "$1 (y/N): " answer || return 1
+  case $answer in [Yy]|[Yy][Ee][Ss]) return 0 ;; *) return 1 ;; esac
+}
 inspect() { docker inspect -f "$1" "$CONTAINER" 2>/dev/null || true; }
 
 check_not_sudo
@@ -110,6 +116,9 @@ if [ "$delete" = y ]; then
   docker volume rm "$volume" >/dev/null || die "The volume $volume could not be deleted. Homebase itself is removed."
 fi
 
+# Only used between the app and the update helper; setup.sh makes it again.
+rm -rf update || say "Could not delete $DIR/update. Try: sudo rm -rf $(printf '%q' "$DIR/update")"
+
 say "Homebase is removed."
 say
 if [ "$delete" = y ]; then
@@ -124,6 +133,33 @@ if crontab -l 2>/dev/null | grep -v '^ *#' | grep -qF "$DIR/"; then
   say
   say "Your crontab still has a line for this folder. Remove it with: crontab -e"
 fi
+
+# --- System settings setup.sh may have changed ---------------------------------------
+
+# There's no telling whether setup.sh or someone else turned these on, so ask.
+# Rootless Docker needs lingering itself, and doesn't use the docker group.
+user=$(id -un)
+if ! docker info -f '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless; then
+  if [ "$(loginctl show-user "$user" -p Linger --value 2>/dev/null || true)" = yes ]; then
+    say
+    say "Lingering is on: your background services run while you're signed out."
+    say "Keep it if you have any others."
+    if yes "Turn it off (uses sudo)?"; then
+      sudo loginctl disable-linger "$user" || say "That didn't work. Later: sudo loginctl disable-linger $user"
+    fi
+  fi
+  if getent group docker | cut -d: -f4 | tr , '\n' | grep -qxF "$user"; then
+    say
+    say "You're in the docker group, so you can use Docker without sudo."
+    say "Keep it if you use Docker for anything else."
+    if yes "Leave the group (uses sudo)?"; then
+      if sudo gpasswd -d "$user" docker >/dev/null; then
+        say "Done. It takes effect the next time you sign in."
+      else
+        say "That didn't work. Later: sudo gpasswd -d $user docker"
+      fi
+    fi
+  fi
+fi
 say
-say "Not changed, because other things may use them: Docker, your docker group"
-say "membership, lingering (sudo loginctl disable-linger $(id -un)) and firewall rules."
+say "Docker itself and firewall rules weren't changed."

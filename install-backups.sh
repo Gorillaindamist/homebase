@@ -19,6 +19,9 @@ check_user_session
 if [ "${1:-}" = --remove ]; then
   systemctl --user disable --now homebase-backup.timer || true
   rm -f "$UNITS/homebase-backup.timer" "$UNITS/homebase-backup.service"
+  # Where systemd notes when the timer last ran.
+  rm -f "${XDG_DATA_HOME:-$HOME/.local/share}/systemd/timers/stamp-homebase-backup.timer"
+  remove_empty_unit_folders "$UNITS"
   systemctl --user daemon-reload
   echo "Removed. The backups already made are still in $DIR/backups."
   exit 0

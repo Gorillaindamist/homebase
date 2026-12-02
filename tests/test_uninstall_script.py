@@ -23,6 +23,7 @@ case "$*" in
   "volume inspect "*) [ -e "$FAKE/volume" ] ;;
   "exec homebase test -e /app/data/activity.log") ;;
   "exec homebase test"*) exit 1 ;;
+  "info -f"*) cat "$FAKE/security" 2>/dev/null ;;
   "cp "*) [ ! -e "$FAKE/fail-cp" ] ;;
 esac
 '''
@@ -39,7 +40,7 @@ class Machine:
         self.command(self.fake / 'docker', FAKE_DOCKER)
         self.command(self.fake / 'systemctl', '#!/bin/sh\necho "systemctl $*" >> "$FAKE/calls"\n'
                      '[ "$2" != is-active ] || cat "$FAKE/active" 2>/dev/null\n')
-        for name in ('systemd-run', 'loginctl', 'crontab'):
+        for name in ('systemd-run', 'loginctl', 'crontab', 'getent'):
             self.command(self.fake / name, '#!/bin/sh\n')
         self.command(self.folder / 'backup.sh', '#!/bin/sh\necho backup >> "$FAKE/calls"\n[ ! -e "$FAKE/fail-backup" ]\n')
         (self.folder / '.env').write_text('COMPOSE_PROJECT_NAME=board\n')
@@ -52,7 +53,7 @@ class Machine:
 
     def run(self, script, *answers, ok=True, arguments=()):
         (self.fake / 'calls').write_text('')
-        clean = {k: v for k, v in os.environ.items() if k not in ('SUDO_USER', 'CONTAINER', 'XDG_CONFIG_HOME')}
+        clean = {k: v for k, v in os.environ.items() if k not in ('SUDO_USER', 'CONTAINER', 'XDG_CONFIG_HOME', 'XDG_DATA_HOME')}
         result = subprocess.run(
             ['bash', str(self.folder / script), *arguments], input=''.join(a + '\n' for a in answers),
             capture_output=True, text=True, timeout=30,
@@ -134,11 +135,34 @@ def test_nightly_backups_on_and_off_and_uninstalled(machine):
     assert f'ExecStart={machine.folder}/backup.sh' in service
     assert 'Persistent=true' in (machine.units / 'homebase-backup.timer').read_text()
     machine.run('install-backups.sh', arguments=['--remove'])
-    assert list(machine.units.iterdir()) == []
+    assert not machine.units.exists()   # it was empty
 
     machine.run('install-backups.sh')
     (machine.fake / 'active').write_text('activating\n')
     assert 'is running' in machine.run('uninstall.sh', 'y', '', ok=False)
     (machine.fake / 'active').unlink()
+    stamp = machine.fake / 'home/.local/share/systemd/timers/stamp-homebase-backup.timer'
+    stamp.parent.mkdir(parents=True)
+    stamp.touch()
+    (machine.units / 'other.service').touch()
+    (machine.folder / 'update/request').mkdir(parents=True)
+    (machine.folder / 'update/request/requested').touch()
     machine.run('uninstall.sh', 'y', '')
-    assert list(machine.units.iterdir()) == []
+    assert [p.name for p in machine.units.iterdir()] == ['other.service']
+    assert not stamp.exists() and not (machine.folder / 'update').exists()
+
+
+@pytest.mark.parametrize('answers, rootless, expected', [
+    ((), False, []), (('', ''), False, []), (('n', 'what'), False, []),
+    (('y', 'n'), False, ['loginctl disable-linger me']),
+    (('n', 'yes'), False, ['gpasswd -d me docker']),
+    (('y', 'y'), True, [])])
+def test_system_settings_change_only_on_a_clear_yes(machine, answers, rootless, expected):
+    machine.command(machine.fake / 'id', '#!/bin/sh\n[ "$1" = -un ] && echo me || echo 1000\n')
+    machine.command(machine.fake / 'loginctl', '#!/bin/sh\necho yes\n')
+    machine.command(machine.fake / 'getent', '#!/bin/sh\necho docker:x:999:other,me\n')
+    machine.command(machine.fake / 'sudo', '#!/bin/sh\necho "sudo $*" >> "$FAKE/calls"\n')
+    if rootless:
+        (machine.fake / 'security').write_text('[name=seccomp name=rootless]\n')
+    machine.run('uninstall.sh', 'y', '', *answers)
+    assert [line[5:] for line in machine.calls().splitlines() if line.startswith('sudo ')] == expected

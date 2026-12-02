@@ -549,8 +549,12 @@ background services. It then asks about your data:
   `backups/` first: the database, the activity log and purge exports. If that fails,
   nothing is removed. HTTPS certificates and keys aren't included.
 
-It never deletes the folder itself, which has `.env` and `backups/`. Docker,
-lingering and firewall rules aren't changed either.
+It also removes the `update/` folder and what the background services left in your
+home folder. Last, it asks whether to turn off lingering and leave the `docker` group,
+if they're on. The suggestion is no, because other things may use them.
+
+It never deletes the folder itself, which has `.env` and `backups/`. Docker and
+firewall rules aren't changed either.
 
 ### Reset the whole board (wipe all data)
 

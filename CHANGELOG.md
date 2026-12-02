@@ -53,10 +53,10 @@ Newest first. Dates are when the work was done.
 | Setup | `install-updater.sh` stops with an explanation, before changing anything, when run with `sudo`, when files belong to another user, or when the background helper can't use Docker. |
 | Setup | `.env.example` no longer sets `PORT` and `HOST`, which do nothing in Docker. The app logs a warning if `PORT` is changed there. |
 | Backups | `./setup.sh` can turn on nightly backups (a systemd timer, `install-backups.sh`) and runs the first one right away. `BACKUP_KEEP` in `.env` sets how many to keep (default 14), and setup asks for it. |
-| Uninstall | `./uninstall.sh` removes Homebase. Data is kept unless you type `delete`, after a last backup. |
+| Uninstall | `./uninstall.sh` removes Homebase. Data is kept unless you type `delete`, after a last backup. It also cleans up the `update/` folder and systemd leftovers, and offers to turn off lingering and leave the `docker` group. |
 | Startup | Two workers creating a new database at the same moment could fail with "database is locked" and stop the app. They now wait for each other. |
 
-Tests: 279 passing. See [docs/testing.md](docs/testing.md).
+Tests: 285 passing. See [docs/testing.md](docs/testing.md).
 
 ## 2026-11-30: activity log and API key reset
 
