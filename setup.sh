@@ -12,6 +12,7 @@ cd "$(dirname "$(readlink -f "$0")")"
 DIR=$PWD
 CONTAINER=${CONTAINER:-homebase}
 UPDATES_FILE=docker-compose.updates.yml
+UNITS=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
 
 say() { printf '%s\n' "$*"; }
 die() { printf '\n%s\n' "$*" >&2; exit 1; }
@@ -159,21 +160,36 @@ else
   if yes "Turn on Update now?" "$([ "$(get_env UI_UPDATES)" = true ] && echo y || echo n)"; then updates=y; fi
 fi
 
+say
+backups=n
+if crontab -l 2>/dev/null | grep -v '^ *#' | grep -qF "$DIR/backup.sh"; then
+  say "Nightly backups already run from your crontab."
+  backups=cron
+elif ! systemctl --user show-environment >/dev/null 2>&1; then
+  say "Skipping nightly backups: they need systemd and a normal sign-in (not su or sudo)."
+elif yes "Back up the database every night at 03:15?" y; then
+  backups=y
+fi
+
 # --- Apply ----------------------------------------------------------------------
 
 say
-if [ "$updates" = y ]; then
-  # Before .env: the container can't start without the folders this makes.
-  if ./install-updater.sh >/dev/null; then
-    if [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null || true)" != yes ]; then
-      say "The update helper stops when you sign out, unless 'lingering' is on."
-      if yes "Turn it on (uses sudo)?" y; then
-        sudo loginctl enable-linger "$(id -un)" || say "That didn't work. Later: sudo loginctl enable-linger $(id -un)"
-      fi
-    fi
-  else
-    say "Update now was left off (see above). Run ./setup.sh again to retry."
-    updates=n
+# Before .env: the container can't start without the folders this makes.
+if [ "$updates" = y ] && ! ./install-updater.sh >/dev/null; then
+  say "Update now was left off (see above). Run ./setup.sh again to retry."
+  updates=n
+fi
+if [ "$backups" = y ] && ! ./install-backups.sh >/dev/null; then
+  say "Nightly backups were left off (see above). Run ./setup.sh again to retry."
+  backups=n
+elif [ "$backups" != y ] && grep -qxF "WorkingDirectory=$DIR" "$UNITS/homebase-backup.service" 2>/dev/null; then
+  ./install-backups.sh --remove >/dev/null || say "Nightly backups could not be turned off (see above)."
+fi
+if { [ "$updates" = y ] || [ "$backups" = y ]; } &&
+   [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null || true)" != yes ]; then
+  say "Background services stop when you sign out, unless 'lingering' is on."
+  if yes "Turn it on (uses sudo)?" y; then
+    sudo loginctl enable-linger "$(id -un)" || say "That didn't work. Later: sudo loginctl enable-linger $(id -un)"
   fi
 fi
 
@@ -250,6 +266,19 @@ if [ "$users" = 0 ]; then
   done
 fi
 
+# --- The first nightly backup, now, so a problem shows today --------------------------
+
+if [ "$backups" = y ]; then
+  say
+  if systemctl --user start homebase-backup.service; then
+    say "Nightly backups are on, and the first one worked. They are in:"
+    say "  $DIR/backups"
+    say "Copy them to another machine now and then: they're lost if this disk fails."
+  else
+    say "The first nightly backup FAILED. See why with: journalctl --user -u homebase-backup"
+  fi
+fi
+
 # --- Done ---------------------------------------------------------------------------
 
 say
@@ -270,4 +299,4 @@ else
   say "  http://${name:-localhost}:8080"
 fi
 say
-say "To change these settings, run ./setup.sh again."
+say "To change these settings, run ./setup.sh again. To remove Homebase: ./uninstall.sh"

@@ -1,0 +1,144 @@
+"""uninstall.sh and install-backups.sh, with fake docker and systemctl on PATH."""
+import os
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+
+FAKE_DOCKER = r'''#!/usr/bin/env bash
+echo "docker $*" >> "$FAKE/calls"
+case "$*" in
+  inspect*) [ -e "$FAKE/container" ] || exit 1
+    case "$*" in
+      *working_dir*) cat "$FAKE/container" ;;
+      *compose.project*) echo board ;;
+      *Mounts*) echo board_homebase-data ;;
+      *Config.Image*) echo board-homebase ;;
+      *Running*) [ -e "$FAKE/stopped" ] && echo false || echo true ;;
+      *Id*) echo abc ;;
+    esac ;;
+  "volume inspect "*) [ -e "$FAKE/volume" ] ;;
+  "exec homebase test -e /app/data/activity.log") ;;
+  "exec homebase test"*) exit 1 ;;
+  "cp "*) [ ! -e "$FAKE/fail-cp" ] ;;
+esac
+'''
+
+
+class Machine:
+    def __init__(self, tmp_path):
+        self.folder, self.fake = tmp_path / 'homebase', tmp_path / 'fake'
+        self.units = self.fake / 'home/.config/systemd/user'
+        self.folder.mkdir()
+        self.units.mkdir(parents=True)
+        for name in ('uninstall.sh', 'host-checks.sh', 'install-updater.sh', 'install-backups.sh'):
+            shutil.copy2(ROOT / name, self.folder)
+        self.command(self.fake / 'docker', FAKE_DOCKER)
+        self.command(self.fake / 'systemctl', '#!/bin/sh\necho "systemctl $*" >> "$FAKE/calls"\n'
+                     '[ "$2" != is-active ] || cat "$FAKE/active" 2>/dev/null\n')
+        for name in ('systemd-run', 'loginctl', 'crontab'):
+            self.command(self.fake / name, '#!/bin/sh\n')
+        self.command(self.folder / 'backup.sh', '#!/bin/sh\necho backup >> "$FAKE/calls"\n[ ! -e "$FAKE/fail-backup" ]\n')
+        (self.folder / '.env').write_text('COMPOSE_PROJECT_NAME=board\n')
+        (self.fake / 'container').write_text(f'{self.folder}\n')
+        (self.fake / 'volume').touch()
+
+    def command(self, path, text):
+        path.write_text(text)
+        path.chmod(0o755)
+
+    def run(self, script, *answers, ok=True, arguments=()):
+        (self.fake / 'calls').write_text('')
+        clean = {k: v for k, v in os.environ.items() if k not in ('SUDO_USER', 'CONTAINER', 'XDG_CONFIG_HOME')}
+        result = subprocess.run(
+            ['bash', str(self.folder / script), *arguments], input=''.join(a + '\n' for a in answers),
+            capture_output=True, text=True, timeout=30,
+            env={**clean, 'PATH': f'{self.fake}:{os.environ["PATH"]}', 'FAKE': str(self.fake),
+                 'HOME': str(self.fake / 'home')})
+        assert (result.returncode == 0) == ok, result.stdout + result.stderr
+        return result.stdout + result.stderr
+
+    def calls(self):
+        return (self.fake / 'calls').read_text()
+
+    def removed(self):
+        return [line for line in self.calls().splitlines() if ' rm ' in line or 'stop' in line or 'disable' in line]
+
+
+@pytest.fixture
+def machine(tmp_path):
+    return Machine(tmp_path)
+
+
+def test_keeps_the_data_unless_told_otherwise(machine):
+    output = machine.run('uninstall.sh', 'y', '')
+    assert 'still in the Docker volume board_homebase-data' in output
+    assert 'volume rm' not in machine.calls()
+    assert machine.removed() == [
+        'docker stop homebase', 'docker rm -f homebase', 'docker network rm board_default',
+        'docker image rm board-homebase', 'docker image rm board-homebase:rollback']
+    assert (machine.folder / '.env').exists()
+
+
+def test_deletes_the_data_after_a_last_backup(machine):
+    output = machine.run('uninstall.sh', 'y', 'delete')
+    calls = machine.calls()
+    assert calls.index('\nbackup\n') < calls.index('docker cp homebase:/app/data/activity.log') < \
+        calls.index('docker rm -f homebase') < calls.index('docker volume rm board_homebase-data')
+    assert 'rm -rf ' in output and (machine.folder / 'backups').exists()
+
+
+@pytest.mark.parametrize('answers', [(), ('',), ('n',), ('y',), ('y', 'y'), ('y', 'DELETE'), ('y', 'yes')])
+def test_unclear_answers_change_nothing(machine, answers):
+    assert 'nothing was changed' in machine.run('uninstall.sh', *answers, ok=False).lower()
+    assert machine.removed() == []
+
+
+@pytest.mark.parametrize('problem', ['fail-backup', 'fail-cp'])
+def test_a_failed_last_backup_removes_nothing(machine, problem):
+    (machine.fake / problem).touch()
+    assert 'nothing was removed' in machine.run('uninstall.sh', 'y', 'delete', ok=False)
+    assert machine.removed() == []
+
+
+def test_says_so_when_no_backup_is_possible(machine):
+    (machine.fake / 'stopped').touch()
+    assert 'NO last backup' in machine.run('uninstall.sh', 'y', 'delete')
+    assert '\nbackup\n' not in machine.calls()
+
+
+def test_another_folders_homebase_is_left_alone(machine):
+    (machine.fake / 'container').write_text('/srv/homebase\n')
+    assert 'runs from /srv/homebase' in machine.run('uninstall.sh', ok=False)
+    (machine.fake / 'container').write_text(f'{machine.folder}\n')
+    (machine.units / 'homebase-update.service').write_text('WorkingDirectory=/srv/homebase\n')
+    machine.run('uninstall.sh', 'y', '')
+    assert (machine.units / 'homebase-update.service').exists()
+
+
+def test_works_when_half_is_already_gone(machine):
+    (machine.fake / 'container').unlink()
+    machine.run('uninstall.sh', 'y', '')
+    (machine.folder / '.env').unlink()
+    (machine.fake / 'volume').unlink()
+    machine.run('uninstall.sh', 'y')
+    assert 'volume rm' not in machine.calls()
+
+
+def test_nightly_backups_on_and_off_and_uninstalled(machine):
+    machine.run('install-backups.sh')
+    service = (machine.units / 'homebase-backup.service').read_text()
+    assert f'ExecStart={machine.folder}/backup.sh' in service
+    assert 'Persistent=true' in (machine.units / 'homebase-backup.timer').read_text()
+    machine.run('install-backups.sh', arguments=['--remove'])
+    assert list(machine.units.iterdir()) == []
+
+    machine.run('install-backups.sh')
+    (machine.fake / 'active').write_text('activating\n')
+    assert 'is running' in machine.run('uninstall.sh', 'y', '', ok=False)
+    (machine.fake / 'active').unlink()
+    machine.run('uninstall.sh', 'y', '')
+    assert list(machine.units.iterdir()) == []

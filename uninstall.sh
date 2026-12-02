@@ -1,0 +1,129 @@
+#!/usr/bin/env bash
+# Remove Homebase from this machine.
+#
+# Usage:   ./uninstall.sh        (no sudo)
+#
+# Removes the container, its images and the background services. Your data (the
+# Docker volume) is kept unless you type "delete"; a last backup is made first.
+# This folder, with .env and backups/, is never deleted: that's the last step,
+# by hand.
+set -euo pipefail
+
+cd "$(dirname "$(readlink -f "$0")")"
+DIR=$PWD
+export CONTAINER=${CONTAINER:-homebase}     # backup.sh uses it too
+UNITS=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
+. ./host-checks.sh
+
+say() { printf '%s\n' "$*"; }
+die() { printf '\n%s\n' "$*" >&2; exit 1; }
+inspect() { docker inspect -f "$1" "$CONTAINER" 2>/dev/null || true; }
+
+check_not_sudo
+docker info >/dev/null 2>&1 || die "Docker isn't responding, or your user can't use it. Nothing was changed."
+
+other=$(inspect '{{index .Config.Labels "com.docker.compose.project.working_dir"}}')
+[ -z "$other" ] || [ "$other" = "$DIR" ] || die "The Homebase on this machine runs from $other. Run uninstall.sh there."
+
+# --- What there is -------------------------------------------------------------
+
+# Only services that belong to this folder.
+services=()
+for name in update backup; do
+  if grep -qxF "WorkingDirectory=$DIR" "$UNITS/homebase-$name.service" 2>/dev/null; then services+=("$name"); fi
+done
+if [ ${#services[@]} -gt 0 ]; then
+  check_user_session
+  for name in "${services[@]}"; do
+    case $(systemctl --user is-active "homebase-$name.service" 2>/dev/null || true) in
+      active|activating) die "An update or backup is running. Try again when it's finished." ;;
+    esac
+  done
+fi
+
+project=$(inspect '{{index .Config.Labels "com.docker.compose.project"}}')
+[ -n "$project" ] || project=$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' .env 2>/dev/null | tail -n 1 || true)
+volume=$(inspect '{{range .Mounts}}{{if eq .Destination "/app/data"}}{{.Name}}{{end}}{{end}}')
+[ -n "$volume" ] || volume=${project:+${project}_homebase-data}
+if [ -n "$volume" ] && ! docker volume inspect "$volume" >/dev/null 2>&1; then volume=; fi
+image=$(inspect '{{.Config.Image}}')
+[ -n "$image" ] || image=${project:+$project-homebase}
+running=$(inspect '{{.State.Running}}')
+
+# --- Questions -------------------------------------------------------------------
+
+say "This removes Homebase from this machine: the app and its background services."
+read -r -p "Continue? (y/N): " answer || die "Nothing was changed."
+case $answer in [Yy]*) ;; *) die "Nothing was changed." ;; esac
+
+delete=n
+if [ -n "$volume" ]; then
+  say
+  say "Your data (cards, accounts, API keys, activity log, certificates) is in the"
+  say "Docker volume $volume. Keep it, and ./setup.sh brings everything back."
+  if [ "$running" = true ]; then
+    say "If you delete it, a last backup is saved in $DIR/backups first."
+  else
+    say "Homebase isn't running, so NO last backup can be made before deleting."
+  fi
+  read -r -p "Type delete to delete the data, or press Enter to keep it: " answer || die "Nothing was changed."
+  case $answer in
+    delete) delete=y ;;
+    '') ;;
+    *) die "That was neither, so nothing was changed." ;;
+  esac
+fi
+
+# --- Remove ------------------------------------------------------------------------
+
+say
+if [ "$delete" = y ] && [ "$running" = true ]; then
+  say "Making a last backup..."
+  ./backup.sh || die "The backup failed, so nothing was removed."
+  # What backup.sh leaves out. Either may not exist.
+  last=backups/uninstall-$(date +%Y%m%d-%H%M%S)
+  (umask 077 && mkdir -p "$last")
+  for path in activity.log activity.log.1 archive-exports; do
+    if docker exec "$CONTAINER" test -e "/app/data/$path"; then
+      docker cp "$CONTAINER:/app/data/$path" "$last/" >/dev/null || die "Could not save $path, so nothing was removed."
+    fi
+  done
+fi
+
+for name in ${services[@]+"${services[@]}"}; do
+  case $name in
+    update) ./install-updater.sh --remove >/dev/null ;;
+    backup) ./install-backups.sh --remove >/dev/null ;;
+  esac
+done
+
+if [ -n "$(inspect '{{.Id}}')" ]; then
+  docker stop "$CONTAINER" >/dev/null || true   # lets SQLite finish
+  docker rm -f "$CONTAINER" >/dev/null
+fi
+if [ -n "$project" ]; then docker network rm "${project}_default" >/dev/null 2>&1 || true; fi
+if [ -n "$image" ]; then
+  # "rollback" is the previous version, kept by update.sh.
+  for tag in "$image" "${image%:latest}:rollback"; do docker image rm "$tag" >/dev/null 2>&1 || true; done
+fi
+if [ "$delete" = y ]; then
+  docker volume rm "$volume" >/dev/null || die "The volume $volume could not be deleted. Homebase itself is removed."
+fi
+
+say "Homebase is removed."
+say
+if [ "$delete" = y ]; then
+  say "Your data is deleted. The last backups are in $DIR/backups."
+  say "Copy them somewhere else if you want to keep them, then delete this folder:"
+  say "  rm -rf $(printf '%q' "$DIR")"
+elif [ -n "$volume" ]; then
+  say "Your data is still in the Docker volume $volume. To use it again: ./setup.sh"
+  say "Keep .env too: it has the SECRET_KEY and the name of the volume."
+fi
+if crontab -l 2>/dev/null | grep -v '^ *#' | grep -qF "$DIR/"; then
+  say
+  say "Your crontab still has a line for this folder. Remove it with: crontab -e"
+fi
+say
+say "Not changed, because other things may use them: Docker, your docker group"
+say "membership, lingering (sudo loginctl disable-linger $(id -un)) and firewall rules."
