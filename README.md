@@ -29,6 +29,9 @@ step.
   archived automatically and can be exported.
 - **Automation inbox:** `POST /api/automation/report` turns findings from a
   script or AI into cards to review, without duplicates.
+- **Server Status** for admins: size, counts, uptime and a check for new
+  versions. Optionally, an **Update now** button
+  ([setup](docs/deployment.md#turn-on-update-now-optional)).
 - Light and dark mode, works on a phone.
 
 ## Quick start with Docker
@@ -75,7 +78,7 @@ first start.
 3. Have the AI send it with every request:
 
 ```bash
-curl http://localhost:8080/api/cards -H "Authorization: Bearer kb_..."
+curl http://localhost:8080/api/cards -H "Authorization: Bearer hb_..."
 ```
 
 Keep keys in a file only you can read (for example `~/.config/homebase/keys.env`,
@@ -96,6 +99,10 @@ Settings come from environment variables or `.env` (see `.env.example`).
 | `DATABASE_PATH` | `data/homebase.db` | SQLite file (Docker always uses its volume) |
 | `ACTIVITY_LOG_PATH` | next to the database | Activity log file |
 | `ACTIVITY_LOG_MAX_BYTES` | `20971520` | Cap for the log and its one rotated copy (20 MB) |
+| `TIMEZONE` | `UTC` | Time zone for "today" on the server, for example `America/Chicago` |
+| `ARCHIVE_AFTER_DAYS` | `30` | Archive Done cards unchanged this long; `0` turns it off |
+| `UPDATE_REPO` | `Gorillaindamist/homebase` | GitHub repo **Check for updates** compares with; empty turns it off |
+| `UI_UPDATES` | `false` | Show **Update now**. Needs the [host helper](docs/deployment.md#turn-on-update-now-optional). |
 
 ## Security
 
@@ -111,7 +118,7 @@ hash of each API key is stored.
 | Document | For |
 |---|---|
 | [docs/self-hosting.md](docs/self-hosting.md) | Running it for real on a home server: install, firewall, backups, updates |
-| [docs/deployment.md](docs/deployment.md) | Each deployment step in depth: restore, admin password reset |
+| [docs/deployment.md](docs/deployment.md) | Each deployment step in depth: updates, restore, admin password reset |
 | [docs/api.md](docs/api.md) | The REST API for AIs and scripts |
 | [docs/testing.md](docs/testing.md) | Running and writing the tests |
 | [docs/design.md](docs/design.md) | How every feature behaves, and the original design spec |

@@ -11,9 +11,10 @@ __pycache__/
 data/
 .env
 docker/
-docker-compose.yml
+docker-compose*.yml
 tests/
 backups/
 update/
+homelab/
 admin-credentials.txt
 **/*:Zone.Identifier

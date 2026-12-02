@@ -60,17 +60,19 @@ def _age(stamp: str) -> float:
 
 @contextlib.contextmanager
 def _ticket():
-    """The ticket as a dict, under a lock; changes to it are saved."""
+    """The ticket as a dict, under a lock; changes are saved, even on a refusal."""
     path = Path(current_app.config["DATABASE_PATH"]).with_name("update-ticket.json")
     with open(path.with_name(path.name + ".lock"), "a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)
         ticket = _read_json(path)
         before = dict(ticket)
-        yield ticket
-        if ticket != before:
-            temporary = path.with_name(path.name + ".tmp")
-            temporary.write_text(json.dumps(ticket))
-            os.replace(temporary, path)
+        try:
+            yield ticket
+        finally:
+            if ticket != before:
+                temporary = path.with_name(path.name + ".tmp")
+                temporary.write_text(json.dumps(ticket))
+                os.replace(temporary, path)
 
 
 def _current(ticket: dict) -> dict:
