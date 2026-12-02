@@ -23,10 +23,11 @@ Newest first. Dates are when the work was done.
 | Creator delete | Anyone, AIs included, can delete cards they created; admins any card. |
 | Revert | Activity Log entries for card edits get a Revert button; deleted cards get Restore. |
 | Fix | New cards were always created in To Do, whatever column was chosen. |
+| Fix | Auto-archive skipped its first runs on a machine booted less than 5 minutes ago. |
 | Board | Columns stretch to full height, so a card can be dropped anywhere down a column. |
 | Docs | [docs/self-hosting.md](docs/self-hosting.md), a runbook for a long-running server. |
 
-Tests: 133 passing. See [docs/testing.md](docs/testing.md).
+Tests: 134 passing. See [docs/testing.md](docs/testing.md).
 
 ## 2026-11-30: activity log and API key reset
 
