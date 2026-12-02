@@ -755,9 +755,9 @@ server. `deploy-verify.sh` takes the password from `$HOMEBASE_PASSWORD` or
 prompts for it.
 
 The default host is `0.0.0.0`, which listens on all network interfaces. Set
-`HOST=127.0.0.1` for local-only access. For network access use HTTPS through a
-properly configured production server/reverse proxy and set
-`SESSION_COOKIE_SECURE=true`. The development server is not intended
+`HOST=127.0.0.1` for local-only access. To encrypt network access, turn on
+[HTTPS](#https), or use a reverse proxy and set `SESSION_COOKIE_SECURE=true`.
+The development server is not intended
 for production. Sign-ins are throttled per client IP: 5 failures for one
 username, or 20 in total, within 15 minutes return HTTP 429 until the window
 passes. There is no self-service account recovery; apply access restrictions
@@ -977,9 +977,9 @@ The implemented configuration is:
 ```text
 SECRET_KEY              signs sessions (required)       no default; 32+ random characters
 HTTPS_PORT              serve HTTPS on this port        default empty = off (plain HTTP)
-HTTPS_HOSTS             names in the self-signed certificate  default empty (localhost only)
+HTTPS_HOSTS             names in certificates made here  default empty (localhost only)
 SESSION_COOKIE_SECURE   HTTPS-only session cookie       default off; on with HTTPS
-PORT                    listen port                     default 8080
+PORT                    HTTP port without Docker        default 8080
 HOST                    bind address                    default 0.0.0.0
 DEBUG                   Flask debug mode                default off
 DATABASE_PATH           SQLite database file            default data/homebase.db

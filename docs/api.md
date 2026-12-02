@@ -60,6 +60,7 @@ Authorization: Bearer hb_your-key-here
 ```
 local:            http://localhost:8080
 on your network:  http://SERVER_IP:8080
+with HTTPS on:    https://SERVER_IP:9443   (HTTP is off; see "Connecting an AI")
 ```
 
 The examples below use `http://localhost:8080`; replace it with your board's

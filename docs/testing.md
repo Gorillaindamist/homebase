@@ -133,6 +133,9 @@ Add a check like step 3 for any new endpoint whose permissions matter.
 `./deploy-verify.sh http://SERVER_IP:8080` signs in, creates a card,
 moves it, deletes it, and leaves the board as it found it.
 
+**With HTTPS on,** use `https://SERVER_IP:9443`, and set
+`CURL_CA_BUNDLE=/path/to/homebase.crt` for all of these checks.
+
 Reads don't show in `list-api-keys` "last used", which only changes on
 writes, at most every 5 minutes per key.
 
@@ -158,6 +161,8 @@ change, check on a test deployment:
 - [ ] The feature works as an **admin**, and admin-only items (Categories,
       User Mgmt, Activity Log, Server Status) are hidden for a **regular user**.
 - [ ] **Light and dark mode** both look right (the toggle is in the header).
+- [ ] With **HTTPS on**: sign-in works after the browser warning, **Restart app**
+      reconnects, and sign-in works over HTTP again after turning it off.
 - [ ] A **narrow window** or phone: nothing is cut off, and buttons wrap.
 - [ ] **Keyboard:** dialogs close with Escape, and focus returns to where it
       was.

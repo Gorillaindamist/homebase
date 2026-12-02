@@ -2,10 +2,8 @@
 
 How to run Homebase as a long-running service on a server in your home: an
 internal, LAN-only service in Docker, deployed from git.
-This setup serves plain HTTP. For HTTPS without a proxy or a CA, see
-[Turn on HTTPS](deployment.md#turn-on-https-optional), or see
-[Phase 2: HTTPS](#phase-2-https-with-the-private-ca) for what changes when you
-add TLS.
+This setup serves plain HTTP. To encrypt it, [turn on HTTPS](deployment.md#turn-on-https-optional)
+afterwards: it needs no proxy and no CA.
 
 Just trying it out? The [README](../README.md) quick start is enough.
 [deployment.md](deployment.md) explains each piece in more depth (environment
@@ -40,7 +38,7 @@ variables, restore, admin password recovery). After a deploy, run the checks in
 |---|---|
 | Install path | `/srv/homebase` (repo checkout, compose files at its root) |
 | Compose project name | `homebase` (pinned, so the volume is always `homebase_homebase-data`) |
-| URL | `http://SERVER_IP:8080` (or a DNS name on your LAN) |
+| URL | `http://SERVER_IP:8080`, or `https://SERVER_IP:9443` with [HTTPS on](deployment.md#turn-on-https-optional) (or a DNS name on your LAN) |
 | Container name | `homebase` |
 
 ---
@@ -205,6 +203,7 @@ only by you:
 install -m 600 /dev/null ~/.config/homebase/keys.env
 cat > ~/.config/homebase/keys.env <<'EOF'
 # Homebase: one key per AI.
+# With HTTPS: https://SERVER_IP:9443, plus CURL_CA_BUNDLE and SSL_CERT_FILE (see deployment.md)
 HOMEBASE_URL=http://SERVER_IP:8080
 HOMEBASE_CLAUDE_KEY=
 HOMEBASE_LOCAL_AI_KEY=
@@ -350,21 +349,19 @@ Before the first real use:
 - [ ] Nightly backups run, are copied off the server, and a restore has been tested.
 - [ ] Docker log rotation is set.
 
-**Accepted for now (internal HTTP):** passwords, session cookies and API
-keys cross the LAN unencrypted. Anyone who can capture LAN traffic could take
-them. That's the trade-off until phase 2.
+**On plain HTTP,** passwords, session cookies and API keys cross the LAN
+unencrypted. Anyone who can capture LAN traffic could take them.
+[Turn on HTTPS](deployment.md#turn-on-https-optional) to encrypt them.
 
 ---
 
-## Phase 2: HTTPS with the private CA
+## HTTPS through a reverse proxy
 
-**Simplest:** let Homebase serve HTTPS itself with a certificate from your CA
-(Server Status → **Use your own certificate**, see
-[Turn on HTTPS](deployment.md#turn-on-https-optional)). It needs no
-proxy and no code change, and the login throttle keeps working. The steps below
-are for a reverse proxy instead.
-
-When the CA is ready:
+**You probably don't need this.** Homebase can serve HTTPS itself, with a
+self-signed certificate or one from your CA
+([Turn on HTTPS](deployment.md#turn-on-https-optional)). That needs no proxy and no
+code change, and the login throttle keeps working. Use a proxy if you already run
+one for other services. Leave `HTTPS_PORT` unset then.
 
 1. **Issue a server certificate** from the CA for the board's DNS name, and
    install the CA's root certificate on every client: browsers and OS trust
@@ -401,14 +398,19 @@ old volume; put `COMPOSE_PROJECT_NAME` back to the name in its prefix and run
 `docker compose up -d`.
 
 **The container keeps restarting.** Check `docker compose logs`. Usually
-`SECRET_KEY` is missing or still the placeholder.
+`SECRET_KEY` is missing or still the placeholder, or a line starts with
+`HTTPS can't start:` and says what to fix.
 
 **Sign-in fails with no error, over plain HTTP.** `SESSION_COOKIE_SECURE`
 is `true`, so the browser never sends the session cookie. Set it to `false`
-until phase 2.
+(`HTTPS_PORT` turns it on by itself when needed).
 
 **HTTP 429 when signing in.** Too many wrong passwords: 5 for one username
 from one address, or 20 from one address, within 15 minutes. Wait it out.
+
+**An AI gets a certificate error** (`CERTIFICATE_VERIFY_FAILED`, curl error 60). It
+doesn't have the board's current certificate. Download it again from Server Status
+([AIs and scripts](deployment.md#turn-on-https-optional)).
 
 **An AI gets 401.** Its key was reset or the account was deactivated,
 which deletes its keys. Activate the account if needed, create or reset its key
@@ -419,5 +421,5 @@ in User Mgmt, put the new key in `keys.env` and restart the AI.
 port driver, every client appears to come from the same internal address. The
 login throttle then treats all clients as one, so a few wrong passwords lock
 everyone out for 15 minutes. Use rootful Docker, switch rootless Docker to
-`--port-driver=slirp4netns`, or wait for the HTTPS proxy with `ProxyFix`
-(phase 2).
+`--port-driver=slirp4netns`, or use an HTTPS proxy once the app has
+`ProxyFix`. Built-in HTTPS doesn't change this.

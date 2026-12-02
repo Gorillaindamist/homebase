@@ -48,6 +48,7 @@ Newest first. Dates are when the work was done.
 | Fix (docs) | The restore steps in [docs/deployment.md](docs/deployment.md#restore-the-data) could fail with "Permission denied" after already removing the write-ahead log. They now run as root in the container and replace the database only after the copy succeeded. |
 | Docs | [docs/self-hosting.md](docs/self-hosting.md) covers following `main` with `update.sh` as well as a fixed version. [docs/design.md](docs/design.md) lists every tab and notification. |
 | HTTPS | Optional HTTPS with no proxy: `HTTPS_PORT=9443` and `HTTPS_HOSTS` in `.env` make Homebase serve HTTPS on that port (instead of HTTP on 8080) and create its own self-signed certificate, or use yours. In Server Status, admins download the certificate for AIs and scripts, and can install their own: from a signing request for their CA, or with its key. The bell reminds admins before a certificate expires. Off by default. See [Turn on HTTPS](docs/deployment.md#turn-on-https-optional). |
+| Ports | The port line in `docker-compose.yml` changed. If you edited it, run `git checkout docker-compose.yml` before updating, then put your port back. Nothing changes for other plain-HTTP installs. |
 
 Tests: 223 passing. See [docs/testing.md](docs/testing.md).
 

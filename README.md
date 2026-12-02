@@ -33,7 +33,7 @@ step.
   versions, plus **Restart app** in Docker. Optionally, an **Update now** button
   ([setup](docs/deployment.md#turn-on-update-now-optional)).
 - **Optional HTTPS at no extra cost**, with a self-signed certificate Homebase
-  makes itself, or your own ([setup](docs/deployment.md#turn-on-https-optional)).
+  makes itself, or one from your own CA ([how](#turn-on-https-optional)).
 - Light and dark mode, works on a phone.
 
 ## Quick start with Docker
@@ -58,6 +58,36 @@ Once `docker compose ps` says `healthy`, open `http://<serverip>:8080` (or
 
 Your data lives in a Docker volume, so rebuilding or updating the container
 keeps it.
+
+This serves plain HTTP. To encrypt it, see the next section.
+
+## Turn on HTTPS (optional)
+
+It's free and needs no domain, proxy or extra software. Add two lines to `.env`,
+with the addresses people use to open the board (no `https://`, no port):
+
+```bash
+HTTPS_PORT=9443
+HTTPS_HOSTS=192.168.1.50,homebase.local
+```
+
+Run `docker compose up -d` and open `https://<serverip>:9443`.
+
+> **Before you turn it on:**
+> - **Your browser shows a warning the first time.** The certificate comes from
+>   your own server, not a public authority. Check its fingerprint against
+>   `docker compose logs`, then continue.
+> - **HTTP on port 8080 turns off.** Update bookmarks, and any firewall rule that
+>   limits 8080: it doesn't cover 9443.
+> - **AIs and scripts need the certificate file.** Download it from **Server
+>   Status** as an admin (see [Connect an AI](#connect-an-ai)).
+> - **Portainer uses 9443 too.** If you run it, choose another port, such as
+>   `HTTPS_PORT=9444`.
+
+Have your own CA? Install your certificate from **Server Status** → **Use your own
+certificate**. The bell reminds admins before a certificate expires. To go back to
+HTTP, remove `HTTPS_PORT` and run `docker compose up -d`.
+[Full guide](docs/deployment.md#turn-on-https-optional).
 
 ## Quick start without Docker
 
@@ -89,6 +119,18 @@ curl "http://<serverip>:8080/api/cards" -H "Authorization: Bearer hb_..."
 
 Use `localhost` instead of `<serverip>` if the AI runs on the server itself.
 
+**With HTTPS on**, the AI must also be told to trust the board's certificate. In
+**Server Status**, click **Download certificate**, save the file on the machine that
+runs the AI, and use the `https://` address:
+
+```bash
+curl --cacert ~/.config/homebase/homebase.crt \
+  "https://<serverip>:9443/api/cards" -H "Authorization: Bearer hb_..."
+```
+
+Don't use `curl -k`: it skips the check that the key is going to your server.
+[Other clients](docs/deployment.md#turn-on-https-optional).
+
 Keep keys in a file only you can read (for example `~/.config/homebase/keys.env`,
 mode `600`), not in an AI tool's config. The full API, written so an AI can
 follow it, is in [docs/api.md](docs/api.md).
@@ -100,10 +142,10 @@ Settings come from environment variables or `.env` (see `.env.example`).
 | Variable | Default | What it does |
 |---|---|---|
 | `SECRET_KEY` | none (required) | Signs sessions. 32+ random characters; changing it signs everyone out. |
-| `PORT` | `8080` | Listen port |
+| `PORT` | `8080` | HTTP port without Docker (Docker always uses 8080) |
 | `HOST` | `0.0.0.0` | Bind address; `127.0.0.1` for this machine only |
 | `DEBUG` | `false` | Flask debug mode. Never on a shared network. |
-| `HTTPS_PORT` | empty (off) | Set to `9443` to serve HTTPS on that port, instead of HTTP on 8080, with a certificate Homebase makes itself ([details](docs/deployment.md#turn-on-https-optional)) |
+| `HTTPS_PORT` | empty (off) | Set to `9443` to serve HTTPS on that port, instead of HTTP on 8080, with a certificate Homebase makes itself ([how](#turn-on-https-optional)) |
 | `HTTPS_HOSTS` | empty | Addresses people use to open the board, for that certificate: `192.168.1.50,homebase.local` |
 | `SESSION_COOKIE_SECURE` | `false` | Only for an HTTPS reverse proxy; `HTTPS_PORT` turns it on by itself |
 | `DATABASE_PATH` | `data/homebase.db` | SQLite file (Docker always uses its volume) |
@@ -118,11 +160,11 @@ Settings come from environment variables or `.env` (see `.env.example`).
 
 Homebase is built for a home network. By default it serves plain HTTP, so
 passwords and API keys cross the network unencrypted; use a password you don't
-use anywhere else. To encrypt them, set `HTTPS_PORT=9443` and `HTTPS_HOSTS` in `.env`
-([details](docs/deployment.md#turn-on-https-optional)). Your browser will show a
-warning the first time, because the certificate comes from your own server and
-not a public authority. **Don't expose Homebase to the internet** either way:
-keep it on your LAN or behind a VPN.
+use anywhere else. [Turn on HTTPS](#turn-on-https-optional) to encrypt them.
+
+**Don't expose Homebase to the internet**, with or without HTTPS: keep it on your
+LAN or behind a VPN.
+
 Sign-ins are rate-limited, and only a hash of each API key is stored. API keys
 never have admin rights, even on an admin's account; those need a password
 sign-in, so don't give an AI an account password.
@@ -132,7 +174,7 @@ sign-in, so don't give an AI an account password.
 | Document | For |
 |---|---|
 | [docs/self-hosting.md](docs/self-hosting.md) | Running it for real on a home server: install, firewall, backups, updates |
-| [docs/deployment.md](docs/deployment.md) | Each deployment step in depth: updates, restore, admin password reset |
+| [docs/deployment.md](docs/deployment.md) | Each deployment step in depth: updates, HTTPS, restore, admin password reset |
 | [docs/api.md](docs/api.md) | The REST API for AIs and scripts |
 | [docs/testing.md](docs/testing.md) | Running and writing the tests |
 | [docs/design.md](docs/design.md) | How every feature behaves, and the original design spec |
