@@ -7,6 +7,7 @@ import config
 import database
 from app import create_app
 from auth import create_api_key
+from helpers import admin_session
 
 
 @pytest.fixture
@@ -30,9 +31,9 @@ def key_for(app, username):
 
 @pytest.fixture
 def people(app):
-    client = app.test_client()
-    admin = key_for(app, 'admin')
-    out = {'admin': {'Authorization': f'Bearer {admin}'}}
+    client = app.test_client(use_cookies=False)
+    admin = admin_session(app)
+    out = {'admin': admin}
     for name in ('alice', 'claude'):
         created = client.post('/api/users', headers=out['admin'],
                               json={'username': name, 'password': 'a-secure-password', 'role': 'user'})

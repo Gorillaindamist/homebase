@@ -11,6 +11,7 @@ import config
 import database
 from app import create_app
 from auth import create_api_key
+from helpers import admin_session, bearer
 
 
 @pytest.fixture
@@ -24,10 +25,6 @@ def app(tmp_path, monkeypatch):
     return app
 
 
-def bearer(token):
-    return {'Authorization': f'Bearer {token}'}
-
-
 def key_for(app, username):
     conn = database.connect(app.config['DATABASE_PATH'])
     try:
@@ -39,8 +36,8 @@ def key_for(app, username):
 
 @pytest.fixture
 def ctx(app):
-    client = app.test_client()
-    admin = key_for(app, 'admin')
+    client = app.test_client(use_cookies=False)
+    admin = admin_session(app)
     client.post('/api/users', headers=bearer(admin),
                 json={'username': 'local-ai', 'password': 'a-secure-password', 'role': 'user'})
     return client, admin, key_for(app, 'local-ai')

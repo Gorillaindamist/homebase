@@ -539,8 +539,8 @@ GET    /api/activity          recent activity, newest first (?limit=1-1000) admi
 GET    /api/status            database size, counts, uptime, installed commit  admin
 POST   /api/status/check-update  compare the installed commit with GitHub  admin
 GET    /api/status/update     progress or last result of an update        admin
-POST   /api/status/update     ask the host to install the latest main      admin, browser only
-POST   /api/status/restart    restart the app, not the machine (Docker)    admin, browser only
+POST   /api/status/update     ask the host to install the latest main      admin
+POST   /api/status/restart    restart the app, not the machine (Docker)    admin
 POST   /api/cards/<id>/revert {"changes": {field: [old, new]}} from a log entry    admin
 
 GET    /api/trash             cards in the trash, newest first            admin
@@ -574,6 +574,8 @@ POST   /api/notifications/read    mark read: {"ids": [...]} or {} for all
 
 Every `/api/` route except
 `/api/auth/csrf` and `/api/auth/login` needs a signed-in session or an API key.
+"admin" means an administrator signed in with a password. API keys always have
+regular-user rights, even when their account is an administrator.
 
 Success responses:
 
@@ -660,7 +662,8 @@ instead of a browser session — no CSRF token required. Create, list, and
 revoke keys with `flask --app app:create_app create-api-key|list-api-keys|revoke-api-key`,
 or, as an admin, with **Create API key** / **Reset API key** in User Mgmt (the
 new key is shown once). Each AI has its own regular-user account and key, so
-its changes are attributed to it. Each AI calls the API directly, loading its
+its changes are attributed to it. A key never has administrator rights, so
+promoting an account doesn't promote its key. Each AI calls the API directly, loading its
 key from `~/.config/homebase/keys.env`. Full reference, including curl examples: see
 [api.md](api.md).
 

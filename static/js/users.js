@@ -188,7 +188,8 @@ Homebase.users = (function () {
               message: replacing
                 ? 'The current key stops working immediately. Anything using it (such as an AI) ' +
                   'needs the new key before it can reach the board again.'
-                : 'A new key lets a program or AI act on the board as ' + user.username + '.',
+                : 'A new key lets a program or AI act on the board as ' + user.username +
+                  '. Keys never have administrator rights.',
               confirmLabel: replacing ? 'Reset key' : 'Create key',
               onConfirm: async function () {
                 error.textContent = '';

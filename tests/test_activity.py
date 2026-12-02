@@ -9,6 +9,7 @@ import config
 import database
 from app import create_app
 from auth import create_api_key
+from helpers import admin_session, bearer
 
 
 @pytest.fixture
@@ -19,10 +20,6 @@ def app(tmp_path, monkeypatch):
     result = app.test_cli_runner().invoke(args=['create-admin', 'admin'], input='password-12345\npassword-12345\n')
     assert result.exit_code == 0, result.output
     return app
-
-
-def bearer(token):
-    return {'Authorization': f'Bearer {token}'}
 
 
 def make_key(app, username, name):
@@ -36,7 +33,7 @@ def make_key(app, username, name):
 
 
 def make_ai(app, admin_token, username):
-    response = app.test_client().post(
+    response = app.test_client(use_cookies=False).post(
         '/api/users', headers=bearer(admin_token),
         json={'username': username, 'password': 'a-secure-password', 'role': 'user'})
     assert response.status_code == 201, response.json
@@ -55,8 +52,8 @@ def test_log_lives_next_to_database(app):
 
 
 def test_card_changes_are_attributed_to_each_ai(app):
-    client = app.test_client()
-    admin = make_key(app, 'admin', 'admin-key')
+    client = app.test_client(use_cookies=False)
+    admin = admin_session(app)
     claude = make_ai(app, admin, 'claude')
     local_ai = make_ai(app, admin, 'local-ai')
 
@@ -76,7 +73,7 @@ def test_card_changes_are_attributed_to_each_ai(app):
         ('card.create', 'claude', 'api-key:claude'),
         ('card.update', 'local-ai', 'api-key:local-ai'),
         ('card.move', 'local-ai', 'api-key:local-ai'),
-        ('card.delete', 'admin', 'api-key:admin-key'),
+        ('card.delete', 'admin', 'browser'),
     ]
     assert all(e['card_id'] == card['id'] for e in log)
     assert log[0]['changes']['title'] == [None, 'Write report']
@@ -100,8 +97,8 @@ def test_browser_session_is_logged_as_browser(app):
 
 
 def test_category_changes_are_logged(app):
-    client = app.test_client()
-    admin = make_key(app, 'admin', 'admin-key')
+    client = app.test_client(use_cookies=False)
+    admin = admin_session(app)
     created = client.post('/api/categories', json={'name': 'Work'}, headers=bearer(admin)).json
     client.put(f"/api/categories/{created['id']}", json={'name': 'Office'}, headers=bearer(admin))
     client.delete(f"/api/categories/{created['id']}", headers=bearer(admin))
@@ -112,8 +109,8 @@ def test_category_changes_are_logged(app):
 
 
 def test_failed_requests_and_reads_are_not_logged(app):
-    client = app.test_client()
-    admin = make_key(app, 'admin', 'admin-key')
+    client = app.test_client(use_cookies=False)
+    admin = admin_session(app)
     claude = make_ai(app, admin, 'claude')
     client.get('/api/cards', headers=bearer(claude))
     client.post('/api/cards', json={'title': ''}, headers=bearer(claude))        # 400
@@ -126,8 +123,8 @@ def test_log_write_failure_does_not_fail_the_request(app, tmp_path):
     blocker = tmp_path / 'not-a-dir'
     blocker.write_text('')
     app.config['ACTIVITY_LOG_PATH'] = blocker / 'activity.log'
-    admin = make_key(app, 'admin', 'admin-key')
-    response = app.test_client().post('/api/cards', json={'title': 'Still saved'}, headers=bearer(admin))
+    admin = admin_session(app)
+    response = app.test_client(use_cookies=False).post('/api/cards', json={'title': 'Still saved'}, headers=bearer(admin))
     assert response.status_code == 201
 
 
@@ -187,8 +184,8 @@ def test_concurrent_processes_do_not_corrupt_or_exceed_cap(tmp_path):
 
 
 def test_activity_endpoint_is_admin_only_and_newest_first(app):
-    client = app.test_client()
-    admin = make_key(app, 'admin', 'admin-key')
+    client = app.test_client(use_cookies=False)
+    admin = admin_session(app)
     claude = make_ai(app, admin, 'claude')
     for title in ('first', 'second', 'third'):
         client.post('/api/cards', json={'title': title}, headers=bearer(claude))
@@ -203,8 +200,8 @@ def test_activity_endpoint_is_admin_only_and_newest_first(app):
 
 
 def test_activity_endpoint_with_no_log_yet(app):
-    admin = make_key(app, 'admin', 'admin-key')
-    response = app.test_client().get('/api/activity', headers=bearer(admin))
+    admin = admin_session(app)
+    response = app.test_client(use_cookies=False).get('/api/activity', headers=bearer(admin))
     assert response.status_code == 200
     assert response.json == []
 

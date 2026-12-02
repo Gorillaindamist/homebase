@@ -1,9 +1,12 @@
+import re
+
 import pytest
 
 import config
 import database
 from app import create_app
 from auth import create_api_key, revoke_api_key
+from helpers import admin_session, bearer
 
 
 @pytest.fixture
@@ -25,10 +28,6 @@ def make_key(app, username='admin', name='default'):
     finally:
         conn.close()
     return token, row
-
-
-def bearer(token):
-    return {'Authorization': f'Bearer {token}'}
 
 
 def test_only_hash_is_stored(app):
@@ -66,7 +65,7 @@ def test_bearer_full_card_lifecycle_without_csrf(app):
     moved = client.patch(f'/api/cards/{card_id}', json={'status': 'done', 'position': 0}, headers=bearer(token))
     assert moved.status_code == 200 and moved.json['status'] == 'done'
 
-    # Key belongs to admin, so the admin-only delete is allowed.
+    # The key's account created this card, so it may delete it.
     assert client.delete(f'/api/cards/{card_id}', headers=bearer(token)).status_code == 204
     assert client.get(f'/api/cards/{card_id}', headers=bearer(token)).status_code == 404
 
@@ -90,9 +89,9 @@ def test_invalid_and_revoked_keys_rejected(app):
 
 
 def test_non_admin_key_keeps_role_limits(app):
-    client = app.test_client()
-    admin_token, _ = make_key(app, name='admin-key')
-    account = client.post('/api/users', json={'username': 'alice', 'password': 'a-secure-password', 'role': 'user'}, headers=bearer(admin_token))
+    client = app.test_client(use_cookies=False)
+    admin = admin_session(app)
+    account = client.post('/api/users', json={'username': 'alice', 'password': 'a-secure-password', 'role': 'user'}, headers=admin)
     assert account.status_code == 201, account.json
 
     conn = database.connect(app.config['DATABASE_PATH'])
@@ -100,7 +99,7 @@ def test_non_admin_key_keeps_role_limits(app):
     token, _ = create_api_key(conn, user['id'], 'alice-key')
     conn.close()
 
-    card = client.post('/api/cards', json={'title': 'Admin card'}, headers=bearer(admin_token))
+    card = client.post('/api/cards', json={'title': 'Admin card'}, headers=admin)
     assert card.status_code == 201
     card_id = card.json['id']
 
@@ -109,7 +108,7 @@ def test_non_admin_key_keeps_role_limits(app):
     assert client.delete(f'/api/cards/{card_id}', headers=bearer(token)).status_code == 403
     assert client.post('/api/categories', json={'name': 'Work'}, headers=bearer(token)).status_code == 403
     assert client.get('/api/users', headers=bearer(token)).status_code == 403
-    assert client.delete(f'/api/cards/{card_id}', headers=bearer(admin_token)).status_code == 204
+    assert client.delete(f'/api/cards/{card_id}', headers=admin).status_code == 204
 
 
 def test_last_used_updates_on_write_only(app):
@@ -165,3 +164,68 @@ def test_keys_from_before_the_rename_still_work(app):
         conn.close()
     client = app.test_client()
     assert client.get('/api/cards', headers=bearer(old_token)).status_code == 200
+
+
+# ---- keys never carry administrator rights ----------------------------------
+
+@pytest.fixture
+def promoted(app):
+    """claude, made an administrator after its key was created."""
+    client, admin = app.test_client(use_cookies=False), admin_session(app)
+    account = client.post('/api/users', headers=admin, json={
+        'username': 'claude', 'password': 'a-secure-password', 'role': 'user'}).json
+    key = bearer(make_key(app, 'claude', 'claude')[0])
+    assert client.patch(f"/api/users/{account['id']}", headers=admin, json={'role': 'admin'}).status_code == 200
+    return client, admin, key, account['id']
+
+
+def test_promoting_an_account_gives_its_key_no_admin_endpoint(app, promoted):
+    client, _, key, _ = promoted
+    checked = set()
+    for rule in app.url_map.iter_rules():
+        if not getattr(app.view_functions[rule.endpoint], 'admin_only', False):
+            continue
+        url = rule.rule
+        for argument in rule.arguments:
+            url = re.sub(r'<(\w+:)?' + argument + '>', '1', url)
+        for method in rule.methods - {'HEAD', 'OPTIONS'}:
+            response = client.open(url, method=method, headers=key, json={})
+            assert response.status_code == 403, (method, url)
+            assert 'API keys' in response.json['error'], (method, url)
+            checked.add((method, rule.rule))
+    # The walk really found them, including the most sensitive ones.
+    assert {('GET', '/api/users'), ('POST', '/api/users'), ('PATCH', '/api/users/<int:user_id>'),
+            ('POST', '/api/users/<int:user_id>/api-key'), ('DELETE', '/api/trash'),
+            ('POST', '/api/archive/purge'), ('POST', '/api/status/update'),
+            ('POST', '/api/status/restart')} <= checked
+
+
+def test_a_promoted_key_cannot_grant_itself_a_sign_in(app, promoted):
+    client, admin, key, user_id = promoted
+    assert client.post('/api/users', headers=key, json={
+        'username': 'backdoor', 'password': 'a-secure-password', 'role': 'admin'}).status_code == 403
+    for target in (1, user_id):
+        assert client.patch(f'/api/users/{target}', headers=key,
+                            json={'password': 'changed-password-1'}).status_code == 403
+        assert client.post(f'/api/users/{target}/api-key', headers=key).status_code == 403
+    assert client.patch('/api/auth/me', headers=key, json={'role': 'admin'}).status_code == 400
+    assert {u['username'] for u in client.get('/api/users', headers=admin).json} == {'admin', 'claude'}
+    admin_session(app)   # the administrator's password is unchanged
+
+
+def test_a_promoted_key_deletes_only_its_own_cards_and_comments(app, promoted):
+    client, admin, key, _ = promoted
+    cards, comments = [], []
+    for who in (admin, key):
+        cards.append(client.post('/api/cards', json={'title': 'Card'}, headers=who).json['id'])
+        comments.append(client.post(f'/api/cards/{cards[0]}/comments', json={'body': 'Hi'}, headers=who).json['id'])
+    assert [client.delete(f'/api/comments/{i}', headers=key).status_code for i in comments] == [403, 204]
+    assert [client.delete(f'/api/cards/{i}', headers=key).status_code for i in cards] == [403, 204]
+
+
+def test_the_account_is_an_admin_only_when_signed_in(app, promoted):
+    client, _, key, _ = promoted
+    assert client.get('/api/auth/me', headers=key).json['user']['role'] == 'user'
+    signed_in = admin_session(app, 'claude', 'a-secure-password')
+    assert client.get('/api/auth/me', headers=signed_in).json['user']['role'] == 'admin'
+    assert client.get('/api/users', headers=signed_in).status_code == 200

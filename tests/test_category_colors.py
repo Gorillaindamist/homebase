@@ -8,6 +8,7 @@ import config
 import database
 from app import create_app
 from auth import create_api_key
+from helpers import admin_session, bearer
 
 
 @pytest.fixture
@@ -18,10 +19,6 @@ def app(tmp_path, monkeypatch):
     result = app.test_cli_runner().invoke(args=['create-admin', 'admin'], input='password-12345\npassword-12345\n')
     assert result.exit_code == 0, result.output
     return app
-
-
-def bearer(token):
-    return {'Authorization': f'Bearer {token}'}
 
 
 def key_for(app, username, name):
@@ -35,7 +32,7 @@ def key_for(app, username, name):
 
 @pytest.fixture
 def admin(app):
-    return key_for(app, 'admin', 'admin-key')
+    return admin_session(app)
 
 
 def create(client, admin, body):
@@ -43,7 +40,7 @@ def create(client, admin, body):
 
 
 def test_new_categories_get_distinct_colors_automatically(app, admin):
-    client = app.test_client()
+    client = app.test_client(use_cookies=False)
     colors = [create(client, admin, {'name': f'Cat {i}'}).json['color']
               for i in range(len(config.CATEGORY_COLORS))]
     # The whole palette is used once before any color repeats.
@@ -53,7 +50,7 @@ def test_new_categories_get_distinct_colors_automatically(app, admin):
 
 
 def test_explicit_color_and_validation(app, admin):
-    client = app.test_client()
+    client = app.test_client(use_cookies=False)
     created = create(client, admin, {'name': 'Work', 'color': 'green'})
     assert created.status_code == 201 and created.json['color'] == 'green'
     for bad in ('chartreuse', '#ff0000', 7, ''):
@@ -65,14 +62,14 @@ def test_explicit_color_and_validation(app, admin):
 
 
 def test_list_includes_color(app, admin):
-    client = app.test_client()
+    client = app.test_client(use_cookies=False)
     create(client, admin, {'name': 'Home', 'color': 'teal'})
     listed = client.get('/api/categories', headers=bearer(admin)).json
     assert listed[0]['color'] == 'teal' and 'card_count' in listed[0]
 
 
 def test_recolor_rename_and_both(app, admin):
-    client = app.test_client()
+    client = app.test_client(use_cookies=False)
     cat = create(client, admin, {'name': 'Work', 'color': 'blue'}).json
     url = f"/api/categories/{cat['id']}"
 
@@ -94,7 +91,7 @@ def test_recolor_rename_and_both(app, admin):
 
 
 def test_rename_still_moves_cards(app, admin):
-    client = app.test_client()
+    client = app.test_client(use_cookies=False)
     cat = create(client, admin, {'name': 'Work'}).json
     card = client.post('/api/cards', json={'title': 'T', 'category': 'Work'}, headers=bearer(admin)).json
     client.put(f"/api/categories/{cat['id']}", json={'name': 'Career', 'color': 'green'}, headers=bearer(admin))
@@ -102,7 +99,7 @@ def test_rename_still_moves_cards(app, admin):
 
 
 def test_only_admins_can_recolor(app, admin):
-    client = app.test_client()
+    client = app.test_client(use_cookies=False)
     client.post('/api/users', headers=bearer(admin),
                 json={'username': 'local-ai', 'password': 'a-secure-password', 'role': 'user'})
     ai = key_for(app, 'local-ai', 'local-ai')
@@ -112,7 +109,7 @@ def test_only_admins_can_recolor(app, admin):
 
 
 def test_color_changes_are_logged(app, admin):
-    client = app.test_client()
+    client = app.test_client(use_cookies=False)
     cat = create(client, admin, {'name': 'Work', 'color': 'blue'}).json
     url = f"/api/categories/{cat['id']}"
     client.put(url, json={'color': 'red'}, headers=bearer(admin))

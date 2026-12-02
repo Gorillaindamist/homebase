@@ -7,6 +7,7 @@ import config
 import database
 from app import create_app
 from auth import create_api_key
+from helpers import admin_session, bearer
 
 
 @pytest.fixture
@@ -17,10 +18,6 @@ def app(tmp_path, monkeypatch):
     result = app.test_cli_runner().invoke(args=['create-admin', 'admin'], input='password-12345\npassword-12345\n')
     assert result.exit_code == 0, result.output
     return app
-
-
-def bearer(token):
-    return {'Authorization': f'Bearer {token}'}
 
 
 def key_for(app, username, name):
@@ -34,8 +31,8 @@ def key_for(app, username, name):
 
 @pytest.fixture
 def setup(app):
-    client = app.test_client()
-    admin = key_for(app, 'admin', 'admin-key')
+    client = app.test_client(use_cookies=False)
+    admin = admin_session(app)
     created = client.post('/api/users', headers=bearer(admin),
                           json={'username': 'local-ai', 'password': 'a-secure-password', 'role': 'user'})
     assert created.status_code == 201

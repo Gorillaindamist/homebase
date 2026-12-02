@@ -6,7 +6,7 @@ import config
 import restart
 import status
 import updates
-from auth import admin_required, browser_admin_required
+from auth import admin_required
 
 bp = Blueprint("status", __name__)
 
@@ -40,7 +40,7 @@ def update_progress():
 
 
 @bp.post("/status/update")
-@browser_admin_required
+@admin_required
 def request_update():
     """Ask the host to install the latest main. Takes no input."""
     try:
@@ -50,7 +50,7 @@ def request_update():
 
 
 @bp.post("/status/restart")
-@browser_admin_required
+@admin_required
 def restart_app():
     """Restart Homebase (not the machine it runs on)."""
     try:
