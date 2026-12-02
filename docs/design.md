@@ -30,7 +30,7 @@ Frontend    Vanilla HTML, CSS, and JavaScript - no build step
 Drag & drop SortableJS 1.15.3, vendored at static/js/vendor/sortable.min.js
 ```
 
-The application is self-contained: no external services, no build tools, and no secrets are required.
+The application is self-contained: no external services, and no build tools. The only required setting is `SECRET_KEY`.
 
 ---
 
@@ -293,10 +293,15 @@ The header bar contains a search box, centered, with the **New Card** button nex
 
 # Table View
 
-Below the header bar, a tab strip switches between the three views:
+Below the header bar, a tab strip switches between the views:
 
 * **Kanban** (default) — the column board with drag-and-drop.
-* **Table** — every card as a row, in board order (workflow status, then position), with columns for Title, Status, Category, Priority, Start Date, Due Date, and Description.
+* **Table** — every card as a row, in board order (workflow status, then position), with columns for Title, Status, Owner, Epic, Category, Priority, Start Date, Due Date, and Description.
+* **Calendar** — cards on their due dates (see [Calendar View](#calendar-view)).
+* **Automation** — scan findings waiting for review (see [api.md](api.md#automated-findings-scanners)).
+* **Archive** — old Done cards (see [api.md](api.md#archive)).
+
+In the Table view:
 
 * Clicking (or pressing **Enter** on) a row opens the same edit modal as a board card.
 * The header search box filters the rows with the same title/description matching.
@@ -833,6 +838,7 @@ unread count and your recent notifications:
 | assigned | a card was assigned to you |
 | moved | someone moved a card you own to another column |
 | epic_assigned | you were made the owner of an epic |
+| automation | a scan report created a card for you |
 
 You're never notified of your own actions. Opening the bell marks
 everything read; clicking an entry opens the card. The bell refreshes every
@@ -1113,19 +1119,17 @@ Version 1 is considered complete when all of the following work:
 Do not implement these unless the core application is complete.
 
 Potential future additions include (already built: user accounts,
-authentication, dark mode, categories as labels, search and owner filters, and
-an activity history):
+authentication, dark mode, categories as labels, search and owner filters, an
+activity history, card comments, epics and an archive):
 
 ```text
 Multiple boards
 Projects
 Custom workflow columns
-Card comments
 Attachments
 Recurring tasks
 Subtasks
 Card dependencies
-Archive
 Board statistics
 Due-date notifications
 ```
