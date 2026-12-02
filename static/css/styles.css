@@ -1323,3 +1323,21 @@ details.auto-section > summary { cursor: pointer; }
 .archive-exports-title { font-size: 0.85rem; margin: 14px 0 6px; }
 .archive-exports { margin: 0; padding-left: 18px; font-size: 0.85rem; }
 .archive-exports a { color: var(--primary); }
+
+/* Server status (admins) */
+.status-section { margin-bottom: 14px; }
+.status-section h3 { margin: 0 0 4px; font-size: 0.85rem; }
+.status-list { margin: 0; }
+.status-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.88rem;
+}
+.status-row dt { color: var(--text-muted); }
+.status-row dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.modal p.status-result { margin: 0 0 10px; font-size: 0.88rem; color: var(--text); }
+.modal p.status-result:empty { display: none; }
+.status-result a { color: var(--primary); }

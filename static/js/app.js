@@ -496,9 +496,11 @@ async function boot() {
     document.getElementById('menu-users').hidden = !admin;
     document.getElementById('menu-activity').hidden = !admin;
     document.getElementById('menu-trash').hidden = !admin;
+    document.getElementById('menu-status').hidden = !admin;
     Homebase.users.wire();
     Homebase.activity.wire();
     Homebase.trash.wire();
+    Homebase.status.wire();
     Homebase.notifications.wire();
     Homebase.profile.wire();
     Homebase.archive.wire();

@@ -17,5 +17,8 @@ admin-credentials.txt
 # Local notes about your own setup (never committed)
 homelab/
 
+# Written on the server at deploy time (see docs/deployment.md)
+COMMIT
+
 # Windows download metadata
 *:Zone.Identifier

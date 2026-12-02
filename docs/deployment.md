@@ -88,6 +88,7 @@ rsync -avz -e ssh \
   --exclude='*.pyc' \
   --exclude='.env' \
   ./ deploy@SERVER:$DEPLOY_DIR/        # run from the repo root
+git describe --always --dirty --abbrev=40 --exclude='*' | ssh deploy@SERVER "cat > $DEPLOY_DIR/COMMIT"   # for Server Status
 ```
 
 The exclusions keep the host virtualenv, VCS metadata, local caches, and any
@@ -131,6 +132,7 @@ chmod 600 .env
 | `ACTIVITY_LOG_MAX_BYTES` | Cap for `activity.log` plus its one rotated copy, together. | `20971520` (20 MB) |
 | `TIMEZONE` | IANA time zone for "today" on the server, e.g. the start date filled in when a card moves to In Progress. | `UTC` |
 | `ARCHIVE_AFTER_DAYS` | Done cards unchanged this many days are archived automatically; `0` turns it off. | `30` |
+| `UPDATE_REPO` | GitHub `owner/name` that Server Status → **Check for updates** compares with. Empty turns it off. | `Gorillaindamist/homebase` |
 
 > `DATABASE_PATH` is set explicitly in `docker-compose.yml` so the database
 > always lands on the volume, no matter what `.env` says.
@@ -237,6 +239,7 @@ all data) is untouched.
 rsync -avz -e ssh --exclude='.venv' --exclude='.git' --exclude='__pycache__' \
   --exclude='.pytest_cache' --exclude='data/' --exclude='*.pyc' --exclude='.env' \
   ./ deploy@SERVER:$DEPLOY_DIR/        # from the repo root
+git describe --always --dirty --abbrev=40 --exclude='*' | ssh deploy@SERVER "cat > $DEPLOY_DIR/COMMIT"   # for Server Status
 
 # on the server:
 cd "$DEPLOY_DIR"

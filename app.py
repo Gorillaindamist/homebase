@@ -22,6 +22,7 @@ from werkzeug.exceptions import HTTPException
 import config
 import database
 import auth
+import status
 from cards import CardValidationError
 from routes.cards import bp as cards_bp
 from routes.categories import bp as categories_bp
@@ -30,6 +31,7 @@ from routes.comments import bp as comments_bp
 from routes.epics import bp as epics_bp
 from routes.automation import bp as automation_bp
 from routes.archive import bp as archive_bp
+from routes.status import bp as status_bp
 
 
 def create_app(database_path: Path | None = None) -> Flask:
@@ -50,6 +52,9 @@ def create_app(database_path: Path | None = None) -> Flask:
     )
     # Purge exports (see archive.py) live on the data volume, next to the database.
     app.config["ARCHIVE_EXPORT_DIR"] = db_path.parent / "archive-exports"
+
+    # Read once at startup: the code that is running, not what's on disk later.
+    app.config["INSTALLED_COMMIT"] = status.installed_commit(config.BASE_DIR)
 
     _configure_logging(config.DEBUG)
 
@@ -73,6 +78,7 @@ def create_app(database_path: Path | None = None) -> Flask:
     app.register_blueprint(epics_bp, url_prefix="/api")
     app.register_blueprint(automation_bp, url_prefix="/api")
     app.register_blueprint(archive_bp, url_prefix="/api")
+    app.register_blueprint(status_bp, url_prefix="/api")
     auth.register_cli(app)
 
     @app.get("/")
