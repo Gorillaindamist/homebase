@@ -10,6 +10,7 @@ __pycache__/
 .pytest_cache/
 data/
 .env
+.env.??????
 docker/
 docker-compose*.yml
 tests/

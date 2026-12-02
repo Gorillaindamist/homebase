@@ -11,6 +11,16 @@ set -euo pipefail
 
 cd "$(dirname "$(readlink -f "$0")")"
 DIR=$PWD
+
+if [ "$(id -u)" = 0 ] && [ -n "${SUDO_USER:-}" ]; then
+  echo "Run this without sudo, signed in as the user that runs Homebase: ./install-updater.sh" >&2
+  exit 1
+fi
+if ! systemctl --user show-environment >/dev/null 2>&1; then
+  echo "Can't reach your systemd user session. Sign in directly (SSH or console), not with su or sudo -i." >&2
+  exit 1
+fi
+
 UNITS=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
 
 if [ "${1:-}" = --remove ]; then
@@ -29,6 +39,23 @@ case $DIR in
   *[!A-Za-z0-9/._-]*) echo "The path $DIR has characters systemd treats specially. Move the clone first." >&2; exit 1 ;;
 esac
 git rev-parse --git-dir >/dev/null 2>&1 || { echo "$DIR is not a git clone, so it can't be updated with git." >&2; exit 1; }
+
+if [ -n "$(find update "$UNITS" -maxdepth 1 ! -user "$(id -u)" -print -quit 2>/dev/null)" ]; then
+  echo "Some files belong to another user, probably from using sudo. Fix it with:" >&2
+  echo "  sudo chown -R $(id -un): $DIR $UNITS" >&2
+  exit 1
+fi
+# As the helper will run it: a docker group added since the last restart works
+# in a new terminal, but not here yet.
+if ! systemd-run --user --quiet --wait --collect docker info >/dev/null 2>&1; then
+  echo "The background helper can't use Docker as $(id -un)." >&2
+  if docker info >/dev/null 2>&1; then
+    echo "It works in this terminal, so restart this machine and try again." >&2
+  else
+    echo "Run: sudo usermod -aG docker $(id -un)   (effectively root access), then restart this machine." >&2
+  fi
+  exit 1
+fi
 
 # The container's user is a different user on the host, so it needs "other"
 # access to the two inner folders. The closed outer folder keeps every other

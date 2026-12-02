@@ -4,7 +4,9 @@
 > the step-by-step runbook. This guide explains each step in depth.
 
 Step-by-step instructions for deploying Homebase to a server as a Docker
-container, by copying the source over with rsync. Use the same process for a
+container by hand. **Most people only need `./setup.sh`**
+(see the [README](../README.md)), which does steps 2 to 5 in a clone on the server.
+The steps below copy the source over with rsync. Use the same process for a
 test copy and for your main board. With a git clone as the deploy folder (step 1),
 `update.sh` can do later updates for you.
 
@@ -296,7 +298,9 @@ docker compose up -d --build
 
 ### Start updates from a request file (optional)
 
-`./install-updater.sh` installs a systemd user unit that runs `update.sh` when
+`./setup.sh` does all of this if you answer yes to **Update now**. By hand:
+
+`./install-updater.sh` (without `sudo`) installs a systemd user unit that runs `update.sh` when
 `update/request/requested` appears. Run it as the user that runs Docker for
 Homebase. Then add this to `.env` and run `docker compose up -d`:
 
@@ -313,6 +317,8 @@ COMPOSE_FILE=docker-compose.yml:docker-compose.updates.yml
 - If it stops reacting, check `systemctl --user status homebase-update.path`,
   then `systemctl --user reset-failed 'homebase-update.*'` and
   `systemctl --user restart homebase-update.path`.
+- Don't use `sudo` for `git`, `docker compose` or the scripts in this folder: files
+  that end up owned by root break updates. To fix it: `sudo chown -R "$USER": .`
 - `./install-updater.sh --remove` takes it away.
 
 ### Turn on Update now (optional)
@@ -337,7 +343,7 @@ With the helper above working, add `UI_UPDATES=true` to `.env` and run
 ### Turn on HTTPS (optional)
 
 Homebase can make its own certificate. It's free and needs no domain, proxy or
-extra software. Add this to `.env`, with the addresses people use to open the
+extra software. Run `./setup.sh` again and answer yes to HTTPS, or add this to `.env`, with the addresses people use to open the
 board (no `https://`, no port):
 
 ```bash
