@@ -52,10 +52,10 @@ Newest first. Dates are when the work was done.
 | Setup | `./setup.sh` sets up Homebase with Docker by asking a few questions, with a list of common time zones (Central is the suggestion), including HTTPS and **Update now**. Run it again to change settings; data, `SECRET_KEY` and other settings are kept. |
 | Setup | `install-updater.sh` stops with an explanation, before changing anything, when run with `sudo`, when files belong to another user, or when the background helper can't use Docker. |
 | Setup | `.env.example` no longer sets `PORT` and `HOST`, which do nothing in Docker. The app logs a warning if `PORT` is changed there. |
-| Backups | `./setup.sh` can turn on nightly backups (a systemd timer, `install-backups.sh`) and runs the first one right away. |
+| Backups | `./setup.sh` can turn on nightly backups (a systemd timer, `install-backups.sh`) and runs the first one right away. `BACKUP_KEEP` in `.env` sets how many to keep (default 14), and setup asks for it. |
 | Uninstall | `./uninstall.sh` removes Homebase. Data is kept unless you type `delete`, after a last backup. |
 
-Tests: 264 passing. See [docs/testing.md](docs/testing.md).
+Tests: 278 passing. See [docs/testing.md](docs/testing.md).
 
 ## 2026-11-30: activity log and API key reset
 

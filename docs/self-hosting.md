@@ -258,7 +258,7 @@ Then:
 ## 7. Backups
 
 `backup.sh` takes a consistent snapshot of the database while the app runs,
-checks it, and keeps the newest 14 in `/srv/homebase/backups/`
+checks it, and keeps the newest 14 (`BACKUP_KEEP` in `.env`) in `/srv/homebase/backups/`
 (gitignored). It doesn't include the activity log, so copy that alongside.
 
 If you used `./setup.sh`, nightly backups may already be on. Then add only the second

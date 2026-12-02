@@ -143,6 +143,7 @@ chmod 600 .env
 | `ACTIVITY_LOG_MAX_BYTES` | Cap for `activity.log` plus its one rotated copy, together. | `20971520` (20 MB) |
 | `TIMEZONE` | IANA time zone for "today" on the server, e.g. the start date filled in when a card moves to In Progress. | `UTC` |
 | `ARCHIVE_AFTER_DAYS` | Done cards unchanged this many days are archived automatically; `0` turns it off. | `30` |
+| `BACKUP_KEEP` | How many automatic backups `backup.sh` keeps. | `14` |
 | `UPDATE_REPO` | GitHub `owner/name` that Server Status → **Check for updates** compares with. Empty turns it off. | `Gorillaindamist/homebase` |
 | `UI_UPDATES` | `true` = admins get **Update now** in Server Status. Needs the host helper, see [Turn on Update now](#turn-on-update-now-optional). | `false` |
 
@@ -451,8 +452,10 @@ The database runs in SQLite WAL mode, so recent writes can sit in
 `homebase.db-wal` beside the main file: a plain `docker cp` of `homebase.db` is
 **not** a safe backup. Use `backup.sh`, which takes a consistent snapshot
 with SQLite's backup API while the app is running, checks its integrity,
-saves it as `backups/homebase-auto-<TS>.db`, and keeps the newest 14
-(`KEEP=30 ./backup.sh` to change). Other files in `backups/` are never pruned.
+saves it as `backups/homebase-auto-<TS>.db`, and keeps the newest 14.
+To change that, set `BACKUP_KEEP=30` in `.env`, or answer the question in `./setup.sh`.
+It counts backups, not days: updates and `setup.sh` make one too. Lowering it deletes
+the extra ones at the next backup. Other files in `backups/` are never pruned.
 
 `backup.sh` saves the database only. Purge exports (the record of archived
 cards deleted from the Archive tab) are in `archive-exports/` on the same

@@ -13,6 +13,10 @@ set -euo pipefail
 
 cd "$(dirname "$(readlink -f "$0")")"
 CONTAINER=${CONTAINER:-homebase}
+# How many automatic backups to keep: $KEEP, else BACKUP_KEEP in .env, else 14.
+if [ -z "${KEEP:-}" ] && [ -f .env ]; then
+  KEEP=$(sed -n 's/^BACKUP_KEEP=//p' .env | tail -n 1 | sed 's/#.*//' | tr -d "\"' \t\r")
+fi
 KEEP=${KEEP:-14}
 STAMP=$(date +%Y%m%d-%H%M%S)
 SNAPSHOT=/app/data/.backup-$STAMP.db
@@ -39,6 +43,11 @@ chmod 600 "$DEST"
 
 # Prune old automatic backups (including kanban-auto-* ones from before the
 # rename), newest first; keep $KEEP.
-{ ls -1t backups/homebase-auto-*.db backups/kanban-auto-*.db 2>/dev/null || true; } | tail -n +"$((KEEP + 1))" | xargs -r rm -f --
+if [[ $KEEP =~ ^[1-9][0-9]{0,3}$ ]]; then
+  { ls -1t backups/homebase-auto-*.db backups/kanban-auto-*.db 2>/dev/null || true; } | tail -n +"$((KEEP + 1))" | xargs -r rm -f --
+else
+  # A typo must not delete backups, nor stop new ones.
+  echo "WARNING: BACKUP_KEEP must be a number from 1 to 9999, not '$KEEP'. No old backups were deleted." >&2
+fi
 
 echo "$(date -Is) backup ok: $DEST ($(stat -c %s "$DEST") bytes)"
