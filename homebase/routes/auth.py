@@ -6,7 +6,7 @@ from werkzeug.security import check_password_hash
 from homebase.common.errors import ValidationError
 from homebase.common.requests import json_object
 from homebase.features.auth import client_ip, csrf_token, login_retry_after, record_login_failure
-from homebase.features.users import public_user, validate_email, validate_name
+from homebase.features.users import public_user, record_user_change, validate_email, validate_name
 
 bp = Blueprint('auth', __name__)
 
@@ -70,4 +70,6 @@ def update_me():
     email = data['email'] if 'email' in data else user['email']
     g.conn.execute('UPDATE users SET name = ?, email = ? WHERE id = ?', (name, email, user['id']))
     g.conn.commit()
-    return jsonify(public_user(g.conn.execute('SELECT * FROM users WHERE id = ?', (user['id'],)).fetchone()))
+    updated = public_user(g.conn.execute('SELECT * FROM users WHERE id = ?', (user['id'],)).fetchone())
+    record_user_change('user.update', dict(user), updated)
+    return jsonify(updated)

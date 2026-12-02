@@ -139,6 +139,16 @@ The same `PUT` assigns or clears ownership — `{"owner": 2}` reassigns the
 card to user 2 (any signed-in user may do this), `{"owner": null}` clears
 it. An `owner` value that is not an existing user id is rejected with `400`.
 
+**Don't overwrite someone else's change.** Send only the fields you mean to change.
+To be sure nobody changed them since you read the card, add the old values you saw:
+
+```json
+{"description": "New text", "expected": {"description": "Old text"}}
+```
+
+If one of them is different now, nothing is saved and you get `409`: read the card
+again and decide. `expected` is optional and takes the same field names as `PUT`.
+
 ### Move / reorder (explicit position)
 
 `PATCH` moves a card to an exact 0-based `position` in a column (omit
@@ -239,6 +249,8 @@ curl -X PUT http://localhost:8080/api/cards/7 \
 - Epic fields: `title` (required), `description`, `color` (the category
   palette), `owner` (user id or `null`), `status` (`open` | `done`),
   `start_date`, `due_date` (`start_date` can't be after `due_date`).
+- `PUT /api/epics/<id>` applies only the fields you send, and takes
+  [`expected`](#update-including-status-change) like cards do (`409` if one changed).
 - Cards carry `epic_id` and `epic_title`; set `"epic": <id>` or
   `"epic": null` on `POST`/`PUT /api/cards`.
 - Before creating an epic, check `GET /api/epics` for an existing one with
@@ -359,6 +371,7 @@ All errors are JSON with the message under `error`:
 401  {"error": "Invalid API key."}
 403  {"error": "Administrator actions need a browser sign-in. API keys can’t do them."}
 404  {"error": "Card not found."}
+409  {"error": "Not saved: someone else changed this card's description after you opened it."}
 500  {"error": "Something went wrong. Please try again."}
 ```
 

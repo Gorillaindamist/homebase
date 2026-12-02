@@ -5,7 +5,7 @@ from datetime import date
 from typing import Any, Optional
 
 from homebase import config
-from homebase.common.errors import ValidationError
+from homebase.common.errors import ConflictError, ValidationError
 
 
 def validate_title(title: Any) -> str:
@@ -54,3 +54,20 @@ def validate_owner(conn: sqlite3.Connection, owner: Any) -> Optional[int]:
     if conn.execute("SELECT id FROM users WHERE id = ?", (owner,)).fetchone() is None:
         raise ValidationError(f"owner {owner} does not exist.")
     return owner
+
+
+def check_expected(kind: str, row: dict, expected: Any, columns: dict[str, str]) -> None:
+    """Refuse an edit if a field no longer has the value the caller last saw.
+
+    `expected` is {API field: value seen}, or None to skip the check; `columns`
+    maps the fields that can be checked to their columns. Call it under the
+    write lock, so nothing can change between the check and the save.
+    """
+    if expected is None:
+        return
+    if not isinstance(expected, dict) or set(expected) - set(columns):
+        raise ValidationError(f"expected must be an object of {kind} fields and the values you last saw.")
+    changed = [field for field, seen in expected.items() if (row[columns[field]] or None) != (seen or None)]
+    if changed:
+        names = ", ".join(field.replace("_", " ") for field in changed)
+        raise ConflictError(f"Not saved: someone else changed this {kind}'s {names} after you opened it.")

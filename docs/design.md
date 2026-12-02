@@ -825,6 +825,13 @@ categories.
   (`epic.create`, `epic.update`, `epic.delete`; a delete keeps the epic and
   the ids of its cards).
 
+## Editing at the same time
+
+The card and epic edit forms send only the fields you changed, with the values they showed you
+(`expected`). Changes others made to the other fields stay. If someone changed the
+same field after you opened the page, nothing is saved, and the form stays open
+with a message (`409`), so you can copy your text and open it again.
+
 ## Comments and notifications
 
 Open a card to see its **comments** under the form. Anyone signed in (AIs
@@ -855,7 +862,7 @@ deleted comment's text is kept there).
 
 ## Activity log
 
-Every successful change to a card or category is appended to `activity.log`
+Every successful change to a card, category or user account is appended to `activity.log`
 (`homebase/features/activity.py`). Each line is one JSON object recording who made the change,
 how they connected (`browser`, or `api-key:<key name>` for AIs and scripts),
 the action, and the old and new value of each changed field. A card delete
@@ -878,7 +885,8 @@ card and its comments), `comment.create`, `comment.delete`, `epic.create`,
 `epic.update`, `epic.delete`,
 `category.create`, `category.rename`, `category.recolor`, `category.delete`, `apikey.reset`
 (an admin replaced a user's API key from User Mgmt; key prefixes only),
-`apikey.remove` (a user's keys were deleted because the account was deactivated
+`user.create` and `user.update` (accounts: role, active, name and email; a new password
+is noted but never logged), `apikey.remove` (a user's keys were deleted because the account was deactivated
 or activated; key prefixes only),
 `https.request`, `https.install` and `https.remove` (your own certificate; fingerprint only),
 `app.restart`, `update.request` and `update.finish` (the result, under whoever asked for it).

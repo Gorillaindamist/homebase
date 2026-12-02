@@ -12,6 +12,8 @@ Homebase.activity = (function () {
     'category.recolor': 'Recolored category',
     'apikey.reset': 'Reset API key for',
     'apikey.remove': 'Removed API keys of',
+    'user.create': 'Created user',
+    'user.update': 'Edited user',
     'card.restore': 'Restored card',
     'card.purge': 'Deleted card forever',
     'card.revert': 'Reverted card',
@@ -50,6 +52,7 @@ Homebase.activity = (function () {
   function show(field, value) {
     if (value === null || value === undefined || value === '') return '(none)';
     if (field === 'status') value = statusLabel(value);
+    if (field === 'active') value = value ? 'yes' : 'no';
     const text = String(value);
     return text.length > MAX_VALUE ? text.slice(0, MAX_VALUE - 1) + '…' : text;
   }
@@ -96,6 +99,9 @@ Homebase.activity = (function () {
     if (entry.action === 'apikey.reset') {
       return (entry.target_user || '') + '  (new ' + (entry.new_prefix || '') + '…' +
         ((entry.revoked_prefixes || []).length ? ', replaced ' + entry.revoked_prefixes.join(', ') + '…' : '') + ')';
+    }
+    if (entry.action.indexOf('user.') === 0) {
+      return (entry.target_user || '') + (entry.password_changed ? '  (new password)' : '');
     }
     if (entry.action === 'apikey.remove') {
       return (entry.target_user || '') + '  (' + (entry.revoked_prefixes || []).join('…, ') + '…)';
@@ -245,7 +251,7 @@ Homebase.activity = (function () {
       const shown = entries.filter(function (e) {
         if (who && (e.user || 'unknown') !== who) return false;
         if (!term) return true;
-        return JSON.stringify([e.title, e.name, e.changes, ACTIONS[e.action]]).toLowerCase().indexOf(term) >= 0;
+        return JSON.stringify([e.title, e.name, e.target_user, e.changes, ACTIONS[e.action]]).toLowerCase().indexOf(term) >= 0;
       });
       list.innerHTML = '';
       for (const entry of shown) list.appendChild(renderEntry(entry, load));

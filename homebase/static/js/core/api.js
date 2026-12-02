@@ -26,7 +26,9 @@ Homebase.api = (function () {
     if (!response.ok) {
       if (response.status === 401 && path !== '/api/auth/login') window.location.assign('/login');
       const message = (payload && payload.error) || 'Request failed (' + response.status + ')';
-      throw new Error(message);
+      const error = new Error(message);
+      error.status = response.status;
+      throw error;
     }
     return payload;
   }

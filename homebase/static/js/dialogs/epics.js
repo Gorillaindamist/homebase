@@ -126,25 +126,37 @@ Homebase.epics = (function () {
     form.append(field('Title', title), field('Description', description), grid,
       field('Color', palette), error, actions);
 
+    function readForm() {
+      return {
+        title: title.value.trim(),
+        description: description.value.trim(),
+        owner: owner.value ? Number(owner.value) : null,
+        status: status.value,
+        start_date: start.value || null,
+        due_date: due.value || null,
+        color: color,
+      };
+    }
+    const opened = readForm();
+
     form.addEventListener('submit', async function (event) {
       event.preventDefault();
+      const changes = Homebase.editedFields(epic, opened, readForm());
+      if (!changes) { editingId = null; render(); return; }
       save.disabled = true;
       error.textContent = '';
       try {
-        await Homebase.api.updateEpic(epic.id, {
-          title: title.value.trim(),
-          description: description.value.trim(),
-          owner: owner.value ? Number(owner.value) : null,
-          status: status.value,
-          start_date: start.value || null,
-          due_date: due.value || null,
-          color: color,
-        });
+        await Homebase.api.updateEpic(epic.id, changes);
         editingId = null;
         await Homebase.refresh();   // badges, filters and progress all follow
       } catch (err) {
         error.textContent = err.message;
         save.disabled = false;
+        if (err.status === 409) {
+          error.textContent += ' Copy your text, then click Cancel and Edit again.';
+          // Load the other change for that, without redrawing: it would clear this form.
+          reload().catch(function () {});
+        }
       }
     });
     // No autofocus on touch devices: it would pop up the on-screen keyboard.

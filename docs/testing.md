@@ -39,7 +39,8 @@ scanner example (the `*_script.py` files below).
 | `test_legacy_db.py` | 5 | Adopting a `kanban.db` from before the rename: the database and its write-ahead log become `homebase.db` with the data intact, an existing `homebase.db` is never replaced, and other file names are left alone |
 | `test_migrations.py` | 5 | Two worker processes migrating an old database or creating a new one at once, an interrupted migration leaving nothing half-done, completing a half-added column pair |
 | `test_hardening.py` | 12 | Login throttling (per username, per IP, expiry, pruning), SQLite WAL and foreign keys, atomic edits, dense card positions, concurrent creates, new cards landing in the chosen column, only icons cacheable |
-| `test_activity.py` | 12 | Activity log attribution (browser vs each API key), old → new diffs, the 20 MB cap and rotation, four processes writing at once, write failures not blocking changes, the `/api/activity` endpoint, reading backwards across rotated files |
+| `test_activity.py` | 13 | Account changes without passwords, Activity log attribution (browser vs each API key), old → new diffs, the 20 MB cap and rotation, four processes writing at once, write failures not blocking changes, the `/api/activity` endpoint, reading backwards across rotated files |
+| `test_edit_conflicts.py` | 10 | Two people editing one card or epic: other fields kept, the same field refused with nothing saved, bad `expected` values |
 | `test_category_colors.py` | 8 | Palette validation, automatic least-used colors, recolor and rename, admin-only, color changes logged, upgrading a database from before colors |
 | `test_comments.py` | 10 | Comments, @mention parsing (trailing punctuation, emails, inactive users), who gets notified and never yourself, notification privacy and read status, delete permissions, trash hiding, pruning, logging |
 | `test_epics.py` | 9 | Anyone creates and edits, only admins delete, validation, linking cards and progress counts, deleting keeps cards, list order, colors, owner notifications, logging, upgrading an older database |
@@ -54,7 +55,7 @@ scanner example (the `*_script.py` files below).
 | `test_setup_script.py` | 26 | `setup.sh` against a throwaway folder and fake system commands: first install, everything on, running it again, hand-written `.env` files, keeping the data volume, bad answers, stopping before changing anything, `sudo` refused, failures reported, nightly backups on and off |
 | `test_backup_script.py` | 14 | `backup.sh` with a fake docker: how many backups are kept, and a typo deleting nothing |
 | `test_uninstall_script.py` | 21 | `uninstall.sh` with fake commands: data kept by default, deleted only on request and after a last backup, unclear answers and failed backups changing nothing, other installs left alone, leftovers cleaned up, system settings changed only on a clear yes; `install-backups.sh` |
-| `test_update_script.py` | 13 | `update.sh` against throwaway git repos and a fake `docker`: a normal update, up to date, finishing a cut-off update, refusals (branch, uncommitted changes, local commits), unreachable remote, failed backup and build, rollback, failed rollback, one at a time |
+| `test_update_script.py` | 15 | `update.sh` against throwaway git repos and a fake `docker`: a normal update, up to date, finishing a cut-off update, refusals (branch, uncommitted changes, local commits), unreachable remote, failed backup and build, rollback, failed rollback, one at a time |
 | `test_trash_and_revert.py` | 8 | Creator-only delete, trashed cards vanishing from every view and count, restore with comments, delete forever and empty trash (logged first), Revert including skipped fields, status, owner and epic |
 
 ### How the tests are written

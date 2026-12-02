@@ -43,7 +43,7 @@ def test_card_changes_are_attributed_to_each_ai(app):
                       headers=bearer(claude)).status_code == 200
     assert client.delete(f"/api/cards/{card['id']}", headers=bearer(admin)).status_code == 204
 
-    log = entries(app)
+    log = [e for e in entries(app) if e['action'].startswith('card.')]
     assert [(e['action'], e['user'], e['via']) for e in log] == [
         ('card.create', 'claude', 'api-key:claude'),
         ('card.update', 'local-ai', 'api-key:local-ai'),
@@ -83,15 +83,40 @@ def test_category_changes_are_logged(app):
     assert log[2]['name'] == 'Office'
 
 
+def test_account_changes_are_logged_without_passwords(app):
+    client = app.test_client(use_cookies=False)
+    admin = admin_session(app)
+    user = client.post('/api/users', headers=admin, json={
+        'username': 'bob', 'password': 'first-secret-pass', 'role': 'user', 'name': 'Bob'}).json
+    url = f"/api/users/{user['id']}"
+    client.patch(url, headers=admin, json={'role': 'admin', 'password': 'second-secret-pass'})
+    client.patch(url, headers=admin, json={'role': 'admin'})          # changes nothing
+    client.patch(url, headers=admin, json={'role': 'nonsense'})       # 400
+    client.patch(url, headers=admin, json={'active': False})
+    assert client.patch('/api/auth/me', headers=admin, json={'name': 'Ann'}).status_code == 200
+
+    log = entries(app)
+    assert [(e['action'], e['user'], e['target_user']) for e in log] == [
+        ('user.create', 'admin', 'bob'), ('user.update', 'admin', 'bob'),
+        ('user.update', 'admin', 'bob'), ('user.update', 'admin', 'admin')]
+    assert log[0]['changes'] == {'name': [None, 'Bob'], 'role': [None, 'user'], 'active': [None, 1]}
+    assert log[1]['changes'] == {'role': ['user', 'admin']} and log[1]['password_changed'] is True
+    assert log[2]['changes'] == {'active': [1, 0]} and 'password_changed' not in log[2]
+    assert log[3]['changes'] == {'name': [None, 'Ann']}
+    raw = app.config['ACTIVITY_LOG_PATH'].read_text()
+    assert 'secret-pass' not in raw and 'scrypt' not in raw and 'pbkdf2' not in raw
+
+
 def test_failed_requests_and_reads_are_not_logged(app):
     client = app.test_client(use_cookies=False)
     admin = admin_session(app)
     claude = make_ai(app, admin, 'claude')
+    before = entries(app)
     client.get('/api/cards', headers=bearer(claude))
     client.post('/api/cards', json={'title': ''}, headers=bearer(claude))        # 400
     client.put('/api/cards/999', json={'title': 'x'}, headers=bearer(claude))    # 404
     client.delete('/api/cards/1', headers=bearer(claude))                        # 403
-    assert entries(app) == []
+    assert entries(app) == before
 
 
 def test_log_write_failure_does_not_fail_the_request(app, tmp_path):
@@ -167,10 +192,10 @@ def test_activity_endpoint_is_admin_only_and_newest_first(app):
     assert client.get('/api/activity', headers=bearer(claude)).status_code == 403
     response = client.get('/api/activity', headers=bearer(admin))
     assert response.status_code == 200
-    assert [e['title'] for e in response.json] == ['third', 'second', 'first']
+    assert [e.get('title') for e in response.json] == ['third', 'second', 'first', None]   # None: claude's account
     assert [e['title'] for e in client.get('/api/activity?limit=2', headers=bearer(admin)).json] == ['third', 'second']
     # Bad or out-of-range limits fall back to sane values.
-    assert len(client.get('/api/activity?limit=abc', headers=bearer(admin)).json) == 3
+    assert len(client.get('/api/activity?limit=abc', headers=bearer(admin)).json) == 4
     assert len(client.get('/api/activity?limit=0', headers=bearer(admin)).json) == 1
 
 

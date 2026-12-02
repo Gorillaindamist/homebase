@@ -270,7 +270,8 @@ docker compose up -d        # recreates the container with the new image
 If the deploy folder is a git clone of this repo on `main`, `./update.sh` does
 the whole update:
 
-1. Refuses if the clone isn't on `main` or has uncommitted changes.
+1. Refuses if the clone isn't on `main` or has uncommitted
+   changes or extra files (the message names them).
 2. Downloads `main` (fast-forward only) and backs up the database.
 3. Keeps the running image under the tag `rollback`, builds the new version and
    restarts Homebase.
