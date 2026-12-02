@@ -287,6 +287,9 @@ docker compose ps                             # wait for "healthy"
 Then repeat the checks in step 6. Schema changes are migrated automatically
 on startup.
 
+`update.sh` (see [deployment.md](deployment.md#update-with-updatesh)) follows
+`main`, so it refuses to run on a server pinned to a release tag like this one.
+
 **Rolling back:**
 
 ```bash
