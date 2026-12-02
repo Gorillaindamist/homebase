@@ -11,3 +11,4 @@ docker-compose.yml
 tests/
 backups/
 admin-credentials.txt
+**/*:Zone.Identifier

@@ -1,4 +1,5 @@
 """Login throttling, SQLite connection settings, and atomic card writes."""
+import re
 import sqlite3
 import threading
 
@@ -206,3 +207,17 @@ def test_new_card_lands_in_the_chosen_column(app):
     assert client.post('/api/cards', json={'title': 'x', 'status': ''}, headers=headers).json['status'] == 'todo'
     bad = client.post('/api/cards', json={'title': 'x', 'status': 'someday'}, headers=headers)
     assert bad.status_code == 400 and 'status must be one of' in bad.json['error']
+
+
+def test_only_icons_may_be_cached(app):
+    """Bookmarks can't keep an icon sent with no-store; everything else stays no-store."""
+    client = app.test_client()
+    page = client.get('/login')
+    icons = set(re.findall(r'href="(/static/[^"]+\.png[^"]*)"', page.get_data(as_text=True)))
+    assert icons
+    for url in icons:
+        response = client.get(url)
+        assert response.status_code == 200
+        assert response.headers['Cache-Control'] == 'private, max-age=86400'
+    for url in ('/login', '/static/css/styles.css', '/static/missing.png', '/api/cards'):
+        assert client.get(url).headers['Cache-Control'] == 'no-store', url
