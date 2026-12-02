@@ -186,7 +186,7 @@ Kanban.users = (function () {
             Kanban.confirm({
               title: (replacing ? 'Reset' : 'Create') + ' API key for ' + user.username + '?',
               message: replacing
-                ? 'The current key stops working immediately. Anything using it (such as an AI\'s MCP server) ' +
+                ? 'The current key stops working immediately. Anything using it (such as an AI) ' +
                   'needs the new key before it can reach the board again.'
                 : 'A new key lets a program or AI act on the board as ' + user.username + '.',
               confirmLabel: replacing ? 'Reset key' : 'Create key',

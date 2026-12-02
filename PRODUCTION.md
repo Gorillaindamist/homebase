@@ -16,9 +16,9 @@ After a deploy, run the checks in `TESTING.md`.
 ```text
  Browsers on the LAN ──http :8080──┐
                                    ▼
- MCP server (one copy per AI) ──► kanbanapp container (gunicorn, 2 workers)
-   run.sh claude | local-ai          │
-   key from keys.prod.env            ▼
+ AIs (claude, local-ai) ──REST API──► kanbanapp container (gunicorn, 2 workers)
+   own key from keys.prod.env        │
+                                     ▼
                                  Docker volume kanban_kanban-data
                                    kanban.db       (SQLite, WAL mode)
                                    activity.log    (+ .1, 20 MB cap)
@@ -29,13 +29,13 @@ After a deploy, run the checks in `TESTING.md`.
 - **All data lives in one Docker volume.** Rebuilding or replacing the
   container never touches it.
 - **AIs never log in to the server.** They reach the board only through the
-  MCP server, with their own regular-user API keys.
+  REST API, each with its own regular-user API key.
 - **Releases are git tags.** The server always runs a tag, never a branch
   or a working copy.
 
 | Setting | Production value |
 |---|---|
-| Install path | `/srv/kanban` (repo), compose files in `/srv/kanban/Kanbanapp` |
+| Install path | `/srv/kanban` (repo checkout, compose files at its root) |
 | Compose project name | `kanban` (pinned, so the volume is always `kanban_kanban-data`) |
 | URL | `http://SERVER_IP:8080` (or a DNS name on your LAN) |
 | Container name | `kanbanapp` |
@@ -47,10 +47,10 @@ After a deploy, run the checks in `TESTING.md`.
 On your workstation:
 
 ```bash
-cd ~/git/testground
+cd ~/git/home-assistant
 git checkout main
-git merge --no-ff f/newcode          # or merge the pull request on GitHub
-(cd Kanbanapp && .venv/bin/python -m pytest -q)   # must pass
+git merge --no-ff f/my-feature       # or merge the pull request on GitHub
+.venv/bin/python -m pytest -q        # must pass
 git tag -a v1.1 -m "Kanban v1.1: hardening, activity log, API key reset"
 git push origin main v1.1
 ```
@@ -110,8 +110,8 @@ This applies to containers created afterwards, so do it before step 3.
 
 ```bash
 sudo mkdir -p /srv/kanban && sudo chown deploy: /srv/kanban
-git clone github-kanban:Gorillaindamist/testground.git /srv/kanban
-cd /srv/kanban/Kanbanapp
+git clone github-kanban:Gorillaindamist/home-assistant.git /srv/kanban
+cd /srv/kanban
 git checkout v1.1
 ```
 
@@ -119,7 +119,7 @@ git checkout v1.1
 a real `SECRET_KEY`:
 
 ```bash
-cd /srv/kanban/Kanbanapp
+cd /srv/kanban
 SECRET=$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')
 cat > .env <<EOF
 # Pins the Docker volume name to kanban_kanban-data, whatever this folder is called.
@@ -206,20 +206,17 @@ read -rsp 'local-ai key: ' k; echo; sed -i "s|^KANBAN_LOCAL_AI_KEY=.*|KANBAN_LOC
 unset k
 ```
 
-**Point the MCP server at production.** The launcher reads whichever key
-file `KANBAN_KEYS_FILE` names:
+**Point the AIs at production.** Each AI calls the REST API directly
+(see `AI-API.md`), loading its own key from `keys.prod.env` when it runs:
 
 ```bash
-# Claude Code: a second server entry next to the sandbox one
-claude mcp add --scope user kanban-prod -e KANBAN_KEYS_FILE=$HOME/.config/kanban/keys.prod.env \
-  -- ~/mcp/kanban/run.sh claude
+set -a; . ~/.config/kanban/keys.prod.env; set +a
+curl -s "$KANBAN_URL/api/workflow" -H "Authorization: Bearer $KANBAN_CLAUDE_KEY"
 ```
 
-For Qwen, in `~/.qwen/settings.json`, add an entry like the existing `kanban`
-one with `"args": ["local-ai"]` and
-`"env": {"KANBAN_KEYS_FILE": "/home/spencer/.config/kanban/keys.prod.env"}`.
-When production becomes the main board, switch the AIs' default entry to it
-and keep the sandbox entry for testing.
+Never paste a key into an AI client's config file. When production becomes
+the main board, have the AIs load `keys.prod.env` by default and keep
+`keys.env` for the sandbox.
 
 ---
 
@@ -244,7 +241,7 @@ Then:
   prompts for the admin password, then creates, moves and deletes one card).
 - In the browser: the board loads, a new card survives a refresh, and the
   change appears under profile menu → **Activity Log**.
-- Ask each AI to read the board through MCP, and check that its first change
+- Ask each AI to read the board with its key, and check that its first change
   shows in the Activity Log under its own name.
 
 ---
@@ -252,7 +249,7 @@ Then:
 ## 7. Backups
 
 `backup.sh` takes a consistent snapshot of the database while the app runs,
-checks it, and keeps the newest 14 in `/srv/kanban/Kanbanapp/backups/`
+checks it, and keeps the newest 14 in `/srv/kanban/backups/`
 (gitignored). It doesn't include the activity log, so copy that alongside.
 
 ```bash
@@ -261,8 +258,8 @@ crontab -e     # as the deploy user
 
 ```cron
 # 03:15 nightly: database snapshot, then a copy of the activity log
-15 3 * * * /srv/kanban/Kanbanapp/backup.sh >> /srv/kanban/Kanbanapp/backups/backup.log 2>&1
-20 3 * * * docker cp kanbanapp:/app/data/activity.log /srv/kanban/Kanbanapp/backups/activity-$(date +\%a).log
+15 3 * * * /srv/kanban/backup.sh >> /srv/kanban/backups/backup.log 2>&1
+20 3 * * * docker cp kanbanapp:/app/data/activity.log /srv/kanban/backups/activity-$(date +\%a).log
 ```
 
 The activity log copies are named by weekday, so the last seven are kept.
@@ -280,7 +277,7 @@ production snapshot.
 ## 8. Updating
 
 ```bash
-cd /srv/kanban/Kanbanapp
+cd /srv/kanban
 ./backup.sh                                   # always, before an update
 git fetch --tags
 git checkout v1.2
@@ -294,7 +291,7 @@ on startup.
 **Rolling back:**
 
 ```bash
-cd /srv/kanban/Kanbanapp
+cd /srv/kanban
 git checkout v1.1
 docker compose up -d --build
 ```
@@ -307,7 +304,7 @@ against a newer schema, but don't rely on it.
 
 ## 9. Day-to-day operations
 
-| Task | Command (in `/srv/kanban/Kanbanapp`) |
+| Task | Command (in `/srv/kanban`) |
 |---|---|
 | Status and health | `docker compose ps` |
 | App output (errors, sign-ins) | `docker compose logs --tail 100` |
@@ -331,7 +328,7 @@ Before the first real use:
 - [ ] Port 8080 is limited to the LAN with a `DOCKER-USER` rule.
 - [ ] `claude` and `local-ai` are **User** accounts with production-only keys;
       no AI has an admin key.
-- [ ] No API key appears in any MCP client config; the keys are only in
+- [ ] No API key appears in any AI client config; the keys are only in
       `keys.prod.env` (mode `600`).
 - [ ] Nightly backups run, are copied off the server, and a restore has been tested.
 - [ ] Docker log rotation is set.
@@ -348,7 +345,7 @@ When the CA is ready:
 
 1. **Issue a server certificate** from the CA for the board's DNS name, and
    install the CA's root certificate on every client: browsers and OS trust
-   stores, and the machine that runs the MCP server.
+   stores, and the machines that run the AIs.
 2. **Add a reverse proxy** (Caddy or nginx) on the server that terminates TLS
    with that certificate and forwards to `127.0.0.1:8080`. Redirect HTTP to
    HTTPS.
@@ -366,7 +363,7 @@ When the CA is ready:
 6. **Add security headers at the proxy:** HSTS (start with a short
    `max-age`), and a Content-Security-Policy once it's tested against the UI.
 7. **Update the AIs:** change `KANBAN_URL` in `keys.prod.env` to the
-   `https://` URL. Check that the MCP server's HTTP client accepts the private
+   `https://` URL. Check that each AI's HTTP client accepts the private
    CA (with Python clients, usually by pointing `SSL_CERT_FILE` at a bundle
    that includes the CA). Confirm with the step 6 checks.
 

@@ -17,7 +17,7 @@ There are three layers:
 ### Running them
 
 ```bash
-cd ~/git/testground/Kanbanapp
+cd ~/git/home-assistant
 .venv/bin/python -m pytest -q                          # everything (133 tests, ~17 s)
 .venv/bin/python -m pytest -q tests/test_activity.py   # one file
 .venv/bin/python -m pytest -q -k reset                 # tests whose name matches
@@ -123,20 +123,8 @@ Add a check like step 3 for any new endpoint whose permissions matter.
 `./deploy-verify.sh http://192.168.1.218:8080` signs in, creates a card,
 moves it, deletes it, and leaves the board as it found it.
 
-**MCP end to end:** to confirm the whole AI path (launcher → MCP server → API
-→ activity log), call a tool through the launcher and check the log:
-
-```bash
-(printf '%s\n' \
-  '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"check","version":"0"}}}' \
-  '{"jsonrpc":"2.0","method":"notifications/initialized"}' \
-  '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"kanban_ping","arguments":{}}}'; sleep 5) \
-  | ~/mcp/kanban/run.sh claude 2>/dev/null | grep '"id":2'
-```
-
-Keep stdin open (the `sleep`): the server exits as soon as its input closes,
-before it answers. Reads don't show in `list-api-keys` "last used", which only
-changes on writes.
+Reads don't show in `list-api-keys` "last used", which only changes on
+writes.
 
 ### Rules for testing against the sandbox
 

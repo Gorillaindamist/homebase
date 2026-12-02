@@ -87,6 +87,8 @@ Tests: 48 passing (17 new in `tests/test_activity.py` and
 | Fix | New cards were always created in To Do, whatever column was chosen. |
 | Board | Columns stretch to full height, so a card can be dropped anywhere down a column. |
 | Docs | `PRODUCTION.md`, the production deployment runbook. |
+| Repo | Moved from `testground/Kanbanapp` to its own repo, `Gorillaindamist/home-assistant`, with its history. Paths in the docs now start at the repo root. |
+| MCP server | Removed. AIs call the REST API directly with their own keys; docs updated. |
 
 Tests: 84 passing (36 new). See [TESTING.md](TESTING.md).
 
@@ -97,15 +99,10 @@ Tests: 84 passing (36 new). See [TESTING.md](TESTING.md).
 3. ~~Delete `admin-credentials.txt` on the box.~~ Not needed: `ai-sandbox` is a test box, and keeping the generated admin password there is accepted (decided 2026-11-30).
 4. **Install the nightly backup cron job** (the line is in `deployment.md` → "Back up the data").
 5. **The login throttle can't see real client IPs.** Rootless Docker on the box (`--port-driver=builtin`) makes every client appear as `172.18.0.1`, so the per-IP limits apply to everyone together: 5 bad passwords lock that username out for everyone, and 20 failures in total block all sign-ins, for 15 minutes. Fix it with the HTTPS reverse proxy plus `ProxyFix`, or by switching rootless Docker to `--port-driver=slirp4netns`.
-6. **MCP server updates** (`~/mcp/kanban/server.py`):
-   - Done 2026-11-30: launcher `~/mcp/kanban/run.sh claude|local-ai` loads `keys.env` and passes only that AI's key, so neither Qwen's nor Claude Code's config holds a key copy. Qwen runs it as `local-ai`, and Claude Code has it registered (user scope) as `claude`.
-   - Still to do:
-   - An `owner` parameter (default: Spencer) and a `kanban_list_users` tool. MCP-created cards are currently owned by the AI account.
-   - Allow clearing fields (empty arguments are currently skipped).
-   - `kanban_delete_card` now works for cards the AI created (trash); keep it.
+6. ~~**MCP server updates.**~~ Dropped 2026-12-01: the MCP server (`~/mcp/kanban`) was removed. AIs call the REST API directly with their own account's key.
 7. **Remaining review items, not yet done:** (the activity log was added on 2026-11-30, see [Activity log](#activity-log)); unique API key names (`revoke-api-key NAME` deletes every key with that name); static-asset caching; login timing that reveals whether a username exists; pinned dependencies; `pytest` in the production image.
-8. **Before HTTPS goes live:** bind the container to `127.0.0.1`, add `ProxyFix`, set `SESSION_COOKIE_SECURE=true`, add HSTS and a Content-Security-Policy, and restrict port 8080 to the MCP server's host.
-9. **Housekeeping:** ~~commit the 2026-11-29 and 2026-11-30 work~~ (done on `f/newcode`; merge it when ready); remove the duplicate root `Dockerfile` on the box; the box's database has an unused `app_settings` table.
+8. **Before HTTPS goes live:** bind the container to `127.0.0.1`, add `ProxyFix`, set `SESSION_COOKIE_SECURE=true`, add HSTS and a Content-Security-Policy, and restrict port 8080 to the LAN hosts that use the board.
+9. **Housekeeping:** ~~commit the 2026-11-29 and 2026-11-30 work~~ (done; the app moved to its own repo, `home-assistant`, on 2026-12-01); remove the duplicate root `Dockerfile` on the box; the box's database has an unused `app_settings` table.
 
 ---
 
@@ -723,9 +720,8 @@ instead of a browser session — no CSRF token required. Create, list, and
 revoke keys with `flask --app app:create_app create-api-key|list-api-keys|revoke-api-key`,
 or, as an admin, with **Create API key** / **Reset API key** in User Mgmt (the
 new key is shown once). Each AI has its own regular-user account and key, so
-its changes are attributed to it. The MCP server is started per AI through
-`~/mcp/kanban/run.sh claude|local-ai`, which reads the key from
-`~/.config/kanban/keys.env`. Full reference, including curl examples and an MCP server wrapper: see
+its changes are attributed to it. Each AI calls the API directly, loading its
+key from `~/.config/kanban/keys.env`. Full reference, including curl examples: see
 [AI-API.md](AI-API.md).
 
 ---

@@ -88,7 +88,7 @@ rsync -avz -e ssh \
   --exclude='data/' \
   --exclude='*.pyc' \
   --exclude='.env' \
-  ./Kanbanapp/ deploy@SERVER:$DEPLOY_DIR/
+  ./ deploy@SERVER:$DEPLOY_DIR/        # run from the repo root
 ```
 
 The exclusions keep the host virtualenv, VCS metadata, local caches, and any
@@ -237,7 +237,7 @@ all data) is untouched.
 # from the source machine:
 rsync -avz -e ssh --exclude='.venv' --exclude='.git' --exclude='__pycache__' \
   --exclude='.pytest_cache' --exclude='data/' --exclude='*.pyc' --exclude='.env' \
-  ./Kanbanapp/ deploy@SERVER:$DEPLOY_DIR/
+  ./ deploy@SERVER:$DEPLOY_DIR/        # from the repo root
 
 # on the server:
 cd "$DEPLOY_DIR"
@@ -424,7 +424,7 @@ Check `docker compose logs`. The two usual causes are a missing/invalid
 
 ```bash
 # --- one-time setup (server) -------------------------------------------
-rsync ... ./Kanbanapp/ deploy@SERVER:$DEPLOY_DIR/     # step 1
+rsync ... ./ deploy@SERVER:$DEPLOY_DIR/                # step 1, from the repo root
 # create .env with a real SECRET_KEY (step 2)
 cd $DEPLOY_DIR
 docker compose build                                    # step 3

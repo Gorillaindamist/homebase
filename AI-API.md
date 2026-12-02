@@ -15,7 +15,7 @@ flask --app app:create_app create-api-key local-ai local-ai
 ```
 
 The command prints a token of the form `kb_...` **exactly once**. Store it
-where the AI client can read it (e.g. the MCP server's environment). Only the
+where the AI can read it (e.g. `~/.config/kanban/keys.env`). Only the
 SHA-256 hash of the token is stored in the database.
 
 Management commands:
@@ -354,33 +354,20 @@ All errors are JSON with the message under `error`:
 After an admin resets a key in User Mgmt, the old key gets `401` at once.
 Update `keys.env` with the new key and restart the AI.
 
-## MCP server
+## Connecting an AI
 
-A ready-made MCP server wrapping this API lives at `~/mcp/kanban` (stdio,
-`mcp` SDK `MCPServer` + `httpx2`). It exposes the card CRUD above as tools
-(`kanban_ping`, `kanban_get_workflow`, `kanban_list_categories`,
-`kanban_list_cards`, `kanban_get_card`, `kanban_create_card`,
-`kanban_update_card`, `kanban_move_card`, `kanban_delete_card`,
-`kanban_report_findings`) and is
-configured with two environment variables:
+Each AI calls this API directly with its own account's key. Keep the keys in
+`~/.config/kanban/keys.env` (mode `600`), load them when the AI runs, and send
+the AI's own key only:
 
-```
-KANBAN_URL       http://192.168.1.218:8080
-KANBAN_API_KEY   kb_...
+```bash
+set -a; . ~/.config/kanban/keys.env; set +a
+curl -s "$KANBAN_URL/api/workflow" -H "Authorization: Bearer $KANBAN_CLAUDE_KEY"
 ```
 
-Don't put the key in the MCP client's config. Start the server through the
-launcher, which reads that AI's key from `~/.config/kanban/keys.env` and passes
-only that one key to the server:
-
-```
-~/mcp/kanban/run.sh claude      # Claude Code (registered at user scope as "kanban")
-~/mcp/kanban/run.sh local-ai    # Qwen (~/.qwen/settings.json)
-```
-
-Each AI client starts its own copy with its own key, so every change is
-attributed to the right account. `kanban_delete_card` works only on cards
-that AI created (403 otherwise).
+Don't paste a key into an AI client's config file. Each AI uses its own key,
+so every change is attributed to the right account. AIs can delete only
+cards they created (403 otherwise).
 
 ## Activity log
 
