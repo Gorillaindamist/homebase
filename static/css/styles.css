@@ -169,6 +169,9 @@ body {
 .views { min-height: calc(100vh - 125px); }
 .view[hidden] { display: none; }
 
+/* The same tabs inside the User Mgmt dialog */
+.user-tabs { padding: 0; margin-bottom: 14px; }
+
 .board {
   display: flex;
   gap: 16px;

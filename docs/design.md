@@ -728,7 +728,9 @@ before relying on them. Schema migration runs automatically on startup.
 3. Start the app and sign in. The last active administrator cannot be
    deactivated or demoted. From **User Mgmt** in the profile menu, an
    administrator can create accounts, change roles, deactivate accounts, reset
-   passwords, and create or reset API keys.
+   passwords, and create or reset API keys. It opens on the **Active** tab;
+   deactivated accounts are on the **Deactivated** tab, where they can be
+   activated again.
 
 ### Admin accounts in test deployments
 
