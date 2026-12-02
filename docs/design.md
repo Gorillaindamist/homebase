@@ -171,6 +171,8 @@ the activity log (`card.purge`), since it can't be undone in the app.
 
 Cards must support drag-and-drop movement between workflow columns.
 
+On touch screens a card must be held briefly (200 ms) before it can be dragged; a swipe that starts on a card scrolls the page instead. Mouse drags start immediately.
+
 Example:
 
 ```text
@@ -279,6 +281,13 @@ The header bar contains a search box, centered, with the **New Card** button nex
 * Next to the search box, an **owner** filter and a **category** filter narrow the cards further. The category filter lists every category plus **No category** (cards without one). It keeps its selection when that category is renamed, and resets to **All categories** if it's deleted. The search box and both filters combine: a card must match all of them.
 * The same search box also filters the [Table view](#table-view) and the [Calendar view](#calendar-view): matching rows/chips are the only ones shown.
 * Filtering is client-side: the board already holds every card, so results update instantly with no extra requests. Hidden cards stay in the DOM, so drag-and-drop still works during a search and positions are computed over the full column order.
+
+
+## Minimizing columns
+
+* Each column header has a chevron button that **minimizes** the column to just its header row (chevron, name and card count), sized to fit and sitting at the top of the board, so the other columns get the space. Click the chevron or the header to expand it again. On small screens, where columns are stacked, the header row spans the full width.
+* A minimized column still accepts drops: a card dragged onto the strip goes to the end of that column.
+* Which columns are minimized is remembered per browser (`localStorage` key `homebase.collapsedColumns`), not per account.
 
 ---
 
