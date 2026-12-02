@@ -3,6 +3,7 @@
 from flask import Blueprint, current_app, g, jsonify
 
 import config
+import restart
 import status
 import updates
 from auth import admin_required, browser_admin_required
@@ -17,6 +18,7 @@ def show_status():
     return jsonify(
         **status.collect(g.conn, current_app.config["DATABASE_PATH"]),
         commit=current_app.config["INSTALLED_COMMIT"],
+        can_restart=restart.supported(),
     )
 
 
@@ -45,3 +47,14 @@ def request_update():
         return jsonify(updates.request_update()), 202
     except updates.UpdateRefused as error:
         return jsonify(error=str(error)), 409
+
+
+@bp.post("/status/restart")
+@browser_admin_required
+def restart_app():
+    """Restart Homebase (not the machine it runs on)."""
+    try:
+        restart.restart()
+    except restart.RestartRefused as error:
+        return jsonify(error=str(error)), 409
+    return jsonify(state="restarting"), 202

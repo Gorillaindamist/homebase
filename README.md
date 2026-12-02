@@ -30,7 +30,7 @@ step.
 - **Automation inbox:** `POST /api/automation/report` turns findings from a
   script or AI into cards to review, without duplicates.
 - **Server Status** for admins: size, counts, uptime and a check for new
-  versions. Optionally, an **Update now** button
+  versions, plus **Restart app** in Docker. Optionally, an **Update now** button
   ([setup](docs/deployment.md#turn-on-update-now-optional)).
 - Light and dark mode, works on a phone.
 

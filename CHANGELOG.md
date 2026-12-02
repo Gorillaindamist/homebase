@@ -34,11 +34,12 @@ Newest first. Dates are when the work was done.
 | Board | Columns stretch to full height, so a card can be dropped anywhere down a column. |
 | Updates | `update.sh` updates a git-clone install to the latest `main`: backup, build, health check, and rollback of the code if it fails. `install-updater.sh` (optional) lets a request file start it through systemd. See [Update with `update.sh`](docs/deployment.md#update-with-updatesh). |
 | Update now | Admins can install the latest `main` from Server Status, with progress and the result shown. Off by default; needs the host helper and `UI_UPDATES=true`. See [Turn on Update now](docs/deployment.md#turn-on-update-now-optional). |
+| Restart app | Admins can restart the app (not the machine) from Server Status in the Docker setup. |
 | Fix | A refused update request could log the previous update's outcome twice. |
 | Docs | Checked against the code: `hb_` keys in examples, every setting and endpoint listed, git-clone installs. |
 | Docs | [docs/self-hosting.md](docs/self-hosting.md), a runbook for a long-running server. |
 
-Tests: 173 passing. See [docs/testing.md](docs/testing.md).
+Tests: 179 passing. See [docs/testing.md](docs/testing.md).
 
 ## 2026-11-30: activity log and API key reset
 

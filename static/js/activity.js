@@ -19,6 +19,7 @@ Homebase.activity = (function () {
     'epic.create': 'Created epic',
     'epic.update': 'Edited epic',
     'epic.delete': 'Deleted epic',
+    'app.restart': 'Restarted Homebase',
     'update.request': 'Requested a Homebase update',
     'update.finish': 'Homebase update finished:',
   };

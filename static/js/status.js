@@ -1,5 +1,5 @@
 /* Server status (administrators only; enforced by the API): database size,
-   card counts, uptime, a check for newer commits on GitHub, and Update now. */
+   card counts, uptime, a check for newer commits on GitHub, Update now, and Restart app. */
 window.Homebase = window.Homebase || {};
 
 Homebase.status = (function () {
@@ -89,7 +89,11 @@ Homebase.status = (function () {
     const update = el('button', 'btn btn-primary', 'Update now');
     update.type = 'button';
     update.hidden = true;
-    footer.append(update, check, close);
+    const restart = el('button', 'btn', 'Restart app');
+    restart.type = 'button';
+    restart.hidden = true;
+    let instance = null;     // which run of the app this dialog was opened on
+    footer.append(update, check, restart, close);
     dialog.append(el('h2', '', 'Server status'), message, body, result, footer);
     overlay.appendChild(dialog);
     root.appendChild(overlay);
@@ -114,6 +118,7 @@ Homebase.status = (function () {
       if (following) return;
       following = true;
       check.disabled = true;
+      restart.disabled = true;
       update.hidden = true;
       while (!closed) {
         if (progress) {
@@ -132,7 +137,43 @@ Homebase.status = (function () {
       }
       following = false;
       check.disabled = false;
+      restart.disabled = false;
     }
+
+    // Wait until a new run of the app answers, then reload.
+    async function waitForRestart() {
+      const started = Date.now();
+      check.disabled = true;
+      restart.disabled = true;
+      update.hidden = true;
+      result.textContent = 'Restarting Homebase…';
+      while (!closed) {
+        await new Promise(function (resolve) { setTimeout(resolve, 2000); });
+        try {
+          const now = await Homebase.api.getStatus();
+          if (now.app_instance !== instance) {
+            result.textContent = 'Restarted. Reloading…';
+            setTimeout(function () { window.location.reload(); }, 1000);
+            return;
+          }
+        } catch (_err) { /* expected while it's down */ }
+        if (Date.now() - started > 60000) {
+          result.textContent = 'Homebase hasn’t restarted yet. Still trying; if this goes on, check the server.';
+        }
+      }
+    }
+
+    restart.addEventListener('click', function () {
+      Homebase.confirm({
+        title: 'Restart Homebase',
+        message: 'Restart the app now? The board will be unavailable for a few seconds for everyone. The server itself keeps running.',
+        confirmLabel: 'Restart app',
+        onConfirm: async function () {
+          await Homebase.api.restartApp();
+          waitForRestart();   // not awaited, so the confirm box can close
+        },
+      });
+    });
 
     update.addEventListener('click', function () {
       Homebase.confirm({
@@ -177,6 +218,8 @@ Homebase.status = (function () {
     try {
       const data = await Homebase.api.getStatus();
       const cards = data.cards;
+      instance = data.app_instance;
+      restart.hidden = !data.can_restart;
       const version = data.commit
         ? data.commit.sha.slice(0, 7) + (data.commit.modified ? ' + uncommitted changes' : '') : 'Unknown';
       const active = Object.keys(cards.by_status).map(function (key) {
