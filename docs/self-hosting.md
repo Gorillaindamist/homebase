@@ -131,7 +131,7 @@ cat > .env <<EOF
 # Pins the Docker volume name to homebase_homebase-data, whatever this folder is called.
 COMPOSE_PROJECT_NAME=homebase
 SECRET_KEY=$SECRET
-# Must stay false on plain HTTP, or sign-in breaks. HTTPS=true turns it on by itself.
+# Must stay false on plain HTTP, or sign-in breaks. HTTPS_PORT turns it on by itself.
 SESSION_COOKIE_SECURE=false
 DEBUG=false
 EOF
@@ -179,6 +179,9 @@ sudo iptables -I DOCKER-USER -p tcp -m conntrack --ctorigdstport 8080 ! -s 192.1
 # Make it survive reboots (Debian/Ubuntu):
 sudo apt install iptables-persistent && sudo netfilter-persistent save
 ```
+
+With [HTTPS turned on](deployment.md#turn-on-https-optional), use 9443 in the rule
+instead of 8080. A rule for 8080 alone doesn't cover it.
 
 Test it from an allowed machine (the board loads) and, if you can, from a
 machine outside that range (it times out).
@@ -339,7 +342,7 @@ Before the first real use:
 - [ ] `.env` is mode `600` with a fresh `SECRET_KEY` (not a test copy's), and
       that key is in your password manager.
 - [ ] The admin password is in your password manager, not in a file on the server.
-- [ ] Port 8080 is limited to the LAN with a `DOCKER-USER` rule.
+- [ ] Port 8080 (9443 with HTTPS) is limited to the LAN with a `DOCKER-USER` rule.
 - [ ] Each AI has a **User** account with its own key (not reused from a test copy);
       no AI has an admin key.
 - [ ] No API key appears in any AI client config; the keys are only in

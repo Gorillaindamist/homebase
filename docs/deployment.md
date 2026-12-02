@@ -32,7 +32,7 @@ Browser
 +--------------------------------------------------------------------+
 ```
 
-- **One container**, one published port (`8080`).
+- **One container**, one published port (`8080`, or `HTTPS_PORT`).
 - **One named volume** holds the database; rebuilding or replacing the
   container never touches it.
 - Keep `.env` (which holds `SECRET_KEY`) and any separately saved credentials
@@ -130,9 +130,9 @@ chmod 600 .env
 | Variable | Purpose | Default |
 |---|---|---|
 | `SECRET_KEY` | **Required.** Signs session cookies. Must be random and stable. | — |
-| `HTTPS` | `true` = serve HTTPS, see [Turn on HTTPS](#turn-on-https-optional). | `false` |
+| `HTTPS_PORT` | Set to `9443` to serve HTTPS on that port instead of HTTP on 8080, see [Turn on HTTPS](#turn-on-https-optional). | (empty: off) |
 | `HTTPS_HOSTS` | Addresses people use to open the board, separated by commas, for the self-signed certificate. | (empty) |
-| `SESSION_COOKIE_SECURE` | `true` = only send the session cookie over HTTPS. Set it for an HTTPS reverse proxy; `HTTPS=true` turns it on by itself. | `false` |
+| `SESSION_COOKIE_SECURE` | `true` = only send the session cookie over HTTPS. Set it for an HTTPS reverse proxy; `HTTPS_PORT` turns it on by itself. | `false` |
 | `DEBUG` | Enables verbose (DEBUG-level) logging. | `false` |
 | `PORT` | App port (used by the dev server). In Docker the container listens on `8080` regardless. | `8080` |
 | `HOST` | Bind address (dev server). In Docker the container binds `0.0.0.0`. | `0.0.0.0` |
@@ -337,13 +337,16 @@ extra software. Add this to `.env`, with the addresses people use to open the
 board (no `https://`, no port):
 
 ```bash
-HTTPS=true
+HTTPS_PORT=9443
 HTTPS_HOSTS=192.168.1.50,homebase.local
 ```
 
-Then run `docker compose up -d` and open `https://192.168.1.50:8080`. The port
-stays the same and `http://` links stop working, so update bookmarks. Everyone
-signs in again.
+Then run `docker compose up -d` and open `https://192.168.1.50:9443`. HTTP on
+port 8080 is turned off, so update bookmarks and any firewall rule for 8080.
+Everyone signs in again.
+
+**If 9443 is taken** (Portainer uses it too), choose another free port above
+1024, such as `HTTPS_PORT=9444`.
 
 **The browser warning.** The certificate comes from your server, not a public
 authority, so each browser warns the first time (some ask again later). To be
@@ -362,7 +365,7 @@ docker cp homebase:/app/data/https/homebase.crt .
 
 | Client | How |
 |---|---|
-| `HOMEBASE_URL` | change it to `https://...` |
+| `HOMEBASE_URL` | change it to `https://SERVER_IP:9443` |
 | curl, `deploy-verify.sh` | `export CURL_CA_BUNDLE=/path/to/homebase.crt`, or `curl --cacert` |
 | Python (`report_findings.py`) | `export SSL_CERT_FILE=/path/to/homebase.crt` |
 
@@ -383,10 +386,11 @@ docker exec -u 0 homebase sh -c 'cd /app/data/https && chown appuser:appuser own
 docker compose restart
 ```
 
-(The `https` folder is created the first time you start with `HTTPS=true`.)
+(The `https` folder is created the first time you start with `HTTPS_PORT` set.)
 Delete both `own.*` files and restart to go back. Homebase doesn't renew it.
 
-**Turn it off:** remove `HTTPS=true` and run `docker compose up -d`.
+**Turn it off:** remove `HTTPS_PORT` and run `docker compose up -d`. The board is
+back on `http://SERVER_IP:8080`.
 
 **If the container keeps restarting**, `docker compose logs` says what's wrong,
 for example a typo in `HTTPS_HOSTS`.
@@ -536,8 +540,8 @@ Scripts and keys files that used `KANBAN_URL`, `KANBAN_API_KEY`,
 
 ### Change the published port
 
-The container always listens on `8080` internally (baked into the image). To
-expose it on a different host port, edit the left side of the compose mapping:
+With HTTPS, set `HTTPS_PORT` instead. With plain HTTP, the container always
+listens on `8080` internally. To expose it on a different host port, edit the left side of the compose mapping:
 
 ```yaml
     ports:

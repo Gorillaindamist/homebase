@@ -147,12 +147,13 @@ def _register_error_handlers(app: Flask) -> None:
 def main() -> None:
     app = create_app()
     logger = logging.getLogger("homebase")
-    ssl_context = None
+    ssl_context, port = None, config.PORT
     if config.HTTPS:
+        port = config.HTTPS_PORT
         ssl_context = tuple(map(str, certificates.prepare(config.HTTPS_DIR, config.HTTPS_HOSTS)))
     logger.info("Application started: %s://%s:%s", "https" if ssl_context else "http",
-                config.HOST, config.PORT)
-    app.run(host=config.HOST, port=config.PORT, debug=config.DEBUG, ssl_context=ssl_context)
+                config.HOST, port)
+    app.run(host=config.HOST, port=port, debug=config.DEBUG, ssl_context=ssl_context)
 
 
 if __name__ == "__main__":

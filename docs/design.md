@@ -925,12 +925,14 @@ Admins open **Server Status** from the profile menu (`status.py`).
 
 ## HTTPS
 
-Off by default; `HTTPS=true` turns it on (setup:
+Off by default; `HTTPS_PORT=9443` turns it on (setup:
 [deployment.md](deployment.md#turn-on-https-optional)).
 
 - `serve.py` is the container's command and health check. With HTTPS it asks
   `certificates.py` for a certificate, then becomes gunicorn. A bad setting stops
   the start with a message; it never falls back to HTTP.
+- One setting turns it on and picks the port, so `docker-compose.yml` publishes
+  only the port in use: 8080 for HTTP, or `HTTPS_PORT`. They never run together.
 - The certificate and key are in `https/` next to the database, so they survive
   updates. `backup.sh` doesn't copy them. The self-signed certificate is not a CA.
 - `gunicorn_https.py` uses threaded workers with a 10-second limit on silent
@@ -962,7 +964,7 @@ The implemented configuration is:
 
 ```text
 SECRET_KEY              signs sessions (required)       no default; 32+ random characters
-HTTPS                   built-in HTTPS                  default off
+HTTPS_PORT              serve HTTPS on this port        default empty = off (plain HTTP)
 HTTPS_HOSTS             names in the self-signed certificate  default empty (localhost only)
 SESSION_COOKIE_SECURE   HTTPS-only session cookie       default off; on with HTTPS
 PORT                    listen port                     default 8080

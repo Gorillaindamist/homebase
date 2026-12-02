@@ -97,6 +97,16 @@ def test_off_by_default(monkeypatch):
         'gunicorn', '--workers', '2', '--bind', '0.0.0.0:8080', 'app:create_app()']
 
 
+def test_one_setting_turns_it_on_and_picks_the_port():
+    def ask(value):
+        return subprocess.run(
+            [sys.executable, '-c', 'import config, serve; print(config.HTTPS, config.SESSION_COOKIE_SECURE, serve.port())'],
+            cwd=ROOT, check=True, capture_output=True, text=True,
+            env={**os.environ, 'HTTPS_PORT': value, 'SESSION_COOKIE_SECURE': 'false'}).stdout.split()
+    assert ask('') == ['False', 'False', '8080']
+    assert ask('9443') == ['True', 'True', '9443']
+
+
 @pytest.mark.parametrize('https, name', [(False, 'session'), (True, 'session_https')])
 def test_cookie_name_differs_so_https_can_be_turned_off(tmp_path, monkeypatch, https, name):
     monkeypatch.setattr(config, 'SECRET_KEY', 'test-secret-' * 5)
@@ -111,17 +121,18 @@ def server(tmp_path, monkeypatch):
         probe.bind(('127.0.0.1', 0))
         port = probe.getsockname()[1]
     monkeypatch.setattr(config, 'HTTPS', True)
+    monkeypatch.setattr(config, 'HTTPS_PORT', port)
     monkeypatch.setattr(config, 'HTTPS_HOSTS', '')
     monkeypatch.setattr(config, 'HTTPS_DIR', tmp_path / 'https')
     # The real settings, with a shorter wait so the tests are quick.
     settings = (ROOT / 'gunicorn_https.py').read_text()
     assert 'IDLE_SECONDS = 10\n' in settings
     (tmp_path / 'settings.py').write_text(settings.replace('IDLE_SECONDS = 10\n', 'IDLE_SECONDS = 1\n'))
-    replace = {'0.0.0.0:8080': f'127.0.0.1:{port}', 'gunicorn_https.py': str(tmp_path / 'settings.py')}
+    replace = {f'0.0.0.0:{port}': f'127.0.0.1:{port}', 'gunicorn_https.py': str(tmp_path / 'settings.py')}
     command = [replace.get(part, part) for part in serve.gunicorn_command()]
     process = subprocess.Popen(
         [sys.executable, '-m', *command], cwd=ROOT, stderr=subprocess.DEVNULL,
-        env={**os.environ, 'HTTPS': 'true', 'SECRET_KEY': 'test-secret-' * 5,
+        env={**os.environ, 'HTTPS_PORT': str(port), 'SECRET_KEY': 'test-secret-' * 5,
              'DATABASE_PATH': str(tmp_path / 'test.db')})
     try:
         for _ in range(100):

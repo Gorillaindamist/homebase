@@ -1,4 +1,4 @@
-"""gunicorn settings used only with HTTPS=true (see serve.py)."""
+"""gunicorn settings used only with HTTPS_PORT set (see serve.py)."""
 
 import errno
 import ssl

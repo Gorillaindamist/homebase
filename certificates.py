@@ -1,4 +1,4 @@
-"""The certificate for the optional built-in HTTPS (HTTPS=true, see config.py).
+"""The certificate for the optional built-in HTTPS (HTTPS_PORT, see config.py).
 
 Everything is in the "https" folder next to the database, so in Docker it is on
 the data volume and survives updates:

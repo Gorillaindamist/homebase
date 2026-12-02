@@ -1,6 +1,6 @@
 """What the Docker image runs.
 
-    python serve.py           start gunicorn, with HTTPS if HTTPS=true
+    python serve.py           start gunicorn, with HTTPS if HTTPS_PORT is set
     python serve.py --check   the container's health check
 """
 
@@ -14,8 +14,13 @@ import certificates
 import config
 
 
+def port() -> int:
+    """Inside the container; docker-compose.yml publishes the same one."""
+    return config.HTTPS_PORT if config.HTTPS else 8080
+
+
 def gunicorn_command() -> list[str]:
-    command = ["gunicorn", "--workers", "2", "--bind", "0.0.0.0:8080"]
+    command = ["gunicorn", "--workers", "2", "--bind", f"0.0.0.0:{port()}"]
     if config.HTTPS:
         cert, key = certificates.prepare(config.HTTPS_DIR, config.HTTPS_HOSTS)
         command += ["--config", "gunicorn_https.py", "--certfile", str(cert), "--keyfile", str(key)]
@@ -28,7 +33,7 @@ def check() -> None:
     if config.HTTPS:
         # Only to this container itself, so the certificate needn't be verified.
         scheme, context = "https", ssl._create_unverified_context()
-    urllib.request.urlopen(f"{scheme}://127.0.0.1:8080/login", timeout=3, context=context)
+    urllib.request.urlopen(f"{scheme}://127.0.0.1:{port()}/login", timeout=3, context=context)
 
 
 def main() -> None:

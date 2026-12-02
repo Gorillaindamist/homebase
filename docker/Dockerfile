@@ -17,7 +17,8 @@ RUN useradd --create-home appuser \
 
 USER appuser
 
-EXPOSE 8080
+# HTTP, and the usual HTTPS_PORT. Only one of them is in use.
+EXPOSE 8080 9443
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
     CMD ["python", "serve.py", "--check"]

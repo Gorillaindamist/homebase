@@ -32,10 +32,12 @@ DATABASE_PATH = Path(os.getenv("DATABASE_PATH") or BASE_DIR / "data" / "homebase
 
 # Optional built-in HTTPS (see certificates.py). HTTPS_HOSTS: the addresses
 # people use to reach the board, for the self-signed certificate.
-HTTPS = _env_bool("HTTPS")
+# HTTPS_PORT turns it on; docker-compose.yml publishes the same port.
+HTTPS_PORT = int(os.getenv("HTTPS_PORT") or 0)
+HTTPS = HTTPS_PORT != 0
 HTTPS_HOSTS = os.getenv("HTTPS_HOSTS", "")
 HTTPS_DIR = DATABASE_PATH.parent / "https"
-# Only needed for HTTPS through a reverse proxy; HTTPS=true turns it on too.
+# Only needed for HTTPS through a reverse proxy; HTTPS_PORT turns it on too.
 SESSION_COOKIE_SECURE = HTTPS or _env_bool("SESSION_COOKIE_SECURE")
 
 # Activity log (see activity.py). Empty path -> activity.log next to the database.

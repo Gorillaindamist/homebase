@@ -103,9 +103,9 @@ Settings come from environment variables or `.env` (see `.env.example`).
 | `PORT` | `8080` | Listen port |
 | `HOST` | `0.0.0.0` | Bind address; `127.0.0.1` for this machine only |
 | `DEBUG` | `false` | Flask debug mode. Never on a shared network. |
-| `HTTPS` | `false` | Serve HTTPS with a certificate Homebase makes itself ([details](docs/deployment.md#turn-on-https-optional)) |
+| `HTTPS_PORT` | empty (off) | Set to `9443` to serve HTTPS on that port, instead of HTTP on 8080, with a certificate Homebase makes itself ([details](docs/deployment.md#turn-on-https-optional)) |
 | `HTTPS_HOSTS` | empty | Addresses people use to open the board, for that certificate: `192.168.1.50,homebase.local` |
-| `SESSION_COOKIE_SECURE` | `false` | Only for an HTTPS reverse proxy; `HTTPS=true` turns it on by itself |
+| `SESSION_COOKIE_SECURE` | `false` | Only for an HTTPS reverse proxy; `HTTPS_PORT` turns it on by itself |
 | `DATABASE_PATH` | `data/homebase.db` | SQLite file (Docker always uses its volume) |
 | `ACTIVITY_LOG_PATH` | next to the database | Activity log file |
 | `ACTIVITY_LOG_MAX_BYTES` | `20971520` | Cap for the log and its one rotated copy (20 MB) |
@@ -118,7 +118,7 @@ Settings come from environment variables or `.env` (see `.env.example`).
 
 Homebase is built for a home network. By default it serves plain HTTP, so
 passwords and API keys cross the network unencrypted; use a password you don't
-use anywhere else. To encrypt them, set `HTTPS=true` and `HTTPS_HOSTS` in `.env`
+use anywhere else. To encrypt them, set `HTTPS_PORT=9443` and `HTTPS_HOSTS` in `.env`
 ([details](docs/deployment.md#turn-on-https-optional)). Your browser will show a
 warning the first time, because the certificate comes from your own server and
 not a public authority. **Don't expose Homebase to the internet** either way:
