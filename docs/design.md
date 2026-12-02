@@ -538,6 +538,8 @@ GET    /api/users/active      id/username/name of active users (owner picker)
 GET    /api/activity          recent activity, newest first (?limit=1-1000) admin
 GET    /api/status            database size, counts, uptime, installed commit  admin
 POST   /api/status/check-update  compare the installed commit with GitHub  admin
+GET    /api/status/update     progress or last result of an update        admin
+POST   /api/status/update     ask the host to install the latest main      admin, browser only
 POST   /api/cards/<id>/revert {"changes": {field: [old, new]}} from a log entry    admin
 
 GET    /api/trash             cards in the trash, newest first            admin
@@ -846,8 +848,9 @@ Actions: `card.create`, `card.update`, `card.move`, `card.delete` (to the
 trash), `card.restore`, `card.revert`, `card.purge` (deleted for good; keeps the
 card and its comments), `comment.create`, `comment.delete`, `epic.create`,
 `epic.update`, `epic.delete`,
-`category.create`, `category.rename`, `category.recolor`, `category.delete`, and `apikey.reset`
-(an admin replaced a user's API key from User Mgmt; key prefixes only).
+`category.create`, `category.rename`, `category.recolor`, `category.delete`, `apikey.reset`
+(an admin replaced a user's API key from User Mgmt; key prefixes only),
+`update.request` and `update.finish` (the result, under whoever asked for it).
 
 - **Location:** next to the database (`/app/data/activity.log` in Docker, on
   the data volume, so it survives redeploys). Override with `ACTIVITY_LOG_PATH`.
@@ -879,8 +882,15 @@ Admins open **Server Status** from the profile menu (`status.py`).
   machine.
 - **Check for updates** runs only when pressed. The server sends GitHub the
   installed commit id and gets back how many commits `main` has that this
-  install doesn't. It never updates anything. `UPDATE_REPO` sets the repo; empty
+  install doesn't. The check itself changes nothing. `UPDATE_REPO` sets the repo; empty
   turns the check off.
+- **Update now** (`updates.py`, off by default) appears when a check finds newer
+  commits and the host helper is set up. The app creates an empty request file
+  in a shared folder; a systemd unit on the host runs `update.sh` and reports in
+  `status.json`, which the container can only read. The app never gets the
+  Docker socket. API keys are refused, even an admin's.
+- **Update outcomes** are logged the first time an admin opens Server Status
+  afterwards, because the app restarts during an update.
 - **Installed commit:** read from `.git` in a clone (the Docker image gets only
   `HEAD` and the refs), or from the `COMMIT` file an rsync deploy writes.
 
@@ -914,6 +924,8 @@ DEBUG                   Flask debug mode                default off
 DATABASE_PATH           SQLite database file            default data/homebase.db
 ACTIVITY_LOG_PATH       activity log file               default activity.log next to the database
 ACTIVITY_LOG_MAX_BYTES  cap for the log + its rotated copy  default 20971520 (20 MB)
+UI_UPDATES              "Update now" in Server Status   default off
+UPDATE_DIR              folder shared with the host helper  default update/
 ```
 
 A `.env` file in the project root is loaded if present (see `.env.example`), and real environment variables always take precedence. Everything except `SECRET_KEY` has a working default; the app refuses to start without a real `SECRET_KEY`.
