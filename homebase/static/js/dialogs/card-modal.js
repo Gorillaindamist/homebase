@@ -69,6 +69,12 @@ Homebase.modal = (function () {
     form.appendChild(makeField('date', 'start_date', 'Start Date', value.start_date || ''));
     form.appendChild(makeField('date', 'due_date', 'Due Date', value.due_date || ''));
 
+    const conflict = document.createElement('p');
+    conflict.className = 'category-error';
+    conflict.setAttribute('role', 'alert');
+    conflict.hidden = true;
+    form.appendChild(conflict);
+
     const actions = document.createElement('div');
     actions.className = 'form-actions';
 
@@ -119,10 +125,8 @@ Homebase.modal = (function () {
     actions.append(cancelButton, saveButton);
     form.appendChild(actions);
 
-    form.addEventListener('submit', function (event) {
-      event.preventDefault();
-
-      const data = {
+    function readForm() {
+      return {
         title: form.title.value.trim(),
         description: form.description.value.trim(),
         status: form.status.value,
@@ -133,6 +137,30 @@ Homebase.modal = (function () {
         start_date: form.start_date.value || null,
         due_date: form.due_date.value || null,
       };
+    }
+    const opened = readForm();
+
+    // Only the fields edited here, so a change someone else made to the others
+    // since this page loaded stays. `expected` has the old values of the edited
+    // ones: the server refuses the save if those were changed too.
+    function editedFields(data) {
+      const edited = {};
+      const expected = {};
+      for (const field of Object.keys(data)) {
+        if (data[field] === opened[field]) continue;
+        edited[field] = data[field];
+        const seen = value[{ owner: 'owner_id', epic: 'epic_id' }[field] || field];
+        expected[field] = seen === undefined ? null : seen;
+      }
+      if (!Object.keys(edited).length) return null;
+      edited.expected = expected;
+      return edited;
+    }
+
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+
+      const data = readForm();
 
       if (!data.title) {
         Homebase.toast('Title is required.', 'error');
@@ -145,14 +173,23 @@ Homebase.modal = (function () {
         return;
       }
 
+      const changes = editing ? editedFields(data) : data;
+      if (!changes) { close(); return; }
+
       saveButton.disabled = true;
-      Promise.resolve(options.onSubmit(data))
+      conflict.hidden = true;
+      Promise.resolve(options.onSubmit(changes))
         .then(function () {
           close();
           if (typeof options.onSaved === 'function') options.onSaved();
         })
         .catch(function (error) {
-          Homebase.toast(error.message, 'error');
+          if (error.status === 409) {
+            conflict.textContent = error.message + ' Copy your text, then close and reopen the card.';
+            conflict.hidden = false;
+          } else {
+            Homebase.toast(error.message, 'error');
+          }
           saveButton.disabled = false;
         });
     });

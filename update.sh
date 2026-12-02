@@ -55,6 +55,30 @@ on_exit() {
   fi
 }
 
+# explain_changes STATUS: what git status found, and what to do about it. Only
+# plain characters of the file names are kept, so the JSON stays valid.
+explain_changes() {
+  local extra edited
+  extra=$(sed -n 's/^?? //p' <<< "$1" | names)
+  edited=$(sed -n '/^??/!s/^...//p' <<< "$1" | names)
+  if [ -n "$extra" ]; then
+    printf '%s' "The server copy has files that are not part of Homebase: $extra. Move them out of the Homebase folder, then try again."
+  fi
+  if [ -n "$edited" ]; then
+    printf '%s' "${extra:+ }Homebase files on the server have uncommitted changes: $edited. To see them, run git diff HEAD in the Homebase folder."
+  fi
+}
+
+# The first three lines as one list.
+names() {
+  local all
+  mapfile -t all < <(tr -cd 'A-Za-z0-9._/ >\n-')
+  local list
+  list=$(printf '%s, ' "${all[@]:0:3}")
+  [ "${#all[@]}" = 0 ] || printf '%s' "${list%, }"
+  [ "${#all[@]}" -le 3 ] || printf ' and %s more' "$((${#all[@]} - 3))"
+}
+
 # The commit the running container was built from. Versions from before the
 # homebase/ folder have these modules at the top level.
 running_commit() {
@@ -92,8 +116,7 @@ main() {
     finish failed "The server copy is not on the $BRANCH branch. Nothing was changed."
   local changes
   changes=$(git status --porcelain) || finish failed "Could not read the server copy with git. Nothing was changed."
-  [ -z "$changes" ] ||
-    finish failed "The server copy has uncommitted changes. Nothing was changed."
+  [ -z "$changes" ] || finish failed "$(explain_changes "$changes") Nothing was changed."
   FROM=$(running_commit) && [ -n "$FROM" ] ||
     finish failed "Could not tell which version is running. Nothing was changed."
 

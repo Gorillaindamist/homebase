@@ -59,8 +59,11 @@ Newest first. Dates are when the work was done.
 | Scripts (moved) | `install-updater.sh`, `install-backups.sh`, `deploy-verify.sh` and `host-checks.sh` are now in `scripts/`. Background services already set up keep working. `setup.sh`, `update.sh`, `backup.sh` and `uninstall.sh` stay where they were. |
 | Code | `auth.py` is split into sign-in, users, API keys and commands; shared helpers are in `homebase/common/`. The JavaScript is grouped into `core/`, `views/` and `dialogs/`, and `styles.css` is split by area. No behavior changes. |
 | Tests | Grouped into `tests/app/` and `tests/scripts/`, with one shared `app` fixture. |
+| Fix | Saving a card no longer overwrites what someone else (often an AI) changed since you loaded the page. Only the fields you edited are sent; if the same field was changed, the save is refused with a message. The API has an optional `expected` for this. |
+| Activity log | Account changes are recorded: new users, role, active, name and email changes, and that a password was changed. |
+| Updates | When extra or edited files stop an update, the message names them and says what to do. |
 
-Tests: 285 passing. See [docs/testing.md](docs/testing.md).
+Tests: 294 passing. See [docs/testing.md](docs/testing.md).
 
 ## 2026-11-30: activity log and API key reset
 

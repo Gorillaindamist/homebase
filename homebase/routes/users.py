@@ -12,7 +12,14 @@ from homebase.common.requests import json_object
 from homebase.features import activity
 from homebase.features.api_keys import hash_token
 from homebase.features.auth import admin_required
-from homebase.features.users import public_user, validate_email, validate_name, validate_password, validate_username
+from homebase.features.users import (
+    public_user,
+    record_user_change,
+    validate_email,
+    validate_name,
+    validate_password,
+    validate_username,
+)
 
 bp = Blueprint('users', __name__)
 
@@ -103,7 +110,9 @@ def create_user():
     except sqlite3.IntegrityError:
         g.conn.rollback()
         raise ValidationError('Username already exists.') from None
-    return jsonify(public_user(g.conn.execute('SELECT * FROM users WHERE id = ?', (cursor.lastrowid,)).fetchone())), 201
+    created = public_user(g.conn.execute('SELECT * FROM users WHERE id = ?', (cursor.lastrowid,)).fetchone())
+    record_user_change('user.create', {}, created)
+    return jsonify(created), 201
 
 
 @bp.patch('/users/<int:user_id>')
@@ -152,6 +161,8 @@ def update_user(user_id):
     except Exception:
         g.conn.rollback()
         raise
+    updated = public_user(g.conn.execute('SELECT * FROM users WHERE id = ?', (user_id,)).fetchone())
+    record_user_change('user.update', dict(user), updated, password_changed=password_hash is not None)
     if removed_prefixes:
         activity.record('apikey.remove', target_user=user['username'], revoked_prefixes=removed_prefixes)
-    return jsonify(public_user(g.conn.execute('SELECT * FROM users WHERE id = ?', (user_id,)).fetchone()))
+    return jsonify(updated)

@@ -310,7 +310,15 @@ Homebase.modal.openEdit = function (card) {
     title: card.archived_at ? 'Archived card' : 'Edit card',
     value: card,
     extraActions: extraActions,
-    onSubmit: function (data) { return Homebase.api.updateCard(card.id, data); },
+    onSubmit: async function (data) {
+      try {
+        return await Homebase.api.updateCard(card.id, data);
+      } catch (error) {
+        // Someone else's change: load it, so reopening the card shows it.
+        if (error.status === 409) Homebase.refresh().catch(function () {});
+        throw error;
+      }
+    },
     onSaved: async function () {
       Homebase.toast('Card updated.');
       await Homebase.refresh();

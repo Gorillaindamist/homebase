@@ -8,7 +8,7 @@ from typing import Any, Optional
 
 from homebase import config, database
 from homebase.common.clock import today_local, utcnow_iso
-from homebase.common.errors import ValidationError
+from homebase.common.errors import ConflictError, ValidationError
 from homebase.common.validation import validate_date, validate_description, validate_owner, validate_title
 from homebase.features import workflow
 
@@ -240,56 +240,80 @@ def create_card(
     return get_card(conn, cursor.lastrowid)
 
 
+# API field -> card column, for the fields a caller can say it saw.
+_EXPECTED_COLUMNS = {
+    "title": "title", "description": "description", "status": "status", "priority": "priority",
+    "category": "category", "start_date": "start_date", "due_date": "due_date",
+    "owner": "owner_id", "epic": "epic_id",
+}
+
+
+def _check_expected(card: dict, expected: Any) -> None:
+    if expected is None:
+        return
+    if not isinstance(expected, dict) or set(expected) - set(_EXPECTED_COLUMNS):
+        raise ValidationError("expected must be an object of card fields and the values you last saw.")
+    changed = [field for field, seen in expected.items()
+               if (card[_EXPECTED_COLUMNS[field]] or None) != (seen or None)]
+    if changed:
+        names = ", ".join(field.replace("_", " ") for field in changed)
+        raise ConflictError(f"Not saved: someone else changed this card's {names} after you opened it.")
+
+
 def update_card(conn: sqlite3.Connection, card_id: int, payload: dict) -> Optional[dict]:
     """Update card fields. Only keys present in `payload` are applied.
 
     Moving between columns is handled by move_card (PATCH); if `status`
     changes here, the card is appended to the end of the new column. The
     field update and the column move commit together or not at all.
+
+    `payload["expected"]` may hold the old values the caller saw, by field. If
+    one has changed since, nothing is saved and ConflictError is raised.
     """
-    card = get_card(conn, card_id)
-    if card is None:
-        return None
-
-    if "title" not in payload:
-        payload = {"title": card["title"], **payload}
-
-    new_title = validate_title(payload["title"])
-    new_description = (
-        validate_description(payload["description"])
-        if "description" in payload
-        else card["description"]
-    )
-    new_priority = (
-        _validate_priority(payload["priority"]) if "priority" in payload else card["priority"]
-    )
-    new_category = (
-        _validate_category(conn, payload["category"])
-        if "category" in payload
-        else card["category"]
-    )
-    new_start_date = (
-        validate_date(payload["start_date"], "start_date") if "start_date" in payload else card["start_date"]
-    )
-    new_due_date = (
-        validate_date(payload["due_date"], "due_date") if "due_date" in payload else card["due_date"]
-    )
-    new_status = (
-        _validate_status(payload["status"]) if "status" in payload else None
-    )
-    new_owner = (
-        validate_owner(conn, payload["owner"]) if "owner" in payload else card["owner_id"]
-    )
-    new_epic = (
-        _validate_epic(conn, payload["epic"]) if "epic" in payload else card["epic_id"]
-    )
-
+    if get_card(conn, card_id) is None:
+        return None   # nothing to write, so don't wait for the write lock
     with database.transaction(conn):
-        # Re-read the status under the write lock: another request may have
-        # moved (or deleted) the card since it was read above.
-        current_status = _current_status(conn, card_id)
-        if current_status is None:
+        # Read under the write lock, so fields that aren't in the payload can't
+        # be put back to values another request has just replaced.
+        card = get_card(conn, card_id)
+        if card is None:
             return None
+        _check_expected(card, payload.get("expected"))
+
+        if "title" not in payload:
+            payload = {"title": card["title"], **payload}
+
+        new_title = validate_title(payload["title"])
+        new_description = (
+            validate_description(payload["description"])
+            if "description" in payload
+            else card["description"]
+        )
+        new_priority = (
+            _validate_priority(payload["priority"]) if "priority" in payload else card["priority"]
+        )
+        new_category = (
+            _validate_category(conn, payload["category"])
+            if "category" in payload
+            else card["category"]
+        )
+        new_start_date = (
+            validate_date(payload["start_date"], "start_date") if "start_date" in payload else card["start_date"]
+        )
+        new_due_date = (
+            validate_date(payload["due_date"], "due_date") if "due_date" in payload else card["due_date"]
+        )
+        new_status = (
+            _validate_status(payload["status"]) if "status" in payload else None
+        )
+        new_owner = (
+            validate_owner(conn, payload["owner"]) if "owner" in payload else card["owner_id"]
+        )
+        new_epic = (
+            _validate_epic(conn, payload["epic"]) if "epic" in payload else card["epic_id"]
+        )
+
+        current_status = card["status"]
         if new_status is not None and new_status != current_status:
             new_start_date = _start_date_for(new_status, new_start_date)
         conn.execute(

@@ -122,12 +122,27 @@ def test_refuses_another_branch(server):
     assert server.untouched()
 
 
-@pytest.mark.parametrize('name', ['version', 'stray-file'])
-def test_refuses_uncommitted_changes(server, name):
+@pytest.mark.parametrize('name, said', [
+    ('version', 'uncommitted changes: version. '),
+    ('stray-file', 'not part of Homebase: stray-file. Move'),
+    ('a "bad\\name', 'not part of Homebase: a bad'),
+])
+def test_refuses_uncommitted_changes_and_names_them(server, name, said):
     server.publish('second')
     (server.clone / name).write_text('mine')
-    assert 'uncommitted changes' in server.run()['message']
+    message = server.run()['message']
+    assert said in message and message.endswith('Nothing was changed.')
     assert server.untouched() and (server.clone / name).read_text() == 'mine'
+
+
+def test_names_an_extra_clone_and_shortens_a_long_list(server):
+    git(server.clone, 'clone', '-q', str(server.origin), 'homebase')
+    assert 'not part of Homebase: homebase/. Move' in server.run()['message']
+    for n in range(4):
+        (server.clone / f'x{n}').touch()
+    (server.clone / 'version').write_text('mine')
+    message = server.run()['message']
+    assert 'homebase/, x0, x1 and 2 more. Move' in message and 'uncommitted changes: version.' in message
 
 
 def test_refuses_local_commits(server):

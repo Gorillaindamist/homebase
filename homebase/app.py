@@ -12,7 +12,7 @@ from flask import Flask, g, jsonify, redirect, render_template, request, url_for
 from werkzeug.exceptions import HTTPException
 
 from homebase import cli, config, database
-from homebase.common.errors import ValidationError
+from homebase.common.errors import ConflictError, ValidationError
 from homebase.features import auth
 from homebase.routes.activity import bp as activity_bp
 from homebase.routes.archive import bp as archive_bp
@@ -128,6 +128,10 @@ def _register_error_handlers(app: Flask) -> None:
     @app.errorhandler(ValidationError)
     def handle_validation_error(error: ValidationError):
         return jsonify(error=str(error)), 400
+
+    @app.errorhandler(ConflictError)
+    def handle_conflict(error: ConflictError):
+        return jsonify(error=str(error)), 409
 
     @app.errorhandler(Exception)
     def handle_unexpected_error(error: Exception):
