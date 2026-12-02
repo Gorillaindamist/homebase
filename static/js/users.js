@@ -62,7 +62,33 @@ Homebase.users = (function () {
     submit.className = 'btn btn-primary';
     submit.type = 'submit';
     submit.textContent = 'Create user';
-    form.append(username, name, email, password, role, submit);
+    // Only the button shows at first: it opens the fields above it, and then
+    // creates the user.
+    const fields = document.createElement('div');
+    fields.className = 'form-field';
+    fields.id = 'create-user-fields';
+    fields.append(username, name, email, password, role);
+    const cancel = button('Cancel', function () { showFields(false); submit.focus(); });
+    cancel.className = 'btn';
+    submit.setAttribute('aria-controls', fields.id);
+    function showFields(shown) {
+      fields.hidden = !shown;
+      cancel.hidden = !shown;
+      submit.setAttribute('aria-expanded', String(shown));
+      if (shown) {
+        username.focus();
+      } else {
+        form.reset();
+        error.textContent = '';
+      }
+    }
+    submit.addEventListener('click', function (event) {
+      if (!fields.hidden) return;
+      // Also skips the browser's check of the required fields while hidden.
+      event.preventDefault();
+      showFields(true);
+    });
+    form.append(fields, submit, cancel);
     const error = document.createElement('p');
     error.className = 'category-error';
     error.setAttribute('role', 'alert');
@@ -323,16 +349,15 @@ Homebase.users = (function () {
           password: password.value,
           role: role.value,
         });
-        username.value = '';
-        name.value = '';
-        email.value = '';
-        password.value = '';
+        showFields(false);
         await render();
       } catch (err) { error.textContent = err.message; }
       finally { submit.disabled = false; }
     });
+    showFields(false);
     drawTabs();
-    try { await render(); username.focus(); } catch (err) { error.textContent = err.message; }
+    submit.focus();
+    try { await render(); } catch (err) { error.textContent = err.message; }
   }
 
   function wire() {
