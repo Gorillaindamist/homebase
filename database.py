@@ -9,6 +9,7 @@ data conversion.
 import fcntl
 import os
 import sqlite3
+import time
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -215,6 +216,23 @@ def transaction(conn: sqlite3.Connection):
         raise
 
 
+def _use_wal(conn: sqlite3.Connection) -> None:
+    """Switch to WAL, waiting for another worker that is doing the same.
+
+    On a new database SQLite can answer "database is locked" here at once,
+    whatever the busy timeout, and a worker that fails to start stops gunicorn.
+    """
+    deadline = time.monotonic() + BUSY_TIMEOUT_MS / 1000
+    while True:
+        try:
+            conn.execute("PRAGMA journal_mode = WAL")
+            return
+        except sqlite3.OperationalError as error:
+            if "locked" not in str(error) or time.monotonic() > deadline:
+                raise
+            time.sleep(0.02)
+
+
 def initialize(database_path: Path) -> None:
     """Create the schema if it does not exist (idempotent).
 
@@ -226,7 +244,7 @@ def initialize(database_path: Path) -> None:
         # WAL lets readers proceed while a write is in progress (the default
         # rollback journal blocks them). The setting is stored in the database
         # file, so setting it once at startup covers every later connection.
-        conn.execute("PRAGMA journal_mode = WAL")
+        _use_wal(conn)
         conn.executescript(SCHEMA)
         # Every gunicorn worker runs this at the same moment. IMMEDIATE takes
         # the write lock before _migrate looks at which columns exist, so a
