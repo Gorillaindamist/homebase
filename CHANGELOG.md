@@ -62,6 +62,7 @@ Newest first. Dates are when the work was done.
 | Fix | Saving a card or an epic no longer overwrites what someone else (often an AI) changed since you loaded the page. Only the fields you edited are sent; if the same field was changed, the save is refused with a message. The API has an optional `expected` for this. |
 | Activity log | Account changes are recorded: new users, role, active, name and email changes, and that a password was changed. |
 | Updates | When extra or edited files stop an update, the message names them and says what to do. |
+| CI | Every push and pull request also builds the Docker image, waits until it's healthy, and signs in, with HTTP and with HTTPS. |
 
 Tests: 298 passing. See [docs/testing.md](docs/testing.md).
 
