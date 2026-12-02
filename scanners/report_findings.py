@@ -8,7 +8,7 @@ Example pipeline (a template to adapt):
 
 Standard library only, so it runs on the Ansible server as is.
 
-    export KANBAN_URL=http://kanban:8080 KANBAN_API_KEY=kb_...   # the local AI's key
+    export KANBAN_URL=http://homebase:8080 KANBAN_API_KEY=kb_...   # the local AI's key
     ./report_findings.py findings.json --source ansible --owner admin
     ./report_findings.py findings.json --dry-run      # print what would be sent
     local-ai ... | ./report_findings.py -             # read from stdin
@@ -146,7 +146,7 @@ def send(report: dict) -> dict:
             detail = json.load(exc).get("error")
         except Exception:
             detail = exc.reason
-        raise SystemExit(f"Kanban rejected the report (HTTP {exc.code}): {detail}")
+        raise SystemExit(f"Homebase rejected the report (HTTP {exc.code}): {detail}")
     except urllib.error.URLError as exc:
         raise SystemExit(f"Could not reach {url}: {exc.reason}")
 

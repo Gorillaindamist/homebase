@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Back up the kanban SQLite database from the running container.
+# Back up the Homebase SQLite database from the running container.
 #
 # Uses SQLite's online backup API inside the container, so the snapshot is
 # consistent while the app is running (a plain file copy is not safe in WAL

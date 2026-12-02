@@ -7,7 +7,7 @@ reference for how each feature behaves. For setup, start with the
 
 ## Project Goal
 
-Build a lightweight, self-hosted personal Kanban application for managing tasks and small projects.
+Build Homebase: a lightweight, self-hosted personal Kanban-style task board for managing tasks and small projects.
 
 The application should provide a visual workflow similar to Jira or Monday.com, but with a much simpler interface focused on personal use.
 

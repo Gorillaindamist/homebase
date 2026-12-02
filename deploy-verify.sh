@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# End-to-end check of a running kanban deployment.
+# End-to-end check of a running Homebase deployment.
 #
 # Usage:   ./deploy-verify.sh [BASE_URL]        (default http://127.0.0.1:8080)
 #
