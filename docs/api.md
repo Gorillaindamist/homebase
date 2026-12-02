@@ -1,6 +1,6 @@
-# AI / Programmatic API Reference
+# API reference (for AIs and scripts)
 
-The Kanban board's REST API can be driven by any program — including an LLM
+Homebase's REST API can be driven by any program — including an LLM
 agent — using **API key** authentication instead of a browser session cookie.
 This reference is written so that an AI can plan and execute calls directly,
 without a browser and without CSRF tokens.
@@ -22,7 +22,7 @@ Management commands:
 
 ```bash
 flask --app app:create_app list-api-keys      # keys, prefixes, last used
-flask --app app:create_app revoke-api-key ai-assistant
+flask --app app:create_app revoke-api-key old-script
 ```
 
 ### From the web UI
@@ -52,9 +52,12 @@ Authorization: Bearer kb_your-key-here
 ## Base URL
 
 ```
-ai-sandbox deployment:  http://192.168.1.218:8080
-local development:      http://127.0.0.1:8080
+local:            http://localhost:8080
+on your network:  http://SERVER_IP:8080
 ```
+
+The examples below use `http://localhost:8080`; replace it with your board's
+address.
 
 ## Workflow columns
 
@@ -82,7 +85,7 @@ rather than hard-coding them.
 ### Create
 
 ```bash
-curl -X POST http://192.168.1.218:8080/api/cards \
+curl -X POST http://localhost:8080/api/cards \
   -H "Authorization: Bearer kb_..." -H 'Content-Type: application/json' \
   -d '{"title": "Ship the report", "description": "Q3 numbers for the client",
        "priority": "high", "category": "Work", "due_date": "2026-11-15"}'
@@ -105,8 +108,8 @@ curl -X POST http://192.168.1.218:8080/api/cards \
 ### Read
 
 ```bash
-curl http://192.168.1.218:8080/api/cards -H "Authorization: Bearer kb_..."
-curl http://192.168.1.218:8080/api/cards/7 -H "Authorization: Bearer kb_..."
+curl http://localhost:8080/api/cards -H "Authorization: Bearer kb_..."
+curl http://localhost:8080/api/cards/7 -H "Authorization: Bearer kb_..."
 ```
 
 `200` + list of cards / one card.
@@ -118,7 +121,7 @@ from the existing card if omitted). If `status` changes, the card is
 **appended to the end** of the new column:
 
 ```bash
-curl -X PUT http://192.168.1.218:8080/api/cards/7 \
+curl -X PUT http://localhost:8080/api/cards/7 \
   -H "Authorization: Bearer kb_..." -H 'Content-Type: application/json' \
   -d '{"status": "done"}'
 ```
@@ -135,7 +138,7 @@ it. An `owner` value that is not an existing user id is rejected with `400`.
 `status` to reorder within the current column; `position` defaults to 0):
 
 ```bash
-curl -X PATCH http://192.168.1.218:8080/api/cards/7 \
+curl -X PATCH http://localhost:8080/api/cards/7 \
   -H "Authorization: Bearer kb_..." -H 'Content-Type: application/json' \
   -d '{"status": "in_progress", "position": 2}'
 ```
@@ -153,7 +156,7 @@ card goes to the trash, where an admin can restore it, so use this to clean
 up your own mistakes (a duplicate you just made, a card in the wrong place).
 
 ```bash
-curl -X DELETE http://192.168.1.218:8080/api/cards/7 -H "Authorization: Bearer kb_..."
+curl -X DELETE http://localhost:8080/api/cards/7 -H "Authorization: Bearer kb_..."
 ```
 
 `204` no body.
@@ -187,7 +190,7 @@ independent of the creator — any signed-in user can assign or clear it.
 
 ```
 GET /api/users/active
-→ [{"id": 1, "username": "admin", "name": "Spencer"},
+→ [{"id": 1, "username": "admin", "name": "Alex"},
    {"id": 2, "username": "alice", "name": "Alice"}]
 ```
 
@@ -214,12 +217,12 @@ deleting needs an admin.
 
 ```bash
 # Create an epic (owner defaults to you; color is picked if omitted)
-curl -X POST http://192.168.1.218:8080/api/epics \
+curl -X POST http://localhost:8080/api/epics \
   -H "Authorization: Bearer kb_..." -H 'Content-Type: application/json' \
   -d '{"title": "Garage remodel", "description": "Shelving, lights, workbench", "due_date": "2026-12-20"}'
 
 # Put an existing card in it (or create a card with "epic" set)
-curl -X PUT http://192.168.1.218:8080/api/cards/7 \
+curl -X PUT http://localhost:8080/api/cards/7 \
   -H "Authorization: Bearer kb_..." -H 'Content-Type: application/json' \
   -d '{"epic": 3}'
 ```
@@ -237,9 +240,9 @@ curl -X PUT http://192.168.1.218:8080/api/cards/7 \
 ## Comments and mentions
 
 ```bash
-curl -X POST http://192.168.1.218:8080/api/cards/7/comments \
+curl -X POST http://localhost:8080/api/cards/7/comments \
   -H "Authorization: Bearer kb_..." -H 'Content-Type: application/json' \
-  -d '{"body": "Done the first half. @spencer can you check the totals?"}'
+  -d '{"body": "Done the first half. @alice can you check the totals?"}'
 ```
 
 `201` + the comment. `@username` notifies that user through their bell, so
@@ -275,9 +278,9 @@ found in a single report, and the board keeps **one card per issue** across
 runs.
 
 ```bash
-curl -X POST http://192.168.1.218:8080/api/automation/report \
+curl -X POST http://localhost:8080/api/automation/report \
   -H "Authorization: Bearer kb_..." -H 'Content-Type: application/json' \
-  -d '{"source": "ansible", "owner": "spencer", "findings": [
+  -d '{"source": "ansible", "owner": "admin", "findings": [
         {"fingerprint": "pve2:disk_usage:/var", "title": "[pve2] /var is 94% full",
          "severity": "critical", "description": "..."}]}'
 ```

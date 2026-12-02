@@ -1,0 +1,71 @@
+# Changelog
+
+Newest first. Dates are when the work was done.
+
+## Unreleased: Homebase (2026-12-01)
+
+| Area | Change |
+|---|---|
+| Name | The project is now **Homebase**. The page title and header say so; Docker names (`kanbanapp`, `kanban-data`) are unchanged so existing data volumes keep working. |
+| Repo | Moved into its own repository, with its history. Docs moved to `docs/`, with a new README, CONTRIBUTING and this changelog. |
+| Requirements | `pytest` moved to `requirements-dev.txt`, so the Docker image no longer installs it. |
+| CI | GitHub Actions runs the test suite on every push and pull request. |
+| AI access | AIs call the REST API directly with their own account's key (an earlier MCP wrapper was dropped). |
+| Automation tab | `POST /api/automation/report` turns scan findings into cards in a review inbox (one card per fingerprint, reopen on recurrence, monthly reminders). An example sender is in `scanners/`. |
+| Archive | Done cards are archived after 30 days (can be turned off). Admins search the archive, restore cards, and export-then-purge to JSON and CSV. |
+| Start dates | Moving a card into In Progress fills an empty start date with today. |
+| Category colors | 10-color palette; each category shows a colored dot. New categories get the least-used color; admins change it with the swatch in Categories. |
+| Category filter | Header dropdown (All / one category / No category), combined with search, owner and epic filters in all views. |
+| Comments | Comments on cards, @mentions with suggestions, 💬 counts on the board. |
+| Notifications | Bell next to your name: mentions, comments on your cards, cards and epics assigned to you, your cards moved by others. |
+| Epics | Epics window with progress bars; anyone creates and edits, admins delete. Epic field, badge, Table column and filter. |
+| Trash | Deleting moves a card to the trash (with its comments). Admins restore or delete forever (logged first). |
+| Creator delete | Anyone, AIs included, can delete cards they created; admins any card. |
+| Revert | Activity Log entries for card edits get a Revert button; deleted cards get Restore. |
+| Fix | New cards were always created in To Do, whatever column was chosen. |
+| Board | Columns stretch to full height, so a card can be dropped anywhere down a column. |
+| Docs | [docs/self-hosting.md](docs/self-hosting.md), a runbook for a long-running server. |
+
+Tests: 133 passing. See [docs/testing.md](docs/testing.md).
+
+## 2026-11-30: activity log and API key reset
+
+| Area | File | Change |
+|---|---|---|
+| Activity log | `activity.py`, `routes/cards.py`, `routes/categories.py` | Every card and category change is appended to `activity.log` as JSON: who, browser or which API key, and old → new values. Capped at 20 MB (two rotating 10 MB files), safe across gunicorn workers. See [Activity log](docs/design.md#activity-log). |
+| Activity viewer | `routes/activity.py`, `static/js/activity.js` | **Activity Log** in the profile menu (admins): the 500 most recent changes, with a user filter and search. `GET /api/activity`. |
+| API key reset | `auth.py`, `static/js/users.js` | **Reset API key** / **Create API key** in User Mgmt replaces a user's keys with one new key, shown once with a Copy button. `POST /api/users/<id>/api-key`. Logged as `apikey.reset` (prefixes only). |
+| User Mgmt layout | `static/js/users.js`, `styles.css` | Each user's name and details sit above the action buttons, which wrap instead of cutting the name off. Each user also shows their API key status. |
+| Key lookup | `auth.py` | API-key requests carry the key's name, so the log can tell AIs apart. |
+
+Tests: 48 passing (17 new in `tests/test_activity.py` and `tests/test_api_key_reset.py`).
+
+## 2026-11-29: hardening
+
+| Area | File | Change |
+|---|---|---|
+| Login throttling | `auth.py`, `database.py` | New `login_failures` table. 5 failed sign-ins per username per client IP, or 20 per IP, within 15 minutes → HTTP 429 with `Retry-After`. A successful sign-in clears that username's failures. |
+| SQLite settings | `database.py` | WAL journal mode, 5 s busy timeout, foreign keys enforced on every connection. |
+| Atomic card edits | `cards.py` | Editing fields and changing a card's column in one `PUT` now commit together or not at all (previously two separate commits). |
+| Position race | `cards.py` | Create, move and delete run under `BEGIN IMMEDIATE`, so two cards created at once can no longer get the same position. |
+
+Scripts and docs:
+
+- `backup.sh` (new): WAL-safe online backup via SQLite's backup API, with an integrity check. Saves `backups/kanban-auto-<timestamp>.db` and keeps the newest 14. Manual backups are never pruned.
+- `deploy-verify.sh`: no longer reads a credentials file or a hardcoded path. It takes the password from `$KANBAN_PASSWORD` (or prompts), accepts the base URL as an argument, and sends the password on stdin.
+- `docs/deployment.md`: the backup section uses `backup.sh` (a plain `docker cp` is unsafe in WAL mode); the restore step now removes `kanban.db-wal` / `-shm`.
+- Regular-user (non-admin) accounts for AI agents, each with its own API key: their actions are attributed to them, and admin actions return 403.
+
+Tests: 31 passing (10 new in `tests/test_hardening.py`).
+
+## Earlier: version 1 and follow-ups
+
+Version 1 was validated end to end: a full pass of the API (44 automated
+checks against a fresh database), persistence across an application restart,
+and manual browser checks of the board, drag and drop, editing, and deletion.
+The [Definition of Done](docs/design.md#definition-of-done) checklist is
+fully satisfied.
+
+Then came card **search**, the **Table** and **Calendar** views, user-defined
+**categories**, start dates, sign-in with admin and user roles, card owners,
+API keys for AIs and scripts, and dark mode.

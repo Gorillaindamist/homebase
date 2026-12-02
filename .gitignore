@@ -13,3 +13,6 @@ admin-credentials.txt
 
 # Tooling
 .pytest_cache/
+
+# Local notes about your own setup (never committed)
+homelab/

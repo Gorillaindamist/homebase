@@ -1,7 +1,10 @@
-# Scanners → Kanban Automation tab
+# Scanners → Homebase Automation tab
 
-Templates for sending homelab scan results to the board. Nothing here runs
-by itself yet; this is the starting point to test and tune.
+An optional example: send the results of a weekly server scan to Homebase,
+where they land as cards in the **Automation** tab for you to review. It's a
+template to adapt, not something that runs by itself. Any program that can
+send JSON to `POST /api/automation/report` can do the same (see
+[docs/api.md](../docs/api.md)).
 
 ```
 Ansible scan playbook → facts on disk → local AI (llm-prompt.md)
@@ -19,10 +22,10 @@ Ansible scan playbook → facts on disk → local AI (llm-prompt.md)
 
 ```bash
 export KANBAN_URL=http://<board>:8080
-export KANBAN_API_KEY=<the local AI's key>      # from ~/.config/kanban/keys.env
-./report_findings.py sample-findings.json --owner spencer --dry-run   # see what would be sent
-./report_findings.py sample-findings.json --owner spencer             # send it
-./report_findings.py sample-findings.json --owner spencer             # again: nothing new
+export KANBAN_API_KEY=<a User account's API key>   # e.g. from ~/.config/kanban/keys.env
+./report_findings.py sample-findings.json --owner admin --dry-run   # see what would be sent
+./report_findings.py sample-findings.json --owner admin             # send it
+./report_findings.py sample-findings.json --owner admin             # again: nothing new
 ```
 
 The second run creates nothing: each finding's fingerprint (`host:check`)
@@ -36,7 +39,7 @@ it reopens into the Automation tab.
 # Sundays 03:00: scan, have the local AI review it, send critical/high findings.
 0 3 * * 0  cd /opt/homelab-scan && ansible-playbook scan.yml \
   && local-ai-review --prompt llm-prompt.md out/*.json > findings.json \
-  && ./report_findings.py findings.json --owner spencer >> report.log 2>&1
+  && ./report_findings.py findings.json --owner admin >> report.log 2>&1
 ```
 
 (`local-ai-review` stands for however you call the local model.) Keep the key

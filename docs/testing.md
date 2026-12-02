@@ -5,10 +5,9 @@ There are three layers:
 
 1. **Automated tests** (`tests/`, pytest). They run in seconds, need no
    network, and must pass before every deploy.
-2. **Deployment checks** against the running container on `ai-sandbox`, after
-   each deploy.
-3. **Manual browser checks** for anything visual, done by Spencer on the
-   sandbox.
+2. **Deployment checks** against the running container, after each deploy.
+3. **Manual browser checks** for anything visual, done by a person on a test
+   deployment.
 
 ---
 
@@ -17,7 +16,7 @@ There are three layers:
 ### Running them
 
 ```bash
-cd ~/git/home-assistant
+python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt   # once
 .venv/bin/python -m pytest -q                          # everything (133 tests, ~17 s)
 .venv/bin/python -m pytest -q tests/test_activity.py   # one file
 .venv/bin/python -m pytest -q -k reset                 # tests whose name matches
@@ -52,8 +51,8 @@ Follow these patterns in new tests:
 - **Every test gets a fresh, throwaway database.** The `app` fixture calls
   `create_app(tmp_path / 'test.db')`, sets a test `SECRET_KEY`, and creates the
   first admin through the real `create-admin` CLI command. The activity log
-  lands in the same temporary folder. Tests never touch `data/`, the
-  sandbox, or the network.
+  lands in the same temporary folder. Tests never touch `data/`, a running
+  board, or the network.
 - **Test through the HTTP API, the way clients use it.** Use Flask's test
   client (`app.test_client()`) and check status codes and JSON bodies. Call
   internal functions directly only for things with no endpoint, such as the
@@ -89,22 +88,24 @@ Follow these patterns in new tests:
 - [ ] Activity log entry recorded, if the feature changes cards, categories or keys.
 - [ ] Concurrency, if it writes shared state.
 - [ ] Migration test, if the schema changed.
-- [ ] Docs updated: `readme.md` (API list, configuration), `AI-API.md` if
-      AIs can use it, `deployment.md` if operations change.
+- [ ] Docs updated: `docs/design.md` (API list, configuration), `docs/api.md`
+      if AIs can use it, `docs/deployment.md` if operations change, and
+      `CHANGELOG.md`.
 
 ---
 
-## 2. Deployment checks (`ai-sandbox`)
+## 2. Deployment checks
 
 Deploy with the rsync + `docker compose build` + `docker compose up -d` steps
-in `deployment.md` → "Update / redeploy". That keeps the data volume, so
+in [deployment.md](deployment.md) → "Update / redeploy". That keeps the data volume, so
 accounts, API keys and the activity log survive. Then run these checks:
 
 ```bash
-# 1. Container is healthy
-ssh ai-sandbox 'docker ps --filter name=kanbanapp --format "{{.Status}}"'   # "Up ... (healthy)"
+# 1. Container is healthy (on the server)
+docker ps --filter name=kanbanapp --format "{{.Status}}"   # "Up ... (healthy)"
 
-# 2. AI keys survived and still work (expect 200 for each)
+# 2. AI keys survived and still work (expect 200 for each).
+#    keys.env holds KANBAN_URL and one key per AI; see api.md.
 set -a; . ~/.config/kanban/keys.env; set +a
 for v in KANBAN_CLAUDE_KEY KANBAN_LOCAL_AI_KEY; do
   echo "$v: $(curl -s -o /dev/null -w '%{http_code}' "$KANBAN_URL/api/workflow" -H "Authorization: Bearer ${!v}")"
@@ -113,30 +114,29 @@ done
 # 3. Admin-only endpoints still refuse AI keys (expect 403)
 curl -s -o /dev/null -w '%{http_code}\n' "$KANBAN_URL/api/activity" -H "Authorization: Bearer $KANBAN_CLAUDE_KEY"
 
-# 4. Keys present on the server
-ssh ai-sandbox 'docker exec kanbanapp flask --app app:create_app list-api-keys'
+# 4. Keys present (on the server)
+docker exec kanbanapp flask --app app:create_app list-api-keys
 ```
 
 Add a check like step 3 for any new endpoint whose permissions matter.
 
 **Full smoke test (needs the admin password, so a person runs it):**
-`./deploy-verify.sh http://192.168.1.218:8080` signs in, creates a card,
+`./deploy-verify.sh http://SERVER_IP:8080` signs in, creates a card,
 moves it, deletes it, and leaves the board as it found it.
 
 Reads don't show in `list-api-keys` "last used", which only changes on
 writes.
 
-### Rules for testing against the sandbox
+### Rules for AIs testing against a live board
 
 - An AI tests only with its own key (`claude` or `local-ai`), never with the
   admin login.
-- Don't create throwaway cards when an existing test card will do. The
-  "Key check (claude)" and "Key check (local-ai)" cards exist for this. If you
+- Don't create throwaway cards when an existing test card will do. If you
   do create one, delete it with the same key afterwards (an AI can delete
   cards it created). It goes to the trash, where an admin can empty it.
 - Never print a full API key. Compare keys inside the shell, or show only
   the prefix (`kb_tVbJ2ir…`).
-- Take a backup (`./backup.sh` on the box) before a deploy that changes the
+- Take a backup (`./backup.sh` on the server) before a deploy that changes the
   database schema.
 
 ---
@@ -144,7 +144,7 @@ writes.
 ## 3. Manual browser checks
 
 Automated tests don't cover the frontend JavaScript or the layout. After a UI
-change, check on the sandbox:
+change, check on a test deployment:
 
 - [ ] The feature works as an **admin**, and admin-only items (Categories,
       User Mgmt, Activity Log) are hidden for a **regular user**.
@@ -165,14 +165,10 @@ A plain reload picks up new CSS and JS, because the app sends
 ## Known gaps
 
 - **No automated frontend tests.** The JavaScript is checked only by hand.
-  Playwright would cover it, but this WSL machine lacks the system libraries
-  for its browser, so it would need `sudo apt` or a container.
+  Playwright would cover it.
 - **Card validation, categories and search** have no dedicated test files.
   The version 1 checks (44 API checks) aren't in `tests/`. Validation is
   partly covered through other tests; a `test_cards.py` would close this.
 - **The `app` fixture is copied into each test file.** Moving it and the
   `bearer`/`make_key` helpers into `tests/conftest.py` would remove the
   duplication.
-- **pytest is installed in the production image** (it's in
-  `requirements.txt`). Splitting it into a dev requirements file is on the
-  outstanding list in the readme.

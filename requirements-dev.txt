@@ -1,0 +1,3 @@
+# Development and test tools. Installs the app requirements too.
+-r requirements.txt
+pytest>=9.0,<10.0

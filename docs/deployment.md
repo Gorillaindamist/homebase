@@ -1,11 +1,11 @@
 # Deployment Guide
 
-> **Deploying to production?** Follow [PRODUCTION.md](PRODUCTION.md), the
-> runbook for the home-lab server. This guide explains each step in depth.
+> **Setting up a long-running server?** Follow [self-hosting.md](self-hosting.md),
+> the step-by-step runbook. This guide explains each step in depth.
 
-Step-by-step instructions for deploying the Personal Kanban board to a server
-as a Docker container. This is the same process used for the `ai-sandbox`
-test deployment, written out so it can be repeated on a production server.
+Step-by-step instructions for deploying Homebase to a server as a Docker
+container, by copying the source over with rsync. Use the same process for a
+test copy and for your main board.
 
 The application is a single Flask process (served by gunicorn) with a SQLite
 database. There is no separate frontend, build step, or external service. All

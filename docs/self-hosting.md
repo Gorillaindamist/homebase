@@ -1,13 +1,15 @@
-# Production Deployment Guide
+# Self-hosting Homebase
 
-How to run the Kanban board on the home-lab production server: an internal,
-LAN-only service in Docker, deployed from a tagged release in git. HTTPS is
-planned (a private CA) but not part of this first rollout; see
-[Phase 2: HTTPS](#phase-2-https-with-the-private-ca) for what changes then.
+How to run Homebase as a long-running service on a server in your home: an
+internal, LAN-only service in Docker, deployed from a fixed version in git.
+This setup serves plain HTTP; see
+[Phase 2: HTTPS](#phase-2-https-with-the-private-ca) for what changes when you
+add TLS.
 
-`deployment.md` explains each piece in more depth (environment variables,
-restore, admin password recovery). This guide is the production runbook.
-After a deploy, run the checks in `TESTING.md`.
+Just trying it out? The [README](../README.md) quick start is enough.
+[deployment.md](deployment.md) explains each piece in more depth (environment
+variables, restore, admin password recovery). After a deploy, run the checks in
+[testing.md](testing.md).
 
 ---
 
@@ -17,7 +19,7 @@ After a deploy, run the checks in `TESTING.md`.
  Browsers on the LAN ──http :8080──┐
                                    ▼
  AIs (claude, local-ai) ──REST API──► kanbanapp container (gunicorn, 2 workers)
-   own key from keys.prod.env        │
+   own key from keys.env        │
                                      ▼
                                  Docker volume kanban_kanban-data
                                    kanban.db       (SQLite, WAL mode)
@@ -40,24 +42,26 @@ After a deploy, run the checks in `TESTING.md`.
 | URL | `http://SERVER_IP:8080` (or a DNS name on your LAN) |
 | Container name | `kanbanapp` |
 
+The Docker names (`kanbanapp`, `kanban`, `kanban-data`) date from before the
+project was called Homebase. They're kept so existing data volumes keep
+working; renaming them would start you on a new, empty volume.
+
 ---
 
-## 1. Prepare a release
+## 1. Pick a version
 
-On your workstation:
+Run a fixed version, not whatever `main` happens to be that day. Use a release
+tag if there is one (`git tag --list`), or a specific commit. If you change
+the code yourself, run the tests first (`.venv/bin/python -m pytest -q`), try
+the change on a test copy, then tag it in your fork:
 
 ```bash
-cd ~/git/home-assistant
-git checkout main
-git merge --no-ff f/my-feature       # or merge the pull request on GitHub
-.venv/bin/python -m pytest -q        # must pass
-git tag -a v1.1 -m "Kanban v1.1: hardening, activity log, API key reset"
-git push origin main v1.1
+git tag -a v1.1 -m "My Homebase v1.1"
+git push origin v1.1
 ```
 
-Every release that goes to production is first deployed to `ai-sandbox` and
-checked there (`TESTING.md`). Tags are never moved or reused; a fix ships as
-a new tag (`v1.1.1`).
+Don't move or reuse a tag; a fix ships as a new one (`v1.1.1`). The examples
+below use `v1.1`.
 
 ---
 
@@ -75,8 +79,9 @@ that can use Docker. Membership in the `docker` group is effectively root
 on that machine, so give it only to this user. Rootless Docker avoids that,
 but see the [note about the login throttle](#rootless-docker-and-the-login-throttle).
 
-**Repository access.** If the GitHub repo is private, create a read-only
-**deploy key** for the server:
+**Repository access.** The public repo clones over HTTPS with no setup. If
+you run from a **private fork**, create a read-only **deploy key** for the
+server, and clone `github-kanban:YOUR_USER/homebase.git` instead:
 
 ```bash
 ssh-keygen -t ed25519 -f ~/.ssh/kanban_deploy -N '' -C kanban-deploy
@@ -110,7 +115,7 @@ This applies to containers created afterwards, so do it before step 3.
 
 ```bash
 sudo mkdir -p /srv/kanban && sudo chown deploy: /srv/kanban
-git clone github-kanban:Gorillaindamist/home-assistant.git /srv/kanban
+git clone https://github.com/Gorillaindamist/homebase.git /srv/kanban
 cd /srv/kanban
 git checkout v1.1
 ```
@@ -147,15 +152,14 @@ docker compose up -d
 docker compose ps            # wait for "healthy"
 ```
 
-Don't write the admin password to a file on the server. (The sandbox keeps
-one in `admin-credentials.txt`; production doesn't.)
+Don't write the admin password to a file on the server.
 
-**Starting with data from the sandbox (optional).** A fresh, empty board is
-recommended. To carry the sandbox's cards over, take a snapshot there with
-`./backup.sh`, copy it over, and restore it **before** `create-admin`,
-following "Restore the data" in `deployment.md`. The snapshot brings the
-sandbox's accounts, passwords and API keys with it, so afterwards reset every
-password and every API key from User Mgmt.
+**Starting with data from a test copy (optional).** A fresh, empty board is
+recommended. To carry cards over from another Homebase, take a snapshot there
+with `./backup.sh`, copy it over, and restore it **before** `create-admin`,
+following "Restore the data" in [deployment.md](deployment.md). The snapshot
+brings that board's accounts, passwords and API keys with it, so afterwards
+reset every password and every API key from User Mgmt.
 
 ---
 
@@ -185,38 +189,37 @@ machine outside that range (it times out).
 Sign in at `http://SERVER_IP:8080` as `admin`, then in **User Mgmt**:
 
 1. Create your own everyday account if you don't want to work as `admin`.
-2. Create `claude` and `local-ai` as **User** (not Admin) accounts.
+2. Create one **User** (not Admin) account per AI helper, for example
+   `claude` and `local-ai`.
 3. Use **Create API key** on each, and copy each key as it's shown. It's
    displayed only once.
 
-**Production keys are separate from sandbox keys.** Keep them in their own
-file on the machine that runs the AIs, so the sandbox setup keeps working:
+**Store the keys in one file** on the machine that runs the AIs, readable
+only by you:
 
 ```bash
-install -m 600 /dev/null ~/.config/kanban/keys.prod.env
-cat > ~/.config/kanban/keys.prod.env <<'EOF'
-# Production Kanban: one key per AI. See README.md in this folder.
+install -m 600 /dev/null ~/.config/kanban/keys.env
+cat > ~/.config/kanban/keys.env <<'EOF'
+# Homebase: one key per AI.
 KANBAN_URL=http://SERVER_IP:8080
 KANBAN_CLAUDE_KEY=
 KANBAN_LOCAL_AI_KEY=
 EOF
 # Paste each key without it touching the screen or shell history:
-read -rsp 'claude key: ' k; echo; sed -i "s|^KANBAN_CLAUDE_KEY=.*|KANBAN_CLAUDE_KEY=$k|" ~/.config/kanban/keys.prod.env
-read -rsp 'local-ai key: ' k; echo; sed -i "s|^KANBAN_LOCAL_AI_KEY=.*|KANBAN_LOCAL_AI_KEY=$k|" ~/.config/kanban/keys.prod.env
+read -rsp 'claude key: ' k; echo; sed -i "s|^KANBAN_CLAUDE_KEY=.*|KANBAN_CLAUDE_KEY=$k|" ~/.config/kanban/keys.env
+read -rsp 'local-ai key: ' k; echo; sed -i "s|^KANBAN_LOCAL_AI_KEY=.*|KANBAN_LOCAL_AI_KEY=$k|" ~/.config/kanban/keys.env
 unset k
 ```
 
-**Point the AIs at production.** Each AI calls the REST API directly
-(see `AI-API.md`), loading its own key from `keys.prod.env` when it runs:
+**Point the AIs at the board.** Each AI calls the REST API directly
+(see [api.md](api.md)), loading its own key from `keys.env` when it runs:
 
 ```bash
-set -a; . ~/.config/kanban/keys.prod.env; set +a
+set -a; . ~/.config/kanban/keys.env; set +a
 curl -s "$KANBAN_URL/api/workflow" -H "Authorization: Bearer $KANBAN_CLAUDE_KEY"
 ```
 
-Never paste a key into an AI client's config file. When production becomes
-the main board, have the AIs load `keys.prod.env` by default and keep
-`keys.env` for the sandbox.
+Never paste a key into an AI client's config file.
 
 ---
 
@@ -225,7 +228,7 @@ the main board, have the AIs load `keys.prod.env` by default and keep
 Run these from the machine that runs the AIs:
 
 ```bash
-set -a; . ~/.config/kanban/keys.prod.env; set +a
+set -a; . ~/.config/kanban/keys.env; set +a
 
 # Both AI keys work (200)
 for v in KANBAN_CLAUDE_KEY KANBAN_LOCAL_AI_KEY; do
@@ -269,8 +272,8 @@ that disk failing. Copy `backups/` to your NAS or backup system as part of
 its normal schedule.
 
 **Test a restore** once after setting this up, and after any major change.
-Follow "Restore the data" in `deployment.md`, on the sandbox, using a
-production snapshot.
+Follow "Restore the data" in [deployment.md](deployment.md), on a test copy,
+using a snapshot from this server.
 
 ---
 
@@ -311,9 +314,9 @@ against a newer schema, but don't rely on it.
 | Who changed what | profile menu → **Activity Log**, or `docker exec kanbanapp tail -n 50 /app/data/activity.log` |
 | Restart | `docker compose restart` |
 | API keys on the server | `docker exec kanbanapp flask --app app:create_app list-api-keys` |
-| Reset an AI's key | User Mgmt → **Reset API key**, then update `keys.prod.env` and restart that AI |
+| Reset an AI's key | User Mgmt → **Reset API key**, then update `keys.env` and restart that AI |
 | Disable an account | User Mgmt → **Deactivate** (keeps its history; its keys stop working) |
-| Lost admin password | "Reset the admin password" in `deployment.md` |
+| Lost admin password | "Reset the admin password" in [deployment.md](deployment.md) |
 
 ---
 
@@ -322,14 +325,14 @@ against a newer schema, but don't rely on it.
 Before the first real use:
 
 - [ ] The server runs a **tag**, and `git status` in `/srv/kanban` is clean.
-- [ ] `.env` is mode `600` with a fresh `SECRET_KEY` (not the sandbox's), and
+- [ ] `.env` is mode `600` with a fresh `SECRET_KEY` (not a test copy's), and
       that key is in your password manager.
 - [ ] The admin password is in your password manager, not in a file on the server.
 - [ ] Port 8080 is limited to the LAN with a `DOCKER-USER` rule.
-- [ ] `claude` and `local-ai` are **User** accounts with production-only keys;
+- [ ] Each AI has a **User** account with its own key (not reused from a test copy);
       no AI has an admin key.
 - [ ] No API key appears in any AI client config; the keys are only in
-      `keys.prod.env` (mode `600`).
+      `keys.env` (mode `600`).
 - [ ] Nightly backups run, are copied off the server, and a restore has been tested.
 - [ ] Docker log rotation is set.
 
@@ -362,7 +365,7 @@ When the CA is ready:
    been made yet:** add it in a release before switching to HTTPS.
 6. **Add security headers at the proxy:** HSTS (start with a short
    `max-age`), and a Content-Security-Policy once it's tested against the UI.
-7. **Update the AIs:** change `KANBAN_URL` in `keys.prod.env` to the
+7. **Update the AIs:** change `KANBAN_URL` in `keys.env` to the
    `https://` URL. Check that each AI's HTTP client accepts the private
    CA (with Python clients, usually by pointing `SSL_CERT_FILE` at a bundle
    that includes the CA). Confirm with the step 6 checks.
@@ -388,7 +391,7 @@ until phase 2.
 from one address, or 20 from one address, within 15 minutes. Wait it out.
 
 **An AI gets 401.** Its key was reset or the account was deactivated. Put the
-new key in `keys.prod.env` and restart the AI.
+new key in `keys.env` and restart the AI.
 
 <a id="rootless-docker-and-the-login-throttle"></a>
 **Rootless Docker and the login throttle.** With rootless Docker's default

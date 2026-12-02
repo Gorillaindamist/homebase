@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Send one scan's findings to the Kanban board's Automation tab.
+"""Send one scan's findings to Homebase's Automation tab.
 
-Template for the homelab pipeline:
+Example pipeline (a template to adapt):
 
     Ansible scan -> facts on disk -> local AI (llm-prompt.md) -> findings JSON
                  -> this script -> POST /api/automation/report
@@ -9,7 +9,7 @@ Template for the homelab pipeline:
 Standard library only, so it runs on the Ansible server as is.
 
     export KANBAN_URL=http://kanban:8080 KANBAN_API_KEY=kb_...   # the local AI's key
-    ./report_findings.py findings.json --source ansible --owner spencer
+    ./report_findings.py findings.json --source ansible --owner admin
     ./report_findings.py findings.json --dry-run      # print what would be sent
     local-ai ... | ./report_findings.py -             # read from stdin
 

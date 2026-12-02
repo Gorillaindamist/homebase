@@ -1,4 +1,9 @@
-# Personal Kanban Board
+# Homebase design and reference
+
+This is the original design spec Homebase was built from, kept up to date as a
+reference for how each feature behaves. For setup, start with the
+[README](../README.md). The project history is in [CHANGELOG.md](../CHANGELOG.md).
+
 
 ## Project Goal
 
@@ -13,96 +18,6 @@ The core workflow is:
 Users should be able to create cards, organize them into workflow columns, and drag cards between columns as work progresses.
 
 ---
-
-# Status
-
-Version 1 is complete and validated end-to-end: a full pass of the API (44 automated checks against a fresh database), persistence across an application restart, and manual browser validation of the board, drag and drop, editing, and deletion.
-
-Since then: card **search** (by title or description) was added to the header bar, and two more views were added behind view tabs (**Kanban** / **Table** / **Calendar**). User-defined **categories** were added: manage them from the **Categories** dialog in the header, tag cards with them, and create new ones inline from the card modal — see the [Categories](#categories) section below. See the [Search](#search), [Table View](#table-view), and [Calendar View](#calendar-view) sections for the earlier additions.
-
-The Definition of Done checklist at the bottom of this document is fully satisfied.
-
-Since version 1: sign-in with admin and user roles, card owners, API keys for
-AIs and scripts, an activity log with an in-app viewer, and the hardening
-below. The automated test suite (84 tests) and how to run and extend it are
-described in [TESTING.md](TESTING.md). To run it on the production server, follow
-[PRODUCTION.md](PRODUCTION.md).
-
-## Changes on 2026-11-29
-
-Hardening pass done with Claude Code. Everything below is deployed to the
-`ai-sandbox` test box (192.168.1.218:8080) and passes the test suite
-(31 tests, 10 new in `tests/test_hardening.py`). Committed on branch
-`f/newcode` together with the 2026-11-30 work.
-
-**Code changes**
-
-| Area | File | Change |
-|---|---|---|
-| Login throttling | `auth.py`, `database.py` | New `login_failures` table. 5 failed sign-ins per username per client IP, or 20 per IP, within 15 minutes → HTTP 429 with `Retry-After`. A successful sign-in clears that username's failures. |
-| SQLite settings | `database.py` | WAL journal mode, 5 s busy timeout, foreign keys enforced on every connection. |
-| Atomic card edits | `cards.py` | Editing fields and changing a card's column in one `PUT` now commit together or not at all (previously two separate commits). |
-| Position race | `cards.py` | Create, move and delete run under `BEGIN IMMEDIATE`, so two cards created at once can no longer get the same position. |
-
-**Scripts and docs**
-
-- `backup.sh` (new): WAL-safe online backup via SQLite's backup API, with an integrity check. Saves `backups/kanban-auto-<timestamp>.db` and keeps the newest 14. Manual backups are never pruned.
-- `deploy-verify.sh`: no longer reads `admin-credentials.txt` or a hardcoded path. It takes the password from `$KANBAN_PASSWORD` (or prompts), accepts the base URL as an argument, and sends the password on stdin.
-- `deployment.md`: the backup section uses `backup.sh` (a plain `docker cp` is unsafe in WAL mode); the restore step now removes `kanban.db-wal` / `-shm`; the rate-limiting note is updated.
-
-**Test box (`ai-sandbox`)**
-
-- Rebuilt and redeployed twice. Data preserved (3 cards, 5 users). Pre-deploy backups are in `backups/`.
-- New regular-user (non-admin) accounts for AI agents: `claude` and `local-ai`, each with its own API key. Both are tested: their actions are attributed to them, and deletes or category/account management return 403.
-- Keys are stored on the WSL machine in `~/.config/kanban/keys.env` (mode 600), with a `README.md` there telling AIs which key is theirs.
-
-## Changes on 2026-11-30 (deployed to ai-sandbox, committed on `f/newcode`)
-
-| Area | File | Change |
-|---|---|---|
-| Activity log | `activity.py`, `routes/cards.py`, `routes/categories.py` | Every card and category change is appended to `activity.log` as JSON: who, browser or which API key, and old → new values. Capped at 20 MB (two rotating 10 MB files), safe across gunicorn workers. See [Activity log](#activity-log). |
-| Activity viewer | `routes/activity.py`, `static/js/activity.js` | **Activity Log** in the profile menu (admins): the 500 most recent changes, with a user filter and search. `GET /api/activity`. |
-| API key reset | `auth.py`, `static/js/users.js` | **Reset API key** / **Create API key** in User Mgmt replaces a user's keys with one new key, shown once with a Copy button. `POST /api/users/<id>/api-key`. Logged as `apikey.reset` (prefixes only). |
-| User Mgmt layout | `static/js/users.js`, `styles.css` | Each user's name and details sit above the action buttons, which wrap instead of cutting the name off. Each user also shows their API key status. |
-| Key lookup | `auth.py` | API-key requests carry the key's name, so the log can tell AIs apart. |
-
-Outside this repo: the old admin key `ai-assistant` was revoked; the MCP
-server got a launcher (`~/mcp/kanban/run.sh claude|local-ai`) so client
-configs hold no keys; Qwen runs it as `local-ai` and Claude Code as `claude`.
-Tests: 48 passing (17 new in `tests/test_activity.py` and
-`tests/test_api_key_reset.py`).
-
-## Changes on 2026-12-01 (deployed to ai-sandbox, committed on `f/newcode`)
-
-| Area | Change |
-|---|---|
-| Category colors | 10-color palette; each category shows a colored dot. New categories get the least-used color; admins change it with the swatch in Categories. |
-| Category filter | Header dropdown (All / one category / No category), combined with search, owner and epic filters in all views. |
-| Comments | Comments on cards, @mentions with suggestions, 💬 counts on the board. |
-| Notifications | Bell next to your name: mentions, comments on your cards, cards and epics assigned to you, your cards moved by others. |
-| Epics | Epics window with progress bars; anyone creates and edits, admins delete. Epic field, badge, Table column and filter. |
-| Trash | Deleting moves a card to the trash (with its comments). Admins restore or delete forever (logged first). |
-| Creator delete | Anyone, AIs included, can delete cards they created; admins any card. |
-| Revert | Activity Log entries for card edits get a Revert button; deleted cards get Restore. |
-| Fix | New cards were always created in To Do, whatever column was chosen. |
-| Board | Columns stretch to full height, so a card can be dropped anywhere down a column. |
-| Docs | `PRODUCTION.md`, the production deployment runbook. |
-| Repo | Moved from `testground/Kanbanapp` to its own repo, `Gorillaindamist/home-assistant`, with its history. Paths in the docs now start at the repo root. |
-| MCP server | Removed. AIs call the REST API directly with their own keys; docs updated. |
-
-Tests: 84 passing (36 new). See [TESTING.md](TESTING.md).
-
-## Outstanding items
-
-1. ~~Revoke the old admin API key `ai-assistant`.~~ Done 2026-11-30: Qwen was switched to `local-ai`, the key was revoked (it now gets 401), and `api-key.txt` on the box was deleted.
-2. **Delete the two test cards** "Key check (claude)" and "Key check (local-ai)" as an admin in the UI.
-3. ~~Delete `admin-credentials.txt` on the box.~~ Not needed: `ai-sandbox` is a test box, and keeping the generated admin password there is accepted (decided 2026-11-30).
-4. **Install the nightly backup cron job** (the line is in `deployment.md` → "Back up the data").
-5. **The login throttle can't see real client IPs.** Rootless Docker on the box (`--port-driver=builtin`) makes every client appear as `172.18.0.1`, so the per-IP limits apply to everyone together: 5 bad passwords lock that username out for everyone, and 20 failures in total block all sign-ins, for 15 minutes. Fix it with the HTTPS reverse proxy plus `ProxyFix`, or by switching rootless Docker to `--port-driver=slirp4netns`.
-6. ~~**MCP server updates.**~~ Dropped 2026-12-01: the MCP server (`~/mcp/kanban`) was removed. AIs call the REST API directly with their own account's key.
-7. **Remaining review items, not yet done:** (the activity log was added on 2026-11-30, see [Activity log](#activity-log)); unique API key names (`revoke-api-key NAME` deletes every key with that name); static-asset caching; login timing that reveals whether a username exists; pinned dependencies; `pytest` in the production image.
-8. **Before HTTPS goes live:** bind the container to `127.0.0.1`, add `ProxyFix`, set `SESSION_COOKIE_SECURE=true`, add HSTS and a Content-Security-Policy, and restrict port 8080 to the LAN hosts that use the board.
-9. **Housekeeping:** ~~commit the 2026-11-29 and 2026-11-30 work~~ (done; the app moved to its own repo, `home-assistant`, on 2026-12-01); remove the duplicate root `Dockerfile` on the box; the box's database has an unused `app_settings` table.
 
 ---
 
@@ -482,7 +397,7 @@ Example layout:
 
 ```text
 +-------------------------------------------------------------+
-| Personal Kanban      [ Search cards by title or description ]  + New Card |
+| Homebase             [ Search cards by title or description ]  + New Card |
 +-------------------------------------------------------------+
 | Kanban | Table
 +-------------------------------------------------------------+
@@ -722,7 +637,7 @@ or, as an admin, with **Create API key** / **Reset API key** in User Mgmt (the
 new key is shown once). Each AI has its own regular-user account and key, so
 its changes are attributed to it. Each AI calls the API directly, loading its
 key from `~/.config/kanban/keys.env`. Full reference, including curl examples: see
-[AI-API.md](AI-API.md).
+[api.md](api.md).
 
 ---
 
@@ -796,12 +711,9 @@ that reuse the database preserve its existing accounts and passwords. If a
 test deployment uses a fresh database, create a new Admin for that database;
 don't assume credentials from another deployment will work.
 
-The current `ai-sandbox` test deployment uses a separate database and its
-own generated Admin password, kept in `admin-credentials.txt` in the
-deployment folder on the box. That's accepted for this test box only; a
-production deployment should keep credentials and API keys in a password
-manager, not in files on the server. `deploy-verify.sh` takes the password
-from `$KANBAN_PASSWORD` or prompts for it.
+Keep admin passwords and API keys in a password manager, not in files on the
+server. `deploy-verify.sh` takes the password from `$KANBAN_PASSWORD` or
+prompts for it.
 
 The default host is `0.0.0.0`, which listens on all network interfaces. Set
 `HOST=127.0.0.1` for local-only access. For network access use HTTPS through a
@@ -916,7 +828,7 @@ edit is never overwritten. A card delete has a **Restore** button that takes
 the card out of the trash.
 
 ```json
-{"ts": "2026-11-30T22:54:09Z", "user": "claude", "via": "api-key:claude", "action": "card.update", "card_id": 10, "title": "Key check (claude)", "changes": {"description": ["", "Activity log check via MCP, 2026-11-30"]}}
+{"ts": "2026-11-30T22:54:09Z", "user": "claude", "via": "api-key:claude", "action": "card.update", "card_id": 10, "title": "Renew car registration", "changes": {"description": ["", "Form is in the glovebox"]}}
 ```
 
 Actions: `card.create`, `card.update`, `card.move`, `card.delete` (to the
@@ -942,7 +854,7 @@ card and its comments), `comment.create`, `comment.delete`, `epic.create`,
   search them. The API is `GET /api/activity?limit=N` (admin only, newest
   first, up to 1000).
 - **Reading the raw file:**
-  `ssh ai-sandbox 'docker exec kanbanapp tail -n 50 /app/data/activity.log'`
+  `docker exec kanbanapp tail -n 50 /app/data/activity.log`
 
 ---
 
@@ -995,7 +907,7 @@ Run from a clean system:
 1. Clone the repository.
 2. python3 -m venv .venv
 3. source .venv/bin/activate          (Windows: .venv\Scripts\activate)
-4. pip install -r requirements.txt
+4. pip install -r requirements-dev.txt   (or requirements.txt to skip the test tools)
 5. cp .env.example .env, then set SECRET_KEY (see "User accounts and setup")
 6. flask --app app:create_app create-admin YOUR_USERNAME
 7. python app.py
@@ -1006,35 +918,9 @@ The database file (`data/kanban.db`) is created automatically on first start, so
 
 To reset the board, stop the app and delete the database file and `data/activity.log*`, then create a new admin (step 6).
 
-To run the tests: `.venv/bin/python -m pytest -q` (see [TESTING.md](TESTING.md)).
+To run the tests: `.venv/bin/python -m pytest -q` (see [testing.md](testing.md)).
 
 The application should not depend on undocumented manual configuration.
-
----
-
-# Development Expectations
-
-When implementing this project:
-
-1. Inspect the existing project directory before creating files.
-
-2. Create a sensible directory structure.
-
-3. Build the minimum working application before adding optional features.
-
-4. Keep components modular.
-
-5. Avoid unnecessary frameworks, dependencies, or infrastructure.
-
-6. Do not introduce cloud services unless there is a clear reason.
-
-7. Use maintained libraries rather than implementing common functionality from scratch.
-
-8. Include comments where the reasoning is not obvious, but do not over-comment simple code.
-
-9. Handle errors rather than assuming every operation succeeds.
-
-10. Ensure card state persists correctly after browser refreshes and application restarts.
 
 ---
 
@@ -1179,13 +1065,3 @@ Due-date notifications
 ```
 
 Design the initial application so these features could reasonably be added later without requiring the entire application to be rewritten.
-
----
-
-# Primary Development Principle
-
-Prioritize a small, functional, maintainable application over a large application with unnecessary complexity.
-
-The first milestone is simple:
-
-**Create cards, display them on a Kanban board, drag them between To Do, In Progress, and Done, and persist all changes.**
