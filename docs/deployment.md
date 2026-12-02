@@ -389,6 +389,8 @@ Files must be PEM (Base-64). Put any intermediate certificates after the server'
 own in the certificate file. Add your **CA certificate** too if AIs or scripts use
 the board: admins can then download it from Server Status for them to trust, and
 it stays the same when you renew.
+Python 3.13 and newer refuse a CA made without a key usage; if you make one with
+`openssl req -x509`, add `-addext keyUsage=critical,keyCertSign,cRLSign`.
 
 Homebase checks that the key matches, that the certificate hasn't expired and is
 valid for the address you're using, and that the CA signed it. Otherwise nothing
