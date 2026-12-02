@@ -62,12 +62,77 @@ Homebase.users = (function () {
     submit.className = 'btn btn-primary';
     submit.type = 'submit';
     submit.textContent = 'Create user';
-    form.append(username, name, email, password, role, submit);
+    // Only the button shows at first: it opens the fields above it, and then
+    // creates the user.
+    const fields = document.createElement('div');
+    fields.className = 'form-field';
+    fields.id = 'create-user-fields';
+    fields.append(username, name, email, password, role);
+    const cancel = button('Cancel', function () { showFields(false); submit.focus(); });
+    cancel.className = 'btn';
+    submit.setAttribute('aria-controls', fields.id);
+    function showFields(shown) {
+      fields.hidden = !shown;
+      cancel.hidden = !shown;
+      submit.setAttribute('aria-expanded', String(shown));
+      if (shown) {
+        username.focus();
+      } else {
+        form.reset();
+        error.textContent = '';
+      }
+    }
+    submit.addEventListener('click', function (event) {
+      if (!fields.hidden) return;
+      // Also skips the browser's check of the required fields while hidden.
+      event.preventDefault();
+      showFields(true);
+    });
+    form.append(fields, submit, cancel);
     const error = document.createElement('p');
     error.className = 'category-error';
     error.setAttribute('role', 'alert');
     const list = document.createElement('div');
     list.className = 'category-list';
+    list.id = 'users-list';
+    list.setAttribute('role', 'tabpanel');
+
+    // Active / Deactivated, like the board's view tabs. Always opens on Active.
+    let users = [];
+    let showActive = true;
+    const tabs = document.createElement('div');
+    tabs.className = 'view-tabs user-tabs';
+    tabs.setAttribute('role', 'tablist');
+    tabs.setAttribute('aria-label', 'User status');
+    function makeTab(active) {
+      const tab = button('', function () {
+        if (showActive === active) return;
+        showActive = active;
+        error.textContent = '';
+        draw();
+      });
+      tab.className = 'tab';
+      tab.id = active ? 'users-tab-active' : 'users-tab-deactivated';
+      tab.setAttribute('role', 'tab');
+      tab.setAttribute('aria-controls', list.id);
+      tabs.appendChild(tab);
+      return tab;
+    }
+    const activeTab = makeTab(true);
+    const deactivatedTab = makeTab(false);
+    function drawTabs() {
+      const activeCount = users.filter(function (user) { return user.active; }).length;
+      activeTab.textContent = 'Active (' + activeCount + ')';
+      deactivatedTab.textContent = 'Deactivated (' + (users.length - activeCount) + ')';
+      for (const tab of [activeTab, deactivatedTab]) {
+        const selected = (tab === activeTab) === showActive;
+        tab.classList.toggle('is-active', selected);
+        tab.setAttribute('aria-selected', String(selected));
+        if (selected) list.setAttribute('aria-labelledby', tab.id);
+      }
+      // New users are always active, so the form belongs to that tab.
+      form.hidden = !showActive;
+    }
     function close() {
       document.removeEventListener('keydown', onKey);
       root.innerHTML = '';
@@ -76,7 +141,7 @@ Homebase.users = (function () {
     function onKey(event) { if (event.key === 'Escape') close(); }
     document.addEventListener('keydown', onKey);
     overlay.addEventListener('mousedown', function (event) { if (event.target === overlay) close(); });
-    dialog.append(heading, form, error, list, button('Close', close));
+    dialog.append(heading, tabs, form, error, list, button('Close', close));
     overlay.appendChild(dialog);
     root.appendChild(overlay);
 
@@ -97,16 +162,27 @@ Homebase.users = (function () {
       } catch (err) { error.textContent = err.message; }
     }
     async function render() {
-      const users = await Homebase.api.request('GET', '/api/users');
+      users = await Homebase.api.request('GET', '/api/users');
+      draw();
+    }
+    function draw() {
+      drawTabs();
       list.innerHTML = '';
-      for (const user of users) {
+      const shown = users.filter(function (user) { return !!user.active === showActive; });
+      if (!shown.length) {
+        const empty = document.createElement('p');
+        empty.className = 'category-empty';
+        empty.textContent = showActive ? 'No active users.' : 'No deactivated users.';
+        list.appendChild(empty);
+      }
+      for (const user of shown) {
         const row = document.createElement('div');
         row.className = 'category-item user-item';
         const info = document.createElement('div');
         info.className = 'user-info';
         const label = document.createElement('span');
         label.className = 'category-name';
-        label.textContent = user.username + ' (' + user.role + ', ' + (user.active ? 'active' : 'inactive') + ')';
+        label.textContent = user.username + ' (' + user.role + ')';
         const details = document.createElement('span');
         details.className = 'user-details';
         const parts = [user.name, user.email].filter(Boolean);
@@ -273,15 +349,15 @@ Homebase.users = (function () {
           password: password.value,
           role: role.value,
         });
-        username.value = '';
-        name.value = '';
-        email.value = '';
-        password.value = '';
+        showFields(false);
         await render();
       } catch (err) { error.textContent = err.message; }
       finally { submit.disabled = false; }
     });
-    try { await render(); username.focus(); } catch (err) { error.textContent = err.message; }
+    showFields(false);
+    drawTabs();
+    submit.focus();
+    try { await render(); } catch (err) { error.textContent = err.message; }
   }
 
   function wire() {
