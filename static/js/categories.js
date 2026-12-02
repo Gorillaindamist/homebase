@@ -1,10 +1,10 @@
 /* Category manager: create, rename, and delete user-defined categories.
    Categories live in their own table and cards reference them by name, so
    renames and deletes keep the cards in sync server-side; after every
-   change we refresh the list and re-render the views (Kanban.refresh). */
-window.Kanban = window.Kanban || {};
+   change we refresh the list and re-render the views (Homebase.refresh). */
+window.Homebase = window.Homebase || {};
 
-Kanban.categories = (function () {
+Homebase.categories = (function () {
   let lastFocused = null;
 
   function close() {
@@ -21,9 +21,9 @@ Kanban.categories = (function () {
   async function afterChange() {
     // Refresh the category list, then re-render every view so card badges,
     // table cells, and column counts follow the change.
-    Kanban.state.categories = await Kanban.api.getCategories();
+    Homebase.state.categories = await Homebase.api.getCategories();
     renderList();
-    await Kanban.refresh();
+    await Homebase.refresh();
   }
 
   function renderList() {
@@ -31,7 +31,7 @@ Kanban.categories = (function () {
     const emptyEl = document.getElementById('category-empty');
     listEl.innerHTML = '';
 
-    const items = (Kanban.state.categories || []).slice().sort(function (a, b) {
+    const items = (Homebase.state.categories || []).slice().sort(function (a, b) {
       return a.name.localeCompare(b.name);
     });
 
@@ -46,14 +46,14 @@ Kanban.categories = (function () {
       row.className = 'category-item';
       row.dataset.id = String(item.id);
 
-      const color = Kanban.CATEGORY_COLORS.indexOf(item.color) >= 0 ? item.color : 'indigo';
+      const color = Homebase.CATEGORY_COLORS.indexOf(item.color) >= 0 ? item.color : 'indigo';
       const swatch = document.createElement('button');
       swatch.type = 'button';
       swatch.className = 'category-swatch';
       swatch.title = 'Change color (' + color + ')';
       swatch.setAttribute('aria-label', 'Color of ' + item.name + ': ' + color + '. Change color');
       swatch.setAttribute('aria-expanded', 'false');
-      swatch.appendChild(Kanban.categoryDot(color));
+      swatch.appendChild(Homebase.categoryDot(color));
 
       const name = document.createElement('span');
       name.className = 'category-name';
@@ -88,17 +88,17 @@ Kanban.categories = (function () {
           ? 'Delete \u201C' + item.name + '\u201D? ' + item.card_count +
             (item.card_count === 1 ? ' card will have this category removed.' : ' cards will have this category removed.')
           : 'Delete \u201C' + item.name + '\u201D?';
-        Kanban.confirm({
+        Homebase.confirm({
           title: 'Delete category',
           message: message,
           confirmLabel: 'Delete',
           onConfirm: async function () {
             try {
-              await Kanban.api.deleteCategory(item.id);
-              Kanban.toast('Category deleted.');
+              await Homebase.api.deleteCategory(item.id);
+              Homebase.toast('Category deleted.');
               await afterChange();
             } catch (error) {
-              Kanban.toast(error.message, 'error');
+              Homebase.toast(error.message, 'error');
             }
           },
         });
@@ -118,21 +118,21 @@ Kanban.categories = (function () {
     palette.className = 'category-palette';
     palette.setAttribute('role', 'group');
     palette.setAttribute('aria-label', 'Colors for ' + item.name);
-    for (const color of Kanban.CATEGORY_COLORS) {
+    for (const color of Homebase.CATEGORY_COLORS) {
       const choice = document.createElement('button');
       choice.type = 'button';
       choice.className = 'category-swatch' + (color === current ? ' is-current' : '');
       choice.title = color;
       choice.setAttribute('aria-label', color);
       choice.setAttribute('aria-pressed', color === current ? 'true' : 'false');
-      choice.appendChild(Kanban.categoryDot(color));
+      choice.appendChild(Homebase.categoryDot(color));
       choice.addEventListener('click', async function () {
         if (color === current) { palette.remove(); swatch.setAttribute('aria-expanded', 'false'); swatch.focus(); return; }
         try {
-          await Kanban.api.recolorCategory(item.id, color);
+          await Homebase.api.recolorCategory(item.id, color);
           await afterChange();
         } catch (error) {
-          Kanban.toast(error.message, 'error');
+          Homebase.toast(error.message, 'error');
         }
       });
       palette.appendChild(choice);
@@ -172,11 +172,11 @@ Kanban.categories = (function () {
         return;
       }
       try {
-        await Kanban.api.renameCategory(item.id, value);
-        Kanban.toast('Category renamed.');
+        await Homebase.api.renameCategory(item.id, value);
+        Homebase.toast('Category renamed.');
         await afterChange();
       } catch (error) {
-        Kanban.toast(error.message, 'error');
+        Homebase.toast(error.message, 'error');
         renderList();
       }
     };
@@ -260,11 +260,11 @@ Kanban.categories = (function () {
         return;
       }
       addButton.disabled = true;
-      Kanban.api.createCategory(name)
+      Homebase.api.createCategory(name)
         .then(async function () {
           input.value = '';
           errorEl.textContent = '';
-          Kanban.toast('Category created.');
+          Homebase.toast('Category created.');
           await afterChange();
           input.focus();
         })

@@ -1,7 +1,7 @@
 /* Profile dialog: view the account and edit the signed-in user's name/email.
    Server-side rules (see auth.update_me) allow only name and email. */
-window.Kanban = window.Kanban || {};
-Kanban.profile = (function () {
+window.Homebase = window.Homebase || {};
+Homebase.profile = (function () {
   function wire() {
     const trigger = document.getElementById('menu-profile');
     if (trigger && trigger.dataset.wired !== 'true') {
@@ -11,7 +11,7 @@ Kanban.profile = (function () {
   }
 
   async function open() {
-    const user = Kanban.state.user;
+    const user = Homebase.state.user;
     const root = document.getElementById('modal-root');
     const previous = document.activeElement;
     root.innerHTML = '';
@@ -80,15 +80,15 @@ Kanban.profile = (function () {
       save.disabled = true;
       error.textContent = '';
       try {
-        const updated = await Kanban.api.request('PATCH', '/api/auth/me', {
+        const updated = await Homebase.api.request('PATCH', '/api/auth/me', {
           name: name.input.value.trim(),
           email: email.input.value.trim(),
         });
-        Kanban.state.user = updated;
+        Homebase.state.user = updated;
         const label = document.getElementById('user-menu-label');
         if (label) label.textContent = updated.name || updated.username;
         close();
-        Kanban.toast('Profile updated.');
+        Homebase.toast('Profile updated.');
       } catch (err) {
         error.textContent = err.message;
         save.disabled = false;

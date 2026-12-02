@@ -1,7 +1,7 @@
 /* Board rendering + SortableJS drag-and-drop wiring + search filtering. */
-window.Kanban = window.Kanban || {};
+window.Homebase = window.Homebase || {};
 
-Kanban.board = (function () {
+Homebase.board = (function () {
   let sortables = [];
 
   function cardElement(card) {
@@ -40,11 +40,11 @@ Kanban.board = (function () {
     meta.appendChild(creator);
 
     if (card.epic_id) {
-      meta.appendChild(Kanban.epicBadge(card));
+      meta.appendChild(Homebase.epicBadge(card));
     }
 
     if (card.category) {
-      meta.appendChild(Kanban.categoryBadge(card.category));
+      meta.appendChild(Homebase.categoryBadge(card.category));
     }
 
     if (card.priority) {
@@ -58,7 +58,7 @@ Kanban.board = (function () {
       const due = document.createElement('span');
       due.className = 'due';
       due.textContent = 'Due ' + card.due_date;
-      if (card.due_date < Kanban.todayKey()) {
+      if (card.due_date < Homebase.todayKey()) {
         due.classList.add('overdue');
       }
       meta.appendChild(due);
@@ -75,11 +75,11 @@ Kanban.board = (function () {
 
     if (meta.childNodes.length > 0) el.appendChild(meta);
 
-    el.addEventListener('click', function () { Kanban.modal.openEdit(card); });
+    el.addEventListener('click', function () { Homebase.modal.openEdit(card); });
     el.addEventListener('keydown', function (event) {
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
-        Kanban.modal.openEdit(card);
+        Homebase.modal.openEdit(card);
       }
     });
 
@@ -129,12 +129,12 @@ Kanban.board = (function () {
   // ------------------------------------------------------------------
 
   function matchesQuery(card, query, ownerId) {
-    if (!Kanban.filters.matches(card)) return false;
+    if (!Homebase.filters.matches(card)) return false;
     if (ownerId && String((card && card.owner_id) || '') !== String(ownerId)) return false;
     const needle = (query || '').trim().toLowerCase();
     if (!needle) return true;
     const status = (card && card.status) || '';
-    const workflow = ((Kanban.state && Kanban.state.workflows) || []).find(
+    const workflow = ((Homebase.state && Homebase.state.workflows) || []).find(
       function (w) { return w.status === status; });
     // Status is searchable by both the stored key ("in_progress") and its
     // display label ("In Progress"); category was already included.
@@ -188,13 +188,13 @@ Kanban.board = (function () {
     const board = document.getElementById('board');
     if (!board) return;
     let banner = board.querySelector('.board-no-results');
-    if ((displayQuery || ownerId || Kanban.filters.anyActive()) && totalMatches === 0) {
+    if ((displayQuery || ownerId || Homebase.filters.anyActive()) && totalMatches === 0) {
       if (!banner) {
         banner = document.createElement('div');
         banner.className = 'board-no-results';
         board.appendChild(banner);
       }
-      banner.textContent = Kanban.filters.noResultsMessage('board');
+      banner.textContent = Homebase.filters.noResultsMessage('board');
     } else if (banner) {
       banner.remove();
     }
@@ -205,8 +205,8 @@ Kanban.board = (function () {
     const displayQuery = (query || '').trim();
     const needle = displayQuery.toLowerCase();
     const owner = String(ownerId || '');
-    const filtering = Boolean(needle) || Boolean(owner) || Kanban.filters.anyActive();
-    const cards = (Kanban.state && Kanban.state.cards) || [];
+    const filtering = Boolean(needle) || Boolean(owner) || Homebase.filters.anyActive();
+    const cards = (Homebase.state && Homebase.state.cards) || [];
     const byId = {};
     for (const card of cards) byId[String(card.id)] = card;
 
@@ -238,7 +238,7 @@ Kanban.board = (function () {
     // Automation tab). So place the card just before whichever card now
     // follows it, counted in the full column, or at the very end.
     const next = cardsInList[cardsInList.indexOf(cardEl) + 1];
-    const others = (Kanban.state.cards || [])
+    const others = (Homebase.state.cards || [])
       .filter((c) => c.status === status && String(c.id) !== String(cardEl.dataset.id))
       .sort((a, b) => a.position - b.position);
     let position = others.length;
@@ -248,7 +248,7 @@ Kanban.board = (function () {
     }
 
     // Keep local state in sync immediately; the DOM is already moved.
-    const card = (Kanban.state.cards || []).find(
+    const card = (Homebase.state.cards || []).find(
       (c) => String(c.id) === String(cardEl.dataset.id)
     );
     if (card) {
@@ -258,16 +258,16 @@ Kanban.board = (function () {
 
     syncEmptyHints();
 
-    Kanban.api.moveCard(cardEl.dataset.id, { status: status, position: position })
+    Homebase.api.moveCard(cardEl.dataset.id, { status: status, position: position })
       .then(function () {
-        if (card) Kanban.toast('Moved \u201C' + card.title + '\u201D');
+        if (card) Homebase.toast('Moved \u201C' + card.title + '\u201D');
         // The move renumbers every card in both columns server-side; re-sync
         // so the table and calendar views (and local positions) follow it.
-        Kanban.refresh();
+        Homebase.refresh();
       })
       .catch(function (error) {
-        Kanban.toast(error.message, 'error');
-        Kanban.refresh(); // roll back to the server state
+        Homebase.toast(error.message, 'error');
+        Homebase.refresh(); // roll back to the server state
       });
   }
 
@@ -291,7 +291,7 @@ Kanban.board = (function () {
     for (const listEl of board.querySelectorAll('.card-list')) {
       sortables.push(
         Sortable.create(listEl, {
-          group: { name: 'kanban', pull: true, put: true },
+          group: { name: 'homebase', pull: true, put: true },
           draggable: '.card',
           animation: 150,
           ghostClass: 'sortable-ghost',

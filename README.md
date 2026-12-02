@@ -43,7 +43,7 @@ python3 -c 'import secrets; print(secrets.token_urlsafe(48))'
 # Paste that output into .env as the SECRET_KEY value.
 
 docker compose build
-docker compose run --rm kanban flask --app app:create_app create-admin admin   # choose a password (12+ characters)
+docker compose run --rm homebase flask --app app:create_app create-admin admin   # choose a password (12+ characters)
 docker compose up -d
 ```
 
@@ -64,7 +64,7 @@ cp .env.example .env          # then set SECRET_KEY as above
 .venv/bin/python app.py
 ```
 
-Open <http://localhost:8080>. The database is created in `data/kanban.db` on
+Open <http://localhost:8080>. The database is created in `data/homebase.db` on
 first start.
 
 ## Connect an AI
@@ -78,7 +78,7 @@ first start.
 curl http://localhost:8080/api/cards -H "Authorization: Bearer kb_..."
 ```
 
-Keep keys in a file only you can read (for example `~/.config/kanban/keys.env`,
+Keep keys in a file only you can read (for example `~/.config/homebase/keys.env`,
 mode `600`), not in an AI tool's config. The full API, written so an AI can
 follow it, is in [docs/api.md](docs/api.md).
 
@@ -93,7 +93,7 @@ Settings come from environment variables or `.env` (see `.env.example`).
 | `HOST` | `0.0.0.0` | Bind address; `127.0.0.1` for this machine only |
 | `DEBUG` | `false` | Flask debug mode. Never on a shared network. |
 | `SESSION_COOKIE_SECURE` | `false` | Set `true` only when serving over HTTPS |
-| `DATABASE_PATH` | `data/kanban.db` | SQLite file (Docker always uses its volume) |
+| `DATABASE_PATH` | `data/homebase.db` | SQLite file (Docker always uses its volume) |
 | `ACTIVITY_LOG_PATH` | next to the database | Activity log file |
 | `ACTIVITY_LOG_MAX_BYTES` | `20971520` | Cap for the log and its one rotated copy (20 MB) |
 

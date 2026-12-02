@@ -1,8 +1,8 @@
 /* Trash (admins): cards deleted by anyone wait here, with their comments,
    until an admin restores them or deletes them for good. */
-window.Kanban = window.Kanban || {};
+window.Homebase = window.Homebase || {};
 
-Kanban.trash = (function () {
+Homebase.trash = (function () {
   function el(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -60,7 +60,7 @@ Kanban.trash = (function () {
       b.type = 'button';
       b.addEventListener('click', async function () {
         b.disabled = true;
-        try { await handler(); } catch (err) { Kanban.toast(err.message, 'error'); b.disabled = false; }
+        try { await handler(); } catch (err) { Homebase.toast(err.message, 'error'); b.disabled = false; }
       });
       return b;
     }
@@ -68,7 +68,7 @@ Kanban.trash = (function () {
     async function load() {
       status.textContent = 'Loading…';
       let cards;
-      try { cards = await Kanban.api.getTrash(); } catch (err) { status.textContent = err.message; return; }
+      try { cards = await Homebase.api.getTrash(); } catch (err) { status.textContent = err.message; return; }
       list.innerHTML = '';
       empty.disabled = !cards.length;
       status.textContent = cards.length ? '' : 'The trash is empty.';
@@ -84,19 +84,19 @@ Kanban.trash = (function () {
         const actions = el('span', 'category-actions');
         actions.append(
           action('Restore', '', async function () {
-            await Kanban.api.restoreCard(card.id);
-            Kanban.toast('Card restored.');
-            await Kanban.refresh();
+            await Homebase.api.restoreCard(card.id);
+            Homebase.toast('Card restored.');
+            await Homebase.refresh();
             await load();
           }),
           action('Delete forever', 'btn-danger', function () {
-            Kanban.confirm({
+            Homebase.confirm({
               title: 'Delete forever?',
               message: '“' + card.title + '” and its comments will be removed for good.',
               confirmLabel: 'Delete forever',
               onConfirm: async function () {
-                await Kanban.api.purgeCard(card.id);
-                Kanban.toast('Card deleted for good.');
+                await Homebase.api.purgeCard(card.id);
+                Homebase.toast('Card deleted for good.');
                 await load();
               },
             });
@@ -108,13 +108,13 @@ Kanban.trash = (function () {
     }
 
     empty.addEventListener('click', function () {
-      Kanban.confirm({
+      Homebase.confirm({
         title: 'Empty the trash?',
         message: 'Every card in the trash, and its comments, will be removed for good.',
         confirmLabel: 'Empty trash',
         onConfirm: async function () {
-          const result = await Kanban.api.emptyTrash();
-          Kanban.toast(result.purged + (result.purged === 1 ? ' card' : ' cards') + ' deleted for good.');
+          const result = await Homebase.api.emptyTrash();
+          Homebase.toast(result.purged + (result.purged === 1 ? ' card' : ' cards') + ' deleted for good.');
           await load();
         },
       });

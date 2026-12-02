@@ -18,11 +18,11 @@ variables, restore, admin password recovery). After a deploy, run the checks in
 ```text
  Browsers on the LAN ──http :8080──┐
                                    ▼
- AIs (claude, local-ai) ──REST API──► kanbanapp container (gunicorn, 2 workers)
+ AIs (claude, local-ai) ──REST API──► homebase container (gunicorn, 2 workers)
    own key from keys.env        │
                                      ▼
-                                 Docker volume kanban_kanban-data
-                                   kanban.db       (SQLite, WAL mode)
+                                 Docker volume homebase_homebase-data
+                                   homebase.db       (SQLite, WAL mode)
                                    activity.log    (+ .1, 20 MB cap)
 ```
 
@@ -37,14 +37,10 @@ variables, restore, admin password recovery). After a deploy, run the checks in
 
 | Setting | Production value |
 |---|---|
-| Install path | `/srv/kanban` (repo checkout, compose files at its root) |
-| Compose project name | `kanban` (pinned, so the volume is always `kanban_kanban-data`) |
+| Install path | `/srv/homebase` (repo checkout, compose files at its root) |
+| Compose project name | `homebase` (pinned, so the volume is always `homebase_homebase-data`) |
 | URL | `http://SERVER_IP:8080` (or a DNS name on your LAN) |
-| Container name | `kanbanapp` |
-
-The Docker names (`kanbanapp`, `kanban`, `kanban-data`) date from before the
-project was called Homebase. They're kept so existing data volumes keep
-working; renaming them would start you on a new, empty volume.
+| Container name | `homebase` |
 
 ---
 
@@ -81,16 +77,16 @@ but see the [note about the login throttle](#rootless-docker-and-the-login-throt
 
 **Repository access.** The public repo clones over HTTPS with no setup. If
 you run from a **private fork**, create a read-only **deploy key** for the
-server, and clone `github-kanban:YOUR_USER/homebase.git` instead:
+server, and clone `github-homebase:YOUR_USER/homebase.git` instead:
 
 ```bash
-ssh-keygen -t ed25519 -f ~/.ssh/kanban_deploy -N '' -C kanban-deploy
-cat ~/.ssh/kanban_deploy.pub     # add under GitHub → repo → Settings → Deploy keys (read-only)
+ssh-keygen -t ed25519 -f ~/.ssh/homebase_deploy -N '' -C homebase-deploy
+cat ~/.ssh/homebase_deploy.pub     # add under GitHub → repo → Settings → Deploy keys (read-only)
 cat >> ~/.ssh/config <<'EOF'
-Host github-kanban
+Host github-homebase
   HostName github.com
   User git
-  IdentityFile ~/.ssh/kanban_deploy
+  IdentityFile ~/.ssh/homebase_deploy
   IdentitiesOnly yes
 EOF
 ```
@@ -114,9 +110,9 @@ This applies to containers created afterwards, so do it before step 3.
 ## 3. First install
 
 ```bash
-sudo mkdir -p /srv/kanban && sudo chown deploy: /srv/kanban
-git clone https://github.com/Gorillaindamist/homebase.git /srv/kanban
-cd /srv/kanban
+sudo mkdir -p /srv/homebase && sudo chown deploy: /srv/homebase
+git clone https://github.com/Gorillaindamist/homebase.git /srv/homebase
+cd /srv/homebase
 git checkout v1.1
 ```
 
@@ -124,11 +120,11 @@ git checkout v1.1
 a real `SECRET_KEY`:
 
 ```bash
-cd /srv/kanban
+cd /srv/homebase
 SECRET=$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')
 cat > .env <<EOF
-# Pins the Docker volume name to kanban_kanban-data, whatever this folder is called.
-COMPOSE_PROJECT_NAME=kanban
+# Pins the Docker volume name to homebase_homebase-data, whatever this folder is called.
+COMPOSE_PROJECT_NAME=homebase
 SECRET_KEY=$SECRET
 # Must stay false until the site is served over HTTPS, or sign-in breaks.
 SESSION_COOKIE_SECURE=false
@@ -146,7 +142,7 @@ different key works but signs everyone out.
 
 ```bash
 docker compose build
-docker compose run --rm kanban flask --app app:create_app create-admin admin
+docker compose run --rm homebase flask --app app:create_app create-admin admin
 #   enter a strong password (12+ characters) twice; save it in your password manager
 docker compose up -d
 docker compose ps            # wait for "healthy"
@@ -198,16 +194,16 @@ Sign in at `http://SERVER_IP:8080` as `admin`, then in **User Mgmt**:
 only by you:
 
 ```bash
-install -m 600 /dev/null ~/.config/kanban/keys.env
-cat > ~/.config/kanban/keys.env <<'EOF'
+install -m 600 /dev/null ~/.config/homebase/keys.env
+cat > ~/.config/homebase/keys.env <<'EOF'
 # Homebase: one key per AI.
-KANBAN_URL=http://SERVER_IP:8080
-KANBAN_CLAUDE_KEY=
-KANBAN_LOCAL_AI_KEY=
+HOMEBASE_URL=http://SERVER_IP:8080
+HOMEBASE_CLAUDE_KEY=
+HOMEBASE_LOCAL_AI_KEY=
 EOF
 # Paste each key without it touching the screen or shell history:
-read -rsp 'claude key: ' k; echo; sed -i "s|^KANBAN_CLAUDE_KEY=.*|KANBAN_CLAUDE_KEY=$k|" ~/.config/kanban/keys.env
-read -rsp 'local-ai key: ' k; echo; sed -i "s|^KANBAN_LOCAL_AI_KEY=.*|KANBAN_LOCAL_AI_KEY=$k|" ~/.config/kanban/keys.env
+read -rsp 'claude key: ' k; echo; sed -i "s|^HOMEBASE_CLAUDE_KEY=.*|HOMEBASE_CLAUDE_KEY=$k|" ~/.config/homebase/keys.env
+read -rsp 'local-ai key: ' k; echo; sed -i "s|^HOMEBASE_LOCAL_AI_KEY=.*|HOMEBASE_LOCAL_AI_KEY=$k|" ~/.config/homebase/keys.env
 unset k
 ```
 
@@ -215,8 +211,8 @@ unset k
 (see [api.md](api.md)), loading its own key from `keys.env` when it runs:
 
 ```bash
-set -a; . ~/.config/kanban/keys.env; set +a
-curl -s "$KANBAN_URL/api/workflow" -H "Authorization: Bearer $KANBAN_CLAUDE_KEY"
+set -a; . ~/.config/homebase/keys.env; set +a
+curl -s "$HOMEBASE_URL/api/workflow" -H "Authorization: Bearer $HOMEBASE_CLAUDE_KEY"
 ```
 
 Never paste a key into an AI client's config file.
@@ -228,14 +224,14 @@ Never paste a key into an AI client's config file.
 Run these from the machine that runs the AIs:
 
 ```bash
-set -a; . ~/.config/kanban/keys.env; set +a
+set -a; . ~/.config/homebase/keys.env; set +a
 
 # Both AI keys work (200)
-for v in KANBAN_CLAUDE_KEY KANBAN_LOCAL_AI_KEY; do
-  echo "$v: $(curl -s -o /dev/null -w '%{http_code}' "$KANBAN_URL/api/workflow" -H "Authorization: Bearer ${!v}")"
+for v in HOMEBASE_CLAUDE_KEY HOMEBASE_LOCAL_AI_KEY; do
+  echo "$v: $(curl -s -o /dev/null -w '%{http_code}' "$HOMEBASE_URL/api/workflow" -H "Authorization: Bearer ${!v}")"
 done
 # AI keys can't reach admin endpoints (403)
-curl -s -o /dev/null -w 'activity as claude: %{http_code}\n' "$KANBAN_URL/api/activity" -H "Authorization: Bearer $KANBAN_CLAUDE_KEY"
+curl -s -o /dev/null -w 'activity as claude: %{http_code}\n' "$HOMEBASE_URL/api/activity" -H "Authorization: Bearer $HOMEBASE_CLAUDE_KEY"
 ```
 
 Then:
@@ -252,7 +248,7 @@ Then:
 ## 7. Backups
 
 `backup.sh` takes a consistent snapshot of the database while the app runs,
-checks it, and keeps the newest 14 in `/srv/kanban/backups/`
+checks it, and keeps the newest 14 in `/srv/homebase/backups/`
 (gitignored). It doesn't include the activity log, so copy that alongside.
 
 ```bash
@@ -261,8 +257,8 @@ crontab -e     # as the deploy user
 
 ```cron
 # 03:15 nightly: database snapshot, then a copy of the activity log
-15 3 * * * /srv/kanban/backup.sh >> /srv/kanban/backups/backup.log 2>&1
-20 3 * * * docker cp kanbanapp:/app/data/activity.log /srv/kanban/backups/activity-$(date +\%a).log
+15 3 * * * /srv/homebase/backup.sh >> /srv/homebase/backups/backup.log 2>&1
+20 3 * * * docker cp homebase:/app/data/activity.log /srv/homebase/backups/activity-$(date +\%a).log
 ```
 
 The activity log copies are named by weekday, so the last seven are kept.
@@ -280,7 +276,7 @@ using a snapshot from this server.
 ## 8. Updating
 
 ```bash
-cd /srv/kanban
+cd /srv/homebase
 ./backup.sh                                   # always, before an update
 git fetch --tags
 git checkout v1.2
@@ -294,7 +290,7 @@ on startup.
 **Rolling back:**
 
 ```bash
-cd /srv/kanban
+cd /srv/homebase
 git checkout v1.1
 docker compose up -d --build
 ```
@@ -307,13 +303,13 @@ against a newer schema, but don't rely on it.
 
 ## 9. Day-to-day operations
 
-| Task | Command (in `/srv/kanban`) |
+| Task | Command (in `/srv/homebase`) |
 |---|---|
 | Status and health | `docker compose ps` |
 | App output (errors, sign-ins) | `docker compose logs --tail 100` |
-| Who changed what | profile menu → **Activity Log**, or `docker exec kanbanapp tail -n 50 /app/data/activity.log` |
+| Who changed what | profile menu → **Activity Log**, or `docker exec homebase tail -n 50 /app/data/activity.log` |
 | Restart | `docker compose restart` |
-| API keys on the server | `docker exec kanbanapp flask --app app:create_app list-api-keys` |
+| API keys on the server | `docker exec homebase flask --app app:create_app list-api-keys` |
 | Reset an AI's key | User Mgmt → **Reset API key**, then update `keys.env` and restart that AI |
 | Disable an account | User Mgmt → **Deactivate** (keeps its history; its keys stop working) |
 | Lost admin password | "Reset the admin password" in [deployment.md](deployment.md) |
@@ -324,7 +320,7 @@ against a newer schema, but don't rely on it.
 
 Before the first real use:
 
-- [ ] The server runs a **tag**, and `git status` in `/srv/kanban` is clean.
+- [ ] The server runs a **tag**, and `git status` in `/srv/homebase` is clean.
 - [ ] `.env` is mode `600` with a fresh `SECRET_KEY` (not a test copy's), and
       that key is in your password manager.
 - [ ] The admin password is in your password manager, not in a file on the server.
@@ -365,7 +361,7 @@ When the CA is ready:
    been made yet:** add it in a release before switching to HTTPS.
 6. **Add security headers at the proxy:** HSTS (start with a short
    `max-age`), and a Content-Security-Policy once it's tested against the UI.
-7. **Update the AIs:** change `KANBAN_URL` in `keys.env` to the
+7. **Update the AIs:** change `HOMEBASE_URL` in `keys.env` to the
    `https://` URL. Check that each AI's HTTP client accepts the private
    CA (with Python clients, usually by pointing `SSL_CERT_FILE` at a bundle
    that includes the CA). Confirm with the step 6 checks.

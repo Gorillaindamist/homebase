@@ -1,9 +1,9 @@
 /* Notification bell next to the user menu: unread count, and a list of
    recent activity that involves you. Opening it marks everything read;
    clicking an entry opens its card. Polls every minute while visible. */
-window.Kanban = window.Kanban || {};
+window.Homebase = window.Homebase || {};
 
-Kanban.notifications = (function () {
+Homebase.notifications = (function () {
   const POLL_MS = 60 * 1000;
   let items = [];
   let timer = null;
@@ -28,7 +28,7 @@ Kanban.notifications = (function () {
 
   async function poll() {
     try {
-      const result = await Kanban.api.getNotifications(20);
+      const result = await Homebase.api.getNotifications(20);
       items = result.items || [];
       setCount(result.unread || 0);
       return result;
@@ -88,16 +88,16 @@ Kanban.notifications = (function () {
       open.addEventListener('click', function () {
         close();
         if (item.kind === 'epic_assigned') {
-          if (item.epic_id && Kanban.epicFor(item.epic_id)) Kanban.epics.open(item.epic_id);
-          else Kanban.toast('That epic no longer exists.', 'error');
+          if (item.epic_id && Homebase.epicFor(item.epic_id)) Homebase.epics.open(item.epic_id);
+          else Homebase.toast('That epic no longer exists.', 'error');
           return;
         }
         if (item.kind === 'automation') { location.hash = 'automation'; return; }
-        const card = (Kanban.state.cards || []).find(function (c) { return c.id === item.card_id; });
-        if (card) { Kanban.modal.openEdit(card); return; }
+        const card = (Homebase.state.cards || []).find(function (c) { return c.id === item.card_id; });
+        if (card) { Homebase.modal.openEdit(card); return; }
         // Not on the board: it may be archived.
-        Kanban.api.getCard(item.card_id).then(Kanban.modal.openEdit, function () {
-          Kanban.toast('That card no longer exists.', 'error');
+        Homebase.api.getCard(item.card_id).then(Homebase.modal.openEdit, function () {
+          Homebase.toast('That card no longer exists.', 'error');
         });
       });
       entry.appendChild(open);
@@ -122,7 +122,7 @@ Kanban.notifications = (function () {
     render();                 // unread entries stay highlighted in this view
     if (result && result.unread > 0) {
       try {
-        await Kanban.api.markNotificationsRead();
+        await Homebase.api.markNotificationsRead();
         setCount(0);
       } catch (_err) { /* stays unread; retried next time */ }
     }

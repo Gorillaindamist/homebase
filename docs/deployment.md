@@ -22,12 +22,12 @@ Browser
    v
 +--------------------------- server ---------------------------------+
 |  docker compose                                                    |
-|   +---------------- container: kanbanapp -----------------+        |
+|   +---------------- container: homebase -----------------+        |
 |   |  gunicorn (2 workers) -> app:create_app()             |        |
 |   |  Flask 3.x                                               |    |
-|   |  SQLite database at /app/data/kanban.db  <--- named vol |    |
+|   |  SQLite database at /app/data/homebase.db  <--- named vol |    |
 |   +----------------------------------------------------------+    |
-|   named volume: <project>_kanban-data   (persistent)             |
+|   named volume: <project>_homebase-data   (persistent)             |
 +--------------------------------------------------------------------+
 ```
 
@@ -66,11 +66,11 @@ Keep it short and constant — changing it later would orphan the existing
 volume.
 
 ```
-DEPLOY_DIR=/opt/kanban        # example; or /srv/kanban, ~/kanban, ...
+DEPLOY_DIR=/opt/homebase        # example; or /srv/homebase, ~/homebase, ...
 ```
 
-> For example, `/opt/kanban` gives project `kanban`, container `kanbanapp`,
-> and volume `kanban_kanban-data`.
+> For example, `/opt/homebase` gives project `homebase`, container `homebase`,
+> and volume `homebase_homebase-data`.
 
 ---
 
@@ -126,7 +126,7 @@ chmod 600 .env
 | `DEBUG` | Enables verbose (DEBUG-level) logging. | `false` |
 | `PORT` | App port (used by the dev server). In Docker the container listens on `8080` regardless. | `8080` |
 | `HOST` | Bind address (dev server). In Docker the container binds `0.0.0.0`. | `0.0.0.0` |
-| `DATABASE_PATH` | SQLite file location. **Overridden by compose** to `/app/data/kanban.db`. | `data/kanban.db` |
+| `DATABASE_PATH` | SQLite file location. **Overridden by compose** to `/app/data/homebase.db`. | `data/homebase.db` |
 | `ACTIVITY_LOG_PATH` | Activity log file. Empty means `activity.log` next to the database, which in Docker is on the volume. | (empty) |
 | `ACTIVITY_LOG_MAX_BYTES` | Cap for `activity.log` plus its one rotated copy, together. | `20971520` (20 MB) |
 | `TIMEZONE` | IANA time zone for "today" on the server, e.g. the start date filled in when a card moves to In Progress. | `UTC` |
@@ -162,7 +162,7 @@ starting the service, using a password of at least 12 characters:
 
 ```bash
 cd "$DEPLOY_DIR"
-docker compose run --rm kanban flask --app app:create_app create-admin admin
+docker compose run --rm homebase flask --app app:create_app create-admin admin
 ```
 
 Enter the password twice when prompted. The command only works while the
@@ -222,7 +222,7 @@ docker compose logs --tail 50        # recent output
 docker compose logs -f               # follow
 
 # activity log: who changed which card, with old -> new values
-docker exec kanbanapp tail -n 50 /app/data/activity.log
+docker exec homebase tail -n 50 /app/data/activity.log
 ```
 
 Admins can also read the activity log in the app: profile menu → **Activity Log**.
@@ -259,19 +259,19 @@ docker compose down          # stop and remove the container (volume survives)
 ### Back up the data
 
 The database runs in SQLite WAL mode, so recent writes can sit in
-`kanban.db-wal` beside the main file: a plain `docker cp` of `kanban.db` is
+`homebase.db-wal` beside the main file: a plain `docker cp` of `homebase.db` is
 **not** a safe backup. Use `backup.sh`, which takes a consistent snapshot
 with SQLite's backup API while the app is running, checks its integrity,
-saves it as `backups/kanban-auto-<TS>.db`, and keeps the newest 14
+saves it as `backups/homebase-auto-<TS>.db`, and keeps the newest 14
 (`KEEP=30 ./backup.sh` to change). Other files in `backups/` are never pruned.
 
 `backup.sh` saves the database only. Purge exports (the record of archived
 cards deleted from the Archive tab) are in `archive-exports/` on the same
 volume; copy them off the server too if you want to keep them long term:
-`docker cp kanbanapp:/app/data/archive-exports backups/`.
+`docker cp homebase:/app/data/archive-exports backups/`.
  The activity log is on the same volume
 and survives redeploys, but isn't in these backups. To keep a copy:
-`docker cp kanbanapp:/app/data/activity.log backups/activity-$(date +%Y%m%d).log`.
+`docker cp homebase:/app/data/activity.log backups/activity-$(date +%Y%m%d).log`.
 
 ```bash
 cd "$DEPLOY_DIR"
@@ -282,7 +282,7 @@ ls -l backups/
 Schedule it nightly with cron (`crontab -e` as the deploy user):
 
 ```cron
-15 3 * * * /opt/kanban/backup.sh >> /opt/kanban/backups/backup.log 2>&1
+15 3 * * * /opt/homebase/backup.sh >> /opt/homebase/backups/backup.log 2>&1
 ```
 
 ### Restore the data
@@ -293,17 +293,17 @@ with the app stopped:
 ```bash
 cd "$DEPLOY_DIR"
 docker compose down
-IMG=$(docker compose config --images kanban)
-VOL=$(docker volume ls -q | grep kanban-data)
+IMG=$(docker compose config --images homebase)
+VOL=$(docker volume ls -q | grep homebase-data)
 docker run --rm \
   -v "$VOL":/data \
   -v "$PWD/backups":/backup:ro \
   --entrypoint sh "$IMG" -c \
-  'rm -f /data/kanban.db-wal /data/kanban.db-shm && cp /backup/kanban-auto-<TS>.db /data/kanban.db'
+  'rm -f /data/homebase.db-wal /data/homebase.db-shm && cp /backup/homebase-auto-<TS>.db /data/homebase.db'
 docker compose up -d
 ```
 
-Removing `kanban.db-wal` and `kanban.db-shm` matters: left in place, SQLite
+Removing `homebase.db-wal` and `homebase.db-shm` matters: left in place, SQLite
 would replay the old WAL file on top of the restored database.
 
 ### Reset the admin password (lost access)
@@ -314,7 +314,7 @@ directly (all other data is preserved):
 ```bash
 cd "$DEPLOY_DIR"
 NEWPW='pick-a-strong-password'
-docker compose run --rm --no-TTY -e NEWPW="$NEWPW" --entrypoint python kanban - <<'PY'
+docker compose run --rm --no-TTY -e NEWPW="$NEWPW" --entrypoint python homebase - <<'PY'
 import os, sqlite3
 from werkzeug.security import generate_password_hash
 conn = sqlite3.connect(os.environ['DATABASE_PATH'])
@@ -339,7 +339,7 @@ you re-run the step 4 admin creation on the fresh database:
 ```bash
 cd "$DEPLOY_DIR"
 docker compose down
-VOL=$(docker volume ls -q | grep kanban-data)
+VOL=$(docker volume ls -q | grep homebase-data)
 docker volume rm "$VOL"
 docker compose up -d
 # now create a new admin (users table is empty again):
@@ -349,7 +349,42 @@ docker compose up -d
 A wipe also deletes the AI accounts, their API keys and the activity log. Sign
 in, recreate the `claude` and `local-ai` regular-user accounts in User Mgmt,
 use **Create API key** for each, and put the new keys in
-`~/.config/kanban/keys.env` on the machine that runs the AIs.
+`~/.config/homebase/keys.env` on the machine that runs the AIs.
+
+### Upgrading from a Kanban-named install
+
+Before December 2026 the project was called Kanban, and so were its Docker
+names: service `kanban`, container `kanbanapp`, volume `<project>_kanban-data`,
+and database file `kanban.db`. The new compose file uses `homebase` names, so
+a plain update would start on a new, empty volume. Copy the data over once:
+
+```bash
+cd "$DEPLOY_DIR"
+./backup.sh                         # with the old version still running
+docker compose down                 # no -v: the old volume stays as a fallback
+OLD=$(docker volume ls -q | grep '_kanban-data$')
+# Copy in the new source (step 1 / "Update / redeploy"), then:
+echo COMPOSE_PROJECT_NAME=homebase >> .env
+docker compose build
+NEW=homebase_homebase-data          # <COMPOSE_PROJECT_NAME>_homebase-data
+docker volume create "$NEW"
+docker run --rm --user 0 -v "$OLD":/from:ro -v "$NEW":/to --entrypoint sh \
+  "$(docker compose config --images homebase)" \
+  -c 'cp -a /from/. /to/ && chown -R appuser:appuser /to'
+docker compose up -d
+```
+
+Pre-filling the volume skips Docker's usual copy of the image's folder
+permissions, hence the `chown`.
+
+On first start, the app renames `kanban.db` (and its `-wal`/`-shm` files) to
+`homebase.db`. Check your cards are there, then remove the old volume with
+`docker volume rm "$OLD"`. Old `kanban-auto-*.db` backups are pruned
+together with the new `homebase-auto-*.db` ones.
+
+Scripts and keys files that used `KANBAN_URL`, `KANBAN_API_KEY`,
+`KANBAN_USER` or `KANBAN_PASSWORD` now use `HOMEBASE_*`. Existing API keys
+(starting with `kb_`) keep working; new keys start with `hb_`.
 
 ### Change the published port
 
@@ -427,7 +462,7 @@ rsync ... ./ deploy@SERVER:$DEPLOY_DIR/                # step 1, from the repo r
 # create .env with a real SECRET_KEY (step 2)
 cd $DEPLOY_DIR
 docker compose build                                    # step 3
-docker compose run --rm kanban flask --app app:create_app create-admin admin # step 4
+docker compose run --rm homebase flask --app app:create_app create-admin admin # step 4
 docker compose up -d                                    # step 5
 
 # --- everyday -----------------------------------------------------------

@@ -1,8 +1,8 @@
 /* Epics dialog: list epics with progress, create, edit, and (admins) delete.
    Any signed-in user can create and edit epics; the API enforces delete. */
-window.Kanban = window.Kanban || {};
+window.Homebase = window.Homebase || {};
 
-Kanban.epics = (function () {
+Homebase.epics = (function () {
   let listEl = null;        // set while the dialog is open
   let showDone = false;
   let editingId = null;     // epic whose edit form is expanded
@@ -22,11 +22,11 @@ Kanban.epics = (function () {
   }
 
   async function reload() {
-    Kanban.state.epics = await Kanban.api.getEpics();
-    Kanban.filters.populateEpics();
+    Homebase.state.epics = await Homebase.api.getEpics();
+    Homebase.filters.populateEpics();
   }
 
-  function isAdmin() { return Kanban.state.user && Kanban.state.user.role === 'admin'; }
+  function isAdmin() { return Homebase.state.user && Homebase.state.user.role === 'admin'; }
 
   function progress(epic) {
     const wrap = el('div', 'epic-progress');
@@ -49,7 +49,7 @@ Kanban.epics = (function () {
     const none = el('option', '', 'No owner');
     none.value = '';
     select.appendChild(none);
-    for (const u of Kanban.state.users || []) {
+    for (const u of Homebase.state.users || []) {
       const option = el('option', '', u.name || u.username);
       option.value = String(u.id);
       select.appendChild(option);
@@ -93,7 +93,7 @@ Kanban.epics = (function () {
     const palette = el('div', 'epic-palette');
     palette.setAttribute('role', 'group');
     palette.setAttribute('aria-label', 'Epic color');
-    for (const c of Kanban.CATEGORY_COLORS) {
+    for (const c of Homebase.CATEGORY_COLORS) {
       const swatch = el('button', 'category-swatch' + (c === color ? ' is-current' : ''));
       swatch.type = 'button';
       swatch.title = c;
@@ -131,7 +131,7 @@ Kanban.epics = (function () {
       save.disabled = true;
       error.textContent = '';
       try {
-        await Kanban.api.updateEpic(epic.id, {
+        await Homebase.api.updateEpic(epic.id, {
           title: title.value.trim(),
           description: description.value.trim(),
           owner: owner.value ? Number(owner.value) : null,
@@ -141,7 +141,7 @@ Kanban.epics = (function () {
           color: color,
         });
         editingId = null;
-        await Kanban.refresh();   // badges, filters and progress all follow
+        await Homebase.refresh();   // badges, filters and progress all follow
       } catch (err) {
         error.textContent = err.message;
         save.disabled = false;
@@ -166,14 +166,14 @@ Kanban.epics = (function () {
       parts.push((epic.start_date || '…') + ' → ' + (epic.due_date || '…'));
     }
     meta.textContent = parts.join(' · ');
-    if (epic.due_date && epic.status !== 'done' && epic.due_date < Kanban.todayKey()) {
+    if (epic.due_date && epic.status !== 'done' && epic.due_date < Homebase.todayKey()) {
       meta.append(el('span', 'epic-overdue', ' · overdue'));
     }
 
     const actions = el('div', 'category-actions epic-actions');
     actions.append(
       button('Show cards', '', function () {
-        Kanban.filters.showEpic(epic.id);
+        Homebase.filters.showEpic(epic.id);
         close();
       }),
       button('Edit', '', function () {
@@ -183,16 +183,16 @@ Kanban.epics = (function () {
     );
     if (isAdmin()) {
       actions.append(button('Delete', 'btn-danger', function () {
-        Kanban.confirm({
+        Homebase.confirm({
           title: 'Delete epic',
           message: 'Delete “' + epic.title + '”? ' + (epic.card_count
             ? epic.card_count + (epic.card_count === 1 ? ' card stays' : ' cards stay') + ' on the board without an epic.'
             : 'It has no cards.'),
           confirmLabel: 'Delete',
           onConfirm: async function () {
-            await Kanban.api.deleteEpic(epic.id);
-            Kanban.toast('Epic deleted.');
-            await Kanban.refresh();
+            await Homebase.api.deleteEpic(epic.id);
+            Homebase.toast('Epic deleted.');
+            await Homebase.refresh();
           },
         });
       }));
@@ -208,7 +208,7 @@ Kanban.epics = (function () {
 
   function render() {
     if (!listEl) return;
-    const all = Kanban.state.epics || [];
+    const all = Homebase.state.epics || [];
     const shown = all.filter(function (e) { return showDone || e.status === 'open'; });
     listEl.innerHTML = '';
     if (!shown.length) {
@@ -281,11 +281,11 @@ Kanban.epics = (function () {
       add.disabled = true;
       error.textContent = '';
       try {
-        const epic = await Kanban.api.createEpic({ title: title });
+        const epic = await Homebase.api.createEpic({ title: title });
         input.value = '';
-        Kanban.toast('Epic created. Pick it in a card’s Epic field to add cards.');
+        Homebase.toast('Epic created. Pick it in a card’s Epic field to add cards.');
         editingId = epic.id;     // open its details right away
-        await Kanban.refresh();
+        await Homebase.refresh();
       } catch (err) {
         error.textContent = err.message;
       } finally {
@@ -295,7 +295,7 @@ Kanban.epics = (function () {
 
     if (focusId) {
       editingId = focusId;
-      const epic = Kanban.epicFor(focusId);
+      const epic = Homebase.epicFor(focusId);
       if (epic && epic.status === 'done') showDone = doneBox.checked = true;
     }
     render();
@@ -305,6 +305,6 @@ Kanban.epics = (function () {
 
   return {
     open: open,
-    rerender: render,   // called by Kanban.refresh while the dialog is open
+    rerender: render,   // called by Homebase.refresh while the dialog is open
   };
 })();

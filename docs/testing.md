@@ -17,7 +17,7 @@ There are three layers:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt   # once
-.venv/bin/python -m pytest -q                          # everything (134 tests, ~17 s)
+.venv/bin/python -m pytest -q                          # everything (140 tests, ~17 s)
 .venv/bin/python -m pytest -q tests/test_activity.py   # one file
 .venv/bin/python -m pytest -q -k reset                 # tests whose name matches
 ```
@@ -31,8 +31,9 @@ wrong, and say which it was.
 | File | Tests | Covers |
 |---|---|---|
 | `test_auth.py` | 15 | Sign-in and CSRF, admin vs user permissions, last-admin protection, session invalidation on password/role changes, profile edits, schema migrations from older databases, card owners, `/api/users/active` |
-| `test_api_key.py` | 6 | Bearer-key auth without CSRF, only the hash stored, revoked and invalid keys rejected, role limits for user keys, `last_used` updated on writes only, the key CLI commands |
+| `test_api_key.py` | 7 | Bearer-key auth without CSRF, only the hash stored, revoked and invalid keys rejected, role limits for user keys, `last_used` updated on writes only, the key CLI commands, `kb_` keys from before the rename still working |
 | `test_api_key_reset.py` | 5 | User Mgmt key reset: all old keys revoked, the new key works and is attributed correctly, the token is never stored or logged, admin-only, CSRF required from the browser |
+| `test_legacy_db.py` | 5 | Adopting a `kanban.db` from before the rename: the database and its write-ahead log become `homebase.db` with the data intact, an existing `homebase.db` is never replaced, and other file names are left alone |
 | `test_hardening.py` | 11 | Login throttling (per username, per IP, expiry, pruning), SQLite WAL and foreign keys, atomic edits, dense card positions, concurrent creates, new cards landing in the chosen column |
 | `test_activity.py` | 12 | Activity log attribution (browser vs each API key), old → new diffs, the 20 MB cap and rotation, four processes writing at once, write failures not blocking changes, the `/api/activity` endpoint, reading backwards across rotated files |
 | `test_category_colors.py` | 8 | Palette validation, automatic least-used colors, recolor and rename, admin-only, color changes logged, upgrading a database from before colors |
@@ -102,20 +103,20 @@ accounts, API keys and the activity log survive. Then run these checks:
 
 ```bash
 # 1. Container is healthy (on the server)
-docker ps --filter name=kanbanapp --format "{{.Status}}"   # "Up ... (healthy)"
+docker ps --filter name=homebase --format "{{.Status}}"   # "Up ... (healthy)"
 
 # 2. AI keys survived and still work (expect 200 for each).
-#    keys.env holds KANBAN_URL and one key per AI; see api.md.
-set -a; . ~/.config/kanban/keys.env; set +a
-for v in KANBAN_CLAUDE_KEY KANBAN_LOCAL_AI_KEY; do
-  echo "$v: $(curl -s -o /dev/null -w '%{http_code}' "$KANBAN_URL/api/workflow" -H "Authorization: Bearer ${!v}")"
+#    keys.env holds HOMEBASE_URL and one key per AI; see api.md.
+set -a; . ~/.config/homebase/keys.env; set +a
+for v in HOMEBASE_CLAUDE_KEY HOMEBASE_LOCAL_AI_KEY; do
+  echo "$v: $(curl -s -o /dev/null -w '%{http_code}' "$HOMEBASE_URL/api/workflow" -H "Authorization: Bearer ${!v}")"
 done
 
 # 3. Admin-only endpoints still refuse AI keys (expect 403)
-curl -s -o /dev/null -w '%{http_code}\n' "$KANBAN_URL/api/activity" -H "Authorization: Bearer $KANBAN_CLAUDE_KEY"
+curl -s -o /dev/null -w '%{http_code}\n' "$HOMEBASE_URL/api/activity" -H "Authorization: Bearer $HOMEBASE_CLAUDE_KEY"
 
 # 4. Keys present (on the server)
-docker exec kanbanapp flask --app app:create_app list-api-keys
+docker exec homebase flask --app app:create_app list-api-keys
 ```
 
 Add a check like step 3 for any new endpoint whose permissions matter.

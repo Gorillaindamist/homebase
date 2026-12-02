@@ -14,7 +14,7 @@ import epics as epic_repo
 from auth import admin_required
 from cards import CardValidationError
 
-logger = logging.getLogger("kanban")
+logger = logging.getLogger("homebase")
 
 bp = Blueprint("epics", __name__)
 

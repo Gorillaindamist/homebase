@@ -13,7 +13,7 @@ import categories as category_repo
 from cards import CardValidationError
 from auth import admin_required
 
-logger = logging.getLogger("kanban")
+logger = logging.getLogger("homebase")
 
 bp = Blueprint("categories", __name__)
 

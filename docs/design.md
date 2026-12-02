@@ -345,7 +345,7 @@ For an initial personal application, SQLite is acceptable.
 
 The database schema should be designed cleanly enough that migrating to PostgreSQL later would be reasonable.
 
-The implementation uses SQLite (`data/kanban.db`, or `/app/data/kanban.db` on
+The implementation uses SQLite (`data/homebase.db`, or `/app/data/homebase.db` on
 the Docker volume). The [activity log](#activity-log) is a separate file,
 `activity.log`, in the same folder.
 
@@ -636,7 +636,7 @@ revoke keys with `flask --app app:create_app create-api-key|list-api-keys|revoke
 or, as an admin, with **Create API key** / **Reset API key** in User Mgmt (the
 new key is shown once). Each AI has its own regular-user account and key, so
 its changes are attributed to it. Each AI calls the API directly, loading its
-key from `~/.config/kanban/keys.env`. Full reference, including curl examples: see
+key from `~/.config/homebase/keys.env`. Full reference, including curl examples: see
 [api.md](api.md).
 
 ---
@@ -712,7 +712,7 @@ test deployment uses a fresh database, create a new Admin for that database;
 don't assume credentials from another deployment will work.
 
 Keep admin passwords and API keys in a password manager, not in files on the
-server. `deploy-verify.sh` takes the password from `$KANBAN_PASSWORD` or
+server. `deploy-verify.sh` takes the password from `$HOMEBASE_PASSWORD` or
 prompts for it.
 
 The default host is `0.0.0.0`, which listens on all network interfaces. Set
@@ -854,7 +854,7 @@ card and its comments), `comment.create`, `comment.delete`, `epic.create`,
   search them. The API is `GET /api/activity?limit=N` (admin only, newest
   first, up to 1000).
 - **Reading the raw file:**
-  `docker exec kanbanapp tail -n 50 /app/data/activity.log`
+  `docker exec homebase tail -n 50 /app/data/activity.log`
 
 ---
 
@@ -883,7 +883,7 @@ SESSION_COOKIE_SECURE   HTTPS-only session cookie       default off
 PORT                    listen port                     default 8080
 HOST                    bind address                    default 0.0.0.0
 DEBUG                   Flask debug mode                default off
-DATABASE_PATH           SQLite database file            default data/kanban.db
+DATABASE_PATH           SQLite database file            default data/homebase.db
 ACTIVITY_LOG_PATH       activity log file               default activity.log next to the database
 ACTIVITY_LOG_MAX_BYTES  cap for the log + its rotated copy  default 20971520 (20 MB)
 ```
@@ -914,7 +914,7 @@ Run from a clean system:
 8. Open http://localhost:8080 in a browser and sign in.
 ```
 
-The database file (`data/kanban.db`) is created automatically on first start, so there is no separate database initialization step. The frontend is served by the same process, so there is no separate frontend server to start.
+The database file (`data/homebase.db`) is created automatically on first start, so there is no separate database initialization step. The frontend is served by the same process, so there is no separate frontend server to start.
 
 To reset the board, stop the app and delete the database file and `data/activity.log*`, then create a new admin (step 6).
 

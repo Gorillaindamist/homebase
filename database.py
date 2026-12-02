@@ -6,6 +6,8 @@ ISO-8601 UTC strings so the schema carries over to PostgreSQL later without
 data conversion.
 """
 
+import fcntl
+import os
 import sqlite3
 from pathlib import Path
 
@@ -136,6 +138,42 @@ CREATE TABLE IF NOT EXISTS automation_findings (
 # How long a connection waits for another writer before raising
 # "database is locked". Several gunicorn workers share one database file.
 BUSY_TIMEOUT_MS = 5000
+
+
+# The database file's name before the project was renamed to Homebase.
+LEGACY_NAME = "kanban.db"
+
+
+def adopt_legacy_db(database_path: Path) -> bool:
+    """Rename an old kanban.db (and its -wal/-shm) to database_path.
+
+    Only when database_path is called homebase.db, doesn't exist yet, and a
+    kanban.db sits next to it. Returns True if it renamed the database.
+
+    Runs under an exclusive lock, because every gunicorn worker calls
+    create_app at the same moment: without it, one worker could open (and so
+    create) an empty homebase.db while another is halfway through renaming,
+    and SQLite would then discard the real write-ahead log as foreign.
+    """
+    if database_path.name != "homebase.db":
+        return False
+    legacy = database_path.with_name(LEGACY_NAME)
+    if database_path.exists() or not legacy.exists():
+        return False
+    with open(database_path.with_name(".rename.lock"), "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            if database_path.exists() or not legacy.exists():
+                return False   # another worker got here first
+            # The log files first and the database last, so a homebase.db
+            # never exists without its log.
+            for suffix in ("-wal", "-shm", ""):
+                old = legacy.with_name(LEGACY_NAME + suffix)
+                if old.exists():
+                    os.rename(old, database_path.with_name(database_path.name + suffix))
+            return True
+        finally:
+            fcntl.flock(lock, fcntl.LOCK_UN)
 
 
 def connect(database_path: Path) -> sqlite3.Connection:

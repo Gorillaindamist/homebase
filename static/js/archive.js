@@ -1,9 +1,9 @@
 /* Archive tab: search and restore archived cards; admins can export and purge
    old ones. Loaded when the tab is opened (archived cards aren't part of
    GET /api/cards). */
-window.Kanban = window.Kanban || {};
+window.Homebase = window.Homebase || {};
 
-Kanban.archive = (function () {
+Homebase.archive = (function () {
   const PAGE = 50;
   let items = [];
   let total = 0;
@@ -32,14 +32,14 @@ Kanban.archive = (function () {
     const title = el('button', 'auto-title', card.title);
     title.type = 'button';
     title.title = 'Open card';
-    title.addEventListener('click', function () { Kanban.modal.openEdit(card); });
+    title.addEventListener('click', function () { Homebase.modal.openEdit(card); });
     head.append(title);
     li.append(head);
 
     const meta = el('div', 'auto-meta');
     meta.append(el('span', '', 'Archived ' + day(card.archived_at)));
-    if (card.category) meta.append(Kanban.categoryBadge(card.category));
-    if (card.epic_id) meta.append(Kanban.epicBadge(card));
+    if (card.category) meta.append(Homebase.categoryBadge(card.category));
+    if (card.epic_id) meta.append(Homebase.epicBadge(card));
     if (card.owner_name) meta.append(el('span', '', 'Owner: ' + card.owner_name));
     meta.append(el('span', '', 'Created ' + day(card.created_at)));
     if (card.automation_source) {
@@ -53,12 +53,12 @@ Kanban.archive = (function () {
     restore.type = 'button';
     restore.addEventListener('click', async function () {
       try {
-        await Kanban.api.restoreArchived(card.id);
-        Kanban.toast('Card restored to the board.');
-        await Kanban.refresh();
+        await Homebase.api.restoreArchived(card.id);
+        Homebase.toast('Card restored to the board.');
+        await Homebase.refresh();
         await load();
       } catch (error) {
-        Kanban.toast(error.message, 'error');
+        Homebase.toast(error.message, 'error');
       }
     });
     actions.append(restore);
@@ -82,13 +82,13 @@ Kanban.archive = (function () {
   async function load(more) {
     const ticket = ++loading;
     try {
-      const page = await Kanban.api.getArchive(query, PAGE, more ? items.length : 0);
+      const page = await Homebase.api.getArchive(query, PAGE, more ? items.length : 0);
       if (ticket !== loading) return;
       items = more ? items.concat(page.items) : page.items;
       total = page.total;
       render();
     } catch (error) {
-      if (ticket === loading) Kanban.toast(error.message, 'error');
+      if (ticket === loading) Homebase.toast(error.message, 'error');
     }
   }
 
@@ -111,7 +111,7 @@ Kanban.archive = (function () {
     const list = $('purge-exports');
     list.innerHTML = '';
     try {
-      const exports = await Kanban.api.getExports();
+      const exports = await Homebase.api.getExports();
       if (!exports.length) {
         list.append(el('li', 'auto-empty', 'None yet.'));
         return;
@@ -153,7 +153,7 @@ Kanban.archive = (function () {
     $('purge-check').addEventListener('click', async function () {
       if (!before.value) { status.textContent = 'Pick a date first.'; return; }
       try {
-        const preview = await Kanban.api.purgePreview(before.value);
+        const preview = await Homebase.api.purgePreview(before.value);
         checked = preview;
         run.disabled = preview.count === 0;
         status.textContent = preview.count === 0
@@ -167,13 +167,13 @@ Kanban.archive = (function () {
 
     run.addEventListener('click', function () {
       if (!checked || !checked.count) return;
-      Kanban.confirm({
+      Homebase.confirm({
         title: 'Purge ' + checked.count + ' archived card' + (checked.count === 1 ? '' : 's') + '?',
         message: 'They are saved to a JSON and CSV export first (downloaded to you and kept on the server), ' +
           'then deleted for good with their comments. This can’t be undone in the app.',
         confirmLabel: 'Export and purge',
         onConfirm: async function () {
-          const result = await Kanban.api.purgeArchive(checked.before);
+          const result = await Homebase.api.purgeArchive(checked.before);
           run.disabled = true;
           checked = null;
           status.textContent = 'Purged ' + result.purged + ' card' + (result.purged === 1 ? '' : 's') +
@@ -197,7 +197,7 @@ Kanban.archive = (function () {
       });
       $('archive-more').addEventListener('click', function () { load(true); });
     }
-    if (Kanban.state.user && Kanban.state.user.role === 'admin') wirePurge();
+    if (Homebase.state.user && Homebase.state.user.role === 'admin') wirePurge();
   }
 
   return { wire: wire, load: load, refreshIfVisible: refreshIfVisible };

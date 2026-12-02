@@ -2,9 +2,9 @@
    New findings wait here under "Needs review" and stay off the board until
    someone accepts them; dismissed ones are suppressed from later scans.
    The tab shows a count of findings waiting for review. */
-window.Kanban = window.Kanban || {};
+window.Homebase = window.Homebase || {};
 
-Kanban.automation = (function () {
+Homebase.automation = (function () {
   const SEVERITY_ORDER = { critical: 0, high: 1, medium: 2, low: 3 };
 
   function el(tag, className, text) {
@@ -35,17 +35,17 @@ Kanban.automation = (function () {
   }
 
   function statusLabel(status) {
-    const entry = (Kanban.state.workflows || []).find(function (w) { return w.status === status; });
+    const entry = (Homebase.state.workflows || []).find(function (w) { return w.status === status; });
     return entry ? entry.label : status;
   }
 
   async function act(promise, message) {
     try {
       await promise;
-      Kanban.toast(message);
-      await Kanban.refresh();
+      Homebase.toast(message);
+      await Homebase.refresh();
     } catch (error) {
-      Kanban.toast(error.message, 'error');
+      Homebase.toast(error.message, 'error');
     }
   }
 
@@ -57,7 +57,7 @@ Kanban.automation = (function () {
     const title = el('button', 'auto-title', card.title);
     title.type = 'button';
     title.title = 'Open card';
-    title.addEventListener('click', function () { Kanban.modal.openEdit(card); });
+    title.addEventListener('click', function () { Homebase.modal.openEdit(card); });
     head.append(sev, title);
     row.append(head);
 
@@ -70,7 +70,7 @@ Kanban.automation = (function () {
     if (kind !== 'inbox') meta.append(el('span', '', statusLabel(card.status)));
     if (card.due_date) {
       const due = el('span', 'due', 'Due ' + card.due_date);
-      if (card.due_date < Kanban.todayKey() && card.status !== 'done') due.classList.add('overdue');
+      if (card.due_date < Homebase.todayKey() && card.status !== 'done') due.classList.add('overdue');
       meta.append(due);
     }
     if (card.automation_missing_since) {
@@ -85,7 +85,7 @@ Kanban.automation = (function () {
       const accept = el('button', 'btn btn-primary', 'Accept to board');
       accept.type = 'button';
       accept.addEventListener('click', function () {
-        act(Kanban.api.reviewFinding(card.id), 'Added to the board.');
+        act(Homebase.api.reviewFinding(card.id), 'Added to the board.');
       });
       actions.append(accept);
     }
@@ -94,11 +94,11 @@ Kanban.automation = (function () {
       dismiss.type = 'button';
       dismiss.title = "Won't fix or false positive: move to Done and ignore it in later scans";
       dismiss.addEventListener('click', function () {
-        Kanban.confirm({
+        Homebase.confirm({
           title: 'Dismiss this finding?',
           message: '“' + card.title + '” moves to Done, and later scans won’t reopen it. You can undo this from the Closed list.',
           confirmLabel: 'Dismiss',
-          onConfirm: function () { return act(Kanban.api.dismissFinding(card.id, true), 'Finding dismissed.'); },
+          onConfirm: function () { return act(Homebase.api.dismissFinding(card.id, true), 'Finding dismissed.'); },
         });
       });
       actions.append(dismiss);
@@ -108,13 +108,13 @@ Kanban.automation = (function () {
       undo.type = 'button';
       undo.title = 'Let later scans reopen this card again';
       undo.addEventListener('click', function () {
-        act(Kanban.api.dismissFinding(card.id, false), 'Later scans will reopen it if it comes back.');
+        act(Homebase.api.dismissFinding(card.id, false), 'Later scans will reopen it if it comes back.');
       });
       actions.append(undo);
     }
     const open = el('button', 'btn', 'Open');
     open.type = 'button';
-    open.addEventListener('click', function () { Kanban.modal.openEdit(card); });
+    open.addEventListener('click', function () { Homebase.modal.openEdit(card); });
     actions.append(open);
     row.append(actions);
     return row;

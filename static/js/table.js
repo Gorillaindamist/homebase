@@ -1,21 +1,21 @@
 /* Table view: renders every card as a row, in board order (status, then
    position). Clicking a row opens the shared edit modal. The header search
    box filters rows through the same matchesQuery() the board uses. */
-window.Kanban = window.Kanban || {};
+window.Homebase = window.Homebase || {};
 
-Kanban.table = (function () {
+Homebase.table = (function () {
   let cards = [];
   let activeQuery = '';
   let activeOwner = '';
 
   function statusLabel(status) {
-    const entry = (Kanban.state.workflows || []).find(function (w) { return w.status === status; });
+    const entry = (Homebase.state.workflows || []).find(function (w) { return w.status === status; });
     return entry ? entry.label : status;
   }
 
   function ordered() {
     const order = {};
-    (Kanban.state.workflows || []).forEach(function (w, i) { order[w.status] = i; });
+    (Homebase.state.workflows || []).forEach(function (w, i) { order[w.status] = i; });
     return (cards || []).slice().sort(function (a, b) {
       const sa = order[a.status] === undefined ? Number.MAX_SAFE_INTEGER : order[a.status];
       const sb = order[b.status] === undefined ? Number.MAX_SAFE_INTEGER : order[b.status];
@@ -25,10 +25,10 @@ Kanban.table = (function () {
   }
 
   function matches(card) {
-    if (!Kanban.filters.matches(card)) return false;
+    if (!Homebase.filters.matches(card)) return false;
     if (activeOwner && String(card.owner_id || '') !== String(activeOwner)) return false;
     if (!activeQuery) return true;
-    const mq = Kanban.board && Kanban.board.matchesQuery;
+    const mq = Homebase.board && Homebase.board.matchesQuery;
     return mq ? mq(card, activeQuery) : true;
   }
 
@@ -60,7 +60,7 @@ Kanban.table = (function () {
 
     const epicCell = document.createElement('td');
     if (card.epic_id) {
-      epicCell.appendChild(Kanban.epicBadge(card));
+      epicCell.appendChild(Homebase.epicBadge(card));
     } else {
       epicCell.className = 'cell-muted';
       epicCell.textContent = '\u2014';
@@ -68,7 +68,7 @@ Kanban.table = (function () {
 
     const categoryCell = document.createElement('td');
     if (card.category) {
-      categoryCell.appendChild(Kanban.categoryBadge(card.category));
+      categoryCell.appendChild(Homebase.categoryBadge(card.category));
     } else {
       categoryCell.className = 'cell-muted';
       categoryCell.textContent = '\u2014';
@@ -98,7 +98,7 @@ Kanban.table = (function () {
       const due = document.createElement('span');
       due.className = 'due';
       due.textContent = card.due_date;
-      if (card.due_date < Kanban.todayKey()) due.classList.add('overdue');
+      if (card.due_date < Homebase.todayKey()) due.classList.add('overdue');
       dueCell.appendChild(due);
     } else {
       dueCell.className = 'cell-muted';
@@ -116,11 +116,11 @@ Kanban.table = (function () {
 
     row.append(titleCell, statusCell, ownerCell, epicCell, categoryCell, priorityCell, startCell, dueCell, descCell);
 
-    row.addEventListener('click', function () { Kanban.modal.openEdit(card); });
+    row.addEventListener('click', function () { Homebase.modal.openEdit(card); });
     row.addEventListener('keydown', function (event) {
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
-        Kanban.modal.openEdit(card);
+        Homebase.modal.openEdit(card);
       }
     });
 
@@ -152,7 +152,7 @@ Kanban.table = (function () {
     const noResEl = document.getElementById('table-no-results');
     if (noResEl) {
       if (total > 0 && visible.length === 0) {
-        noResEl.textContent = Kanban.filters.noResultsMessage('board');
+        noResEl.textContent = Homebase.filters.noResultsMessage('board');
         noResEl.hidden = false;
       } else {
         noResEl.hidden = true;
@@ -162,7 +162,7 @@ Kanban.table = (function () {
 
   function ownerNameFor(ownerId) {
     if (!ownerId) return '';
-    const users = (Kanban.state && Kanban.state.users) || [];
+    const users = (Homebase.state && Homebase.state.users) || [];
     for (const user of users) {
       if (String(user.id) === String(ownerId)) return user.name || user.username;
     }

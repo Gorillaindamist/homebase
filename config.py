@@ -29,7 +29,7 @@ HOST = os.getenv("HOST", "0.0.0.0")
 DEBUG = _env_bool("DEBUG")
 SECRET_KEY = os.getenv("SECRET_KEY", "")
 SESSION_COOKIE_SECURE = _env_bool("SESSION_COOKIE_SECURE")
-DATABASE_PATH = Path(os.getenv("DATABASE_PATH") or BASE_DIR / "data" / "kanban.db")
+DATABASE_PATH = Path(os.getenv("DATABASE_PATH") or BASE_DIR / "data" / "homebase.db")
 # Activity log (see activity.py). Empty path -> activity.log next to the database.
 ACTIVITY_LOG_PATH = os.getenv("ACTIVITY_LOG_PATH", "")
 # Cap for activity.log plus its one rotated copy, together.

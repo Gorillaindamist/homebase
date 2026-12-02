@@ -2,8 +2,8 @@
   const form = document.getElementById('login-form');
   const error = document.getElementById('login-error');
   try {
-    const data = await Kanban.api.request('GET', '/api/auth/csrf');
-    Kanban.csrfToken = data.csrf_token;
+    const data = await Homebase.api.request('GET', '/api/auth/csrf');
+    Homebase.csrfToken = data.csrf_token;
   } catch (_error) {
     error.textContent = 'Unable to connect. Reload the page to try again.';
     form.querySelector('button').disabled = true;
@@ -14,7 +14,7 @@
     const button = form.querySelector('button');
     button.disabled = true;
     try {
-      await Kanban.api.request('POST', '/api/auth/login', {
+      await Homebase.api.request('POST', '/api/auth/login', {
         username: document.getElementById('username').value,
         password: document.getElementById('password').value,
       });

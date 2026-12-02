@@ -15,7 +15,7 @@ flask --app app:create_app create-api-key local-ai local-ai
 ```
 
 The command prints a token of the form `kb_...` **exactly once**. Store it
-where the AI can read it (e.g. `~/.config/kanban/keys.env`). Only the
+where the AI can read it (e.g. `~/.config/homebase/keys.env`). Only the
 SHA-256 hash of the token is stored in the database.
 
 Management commands:
@@ -31,7 +31,7 @@ Administrators can also do this without the CLI. In **User Mgmt**, each user
 shows their key status, and a **Create API key** / **Reset API key** button.
 A reset deletes every key that user has and creates one new key named after
 them. The old keys stop working immediately. The new key is shown once, with
-a Copy button. Put it in `~/.config/kanban/keys.env` and restart the AI that
+a Copy button. Put it in `~/.config/homebase/keys.env` and restart the AI that
 uses it. The reset is recorded in the activity log (key prefixes only).
 API: `POST /api/users/<id>/api-key` (admin only) → `201 {"token", "name", "prefix", "revoked"}`.
 
@@ -360,12 +360,12 @@ Update `keys.env` with the new key and restart the AI.
 ## Connecting an AI
 
 Each AI calls this API directly with its own account's key. Keep the keys in
-`~/.config/kanban/keys.env` (mode `600`), load them when the AI runs, and send
+`~/.config/homebase/keys.env` (mode `600`), load them when the AI runs, and send
 the AI's own key only:
 
 ```bash
-set -a; . ~/.config/kanban/keys.env; set +a
-curl -s "$KANBAN_URL/api/workflow" -H "Authorization: Bearer $KANBAN_CLAUDE_KEY"
+set -a; . ~/.config/homebase/keys.env; set +a
+curl -s "$HOMEBASE_URL/api/workflow" -H "Authorization: Bearer $HOMEBASE_CLAUDE_KEY"
 ```
 
 Don't paste a key into an AI client's config file. Each AI uses its own key,

@@ -1,6 +1,6 @@
 /* Activity log viewer (administrators only; enforced by the API). */
-window.Kanban = window.Kanban || {};
-Kanban.activity = (function () {
+window.Homebase = window.Homebase || {};
+Homebase.activity = (function () {
   const ACTIONS = {
     'card.create': 'Created card',
     'card.update': 'Edited card',
@@ -35,7 +35,7 @@ Kanban.activity = (function () {
   }
 
   function statusLabel(value) {
-    const columns = (Kanban.state && Kanban.state.workflows) || [];
+    const columns = (Homebase.state && Homebase.state.workflows) || [];
     const match = columns.find(function (c) { return c.status === value; });
     return match ? match.label : value;
   }
@@ -107,18 +107,18 @@ Kanban.activity = (function () {
       btn.disabled = true;
       try {
         if (restorable) {
-          await Kanban.api.restoreCard(entry.card_id);
-          Kanban.toast('Card restored.');
+          await Homebase.api.restoreCard(entry.card_id);
+          Homebase.toast('Card restored.');
         } else {
-          const result = await Kanban.api.revertCard(entry.card_id, entry.changes);
-          Kanban.toast(result.skipped && result.skipped.length
+          const result = await Homebase.api.revertCard(entry.card_id, entry.changes);
+          Homebase.toast(result.skipped && result.skipped.length
             ? 'Reverted. Left alone (changed again since): ' + result.skipped.join(', ') + '.'
             : 'Change reverted.');
         }
-        await Kanban.refresh();
+        await Homebase.refresh();
         onDone();
       } catch (err) {
-        Kanban.toast(err.message, 'error');
+        Homebase.toast(err.message, 'error');
         btn.disabled = false;
       }
     });
@@ -247,7 +247,7 @@ Kanban.activity = (function () {
       refresh.disabled = true;
       status.textContent = 'Loading…';
       try {
-        entries = await Kanban.api.request('GET', '/api/activity?limit=500');
+        entries = await Homebase.api.request('GET', '/api/activity?limit=500');
         fillUsers();
         render();
       } catch (err) {
