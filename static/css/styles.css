@@ -217,6 +217,58 @@ body {
   color: var(--text-muted);
 }
 
+/* Minimize/expand button, left of the column title. */
+.column-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin-right: 6px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  flex: 0 0 auto;
+}
+.column-toggle:hover { background: var(--surface); border-color: var(--border); }
+.column-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.column-toggle svg { transition: transform 0.15s ease; }
+.column-header h2 { flex: 1 1 auto; }
+
+/* Collapsed column: just its header row (chevron, title, count), at the
+   top of the board, as wide as the header needs. Its cards stay in the DOM
+   (hidden), so a card can still be dropped on it. */
+.column.column--collapsed {
+  flex: 0 0 auto;
+  min-width: 0;
+  min-height: 0;
+  align-self: flex-start;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+.column--collapsed .column-header { margin: 0; gap: 8px; }
+.column--collapsed .column-header h2 { white-space: nowrap; }
+/* Chevron points up when open, down when minimized. */
+.column-toggle svg { transform: rotate(90deg); }
+.column--collapsed .column-toggle svg { transform: rotate(-90deg); }
+.column--collapsed .card,
+.column--collapsed .empty-hint { display: none; }
+.column--collapsed .card-list { min-height: 8px; }
+/* A card dragged over the strip shows as a thin bar, not a squashed card. */
+.column--collapsed .card-list .sortable-ghost {
+  display: block;
+  height: 6px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: var(--primary);
+  opacity: 0.6;
+}
+.column--collapsed .card-list .sortable-ghost > * { display: none; }
+
 .count {
   background: var(--surface);
   border: 1px solid var(--border);
@@ -244,6 +296,12 @@ body {
   box-shadow: var(--shadow);
   cursor: grab;
   transition: box-shadow 0.15s ease;
+}
+
+/* Touch: holding a card to drag it shouldn't select its text or open the
+   iOS long-press menu. */
+@media (pointer: coarse) {
+  .card { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 }
 
 .card:hover { box-shadow: 0 4px 10px rgba(15, 23, 42, 0.12); }
@@ -671,6 +729,7 @@ textarea {
      headers, leaving the cards spilling out behind them. */
   .board { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; }
   .column { flex: 0 0 auto; max-width: none; width: 100%; min-height: 0; }  /* stacked: no full-height columns */
+  .column.column--collapsed { width: 100%; align-self: stretch; }  /* stacked: full-width header row */
   .table-wrap { padding: 16px 12px; }
   .calendar-wrap { padding: 16px 12px; }
   .calendar-card { padding: 10px; }

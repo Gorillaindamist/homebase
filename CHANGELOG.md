@@ -26,6 +26,9 @@ Newest first. Dates are when the work was done.
 | Revert | Activity Log entries for card edits get a Revert button; deleted cards get Restore. |
 | Fix | New cards were always created in To Do, whatever column was chosen. |
 | Fix | Auto-archive skipped its first runs on a machine booted less than 5 minutes ago. |
+| Fix | On touch screens, opening Categories no longer focuses the name box and pops up the keyboard. |
+| Board | On touch screens, hold a card briefly (200 ms) before dragging it, so scrolling doesn't move cards. Mouse drags are unchanged. |
+| Board | Minimize a column to just its header row with the chevron; still a drop target. Remembered per browser. |
 | Board | Columns stretch to full height, so a card can be dropped anywhere down a column. |
 | Docs | [docs/self-hosting.md](docs/self-hosting.md), a runbook for a long-running server. |
 

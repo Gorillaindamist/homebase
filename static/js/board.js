@@ -86,6 +86,53 @@ Homebase.board = (function () {
     return el;
   }
 
+  // ------------------------------------------------------------------
+  // Collapsed columns
+  //
+  // Each browser remembers which columns are minimized (by status key) in
+  // localStorage. A collapsed column keeps its cards in the DOM, only
+  // hidden, so it stays a drop target: a card dropped on the strip goes to
+  // the end of that column.
+  // ------------------------------------------------------------------
+
+  const COLLAPSED_KEY = 'homebase.collapsedColumns';
+
+  function loadCollapsed() {
+    try {
+      const value = JSON.parse(localStorage.getItem(COLLAPSED_KEY) || '[]');
+      return Array.isArray(value) ? value : [];
+    } catch (_err) {
+      return [];
+    }
+  }
+
+  function isCollapsed(status) {
+    return loadCollapsed().indexOf(status) !== -1;
+  }
+
+  function storeCollapsed(status, collapsed) {
+    const list = loadCollapsed().filter(function (s) { return s !== status; });
+    if (collapsed) list.push(status);
+    try {
+      localStorage.setItem(COLLAPSED_KEY, JSON.stringify(list));
+    } catch (_err) {
+      /* Storage unavailable (private mode): the state lasts until reload. */
+    }
+  }
+
+  function setCollapsed(columnEl, collapsed) {
+    columnEl.classList.toggle('column--collapsed', collapsed);
+    const toggle = columnEl.querySelector('.column-toggle');
+    const label = columnEl.querySelector('.column-header h2');
+    const name = label ? label.textContent : 'column';
+    if (toggle) {
+      toggle.setAttribute('aria-expanded', String(!collapsed));
+      toggle.setAttribute('aria-label', (collapsed ? 'Expand ' : 'Minimize ') + name);
+      toggle.title = collapsed ? 'Expand column' : 'Minimize column';
+    }
+    columnEl.title = collapsed ? 'Click to expand ' + name : '';
+  }
+
   function columnElement(workflowEntry, cards) {
     const columnEl = document.createElement('section');
     columnEl.className = 'column';
@@ -93,13 +140,32 @@ Homebase.board = (function () {
 
     const header = document.createElement('header');
     header.className = 'column-header';
+    const toggle = document.createElement('button');
+    toggle.type = 'button';
+    toggle.className = 'column-toggle';
+    toggle.innerHTML = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>';
     const h2 = document.createElement('h2');
     h2.textContent = workflowEntry.label;
     const count = document.createElement('span');
     count.className = 'count';
     count.textContent = String(cards.length);
-    header.append(h2, count);
+    header.append(toggle, h2, count);
     columnEl.appendChild(header);
+
+    setCollapsed(columnEl, isCollapsed(workflowEntry.status));
+    toggle.addEventListener('click', function (event) {
+      event.stopPropagation();
+      const collapsed = !columnEl.classList.contains('column--collapsed');
+      setCollapsed(columnEl, collapsed);
+      storeCollapsed(workflowEntry.status, collapsed);
+    });
+    // A collapsed column is a narrow strip: clicking anywhere on it opens it.
+    columnEl.addEventListener('click', function (event) {
+      if (!columnEl.classList.contains('column--collapsed')) return;
+      if (event.target.closest('.card')) return;
+      setCollapsed(columnEl, false);
+      storeCollapsed(workflowEntry.status, false);
+    });
 
     const list = document.createElement('div');
     list.className = 'card-list';
@@ -298,6 +364,13 @@ Homebase.board = (function () {
           chosenClass: 'sortable-chosen',
           dragClass: 'sortable-drag',
           emptyInsertThreshold: 5,
+          // Touch screens: hold a card briefly (200 ms) before it can be dragged,
+          // so a swipe to scroll the board doesn't move cards. Moving the
+          // finger more than a few pixels during the hold cancels it (that's
+          // a scroll). Mouse drags start immediately, as before.
+          delay: 200,
+          delayOnTouchOnly: true,
+          touchStartThreshold: 8,
           onEnd: onEnd,
         })
       );
