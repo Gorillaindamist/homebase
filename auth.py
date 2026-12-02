@@ -277,6 +277,9 @@ def reset_user_api_key(user_id):
         if not user:
             g.conn.rollback()
             abort(404, description='User not found.')
+        if not user['active']:
+            # It would start working by itself when the account is activated.
+            raise CardValidationError('Activate this user before creating an API key.')
         old_prefixes = [r['prefix'] for r in g.conn.execute(
             'SELECT prefix FROM api_keys WHERE user_id = ? ORDER BY id', (user_id,))]
         g.conn.execute('DELETE FROM api_keys WHERE user_id = ?', (user_id,))
@@ -362,12 +365,21 @@ def update_user(user_id):
         changed = role != user['role'] or active != bool(user['active']) or password_hash is not None
         name = data['name'] if 'name' in data else user['name']
         email = data['email'] if 'email' in data else user['email']
+        # Deactivating deletes the user's API keys. Activating does too: accounts
+        # deactivated before this rule may still have keys that would come back.
+        removed_prefixes = []
+        if 'active' in data and not (active and user['active']):
+            removed_prefixes = [r['prefix'] for r in g.conn.execute(
+                'SELECT prefix FROM api_keys WHERE user_id = ? ORDER BY id', (user_id,))]
+            g.conn.execute('DELETE FROM api_keys WHERE user_id = ?', (user_id,))
         g.conn.execute('UPDATE users SET role = ?, active = ?, password_hash = ?, name = ?, email = ?, session_version = session_version + ? WHERE id = ?',
                        (role, int(active), password_hash or user['password_hash'], name, email, int(changed), user_id))
         g.conn.commit()
     except Exception:
         g.conn.rollback()
         raise
+    if removed_prefixes:
+        activity.record('apikey.remove', target_user=user['username'], revoked_prefixes=removed_prefixes)
     return jsonify(public_user(g.conn.execute('SELECT * FROM users WHERE id = ?', (user_id,)).fetchone()))
 
 

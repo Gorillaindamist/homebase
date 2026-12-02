@@ -865,6 +865,8 @@ card and its comments), `comment.create`, `comment.delete`, `epic.create`,
 `epic.update`, `epic.delete`,
 `category.create`, `category.rename`, `category.recolor`, `category.delete`, `apikey.reset`
 (an admin replaced a user's API key from User Mgmt; key prefixes only),
+`apikey.remove` (a user's keys were deleted because the account was deactivated
+or activated; key prefixes only),
 `app.restart`, `update.request` and `update.finish` (the result, under whoever asked for it).
 
 - **Location:** next to the database (`/app/data/activity.log` in Docker, on

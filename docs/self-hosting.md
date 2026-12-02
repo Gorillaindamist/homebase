@@ -314,7 +314,7 @@ against a newer schema, but don't rely on it.
 | Restart | `docker compose restart` |
 | API keys on the server | `docker exec homebase flask --app app:create_app list-api-keys` |
 | Reset an AI's key | User Mgmt → **Reset API key**, then update `keys.env` and restart that AI |
-| Disable an account | User Mgmt → **Deactivate** (keeps its history; its keys stop working) |
+| Disable an account | User Mgmt → **Deactivate** (keeps its history; deletes its API keys for good) |
 | Lost admin password | "Reset the admin password" in [deployment.md](deployment.md) |
 
 ---
@@ -389,8 +389,9 @@ until phase 2.
 **HTTP 429 when signing in.** Too many wrong passwords: 5 for one username
 from one address, or 20 from one address, within 15 minutes. Wait it out.
 
-**An AI gets 401.** Its key was reset or the account was deactivated. Put the
-new key in `keys.env` and restart the AI.
+**An AI gets 401.** Its key was reset or the account was deactivated,
+which deletes its keys. Activate the account if needed, create or reset its key
+in User Mgmt, put the new key in `keys.env` and restart the AI.
 
 <a id="rootless-docker-and-the-login-throttle"></a>
 **Rootless Docker and the login throttle.** With rootless Docker's default

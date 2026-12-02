@@ -35,6 +35,9 @@ a Copy button. Put it in `~/.config/homebase/keys.env` and restart the AI that
 uses it. The reset is recorded in the activity log (key prefixes only).
 API: `POST /api/users/<id>/api-key` (admin signed in with a password; API keys get 403) → `201 {"token", "name", "prefix", "revoked"}`.
 
+Deactivating a user deletes all their API keys, and activating them again does
+not bring the keys back. A deactivated user can't be given a key (`400`).
+
 ## Authentication
 
 Send the key as a Bearer token on every request:

@@ -155,7 +155,19 @@ Homebase.users = (function () {
           button(user.role === 'admin' ? 'Make User' : 'Make Admin', function () {
             update(user, { role: user.role === 'admin' ? 'user' : 'admin' });
           }),
-          button(user.active ? 'Deactivate' : 'Activate', function () { update(user, { active: !user.active }); }),
+          button(user.active ? 'Deactivate' : 'Activate', function () {
+            if (!user.active || !user.api_key) {
+              update(user, { active: !user.active });
+              return;
+            }
+            Homebase.confirm({
+              title: 'Deactivate ' + user.username + '?',
+              message: 'Their API key is deleted too, and activating the account again does not bring it ' +
+                'back. Anything using it (such as an AI) will need a new key.',
+              confirmLabel: 'Deactivate',
+              onConfirm: function () { return update(user, { active: false }); },
+            });
+          }),
           button('Reset password', function () {
             if (row.nextElementSibling && row.nextElementSibling.classList.contains('reset-password')) return;
             const reset = document.createElement('form');
@@ -180,7 +192,10 @@ Homebase.users = (function () {
             reset.append(field, save);
             list.insertBefore(reset, row.nextSibling);
             field.focus();
-          }),
+          })
+        );
+        // A deactivated user can't have a key.
+        if (user.active) actions.append(
           button(user.api_key ? 'Reset API key' : 'Create API key', function () {
             const replacing = !!user.api_key;
             Homebase.confirm({
