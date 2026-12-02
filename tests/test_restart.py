@@ -3,13 +3,11 @@ import signal
 
 import pytest
 
-import activity
-import config
-import database
-import restart
-import updates
-from app import create_app
-from auth import create_api_key
+from homebase import config, database
+from homebase.app import create_app
+from homebase.features import activity
+from homebase.features.auth import create_api_key
+from homebase.system import restart, updates
 
 PASSWORD = 'password-12345'
 

@@ -17,8 +17,8 @@ import re
 import sqlite3
 from typing import Optional
 
-import database
-from cards import CardValidationError, utcnow_iso
+from homebase import database
+from homebase.features.cards import CardValidationError, utcnow_iso
 
 COMMENT_MAX_LENGTH = 2000
 # Each user keeps at most this many notifications; older ones are pruned.

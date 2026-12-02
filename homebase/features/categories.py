@@ -13,9 +13,8 @@ SQLite to PostgreSQL later means rewriting only this module and cards.py.
 import sqlite3
 from typing import Any, Optional
 
-import config
-import database
-from cards import CardValidationError, utcnow_iso
+from homebase import config, database
+from homebase.features.cards import CardValidationError, utcnow_iso
 
 
 def list_categories(conn: sqlite3.Connection) -> list[dict]:

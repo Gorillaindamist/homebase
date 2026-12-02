@@ -3,11 +3,9 @@ people review them in the Automation tab. See automation.py for the rules."""
 
 from flask import Blueprint, abort, g, jsonify, request
 
-import activity
-import automation
-import cards as card_repo
-import workflow
-from cards import CardValidationError
+from homebase.features import activity, automation, workflow
+from homebase.features import cards as card_repo
+from homebase.features.cards import CardValidationError
 
 bp = Blueprint("automation", __name__)
 

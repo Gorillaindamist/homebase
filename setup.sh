@@ -274,7 +274,8 @@ fi
 # --- The first administrator -----------------------------------------------------
 
 users=$(docker compose exec -T homebase python -c '
-import sqlite3, config
+import sqlite3
+from homebase import config
 print(sqlite3.connect(config.DATABASE_PATH).execute("SELECT COUNT(*) FROM users").fetchone()[0])' < /dev/null)
 if [ "$users" = 0 ]; then
   say
@@ -315,7 +316,8 @@ if [ -n "$https_port" ]; then
   say
   say "Your browser will warn about the certificate. Its SHA-256 fingerprint should be:"
   docker compose exec -T homebase python -c '
-import certificates, config
+from homebase import config
+from homebase.system import certificates
 print("  " + certificates.active(config.HTTPS_DIR)["fingerprint"])' < /dev/null || say "  (see docker compose logs)"
 else
   name=$(address)

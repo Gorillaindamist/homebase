@@ -14,7 +14,7 @@ import urllib.request
 from pathlib import Path
 from typing import Optional
 
-import workflow
+from homebase.features import workflow
 
 UPDATE_BRANCH = "main"
 UPDATE_TIMEOUT_SECONDS = 8

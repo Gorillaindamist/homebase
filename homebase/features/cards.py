@@ -7,12 +7,11 @@ later means rewriting only these modules.
 
 import sqlite3
 from datetime import date, datetime, timezone
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from typing import Any, Optional
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-import config
-import database
-import workflow
+from homebase import config, database
+from homebase.features import workflow
 
 
 class CardValidationError(Exception):

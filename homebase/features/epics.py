@@ -11,9 +11,9 @@ All SQL for epics lives here, mirroring cards.py and categories.py.
 import sqlite3
 from typing import Any, Optional
 
-import config
-import workflow
-from cards import (
+from homebase import config
+from homebase.features import workflow
+from homebase.features.cards import (
     CardValidationError,
     _validate_description,
     _validate_due_date,

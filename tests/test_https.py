@@ -12,11 +12,10 @@ from pathlib import Path
 
 import pytest
 
-import certificates
-import config
-import serve
-from app import create_app
 from helpers import admin_session
+from homebase import config
+from homebase.app import create_app
+from homebase.system import certificates, serve
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -104,7 +103,8 @@ def test_off_by_default(monkeypatch):
 def test_one_setting_turns_it_on_and_picks_the_port():
     def ask(value):
         return subprocess.run(
-            [sys.executable, '-c', 'import config, serve; print(config.HTTPS, config.SESSION_COOKIE_SECURE, serve.port())'],
+            [sys.executable, '-c', 'from homebase import config; from homebase.system import serve; '
+             'print(config.HTTPS, config.SESSION_COOKIE_SECURE, serve.port())'],
             cwd=ROOT, check=True, capture_output=True, text=True,
             env={**os.environ, 'HTTPS_PORT': value, 'SESSION_COOKIE_SECURE': 'false'}).stdout.split()
     assert ask('') == ['False', 'False', '8080']
@@ -358,10 +358,10 @@ def server(tmp_path, monkeypatch):
     monkeypatch.setattr(config, 'HTTPS_HOSTS', '')
     monkeypatch.setattr(config, 'HTTPS_DIR', tmp_path / 'https')
     # The real settings, with a shorter wait so the tests are quick.
-    settings = (ROOT / 'gunicorn_https.py').read_text()
+    settings = serve.GUNICORN_HTTPS.read_text()
     assert 'IDLE_SECONDS = 10\n' in settings
     (tmp_path / 'settings.py').write_text(settings.replace('IDLE_SECONDS = 10\n', 'IDLE_SECONDS = 1\n'))
-    replace = {f'0.0.0.0:{port}': f'127.0.0.1:{port}', 'gunicorn_https.py': str(tmp_path / 'settings.py')}
+    replace = {f'0.0.0.0:{port}': f'127.0.0.1:{port}', str(serve.GUNICORN_HTTPS): str(tmp_path / 'settings.py')}
     command = [replace.get(part, part) for part in serve.gunicorn_command()]
     process = subprocess.Popen(
         [sys.executable, '-m', *command], cwd=ROOT, stderr=subprocess.DEVNULL,

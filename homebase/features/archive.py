@@ -25,11 +25,11 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-import cards as card_repo
-import comments as comment_repo
-import config
-import workflow
-from cards import CardValidationError, utcnow_iso
+from homebase import config
+from homebase.features import cards as card_repo
+from homebase.features import comments as comment_repo
+from homebase.features import workflow
+from homebase.features.cards import CardValidationError, utcnow_iso
 
 AUTO_ARCHIVE_EVERY_SECONDS = 300
 LIST_MAX = 200

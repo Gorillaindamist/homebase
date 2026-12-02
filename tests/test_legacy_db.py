@@ -1,9 +1,8 @@
 """Adopting a database from before the rename (kanban.db -> homebase.db)."""
 import sqlite3
 
-import config
-import database
-from app import create_app
+from homebase import config, database
+from homebase.app import create_app
 
 
 def make_db(path, title):

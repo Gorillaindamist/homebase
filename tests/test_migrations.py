@@ -8,10 +8,8 @@ from pathlib import Path
 
 import pytest
 
-import config
-import database
-from app import create_app
-
+from homebase import config, database
+from homebase.app import create_app
 
 # Columns that databases from before epics, the archive and profiles lack.
 NEWER_COLUMNS = {
@@ -118,7 +116,8 @@ def test_half_added_column_pair_is_completed(tmp_path, monkeypatch, missing):
 def test_workers_can_set_up_a_new_database_at_the_same_moment(tmp_path):
     """Switching a new database to WAL ignores SQLite's busy timeout."""
     script = (
-        'import sys, time, pathlib, database\n'
+        'import sys, time, pathlib\n'
+        'from homebase import database\n'
         'for path in sys.argv[2:]:\n'
         '    while time.time() < float(sys.argv[1]) + 0.02 * sys.argv.index(path): pass\n'
         '    database.initialize(pathlib.Path(path))\n')

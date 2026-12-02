@@ -10,7 +10,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-BASE_DIR = Path(__file__).resolve().parent
+# The repo folder, which holds .env, data/ and update/ (/app in Docker).
+BASE_DIR = Path(__file__).resolve().parent.parent
 
 # Real environment variables always win (override=False).
 load_dotenv(BASE_DIR / ".env", override=False)

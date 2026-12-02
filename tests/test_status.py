@@ -5,12 +5,11 @@ import urllib.error
 
 import pytest
 
-import config
-import database
-import status
-from app import create_app
-from auth import create_api_key
 from helpers import admin_session
+from homebase import config, database
+from homebase.app import create_app
+from homebase.features.auth import create_api_key
+from homebase.system import status
 
 SHA = 'a' * 40
 

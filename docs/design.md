@@ -24,10 +24,10 @@ Users should be able to create cards, organize them into workflow columns, and d
 # Tech Stack
 
 ```text
-Backend     Python 3.11+, Flask (application factory in app.py)
+Backend     Python 3.11+, Flask (application factory in homebase/app.py)
 Database    SQLite via the standard library sqlite3 module, auto-initialized
 Frontend    Vanilla HTML, CSS, and JavaScript - no build step
-Drag & drop SortableJS 1.15.3, vendored at static/js/vendor/sortable.min.js
+Drag & drop SortableJS 1.15.3, vendored at homebase/static/js/vendor/sortable.min.js
 ```
 
 The application is self-contained: no external services, and no build tools. The only required setting is `SECRET_KEY`.
@@ -856,7 +856,7 @@ deleted comment's text is kept there).
 ## Activity log
 
 Every successful change to a card or category is appended to `activity.log`
-(`activity.py`). Each line is one JSON object recording who made the change,
+(`homebase/features/activity.py`). Each line is one JSON object recording who made the change,
 how they connected (`browser`, or `api-key:<key name>` for AIs and scripts),
 the action, and the old and new value of each changed field. A card delete
 also saves the whole card, so it can be recreated. Reads, failed requests and
@@ -903,7 +903,7 @@ or activated; key prefixes only),
 
 ## Server status
 
-Admins open **Server Status** from the profile menu (`status.py`).
+Admins open **Server Status** from the profile menu (`homebase/system/status.py`).
 
 - **Created, all time** comes from SQLite's AUTOINCREMENT counter, so it
   includes cards deleted for good. Created = on the board + archived + trash +
@@ -915,14 +915,14 @@ Admins open **Server Status** from the profile menu (`status.py`).
   installed commit id and gets back how many commits `main` has that this
   install doesn't. The check itself changes nothing. `UPDATE_REPO` sets the repo; empty
   turns the check off.
-- **Update now** (`updates.py`, off by default) appears when a check finds newer
+- **Update now** (`homebase/system/updates.py`, off by default) appears when a check finds newer
   commits and the host helper is set up. The app creates an empty request file
   in a shared folder; a systemd unit on the host runs `update.sh` and reports in
   `status.json`, which the container can only read. The app never gets the
   Docker socket. API keys are refused, even an admin's.
 - **Update outcomes** are logged the first time an admin opens Server Status
   afterwards, because the app restarts during an update.
-- **Restart app** (`restart.py`) appears only in the Docker setup. The app asks
+- **Restart app** (`homebase/system/restart.py`) appears only in the Docker setup. The app asks
   gunicorn to stop, and Docker's restart policy starts the container again. It
   doesn't reboot the machine, rebuild the image or re-read `.env` (that takes
   `docker compose up -d`). Refused for API keys and while an update is running.
@@ -934,7 +934,7 @@ Admins open **Server Status** from the profile menu (`status.py`).
 Off by default; `HTTPS_PORT=9443` turns it on (setup:
 [deployment.md](deployment.md#turn-on-https-optional)).
 
-- `serve.py` is the container's command and health check. With HTTPS it asks
+- `homebase/system/serve.py` is the container's command and health check. With HTTPS it asks
   `certificates.py` for a certificate, then becomes gunicorn. A bad setting stops
   the start with a message; it never falls back to HTTP.
 - One setting turns it on and picks the port, so `docker-compose.yml` publishes

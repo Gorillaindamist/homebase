@@ -4,13 +4,12 @@ import logging
 
 from flask import Blueprint, abort, g, jsonify, request
 
-import activity
-import cards as card_repo
-import comments as comment_repo
-import workflow
-from cards import CardValidationError
-from auth import admin_required
-from routes.archive import run_auto_archive
+from homebase.features import activity, workflow
+from homebase.features import cards as card_repo
+from homebase.features import comments as comment_repo
+from homebase.features.auth import admin_required
+from homebase.features.cards import CardValidationError
+from homebase.routes.archive import run_auto_archive
 
 logger = logging.getLogger("homebase")
 

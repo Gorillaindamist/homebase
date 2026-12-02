@@ -5,10 +5,9 @@ from pathlib import Path
 
 from flask import Blueprint, abort, current_app, g, jsonify, request, send_from_directory
 
-import activity
-import archive
-from auth import admin_required
-from cards import CardValidationError
+from homebase.features import activity, archive
+from homebase.features.auth import admin_required
+from homebase.features.cards import CardValidationError
 
 logger = logging.getLogger("homebase")
 

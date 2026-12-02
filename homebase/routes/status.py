@@ -4,14 +4,11 @@ from urllib.parse import urlsplit
 
 from flask import Blueprint, Response, abort, current_app, g, jsonify, request
 
-import activity
-import certificates
-import config
-import restart
-import status
-import updates
-from auth import admin_required
-from cards import CardValidationError
+from homebase import config
+from homebase.features import activity
+from homebase.features.auth import admin_required
+from homebase.features.cards import CardValidationError
+from homebase.system import certificates, restart, status, updates
 
 bp = Blueprint("status", __name__)
 

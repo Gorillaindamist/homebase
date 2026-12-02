@@ -9,8 +9,8 @@ import os
 import signal
 from pathlib import Path
 
-import activity
-import updates
+from homebase.features import activity
+from homebase.system import updates
 
 
 class RestartRefused(Exception):

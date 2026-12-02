@@ -4,11 +4,10 @@ import sqlite3
 
 import pytest
 
-import config
-import database
-from app import create_app
-from auth import create_api_key
 from helpers import admin_session, bearer
+from homebase import config, database
+from homebase.app import create_app
+from homebase.features.auth import create_api_key
 
 
 @pytest.fixture

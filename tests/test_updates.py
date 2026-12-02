@@ -6,12 +6,11 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-import activity
-import config
-import database
-import updates
-from app import create_app
-from auth import create_api_key
+from homebase import config, database
+from homebase.app import create_app
+from homebase.features import activity
+from homebase.features.auth import create_api_key
+from homebase.system import updates
 
 PASSWORD = 'password-12345'
 

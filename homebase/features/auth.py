@@ -11,9 +11,9 @@ import click
 from flask import Blueprint, abort, g, jsonify, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-import activity
-import database
-from cards import CardValidationError, utcnow_iso
+from homebase import database
+from homebase.features import activity
+from homebase.features.cards import CardValidationError, utcnow_iso
 
 bp = Blueprint('auth', __name__)
 
