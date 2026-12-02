@@ -33,14 +33,14 @@ The browser always gets fresh CSS and JS (`Cache-Control: no-store`).
 
 | Path | What |
 |---|---|
-| `app.py` | Application factory, CLI commands (`create-admin`, API keys) |
-| `auth.py`, `cards.py`, `categories.py`, `epics.py`, `comments.py`, `archive.py`, `automation.py`, `activity.py`, `status.py`, `updates.py` | Logic for each feature |
+| `app.py` | Application factory |
+| `auth.py`, `cards.py`, `categories.py`, `epics.py`, `comments.py`, `archive.py`, `automation.py`, `activity.py`, `status.py`, `updates.py` | Logic for each feature (`auth.py` also has the CLI commands: `create-admin`, API keys) |
 | `routes/` | HTTP endpoints (Flask blueprints) |
 | `database.py` | SQLite schema and automatic migrations |
 | `config.py` | Settings from environment variables and `.env` |
 | `static/`, `templates/` | Frontend: plain HTML, CSS and JavaScript |
 | `tests/` | pytest suite |
-| `docker/`, `docker-compose.yml` | Container image and compose setup |
+| `docker/`, `docker-compose.yml`, `docker-compose.updates.yml` | Container image and compose setup |
 | `backup.sh`, `deploy-verify.sh`, `update.sh`, `install-updater.sh` | Operations scripts |
 | `scanners/` | Optional example: send scan findings to the Automation tab |
 

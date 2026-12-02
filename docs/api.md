@@ -14,7 +14,7 @@ flask --app app:create_app create-api-key local-ai local-ai
 # Give each AI its own regular-user account; don't hand AIs an admin key.
 ```
 
-The command prints a token of the form `kb_...` **exactly once**. Store it
+The command prints a token of the form `hb_...` **exactly once**. Store it
 where the AI can read it (e.g. `~/.config/homebase/keys.env`). Only the
 SHA-256 hash of the token is stored in the database.
 
@@ -40,7 +40,7 @@ API: `POST /api/users/<id>/api-key` (admin only) → `201 {"token", "name", "pre
 Send the key as a Bearer token on every request:
 
 ```
-Authorization: Bearer kb_your-key-here
+Authorization: Bearer hb_your-key-here
 ```
 
 * No session cookie, no `X-CSRF-Token` — API-key requests are exempt from CSRF.
@@ -86,7 +86,7 @@ rather than hard-coding them.
 
 ```bash
 curl -X POST http://localhost:8080/api/cards \
-  -H "Authorization: Bearer kb_..." -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer hb_..." -H 'Content-Type: application/json' \
   -d '{"title": "Ship the report", "description": "Q3 numbers for the client",
        "priority": "high", "category": "Work", "due_date": "2026-11-15"}'
 ```
@@ -108,8 +108,8 @@ curl -X POST http://localhost:8080/api/cards \
 ### Read
 
 ```bash
-curl http://localhost:8080/api/cards -H "Authorization: Bearer kb_..."
-curl http://localhost:8080/api/cards/7 -H "Authorization: Bearer kb_..."
+curl http://localhost:8080/api/cards -H "Authorization: Bearer hb_..."
+curl http://localhost:8080/api/cards/7 -H "Authorization: Bearer hb_..."
 ```
 
 `200` + list of cards / one card.
@@ -122,7 +122,7 @@ from the existing card if omitted). If `status` changes, the card is
 
 ```bash
 curl -X PUT http://localhost:8080/api/cards/7 \
-  -H "Authorization: Bearer kb_..." -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer hb_..." -H 'Content-Type: application/json' \
   -d '{"status": "done"}'
 ```
 
@@ -139,7 +139,7 @@ it. An `owner` value that is not an existing user id is rejected with `400`.
 
 ```bash
 curl -X PATCH http://localhost:8080/api/cards/7 \
-  -H "Authorization: Bearer kb_..." -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer hb_..." -H 'Content-Type: application/json' \
   -d '{"status": "in_progress", "position": 2}'
 ```
 
@@ -156,7 +156,7 @@ card goes to the trash, where an admin can restore it, so use this to clean
 up your own mistakes (a duplicate you just made, a card in the wrong place).
 
 ```bash
-curl -X DELETE http://localhost:8080/api/cards/7 -H "Authorization: Bearer kb_..."
+curl -X DELETE http://localhost:8080/api/cards/7 -H "Authorization: Bearer hb_..."
 ```
 
 `204` no body.
@@ -218,12 +218,12 @@ deleting needs an admin.
 ```bash
 # Create an epic (owner defaults to you; color is picked if omitted)
 curl -X POST http://localhost:8080/api/epics \
-  -H "Authorization: Bearer kb_..." -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer hb_..." -H 'Content-Type: application/json' \
   -d '{"title": "Garage remodel", "description": "Shelving, lights, workbench", "due_date": "2026-12-20"}'
 
 # Put an existing card in it (or create a card with "epic" set)
 curl -X PUT http://localhost:8080/api/cards/7 \
-  -H "Authorization: Bearer kb_..." -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer hb_..." -H 'Content-Type: application/json' \
   -d '{"epic": 3}'
 ```
 
@@ -241,7 +241,7 @@ curl -X PUT http://localhost:8080/api/cards/7 \
 
 ```bash
 curl -X POST http://localhost:8080/api/cards/7/comments \
-  -H "Authorization: Bearer kb_..." -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer hb_..." -H 'Content-Type: application/json' \
   -d '{"body": "Done the first half. @alice can you check the totals?"}'
 ```
 
@@ -279,7 +279,7 @@ runs.
 
 ```bash
 curl -X POST http://localhost:8080/api/automation/report \
-  -H "Authorization: Bearer kb_..." -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer hb_..." -H 'Content-Type: application/json' \
   -d '{"source": "ansible", "owner": "admin", "findings": [
         {"fingerprint": "pve2:disk_usage:/var", "title": "[pve2] /var is 94% full",
          "severity": "critical", "description": "..."}]}'
@@ -375,6 +375,6 @@ cards they created (403 otherwise).
 ## Activity log
 
 Every successful card or category change is recorded with the account and
-key that made it, and the old and new values (see "Activity log" in the
-readme). Admins read it in the UI or through `GET /api/activity`; AI keys get
+key that made it, and the old and new values (see "Activity log" in
+[design.md](design.md)). Admins read it in the UI or through `GET /api/activity`; AI keys get
 403 there.

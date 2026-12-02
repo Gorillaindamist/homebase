@@ -17,7 +17,7 @@ There are three layers:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt   # once
-.venv/bin/python -m pytest -q                          # everything (172 tests, ~21 s)
+.venv/bin/python -m pytest -q                          # everything (173 tests, ~21 s)
 .venv/bin/python -m pytest -q tests/test_activity.py   # one file
 .venv/bin/python -m pytest -q -k reset                 # tests whose name matches
 ```
@@ -44,7 +44,7 @@ wrong, and say which it was.
 | `test_report_script.py` | 3 | `scanners/report_findings.py`: JSON out of a chatty AI answer, fingerprints, severity aliases and threshold, duplicates and warnings, the sample file |
 | `test_start_date.py` | 6 | An empty start date filled with today on drag, edit or create into In Progress; set dates kept; other moves, reorders and a cleared date left alone; the configured time zone and its UTC fallback |
 | `test_status.py` | 9 | Admin-only, card counts through archive, trash and purge, where the installed commit is read from, the update check with a stubbed GitHub (current, behind, unpublished, errors, turned off) |
-| `test_updates.py` | 9 | Update now: signed-in admins only (API keys and missing CSRF refused), off or no helper, one request at a time, running and stalled updates, a silent helper, an old result never mistaken for a new one, outcome logged once under the requester |
+| `test_updates.py` | 10 | Update now: signed-in admins only (API keys and missing CSRF refused), off or no helper, one request at a time, running and stalled updates, a silent helper, an old result never mistaken for a new one, outcome logged once under the requester |
 | `test_update_script.py` | 13 | `update.sh` against throwaway git repos and a fake `docker`: a normal update, up to date, finishing a cut-off update, refusals (branch, uncommitted changes, local commits), unreachable remote, failed backup and build, rollback, failed rollback, one at a time |
 | `test_trash_and_revert.py` | 8 | Creator-only delete, trashed cards vanishing from every view and count, restore with comments, delete forever and empty trash (logged first), Revert including skipped fields, status, owner and epic |
 
@@ -63,7 +63,7 @@ Follow these patterns in new tests:
   log rotation or the backwards file reader.
 - **Cover both ways of signing in** when a feature is reachable from both:
   a browser session (log in, then send `X-CSRF-Token`) and an API key
-  (`Authorization: Bearer kb_...`, no CSRF).
+  (`Authorization: Bearer hb_...`, no CSRF).
 - **Test the permission boundary, not just the happy path.** For each admin
   feature, check that a regular user (or user key) gets 403, and that the
   refused request changed nothing.
@@ -100,8 +100,8 @@ Follow these patterns in new tests:
 
 ## 2. Deployment checks
 
-Deploy with the rsync + `docker compose build` + `docker compose up -d` steps
-in [deployment.md](deployment.md) → "Update / redeploy". That keeps the data volume, so
+Deploy with `./update.sh` (a git clone on `main`) or the rsync steps, both in
+[deployment.md](deployment.md). Either way keeps the data volume, so
 accounts, API keys and the activity log survive. Then run these checks:
 
 ```bash
@@ -117,6 +117,7 @@ done
 
 # 3. Admin-only endpoints still refuse AI keys (expect 403)
 curl -s -o /dev/null -w '%{http_code}\n' "$HOMEBASE_URL/api/activity" -H "Authorization: Bearer $HOMEBASE_CLAUDE_KEY"
+curl -s -o /dev/null -w '%{http_code}\n' -X POST "$HOMEBASE_URL/api/status/update" -H "Authorization: Bearer $HOMEBASE_CLAUDE_KEY"
 
 # 4. Keys present (on the server)
 docker exec homebase flask --app app:create_app list-api-keys
@@ -139,7 +140,7 @@ writes.
   do create one, delete it with the same key afterwards (an AI can delete
   cards it created). It goes to the trash, where an admin can empty it.
 - Never print a full API key. Compare keys inside the shell, or show only
-  the prefix (`kb_tVbJ2ir…`).
+  the prefix (`hb_AbCdEfG…`).
 - Take a backup (`./backup.sh` on the server) before a deploy that changes the
   database schema.
 
@@ -151,7 +152,7 @@ Automated tests don't cover the frontend JavaScript or the layout. After a UI
 change, check on a test deployment:
 
 - [ ] The feature works as an **admin**, and admin-only items (Categories,
-      User Mgmt, Activity Log) are hidden for a **regular user**.
+      User Mgmt, Activity Log, Server Status) are hidden for a **regular user**.
 - [ ] **Light and dark mode** both look right (the toggle is in the header).
 - [ ] A **narrow window** or phone: nothing is cut off, and buttons wrap.
 - [ ] **Keyboard:** dialogs close with Escape, and focus returns to where it

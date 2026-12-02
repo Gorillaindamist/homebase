@@ -162,3 +162,13 @@ def test_a_run_started_by_hand_has_no_user(app):
     host_says(state='succeeded', started_at=ago(5), finished_at=ago(1))
     client.get('/api/status')
     assert [e['user'] for e in log(app, 'update.finish')] == [None]
+
+
+def test_outcome_logged_once_even_if_the_next_request_is_refused(app):
+    """A refusal must not lose the note that the outcome was logged."""
+    client, headers = sign_in(app)
+    host_says(state='succeeded', started_at=ago(5), finished_at=ago(1))
+    requested().touch()        # e.g. made by hand, so the new request is refused
+    for _ in range(2):
+        assert client.post('/api/status/update', headers=headers).status_code == 409
+    assert len(log(app, 'update.finish')) == 1

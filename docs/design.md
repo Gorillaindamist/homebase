@@ -547,6 +547,17 @@ POST   /api/trash/<id>/restore  take a card out of the trash             admin
 DELETE /api/trash/<id>        delete a trashed card for good              admin
 DELETE /api/trash             empty the trash                             admin
 
+GET    /api/archive           archived cards, newest first (?q=&limit=&offset=)
+POST   /api/cards/<id>/archive    archive a card in Done
+POST   /api/archive/<id>/restore  back to the end of its column
+GET    /api/archive/purge-preview what a purge would delete (?before=YYYY-MM-DD)  admin
+POST   /api/archive/purge     export, then delete, cards archived before a date   admin
+GET    /api/archive/exports   purge exports; /<name> downloads one                admin
+
+POST   /api/automation/report scan findings (see api.md)
+POST   /api/automation/cards/<id>/review   accept a finding onto the board
+POST   /api/automation/cards/<id>/dismiss  dismiss a finding, or undo it
+
 GET    /api/epics             all epics with progress (card_count, done_count)
 POST   /api/epics             create an epic ("title"; optional description, color, owner, status, start_date, due_date)
 GET    /api/epics/<id>        one epic
@@ -924,6 +935,9 @@ DEBUG                   Flask debug mode                default off
 DATABASE_PATH           SQLite database file            default data/homebase.db
 ACTIVITY_LOG_PATH       activity log file               default activity.log next to the database
 ACTIVITY_LOG_MAX_BYTES  cap for the log + its rotated copy  default 20971520 (20 MB)
+TIMEZONE                time zone for "today"           default UTC
+ARCHIVE_AFTER_DAYS      auto-archive Done cards         default 30; 0 = never
+UPDATE_REPO             repo for Check for updates      default Gorillaindamist/homebase; empty = off
 UI_UPDATES              "Update now" in Server Status   default off
 UPDATE_DIR              folder shared with the host helper  default update/
 ```

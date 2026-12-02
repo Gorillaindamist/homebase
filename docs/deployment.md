@@ -5,7 +5,8 @@
 
 Step-by-step instructions for deploying Homebase to a server as a Docker
 container, by copying the source over with rsync. Use the same process for a
-test copy and for your main board.
+test copy and for your main board. With a git clone as the deploy folder (step 1),
+`update.sh` can do later updates for you.
 
 The application is a single Flask process (served by gunicorn) with a SQLite
 database. There is no separate frontend, build step, or external service. All
@@ -76,7 +77,13 @@ DEPLOY_DIR=/opt/homebase        # example; or /srv/homebase, ~/homebase, ...
 
 ## 1. Copy the source to the server
 
-From the machine that has the repository:
+**With git** (needed for `update.sh` and **Update now**), on the server:
+
+```bash
+git clone https://github.com/Gorillaindamist/homebase.git "$DEPLOY_DIR"
+```
+
+**Or with rsync**, from the machine that has the repository:
 
 ```bash
 rsync -avz -e ssh \
@@ -86,7 +93,7 @@ rsync -avz -e ssh \
   --exclude='.pytest_cache' \
   --exclude='data/' \
   --exclude='*.pyc' \
-  --exclude='.env' \
+  --exclude='.env' --exclude='backups/' --exclude='update/' --exclude='homelab/' \
   ./ deploy@SERVER:$DEPLOY_DIR/        # run from the repo root
 git describe --always --dirty --abbrev=40 --exclude='*' | ssh deploy@SERVER "cat > $DEPLOY_DIR/COMMIT"   # for Server Status
 ```
@@ -208,9 +215,7 @@ http://SERVER_IP:8080
 ```
 
 Sign in with the admin credentials from step 4, then confirm the board loads
-and that creating a card survives a page refresh. The board is intentionally
-left empty — the verification in the test deployment created and then deleted a
-card to prove the full create/move/delete cycle.
+and that creating a card survives a page refresh.
 
 ---
 
@@ -238,7 +243,7 @@ all data) is untouched.
 ```bash
 # from the source machine:
 rsync -avz -e ssh --exclude='.venv' --exclude='.git' --exclude='__pycache__' \
-  --exclude='.pytest_cache' --exclude='data/' --exclude='*.pyc' --exclude='.env' \
+  --exclude='.pytest_cache' --exclude='data/' --exclude='*.pyc' --exclude='.env' --exclude='backups/' --exclude='update/' --exclude='homelab/' \
   ./ deploy@SERVER:$DEPLOY_DIR/        # from the repo root
 git describe --always --dirty --abbrev=40 --exclude='*' | ssh deploy@SERVER "cat > $DEPLOY_DIR/COMMIT"   # for Server Status
 
@@ -344,7 +349,7 @@ saves it as `backups/homebase-auto-<TS>.db`, and keeps the newest 14
 cards deleted from the Archive tab) are in `archive-exports/` on the same
 volume; copy them off the server too if you want to keep them long term:
 `docker cp homebase:/app/data/archive-exports backups/`.
- The activity log is on the same volume
+The activity log is on the same volume
 and survives redeploys, but isn't in these backups. To keep a copy:
 `docker cp homebase:/app/data/activity.log backups/activity-$(date +%Y%m%d).log`.
 
@@ -503,7 +508,7 @@ network, work through this:
 The user isn't allowed to talk to Docker. Either add them to the `docker`
 group (`sudo usermod -aG docker <user>`, then re-login) or use rootless
 Docker (start `dockerd-rootless` so the socket lives in the user's runtime
-dir). The test deployment uses rootless Docker for the `ai-runner` user.
+dir).
 
 **App refuses to start: `Set SECRET_KEY to a random secret...`**
 `.env` is missing, unreadable by the container, or `SECRET_KEY` is still the
@@ -542,7 +547,8 @@ docker compose up -d                                    # step 5
 
 # --- everyday -----------------------------------------------------------
 docker compose logs -f
-docker compose build && docker compose up -d            # deploy an update
+./update.sh                                             # update a git clone on main
+docker compose build && docker compose up -d            # deploy copied source
 ./backup.sh                                             # backup (WAL-safe)
 ./deploy-verify.sh                                      # smoke test (prompts for password)
 docker compose down && docker compose up -d             # clean restart
