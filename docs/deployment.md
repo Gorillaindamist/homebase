@@ -301,7 +301,7 @@ docker compose up -d --build
 
 `./setup.sh` does all of this if you answer yes to **Update now**. By hand:
 
-`./install-updater.sh` (without `sudo`) installs a systemd user unit that runs `update.sh` when
+`scripts/install-updater.sh` (without `sudo`) installs a systemd user unit that runs `update.sh` when
 `update/request/requested` appears. Run it as the user that runs Docker for
 Homebase. Then add this to `.env` and run `docker compose up -d`:
 
@@ -320,7 +320,7 @@ COMPOSE_FILE=docker-compose.yml:docker-compose.updates.yml
   `systemctl --user restart homebase-update.path`.
 - Don't use `sudo` for `git`, `docker compose` or the scripts in this folder: files
   that end up owned by root break updates. To fix it: `sudo chown -R "$USER": .`
-- `./install-updater.sh --remove` takes it away.
+- `scripts/install-updater.sh --remove` takes it away.
 
 ### Turn on Update now (optional)
 
@@ -471,13 +471,13 @@ cd "$DEPLOY_DIR"
 ls -l backups/
 ```
 
-**Every night:** answer yes in `./setup.sh`, or run `./install-backups.sh` (without
+**Every night:** answer yes in `./setup.sh`, or run `scripts/install-backups.sh` (without
 `sudo`). A systemd timer runs `backup.sh` at 03:15, or when the machine is back on.
 
 ```bash
 systemctl --user list-timers homebase-backup.timer     # when it runs next
 journalctl --user -u homebase-backup                   # how it went
-./install-backups.sh --remove                          # turn it off; backups stay
+scripts/install-backups.sh --remove                          # turn it off; backups stay
 ```
 
 Nothing notifies you if a backup fails, so check the folder now and then.
@@ -728,7 +728,7 @@ docker compose logs -f
 ./update.sh                                             # update a git clone on main
 docker compose build && docker compose up -d            # deploy copied source
 ./backup.sh                                             # backup (WAL-safe)
-./deploy-verify.sh                                      # smoke test (prompts for password)
+scripts/deploy-verify.sh                                      # smoke test (prompts for password)
 docker compose down && docker compose up -d             # clean restart
 ./uninstall.sh                                          # remove Homebase (asks about your data)
 ```

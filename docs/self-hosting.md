@@ -246,7 +246,7 @@ curl -s -o /dev/null -w 'activity as claude: %{http_code}\n' "$HOMEBASE_URL/api/
 
 Then:
 
-- `./deploy-verify.sh http://SERVER_IP:8080` from a checkout of the repo (it
+- `scripts/deploy-verify.sh http://SERVER_IP:8080` from a checkout of the repo (it
   prompts for the admin password, then creates, moves and deletes one card).
 - In the browser: the board loads, a new card survives a refresh, and the
   change appears under profile menu → **Activity Log**.

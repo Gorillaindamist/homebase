@@ -17,7 +17,7 @@ from homebase import config
 from homebase.app import create_app
 from homebase.system import certificates, serve
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def text_of(cert):

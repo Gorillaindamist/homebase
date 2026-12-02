@@ -1,5 +1,5 @@
 # Optional: the folders shared with the host update helper. Run
-# ./install-updater.sh first, then add this to .env:
+# scripts/install-updater.sh first, then add this to .env:
 #   COMPOSE_FILE=docker-compose.yml:docker-compose.updates.yml
 services:
   homebase:

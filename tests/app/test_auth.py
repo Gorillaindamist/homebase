@@ -6,16 +6,6 @@ from homebase import config, database
 from homebase.app import create_app
 
 
-@pytest.fixture
-def app(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, 'SECRET_KEY', 'test-secret-' * 5)
-    app = create_app(tmp_path / 'test.db')
-    app.config['TESTING'] = True
-    result = app.test_cli_runner().invoke(args=['create-admin', 'admin'], input='password-12345\npassword-12345\n')
-    assert result.exit_code == 0, result.output
-    return app
-
-
 def login(client, username='admin', password='password-12345'):
     token = client.get('/api/auth/csrf').json['csrf_token']
     response = client.post('/api/auth/login', json={'username': username, 'password': password}, headers={'X-CSRF-Token': token})

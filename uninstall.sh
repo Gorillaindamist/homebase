@@ -13,7 +13,7 @@ cd "$(dirname "$(readlink -f "$0")")"
 DIR=$PWD
 export CONTAINER=${CONTAINER:-homebase}     # backup.sh uses it too
 UNITS=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
-. ./host-checks.sh
+. scripts/host-checks.sh
 
 say() { printf '%s\n' "$*"; }
 die() { printf '\n%s\n' "$*" >&2; exit 1; }
@@ -98,8 +98,8 @@ fi
 
 for name in ${services[@]+"${services[@]}"}; do
   case $name in
-    update) ./install-updater.sh --remove >/dev/null ;;
-    backup) ./install-backups.sh --remove >/dev/null ;;
+    update) scripts/install-updater.sh --remove >/dev/null ;;
+    backup) scripts/install-backups.sh --remove >/dev/null ;;
   esac
 done
 

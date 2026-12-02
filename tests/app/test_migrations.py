@@ -124,7 +124,7 @@ def test_workers_can_set_up_a_new_database_at_the_same_moment(tmp_path):
     paths = [str(tmp_path / f'{n}.db') for n in range(40)]
     start = str(time.time() + 2)
     workers = [subprocess.Popen([sys.executable, '-c', script, start, *paths], text=True,
-                                cwd=Path(__file__).resolve().parent.parent, stderr=subprocess.PIPE)
+                                cwd=Path(__file__).resolve().parents[2], stderr=subprocess.PIPE)
                for _ in range(2)]
     for worker in workers:
         _, errors = worker.communicate(timeout=60)

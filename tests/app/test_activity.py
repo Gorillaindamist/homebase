@@ -2,33 +2,9 @@
 import json
 import multiprocessing
 
-import pytest
-
-from helpers import admin_session, bearer
-from homebase import config, database
-from homebase.app import create_app
+from helpers import admin_session, bearer, key_for
+from homebase import config
 from homebase.features import activity
-from homebase.features.auth import create_api_key
-
-
-@pytest.fixture
-def app(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, 'SECRET_KEY', 'test-secret-' * 5)
-    app = create_app(tmp_path / 'test.db')
-    app.config['TESTING'] = True
-    result = app.test_cli_runner().invoke(args=['create-admin', 'admin'], input='password-12345\npassword-12345\n')
-    assert result.exit_code == 0, result.output
-    return app
-
-
-def make_key(app, username, name):
-    conn = database.connect(app.config['DATABASE_PATH'])
-    try:
-        user = conn.execute('SELECT * FROM users WHERE username = ?', (username,)).fetchone()
-        token, _ = create_api_key(conn, user['id'], name)
-    finally:
-        conn.close()
-    return token
 
 
 def make_ai(app, admin_token, username):
@@ -36,7 +12,7 @@ def make_ai(app, admin_token, username):
         '/api/users', headers=bearer(admin_token),
         json={'username': username, 'password': 'a-secure-password', 'role': 'user'})
     assert response.status_code == 201, response.json
-    return make_key(app, username, username)
+    return key_for(app, username, username)
 
 
 def entries(app):

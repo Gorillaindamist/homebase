@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 
 # Logs each call. Behavior comes from files in $FAKE.
 FAKE_DOCKER = r'''#!/usr/bin/env bash
@@ -28,8 +28,8 @@ esac
 class Machine:
     def __init__(self, tmp_path):
         self.folder, self.fake = tmp_path / 'My Board', tmp_path / 'fake'
-        for path in (self.folder, self.fake):
-            path.mkdir()
+        for path in (self.folder / 'scripts', self.fake):
+            path.mkdir(parents=True)
         for name in ('setup.sh', '.env.example', 'docker-compose.yml'):
             shutil.copy2(ROOT / name, self.folder)
         self.command('docker', FAKE_DOCKER)
@@ -37,8 +37,8 @@ class Machine:
             answer = {'loginctl': 'echo yes', 'uname': 'echo server',
                       'ip': 'echo "1.1.1.1 via 10.0.0.1 dev eth0 src 10.0.0.5 uid 1000"'}.get(name, '')
             self.command(name, f'#!/bin/sh\necho "{name} $*" >> "$FAKE/calls"\n{answer}\n')
-        self.script('install-updater.sh', 'echo installer >> "$FAKE/calls"')
-        self.script('install-backups.sh', 'echo "install-backups $*" >> "$FAKE/calls"')
+        self.script('scripts/install-updater.sh', 'echo installer >> "$FAKE/calls"')
+        self.script('scripts/install-backups.sh', 'echo "install-backups $*" >> "$FAKE/calls"')
         self.script('backup.sh', 'echo backup >> "$FAKE/calls"')
         (self.fake / 'volumes').write_text('')
         (self.fake / 'users').write_text('0\n')
@@ -188,7 +188,7 @@ def test_sudo_is_refused(machine):
 
 
 def test_a_failed_update_helper_leaves_a_working_board(machine):
-    machine.script('install-updater.sh', 'echo "no docker for the helper" >&2; exit 1')
+    machine.script('scripts/install-updater.sh', 'echo "no docker for the helper" >&2; exit 1')
     output = machine.run('', '', 'y', '', '', '', 'a-long-password')
     assert 'no docker for the helper' in output and 'left off' in output
     assert not {'UI_UPDATES', 'COMPOSE_FILE'} & set(machine.env())
@@ -230,15 +230,16 @@ def test_a_failing_first_backup_is_reported(machine):
     assert 'first nightly backup FAILED' in machine.run('', '', '', '', '', '', 'a-long-password')
 
 
-@pytest.mark.parametrize('script', ['install-updater.sh', 'install-backups.sh', 'uninstall.sh'])
+@pytest.mark.parametrize('script', ['scripts/install-updater.sh', 'scripts/install-backups.sh', 'uninstall.sh'])
 def test_the_other_scripts_refuse_sudo_before_touching_anything(tmp_path, script):
-    for name in (script, 'host-checks.sh'):
-        shutil.copy2(ROOT / name, tmp_path)
+    (tmp_path / 'scripts').mkdir()
+    for name in (script, 'scripts/host-checks.sh'):
+        shutil.copy2(ROOT / name, tmp_path / name)
     (tmp_path / 'id').write_text('#!/bin/sh\necho 0\n')
     (tmp_path / 'id').chmod(0o755)
-    before = sorted(tmp_path.iterdir())
+    before = sorted(tmp_path.rglob('*'))
     result = subprocess.run(['bash', str(tmp_path / script)], capture_output=True, text=True,
                             env={**os.environ, 'PATH': f'{tmp_path}:{os.environ["PATH"]}', 'SUDO_USER': 'spencer',
                                  'HOME': str(tmp_path / 'home')})
     assert result.returncode == 1 and 'without sudo' in result.stderr
-    assert sorted(tmp_path.iterdir()) == before
+    assert sorted(tmp_path.rglob('*')) == before

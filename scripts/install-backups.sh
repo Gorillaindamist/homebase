@@ -2,16 +2,16 @@
 # Run backup.sh every night at 03:15, with a systemd user timer. If the machine
 # was off at that time, the backup runs when it's back on.
 #
-# Usage:   ./install-backups.sh            set up (safe to run again)
-#          ./install-backups.sh --remove   take it away (existing backups stay)
+# Usage:   scripts/install-backups.sh            set up (safe to run again)
+#          scripts/install-backups.sh --remove   take it away (existing backups stay)
 #
 # Log:     journalctl --user -u homebase-backup
 set -euo pipefail
 
-cd "$(dirname "$(readlink -f "$0")")"
+cd "$(dirname "$(readlink -f "$0")")/.."
 DIR=$PWD
 UNITS=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
-. ./host-checks.sh
+. scripts/host-checks.sh
 
 check_not_sudo
 check_user_session

@@ -5,20 +5,9 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from helpers import admin_session, bearer
-from homebase import config, database
-from homebase.app import create_app
+from homebase import database
 from homebase.features import auth
 from homebase.features.auth import create_api_key, revoke_api_key
-
-
-@pytest.fixture
-def app(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, 'SECRET_KEY', 'test-secret-' * 5)
-    app = create_app(tmp_path / 'test.db')
-    app.config['TESTING'] = True
-    result = app.test_cli_runner().invoke(args=['create-admin', 'admin'], input='password-12345\npassword-12345\n')
-    assert result.exit_code == 0, result.output
-    return app
 
 
 def make_key(app, username='admin', name='default'):

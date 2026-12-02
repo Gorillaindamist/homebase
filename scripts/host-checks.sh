@@ -1,3 +1,4 @@
+# shellcheck shell=bash
 # Shared by install-updater.sh, install-backups.sh and uninstall.sh (sourced, not run).
 # Each check stops with an explanation, before anything is changed.
 

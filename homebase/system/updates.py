@@ -23,7 +23,7 @@ from homebase import config
 from homebase.features import activity
 
 PICKUP_SECONDS = 120          # the host normally reacts within a second
-STALLED_SECONDS = 30 * 60     # same as TimeoutStartSec in install-updater.sh
+STALLED_SECONDS = 30 * 60     # same as TimeoutStartSec in scripts/install-updater.sh
 FINISHED = {"succeeded", "current", "failed", "rolled_back", "rollback_failed"}
 FIELDS = ("state", "step", "started_at", "finished_at", "from", "to", "backup", "message")
 

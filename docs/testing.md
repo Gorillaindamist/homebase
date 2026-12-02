@@ -18,7 +18,7 @@ There are three layers:
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt   # once
 .venv/bin/python -m pytest -q                          # everything (285 tests, ~40 s)
-.venv/bin/python -m pytest -q tests/test_activity.py   # one file
+.venv/bin/python -m pytest -q tests/app/test_activity.py   # one file
 .venv/bin/python -m pytest -q -k reset                 # tests whose name matches
 ```
 
@@ -27,6 +27,9 @@ deleted to get a deploy through. Fix the code, or fix the test if the test was
 wrong, and say which it was.
 
 ### What's covered
+
+`tests/app/` tests the application; `tests/scripts/` tests the shell scripts and the
+scanner example (the `*_script.py` files below).
 
 | File | Tests | Covers |
 |---|---|---|
@@ -58,7 +61,8 @@ wrong, and say which it was.
 
 Follow these patterns in new tests:
 
-- **Every test gets a fresh, throwaway database.** The `app` fixture calls
+- **Every test gets a fresh, throwaway database.** The `app` fixture
+  (`tests/conftest.py`) calls
   `create_app(tmp_path / 'test.db')`, sets a test `SECRET_KEY`, and creates the
   first admin through the real `create-admin` CLI command. The activity log
   lands in the same temporary folder. Tests never touch `data/`, a running
@@ -70,7 +74,8 @@ Follow these patterns in new tests:
 - **Cover both ways of signing in** when a feature is reachable from both:
   a browser session (log in, then send `X-CSRF-Token`) and an API key
   (`Authorization: Bearer hb_...`, no CSRF). Keys never have admin rights, so
-  act as an admin with `admin_session(app)` from `tests/helpers.py`.
+  act as an admin with `admin_session(app)` from `tests/helpers.py`, and make a
+  key with `key_for(app, username)`.
 - **Test the permission boundary, not just the happy path.** For each admin
   feature, check that a regular user (or user key) gets 403, and that the
   refused request changed nothing.
@@ -133,7 +138,7 @@ docker exec homebase flask --app app:create_app list-api-keys
 Add a check like step 3 for any new endpoint whose permissions matter.
 
 **Full smoke test (needs the admin password, so a person runs it):**
-`./deploy-verify.sh http://SERVER_IP:8080` signs in, creates a card,
+`scripts/deploy-verify.sh http://SERVER_IP:8080` signs in, creates a card,
 moves it, deletes it, and leaves the board as it found it.
 
 **With HTTPS on,** use `https://SERVER_IP:9443`, and set
@@ -186,6 +191,3 @@ A plain reload picks up new CSS and JS, because the app sends
 - **Card validation, categories and search** have no dedicated test files.
   The version 1 checks (44 API checks) aren't in `tests/`. Validation is
   partly covered through other tests; a `test_cards.py` would close this.
-- **The `app` fixture is copied into each test file.** Moving it and the
-  `bearer`/`make_key` helpers into `tests/conftest.py` would remove the
-  duplication.

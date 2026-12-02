@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 
 # Logs each call. The "running" commit and failures come from files in $FAKE.
 FAKE_DOCKER = r'''#!/usr/bin/env bash
