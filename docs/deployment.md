@@ -356,12 +356,11 @@ continue. This keeps others on the network from reading the traffic. If people
 click through without checking, it doesn't stop someone who actively
 impersonates the server.
 
-**AIs and scripts** refuse the certificate until they're told to trust it. Copy
-it (never the `.key` file) to the machine that runs them:
-
-```bash
-docker cp homebase:/app/data/https/homebase.crt .
-```
+**AIs and scripts** refuse the certificate until they're told to trust it. As an
+admin, open **Server Status** → **Download certificate**, and save `homebase.crt`
+on the machine that runs them, for example in `~/.config/homebase/`. It isn't
+secret; the `.key` file is, and it can't be downloaded. Without a browser:
+`docker cp homebase:/app/data/https/homebase.crt .`
 
 | Client | How |
 |---|---|
@@ -387,7 +386,8 @@ docker compose restart
 ```
 
 (The `https` folder is created the first time you start with `HTTPS_PORT` set.)
-Delete both `own.*` files and restart to go back. Homebase doesn't renew it.
+**Download certificate** is hidden then: give AIs the certificate of the CA that
+signed yours. Delete both `own.*` files and restart to go back. Homebase doesn't renew it.
 
 **Turn it off:** remove `HTTPS_PORT` and run `docker compose up -d`. The board is
 back on `http://SERVER_IP:8080`.

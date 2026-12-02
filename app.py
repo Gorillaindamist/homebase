@@ -60,6 +60,7 @@ def create_app(database_path: Path | None = None) -> Flask:
 
     # Read once at startup: the code that is running, not what's on disk later.
     app.config["INSTALLED_COMMIT"] = status.installed_commit(config.BASE_DIR)
+    app.config["HTTPS_CERTIFICATE"] = certificates.to_share(config.HTTPS_DIR) if config.HTTPS else None
 
     _configure_logging(config.DEBUG)
 
@@ -145,12 +146,13 @@ def _register_error_handlers(app: Flask) -> None:
 
 
 def main() -> None:
-    app = create_app()
+    _configure_logging(config.DEBUG)
     logger = logging.getLogger("homebase")
     ssl_context, port = None, config.PORT
     if config.HTTPS:
         port = config.HTTPS_PORT
         ssl_context = tuple(map(str, certificates.prepare(config.HTTPS_DIR, config.HTTPS_HOSTS)))
+    app = create_app()   # after the certificate exists, so it can be offered for download
     logger.info("Application started: %s://%s:%s", "https" if ssl_context else "http",
                 config.HOST, port)
     app.run(host=config.HOST, port=port, debug=config.DEBUG, ssl_context=ssl_context)

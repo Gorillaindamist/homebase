@@ -1,5 +1,5 @@
 /* Server status (administrators only; enforced by the API): database size,
-   card counts, uptime, a check for newer commits on GitHub, Update now, and Restart app. */
+   card counts, uptime, a check for newer commits on GitHub, Update now, Restart app, and the HTTPS certificate. */
 window.Homebase = window.Homebase || {};
 
 Homebase.status = (function () {
@@ -39,6 +39,22 @@ Homebase.status = (function () {
       list.append(line);
     }
     box.append(list);
+    return box;
+  }
+
+  // For AIs and scripts: they refuse a self-signed certificate they weren't given.
+  function certificateSection(fingerprint) {
+    const box = el('section', 'status-section');
+    const link = el('a', 'btn', 'Download certificate');
+    link.href = '/api/status/certificate';
+    link.download = 'homebase.crt';
+    box.append(
+      el('h3', '', 'HTTPS certificate'),
+      el('p', 'status-note', 'AIs and scripts need this file to connect. Save it on the machine that runs them, ' +
+        'then set CURL_CA_BUNDLE (curl) or SSL_CERT_FILE (Python) to its path. It isn’t secret.'),
+      el('p', 'status-note status-fingerprint', 'SHA-256: ' + fingerprint),
+      link
+    );
     return box;
   }
 
@@ -243,6 +259,7 @@ Homebase.status = (function () {
           ['Active users', data.active_users],
         ])
       );
+      if (data.certificate_fingerprint) body.append(certificateSection(data.certificate_fingerprint));
       message.hidden = true;
       const last = await Homebase.api.getUpdate();
       if (last.state === 'requested' || last.state === 'running') follow(last);

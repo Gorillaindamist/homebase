@@ -15,6 +15,7 @@ import certificates
 import config
 import serve
 from app import create_app
+from helpers import admin_session
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -112,6 +113,39 @@ def test_cookie_name_differs_so_https_can_be_turned_off(tmp_path, monkeypatch, h
     monkeypatch.setattr(config, 'SECRET_KEY', 'test-secret-' * 5)
     monkeypatch.setattr(config, 'HTTPS', https)
     assert create_app(tmp_path / 'test.db').config['SESSION_COOKIE_NAME'] == name
+
+
+def test_admins_download_the_certificate_but_never_the_key(tmp_path, monkeypatch):
+    monkeypatch.setattr(config, 'SECRET_KEY', 'test-secret-' * 5)
+    monkeypatch.setattr(config, 'HTTPS_DIR', tmp_path / 'https')
+    cert, key = certificates.prepare(tmp_path / 'https', '')
+
+    def answer(https):
+        monkeypatch.setattr(config, 'HTTPS', https)
+        app = create_app(tmp_path / 'test.db')
+        # The shared sign-in helper reads the cookie by its usual name.
+        app.config['SESSION_COOKIE_NAME'] = 'session'
+        app.test_cli_runner().invoke(args=['create-admin', 'admin'], input='password-12345\npassword-12345\n')
+        client = app.test_client(use_cookies=False)
+        assert client.get('/api/status/certificate').status_code == 401
+        headers = admin_session(app)
+        return (client.get('/api/status/certificate', headers=headers),
+                client.get('/api/status', headers=headers).json['certificate_fingerprint'])
+
+    download, fingerprint = answer(https=True)
+    assert download.data == cert.read_bytes() and b'PRIVATE KEY' not in download.data
+    assert 'filename=homebase.crt' in download.headers['Content-Disposition']
+    openssl = subprocess.run(['openssl', 'x509', '-in', str(cert), '-noout', '-fingerprint', '-sha256'],
+                             check=True, capture_output=True, text=True).stdout
+    assert openssl.strip().endswith('=' + fingerprint)
+
+    download, fingerprint = answer(https=False)
+    assert download.status_code == 404 and fingerprint is None
+
+    # With the owner's own certificate there is nothing of ours to trust.
+    (tmp_path / 'https' / 'own.crt').write_bytes(cert.read_bytes() + key.read_bytes())
+    download, fingerprint = answer(https=True)
+    assert download.status_code == 404 and fingerprint is None
 
 
 @pytest.fixture

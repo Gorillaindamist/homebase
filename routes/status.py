@@ -1,6 +1,6 @@
 """Server status API (mounted at /api by app.py). Administrators only."""
 
-from flask import Blueprint, current_app, g, jsonify
+from flask import Blueprint, Response, abort, current_app, g, jsonify
 
 import config
 import restart
@@ -15,11 +15,24 @@ bp = Blueprint("status", __name__)
 @admin_required
 def show_status():
     updates.current()   # logs the outcome of an update nobody watched
+    certificate = current_app.config["HTTPS_CERTIFICATE"]
     return jsonify(
         **status.collect(g.conn, current_app.config["DATABASE_PATH"]),
         commit=current_app.config["INSTALLED_COMMIT"],
         can_restart=restart.supported(),
+        certificate_fingerprint=certificate and certificate["fingerprint"],
     )
+
+
+@bp.get("/status/certificate")
+@admin_required
+def download_certificate():
+    """The self-signed certificate (public; never the key), for AIs to trust."""
+    certificate = current_app.config["HTTPS_CERTIFICATE"]
+    if certificate is None:
+        abort(404, description="This server has no self-signed certificate to download.")
+    return Response(certificate["pem"], mimetype="application/x-pem-file",
+                    headers={"Content-Disposition": "attachment; filename=homebase.crt"})
 
 
 @bp.post("/status/check-update")

@@ -10,6 +10,7 @@ the data volume and survives updates:
 Runs once at startup, before the web server's workers exist (see serve.py).
 """
 
+import hashlib
 import ipaddress
 import logging
 import os
@@ -118,6 +119,23 @@ def _check_pair(cert: Path, key: Path) -> None:
         raise CertificateError(f"The app isn't allowed to read {cert} or {key}.") from None
     except (OSError, ValueError) as error:   # ssl.SSLError is an OSError
         raise CertificateError(f"{cert} and {key} can't be used together: {error}") from None
+
+
+def to_share(folder: Path) -> dict | None:
+    """The self-signed certificate for AIs and scripts to trust, or None.
+
+    Only ever the public certificate. None when the owner brought their own:
+    clients then need the certificate of whoever signed it, which isn't here.
+    """
+    if (folder / "own.crt").exists():
+        return None
+    try:
+        pem = (folder / "homebase.crt").read_text()
+        der = ssl.PEM_cert_to_DER_cert(pem)
+    except (OSError, ValueError):
+        return None
+    digest = hashlib.sha256(der).hexdigest().upper()
+    return {"pem": pem, "fingerprint": ":".join(re.findall("..", digest))}
 
 
 def prepare(folder: Path, hosts: str) -> tuple[Path, Path]:

@@ -542,6 +542,7 @@ GET    /api/users/active      id/username/name of active users (owner picker)
 
 GET    /api/activity          recent activity, newest first (?limit=1-1000) admin
 GET    /api/status            database size, counts, uptime, installed commit  admin
+GET    /api/status/certificate  the self-signed HTTPS certificate, never the key  admin
 POST   /api/status/check-update  compare the installed commit with GitHub  admin
 GET    /api/status/update     progress or last result of an update        admin
 POST   /api/status/update     ask the host to install the latest main      admin
@@ -935,6 +936,8 @@ Off by default; `HTTPS_PORT=9443` turns it on (setup:
   only the port in use: 8080 for HTTP, or `HTTPS_PORT`. They never run together.
 - The certificate and key are in `https/` next to the database, so they survive
   updates. `backup.sh` doesn't copy them. The self-signed certificate is not a CA.
+- Admins download the self-signed certificate from Server Status, for AIs and
+  scripts to trust. API keys can't, and it isn't offered with your own certificate.
 - `gunicorn_https.py` uses threaded workers with a 10-second limit on silent
   connections. Plain HTTP keeps the settings it always had.
 - The session cookie is called `session_https`. Browsers don't let an `http://`
