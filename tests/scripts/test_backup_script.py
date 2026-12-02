@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 OLD = [f'homebase-auto-2026010{day}-031500.db' for day in range(1, 6)]
 
 

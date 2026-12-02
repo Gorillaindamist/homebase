@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # End-to-end check of a running Homebase deployment.
 #
-# Usage:   ./deploy-verify.sh [BASE_URL]        (default http://127.0.0.1:8080)
-#          With HTTPS: CURL_CA_BUNDLE=homebase.crt ./deploy-verify.sh https://SERVER_IP:9443
+# Usage:   scripts/deploy-verify.sh [BASE_URL]        (default http://127.0.0.1:8080)
+#          With HTTPS: CURL_CA_BUNDLE=homebase.crt scripts/deploy-verify.sh https://SERVER_IP:9443
 #
 # Signs in as $HOMEBASE_USER (default admin; it must be an admin, to empty the trash). The password is read from
 # $HOMEBASE_PASSWORD or prompted for; it is never read from a file on disk and

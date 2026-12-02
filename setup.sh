@@ -197,15 +197,15 @@ fi
 
 say
 # Before .env: the container can't start without the folders this makes.
-if [ "$updates" = y ] && ! ./install-updater.sh >/dev/null; then
+if [ "$updates" = y ] && ! scripts/install-updater.sh >/dev/null; then
   say "Update now was left off (see above). Run ./setup.sh again to retry."
   updates=n
 fi
-if [ "$backups" = y ] && ! ./install-backups.sh >/dev/null; then
+if [ "$backups" = y ] && ! scripts/install-backups.sh >/dev/null; then
   say "Nightly backups were left off (see above). Run ./setup.sh again to retry."
   backups=n
 elif [ "$backups" != y ] && grep -qxF "WorkingDirectory=$DIR" "$UNITS/homebase-backup.service" 2>/dev/null; then
-  ./install-backups.sh --remove >/dev/null || say "Nightly backups could not be turned off (see above)."
+  scripts/install-backups.sh --remove >/dev/null || say "Nightly backups could not be turned off (see above)."
 fi
 if { [ "$updates" = y ] || [ "$backups" = y ]; } &&
    [ "$(loginctl show-user "$(id -un)" -p Linger --value 2>/dev/null || true)" != yes ]; then

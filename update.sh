@@ -4,7 +4,7 @@
 # Runs on the host, in the git clone Homebase is deployed from. It takes no
 # arguments and no input from the web app: the repo is the clone's "origin" and
 # the branch is always main. The app can only ask for a run, by creating
-# update/request/requested (see install-updater.sh). That file is never read.
+# update/request/requested (see scripts/install-updater.sh). That file is never read.
 #
 # Usage:   ./update.sh            (by hand, or started by homebase-update.service)
 #

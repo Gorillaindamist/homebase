@@ -42,9 +42,10 @@ The browser always gets fresh CSS and JS (`Cache-Control: no-store`).
 | `homebase/system/` | Container start and health check (`serve.py`), HTTPS, restarts, updates, Server Status |
 | `homebase/static/`, `homebase/templates/` | Frontend: plain HTML, CSS and JavaScript |
 | `app.py` | Starts the app, and keeps `flask --app app:create_app` working |
-| `tests/` | pytest suite |
+| `tests/app/`, `tests/scripts/` | pytest suite |
 | `docker/`, `docker-compose.yml`, `docker-compose.updates.yml` | Container image and compose setup |
-| `setup.sh`, `uninstall.sh`, `install-backups.sh`, `host-checks.sh`, `backup.sh`, `deploy-verify.sh`, `update.sh`, `install-updater.sh` | Operations scripts |
+| `setup.sh`, `update.sh`, `backup.sh`, `uninstall.sh` | The scripts people run |
+| `scripts/` | Helpers the others use (`host-checks.sh`, `install-updater.sh`, `install-backups.sh`), and `deploy-verify.sh` |
 | `scanners/` | Optional example: send scan findings to the Automation tab |
 
 **Don't move `update.sh`, `backup.sh`, the compose files or `app.py`.** Existing

@@ -56,6 +56,8 @@ Newest first. Dates are when the work was done.
 | Uninstall | `./uninstall.sh` removes Homebase. Data is kept unless you type `delete`, after a last backup. It also cleans up the `update/` folder and systemd leftovers, and offers to turn off lingering and leave the `docker` group. |
 | Startup | Two workers creating a new database at the same moment could fail with "database is locked" and stop the app. They now wait for each other. |
 | Layout | The application code moved into `homebase/`: `features/`, `routes/`, `system/`, `static/` and `templates/`. Nothing changes for existing installs: the scripts, compose files, settings and `flask --app app:create_app` commands stay where they were. |
+| Scripts (moved) | `install-updater.sh`, `install-backups.sh`, `deploy-verify.sh` and `host-checks.sh` are now in `scripts/`. Background services already set up keep working. `setup.sh`, `update.sh`, `backup.sh` and `uninstall.sh` stay where they were. |
+| Tests | Grouped into `tests/app/` and `tests/scripts/`, with one shared `app` fixture. |
 
 Tests: 285 passing. See [docs/testing.md](docs/testing.md).
 

@@ -4,7 +4,7 @@ import importlib.util
 from pathlib import Path
 
 spec = importlib.util.spec_from_file_location(
-    'report_findings', Path(__file__).resolve().parent.parent / 'scanners' / 'report_findings.py')
+    'report_findings', Path(__file__).resolve().parents[2] / 'scanners' / 'report_findings.py')
 rf = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(rf)
 

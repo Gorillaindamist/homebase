@@ -1,5 +1,18 @@
 """Sign-in helpers shared by the tests."""
 
+from homebase import database
+from homebase.features.auth import create_api_key
+
+
+def key_for(app, username, name=None):
+    """A new API key for an account, named after it unless given a name."""
+    conn = database.connect(app.config['DATABASE_PATH'])
+    try:
+        user = conn.execute('SELECT id FROM users WHERE username = ?', (username,)).fetchone()
+        return create_api_key(conn, user['id'], name or username)[0]
+    finally:
+        conn.close()
+
 
 def bearer(who):
     """Headers for an API key, or the headers from admin_session() unchanged."""

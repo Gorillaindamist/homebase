@@ -5,14 +5,14 @@
 # unit that runs update.sh when the app leaves a request there. Run it as the
 # user that runs Docker for Homebase, from the git clone it's deployed from.
 #
-# Usage:   ./install-updater.sh            set up (safe to run again)
-#          ./install-updater.sh --remove   take it away
+# Usage:   scripts/install-updater.sh            set up (safe to run again)
+#          scripts/install-updater.sh --remove   take it away
 set -euo pipefail
 
-cd "$(dirname "$(readlink -f "$0")")"
+cd "$(dirname "$(readlink -f "$0")")/.."
 DIR=$PWD
 UNITS=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user
-. ./host-checks.sh
+. scripts/host-checks.sh
 
 check_not_sudo
 check_user_session

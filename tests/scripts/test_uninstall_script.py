@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 
 FAKE_DOCKER = r'''#!/usr/bin/env bash
 echo "docker $*" >> "$FAKE/calls"
@@ -35,8 +35,8 @@ class Machine:
         self.units = self.fake / 'home/.config/systemd/user'
         self.folder.mkdir()
         self.units.mkdir(parents=True)
-        for name in ('uninstall.sh', 'host-checks.sh', 'install-updater.sh', 'install-backups.sh'):
-            shutil.copy2(ROOT / name, self.folder)
+        shutil.copy2(ROOT / 'uninstall.sh', self.folder)
+        shutil.copytree(ROOT / 'scripts', self.folder / 'scripts')
         self.command(self.fake / 'docker', FAKE_DOCKER)
         self.command(self.fake / 'systemctl', '#!/bin/sh\necho "systemctl $*" >> "$FAKE/calls"\n'
                      '[ "$2" != is-active ] || cat "$FAKE/active" 2>/dev/null\n')
@@ -130,14 +130,14 @@ def test_works_when_half_is_already_gone(machine):
 
 
 def test_nightly_backups_on_and_off_and_uninstalled(machine):
-    machine.run('install-backups.sh')
+    machine.run('scripts/install-backups.sh')
     service = (machine.units / 'homebase-backup.service').read_text()
     assert f'ExecStart={machine.folder}/backup.sh' in service
     assert 'Persistent=true' in (machine.units / 'homebase-backup.timer').read_text()
-    machine.run('install-backups.sh', arguments=['--remove'])
+    machine.run('scripts/install-backups.sh', arguments=['--remove'])
     assert not machine.units.exists()   # it was empty
 
-    machine.run('install-backups.sh')
+    machine.run('scripts/install-backups.sh')
     (machine.fake / 'active').write_text('activating\n')
     assert 'is running' in machine.run('uninstall.sh', 'y', '', ok=False)
     (machine.fake / 'active').unlink()

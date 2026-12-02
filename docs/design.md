@@ -751,7 +751,7 @@ test deployment uses a fresh database, create a new Admin for that database;
 don't assume credentials from another deployment will work.
 
 Keep admin passwords and API keys in a password manager, not in files on the
-server. `deploy-verify.sh` takes the password from `$HOMEBASE_PASSWORD` or
+server. `scripts/deploy-verify.sh` takes the password from `$HOMEBASE_PASSWORD` or
 prompts for it.
 
 The default host is `0.0.0.0`, which listens on all network interfaces. Set
