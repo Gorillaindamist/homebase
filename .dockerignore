@@ -1,4 +1,8 @@
-.git/
+# Only what names the installed commit (see status.py); no history or config.
+.git/*
+!.git/HEAD
+!.git/packed-refs
+!.git/refs
 .venv/
 __pycache__/
 **/__pycache__/

@@ -42,6 +42,10 @@ TIMEZONE = os.getenv("TIMEZONE", "UTC")
 # Done cards untouched this many days are archived automatically (0 = never).
 ARCHIVE_AFTER_DAYS = int(os.getenv("ARCHIVE_AFTER_DAYS", "30"))
 
+# GitHub "owner/name" that Server Status compares this install with when an
+# admin presses "Check for updates". Empty turns the check off.
+UPDATE_REPO = os.getenv("UPDATE_REPO", "Gorillaindamist/homebase").strip()
+
 # Field limits shared by the API layer and the repository.
 TITLE_MAX_LENGTH = 200
 DESCRIPTION_MAX_LENGTH = 5000

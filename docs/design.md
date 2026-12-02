@@ -536,6 +536,8 @@ POST   /api/users/<id>/api-key  replace the user's API keys with a new one admin
 GET    /api/users/active      id/username/name of active users (owner picker)
 
 GET    /api/activity          recent activity, newest first (?limit=1-1000) admin
+GET    /api/status            database size, counts, uptime, installed commit  admin
+POST   /api/status/check-update  compare the installed commit with GitHub  admin
 POST   /api/cards/<id>/revert {"changes": {field: [old, new]}} from a log entry    admin
 
 GET    /api/trash             cards in the trash, newest first            admin
@@ -864,6 +866,23 @@ card and its comments), `comment.create`, `comment.delete`, `epic.create`,
   first, up to 1000).
 - **Reading the raw file:**
   `docker exec homebase tail -n 50 /app/data/activity.log`
+
+## Server status
+
+Admins open **Server Status** from the profile menu (`status.py`).
+
+- **Created, all time** comes from SQLite's AUTOINCREMENT counter, so it
+  includes cards deleted for good. Created = on the board + archived + trash +
+  deleted for good (which includes purged archive cards).
+- **Database size** includes the write-ahead log.
+- **Uptime** is shown for the app (since the gunicorn master started) and the
+  machine.
+- **Check for updates** runs only when pressed. The server sends GitHub the
+  installed commit id and gets back how many commits `main` has that this
+  install doesn't. It never updates anything. `UPDATE_REPO` sets the repo; empty
+  turns the check off.
+- **Installed commit:** read from `.git` in a clone (the Docker image gets only
+  `HEAD` and the refs), or from the `COMMIT` file an rsync deploy writes.
 
 ---
 

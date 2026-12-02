@@ -64,6 +64,9 @@ Homebase.api = (function () {
     purgeCard: function (id) { return request('DELETE', '/api/trash/' + id); },
     emptyTrash: function () { return request('DELETE', '/api/trash'); },
     revertCard: function (id, changes) { return request('POST', '/api/cards/' + id + '/revert', { changes: changes }); },
+    // Server status (admins).
+    getStatus: function () { return request('GET', '/api/status'); },
+    checkUpdate: function () { return request('POST', '/api/status/check-update'); },
     // Epics: any user can create and edit; deleting is admin-only.
     getEpics: function () { return request('GET', '/api/epics'); },
     createEpic: function (data) { return request('POST', '/api/epics', data); },

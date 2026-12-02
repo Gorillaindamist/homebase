@@ -1,0 +1,192 @@
+"""Server status for administrators: sizes, counts, uptime, and an update check.
+
+The update check runs only when an admin asks for it. It sends GitHub the
+installed commit id and nothing else, and it never changes the install.
+"""
+
+import json
+import os
+import re
+import sqlite3
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+from typing import Optional
+
+import workflow
+
+UPDATE_BRANCH = "main"
+UPDATE_TIMEOUT_SECONDS = 8
+COMMIT_RE = re.compile(r"([0-9a-f]{40})(-dirty)?")
+
+_loaded_at = time.time()
+
+
+class UpdateCheckError(Exception):
+    """GitHub couldn't be asked, or didn't give a usable answer."""
+
+
+# ---------------------------------------------------------------------------
+# Installed version
+# ---------------------------------------------------------------------------
+
+def _read(path: Path) -> str:
+    try:
+        return path.read_text().strip()
+    except (OSError, UnicodeDecodeError):
+        return ""
+
+
+def installed_commit(base: Path) -> Optional[dict]:
+    """{"sha", "modified"} of the code in `base`, or None if it can't be told.
+
+    A git clone says so itself (the Docker image gets only HEAD and the refs,
+    see .dockerignore). Copies without .git carry a COMMIT file written at
+    deploy time (see docs/deployment.md).
+    """
+    git = base / ".git"
+    found = _read(git / "HEAD")
+    if found.startswith("ref: "):
+        ref = found[5:]
+        found = _read(git / ref)
+        if not found:
+            for line in _read(git / "packed-refs").splitlines():
+                sha, _, name = line.partition(" ")
+                if name == ref:
+                    found = sha
+    match = COMMIT_RE.fullmatch(found) or COMMIT_RE.fullmatch(_read(base / "COMMIT"))
+    return {"sha": match[1], "modified": bool(match[2])} if match else None
+
+
+# ---------------------------------------------------------------------------
+# Uptime
+# ---------------------------------------------------------------------------
+
+def _host_uptime() -> Optional[float]:
+    try:
+        return float(_read(Path("/proc/uptime")).split()[0])
+    except (IndexError, ValueError):
+        return None
+
+
+def _app_uptime() -> float:
+    """Seconds since the app started.
+
+    Measured from the process group leader, which is the gunicorn master, so
+    every worker gives the same answer and a replaced worker doesn't reset it.
+    """
+    host = _host_uptime()
+    try:
+        # Fields after the "(name)"; starttime is field 22 of the whole line.
+        stat = _read(Path(f"/proc/{os.getpgrp()}/stat")).rpartition(")")[2].split()
+        started = int(stat[19]) / os.sysconf("SC_CLK_TCK")
+        if host is not None:
+            return max(0.0, host - started)
+    except (IndexError, ValueError, OSError):
+        pass
+    return max(0.0, time.time() - _loaded_at)
+
+
+# ---------------------------------------------------------------------------
+# Statistics
+# ---------------------------------------------------------------------------
+
+def _size(path: Path) -> int:
+    try:
+        return path.stat().st_size
+    except OSError:
+        return 0
+
+
+def _card_counts(conn: sqlite3.Connection) -> dict:
+    row = conn.execute(
+        """
+        SELECT COUNT(*) AS stored,
+               COALESCE(SUM(deleted_at IS NOT NULL), 0) AS trash,
+               COALESCE(SUM(deleted_at IS NULL AND archived_at IS NOT NULL), 0) AS archived
+        FROM cards
+        """
+    ).fetchone()
+    # AUTOINCREMENT never reuses an id, so its counter is every card ever made,
+    # including those deleted for good.
+    sequence = conn.execute("SELECT seq FROM sqlite_sequence WHERE name = 'cards'").fetchone()
+    created = sequence["seq"] if sequence else 0
+    by_status = dict.fromkeys(workflow.ordered_statuses(), 0)
+    for item in conn.execute(
+        "SELECT status, COUNT(*) AS n FROM cards "
+        "WHERE deleted_at IS NULL AND archived_at IS NULL GROUP BY status"
+    ):
+        by_status[item["status"]] = item["n"]
+    return {
+        "created": created,
+        "active": row["stored"] - row["trash"] - row["archived"],
+        "by_status": by_status,
+        "archived": row["archived"],
+        "trash": row["trash"],
+        "purged": max(0, created - row["stored"]),
+    }
+
+
+def collect(conn: sqlite3.Connection, database_path: Path) -> dict:
+    def count(sql: str) -> int:
+        return conn.execute(sql).fetchone()[0]
+
+    host = _host_uptime()
+    return {
+        # The write-ahead log holds recent changes, so it counts as database.
+        "database_bytes": sum(_size(database_path.with_name(database_path.name + suffix))
+                              for suffix in ("", "-wal", "-shm")),
+        "cards": _card_counts(conn),
+        "epics": count("SELECT COUNT(*) FROM epics"),
+        "comments": count("SELECT COUNT(*) FROM card_comments"),
+        "active_users": count("SELECT COUNT(*) FROM users WHERE active = 1"),
+        "app_uptime_seconds": int(_app_uptime()),
+        "host_uptime_seconds": None if host is None else int(host),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Update check
+# ---------------------------------------------------------------------------
+
+def _github(path: str) -> dict:
+    request = urllib.request.Request(
+        "https://api.github.com" + path,
+        headers={"Accept": "application/vnd.github+json", "User-Agent": "homebase"},
+    )
+    with urllib.request.urlopen(request, timeout=UPDATE_TIMEOUT_SECONDS) as response:
+        return json.load(response)
+
+
+def check_for_update(commit: Optional[dict], repo: str) -> dict:
+    """Compare the installed commit with the repo's main branch.
+
+    "state" is current, behind, unpublished (GitHub doesn't have the installed
+    commit), unknown (no installed commit recorded) or disabled.
+    """
+    if not repo:
+        return {"state": "disabled"}
+    result = {"repo_url": f"https://github.com/{repo}", "branch": UPDATE_BRANCH}
+    if commit is None:
+        return {**result, "state": "unknown"}
+    span = f"{commit['sha']}...{UPDATE_BRANCH}"
+    try:
+        # Page 2 leaves out the file diffs, which can be large; the counts stay.
+        data = _github(f"/repos/{repo}/compare/{span}?per_page=1&page=2")
+        missing, extra = int(data["ahead_by"]), int(data["behind_by"])
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return {**result, "state": "unpublished"}
+        if error.code in (403, 429):
+            raise UpdateCheckError("GitHub is limiting requests. Try again in an hour.") from error
+        raise UpdateCheckError(f"GitHub answered with an error ({error.code}).") from error
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        raise UpdateCheckError("Could not reach GitHub. Check the server's internet access.") from error
+    return {
+        **result,
+        "state": "behind" if missing else "current",
+        "missing_commits": missing,   # on main, not in this install
+        "extra_commits": extra,       # in this install, not on main
+        "compare_url": f"https://github.com/{repo}/compare/{span}",
+    }
