@@ -17,7 +17,7 @@ There are three layers:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt   # once
-.venv/bin/python -m pytest -q                          # everything (150 tests, ~18 s)
+.venv/bin/python -m pytest -q                          # everything (163 tests, ~19 s)
 .venv/bin/python -m pytest -q tests/test_activity.py   # one file
 .venv/bin/python -m pytest -q -k reset                 # tests whose name matches
 ```
@@ -44,6 +44,7 @@ wrong, and say which it was.
 | `test_report_script.py` | 3 | `scanners/report_findings.py`: JSON out of a chatty AI answer, fingerprints, severity aliases and threshold, duplicates and warnings, the sample file |
 | `test_start_date.py` | 6 | An empty start date filled with today on drag, edit or create into In Progress; set dates kept; other moves, reorders and a cleared date left alone; the configured time zone and its UTC fallback |
 | `test_status.py` | 9 | Admin-only, card counts through archive, trash and purge, where the installed commit is read from, the update check with a stubbed GitHub (current, behind, unpublished, errors, turned off) |
+| `test_update_script.py` | 13 | `update.sh` against throwaway git repos and a fake `docker`: a normal update, up to date, finishing a cut-off update, refusals (branch, uncommitted changes, local commits), unreachable remote, failed backup and build, rollback, failed rollback, one at a time |
 | `test_trash_and_revert.py` | 8 | Creator-only delete, trashed cards vanishing from every view and count, restore with comments, delete forever and empty trash (logged first), Revert including skipped fields, status, owner and epic |
 
 ### How the tests are written

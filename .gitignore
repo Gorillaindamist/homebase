@@ -22,3 +22,6 @@ COMMIT
 
 # Windows download metadata
 *:Zone.Identifier
+
+# Shared with the host update helper (see install-updater.sh)
+/update/

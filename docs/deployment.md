@@ -251,6 +251,59 @@ docker compose up -d        # recreates the container with the new image
 > automatically at startup (idempotent `ALTER TABLE` additions), so no manual
 > migration step is needed. Back up first (below) as a safety net.
 
+### Update with `update.sh`
+
+If the deploy folder is a git clone of this repo on `main`, `./update.sh` does
+the whole update:
+
+1. Refuses if the clone isn't on `main` or has uncommitted changes.
+2. Downloads `main` (fast-forward only) and backs up the database.
+3. Keeps the running image under the tag `rollback`, builds the new version and
+   restarts Homebase.
+4. Waits for the container to be healthy. If it isn't, it puts the previous
+   image and commit back.
+
+The result is in `update/status/status.json`.
+
+**Testing a branch:** `git fetch && git switch BRANCH && docker compose up -d --build`.
+`update.sh` refuses until you go back with `git switch main`; then run it to
+get the latest `main`.
+
+**The database is never rolled back automatically**, because that would lose
+anything entered since the backup. If the old version has trouble after a
+rollback, restore the backup named in the message (see "Restore the data").
+
+**Manual recovery**, if the rollback failed too:
+
+```bash
+cd "$DEPLOY_DIR"
+docker compose logs --tail 50
+git log --oneline -5                    # find the last commit that worked
+git reset --hard COMMIT                 # discards uncommitted changes in the clone
+docker compose up -d --build
+```
+
+### Start updates from a request file (optional)
+
+`./install-updater.sh` installs a systemd user unit that runs `update.sh` when
+`update/request/requested` appears. Run it as the user that runs Docker for
+Homebase. Then add this to `.env` and run `docker compose up -d`:
+
+```bash
+COMPOSE_FILE=docker-compose.yml:docker-compose.updates.yml
+```
+
+- The container can write to `update/request` and only read `update/status`. It
+  never gets the Docker socket, and the request file's contents are never read.
+- Try it by hand: `touch update/request/requested`, then
+  `journalctl --user -u homebase-update -f`.
+- Lingering must be on (`sudo loginctl enable-linger USER`), or it only works
+  while that user is signed in.
+- If it stops reacting, check `systemctl --user status homebase-update.path`,
+  then `systemctl --user reset-failed 'homebase-update.*'` and
+  `systemctl --user restart homebase-update.path`.
+- `./install-updater.sh --remove` takes it away.
+
 ### Stop / start
 
 ```bash

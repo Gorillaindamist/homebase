@@ -1,0 +1,19 @@
+# Optional: the folders shared with the host update helper. Run
+# ./install-updater.sh first, then add this to .env:
+#   COMPOSE_FILE=docker-compose.yml:docker-compose.updates.yml
+services:
+  homebase:
+    volumes:
+      # The app can ask for an update here...
+      - type: bind
+        source: ./update/request
+        target: /app/update/request
+        bind:
+          create_host_path: false
+      # ...and only read how it went here.
+      - type: bind
+        source: ./update/status
+        target: /app/update/status
+        read_only: true
+        bind:
+          create_host_path: false
