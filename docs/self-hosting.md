@@ -336,6 +336,7 @@ against a newer schema, but don't rely on it.
 | Reset an AI's key | User Mgmt → **Reset API key**, then update `keys.env` and restart that AI |
 | Disable an account | User Mgmt → **Deactivate** (keeps its history; deletes its API keys for good) |
 | Lost admin password | "Reset the admin password" in [deployment.md](deployment.md) |
+| Remove Homebase | `./uninstall.sh` (keeps your data unless you type `delete`; see [Uninstall](deployment.md#uninstall)). Remove the firewall rules from step 4 yourself |
 
 ---
 

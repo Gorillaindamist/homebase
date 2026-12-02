@@ -54,8 +54,7 @@ does the rest, and prints the address to open. Press Enter to accept a suggestio
 - **Run it again** any time to change those settings. Your data stays.
 - **Backups** go to the `backups/` folder. Copy them to another machine now and
   then: they're lost if the server's disk fails.
-- **To remove Homebase,** run `./uninstall.sh`. Your data is kept unless you type
-  `delete`, and then a last backup is made first.
+- **To remove Homebase,** see [Uninstall](#uninstall).
 
 <details>
 <summary>Set it up by hand instead</summary>
@@ -126,6 +125,25 @@ cp .env.example .env          # then set SECRET_KEY as above
 Open `http://<serverip>:8080` (or `http://localhost:8080` on the server
 itself). The database is created in `data/homebase.db` on first start.
 
+## Uninstall
+
+For a Docker install, in the Homebase folder:
+
+```bash
+./uninstall.sh
+```
+
+Run it without `sudo`. It removes the app, its images and its background services,
+and asks about the rest:
+
+- **Your data** is kept unless you type `delete`. If Homebase is running, a last backup
+  is made first. If you keep the data, `./setup.sh` brings everything back.
+- **System settings** (lingering and the `docker` group) stay unless you say yes.
+
+The Homebase folder itself stays, because your backups and `.env` are in it. Copy
+the backups somewhere else before you delete it.
+[What is removed, and how to come back](docs/deployment.md#uninstall).
+
 ## Connect an AI
 
 1. As admin, open **User Mgmt** from the profile menu and create a **User**
@@ -195,7 +213,7 @@ sign-in, so don't give an AI an account password.
 | Document | For |
 |---|---|
 | [docs/self-hosting.md](docs/self-hosting.md) | Running it for real on a home server: install, firewall, backups, updates |
-| [docs/deployment.md](docs/deployment.md) | Each deployment step in depth: updates, HTTPS, restore, admin password reset |
+| [docs/deployment.md](docs/deployment.md) | Each deployment step in depth: updates, HTTPS, restore, admin password reset, uninstall |
 | [docs/api.md](docs/api.md) | The REST API for AIs and scripts |
 | [docs/testing.md](docs/testing.md) | Running and writing the tests |
 | [docs/design.md](docs/design.md) | How every feature behaves, and the original design spec |
