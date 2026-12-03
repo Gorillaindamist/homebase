@@ -2,7 +2,9 @@
 
 Newest first. Dates are when the work was done.
 
-## Unreleased: Homebase (2026-12-01)
+## 1.0.0 (2026-12-02)
+
+The first release.
 
 | Area | Change |
 |---|---|
@@ -69,6 +71,7 @@ Newest first. Dates are when the work was done.
 | Fix | Escape on a confirm box, or while renaming a category, no longer closes the pop-up behind it too. |
 | Epics | **Archive** an epic once all of its cards are in Done: its cards move to the Archive tab with it. **Restore epic** brings them back. |
 | Removed | The code and instructions for moving over from a Kanban-named install (`kanban.db`, `kanban-auto-*` backups). API keys starting with `kb_` still work. |
+| License | MIT. |
 
 Tests: 302 passing. See [docs/testing.md](docs/testing.md).
 

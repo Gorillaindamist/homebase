@@ -226,5 +226,5 @@ sign-in, so don't give an AI an account password.
 
 ## License
 
-No license yet. You're welcome to view the code and run it for yourself;
-ask before reusing or redistributing it.
+[MIT](LICENSE). The bundled [SortableJS](https://github.com/SortableJS/Sortable) is also MIT
+([its license](homebase/static/js/vendor/sortable.LICENSE.txt)).
