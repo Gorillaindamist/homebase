@@ -79,7 +79,10 @@ Homebase.users = (function () {
       event.preventDefault();
       showFields(true);
     });
-    form.append(fields, submit, cancel);
+    const formActions = document.createElement('div');
+    formActions.className = 'form-actions';
+    formActions.append(cancel, submit);
+    form.append(fields, formActions);
     const error = document.createElement('p');
     error.className = 'category-error';
     error.setAttribute('role', 'alert');

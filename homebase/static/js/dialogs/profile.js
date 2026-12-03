@@ -49,10 +49,10 @@ Homebase.profile = (function () {
     cancel.type = 'button';
     cancel.className = 'btn';
     cancel.textContent = 'Cancel';
-    actions.append(save, cancel);
+    actions.append(cancel, save);
 
     dialog.append(heading, username.wrap, name.wrap, email.wrap, error, actions);
-    name.input.focus();
+    Homebase.focusField(dialog, name.input);
 
     cancel.addEventListener('click', close);
     save.addEventListener('click', async function () {

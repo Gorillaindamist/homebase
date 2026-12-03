@@ -154,15 +154,7 @@ Homebase.modal = (function () {
     // Existing cards get a comments section under the form.
     if (editing && Homebase.comments) Homebase.comments.mount(dialog, value);
 
-    // On touch devices, focusing a text field pops up the on-screen keyboard;
-    // focus the dialog itself there and let a tap on a field bring it up.
-    if (window.matchMedia('(pointer: coarse)').matches) {
-      dialog.tabIndex = -1;
-      dialog.focus({ preventScroll: true });
-    } else {
-      const firstField = dialog.querySelector('input, textarea, select');
-      if (firstField) firstField.focus();
-    }
+    Homebase.focusField(dialog, dialog.querySelector('input, textarea, select'));
   }
 
   function makeField(type, name, label, value, opts) {

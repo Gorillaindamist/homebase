@@ -263,7 +263,7 @@ Homebase.activity = (function () {
     userFilter.addEventListener('change', render);
     search.addEventListener('input', render);
     await load();
-    search.focus();
+    if (dialog.isConnected) Homebase.focusField(dialog, search);
   }
 
   function wire() {

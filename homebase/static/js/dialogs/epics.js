@@ -299,7 +299,7 @@ Homebase.epics = (function () {
       if (epic && epic.status === 'done') showDone = doneBox.checked = true;
     }
     render();
-    if (!focusId && !window.matchMedia('(pointer: coarse)').matches) input.focus();
+    if (!focusId) Homebase.focusField(dialog, input);
     try { await reload(); render(); } catch (err) { error.textContent = err.message; }
   }
 

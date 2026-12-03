@@ -251,14 +251,7 @@ Homebase.categories = (function () {
     dialog.append(heading, form, errorEl, emptyEl, listEl, actions);
 
     renderList();
-    // On touch devices, focusing the text field pops up the on-screen
-    // keyboard; focus the dialog itself there and let a tap bring it up.
-    if (window.matchMedia('(pointer: coarse)').matches) {
-      dialog.tabIndex = -1;
-      dialog.focus({ preventScroll: true });
-    } else {
-      input.focus();
-    }
+    Homebase.focusField(dialog, input);
   }
 
   return { open: open };
