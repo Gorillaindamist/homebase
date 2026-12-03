@@ -64,7 +64,7 @@ Newest first. Dates are when the work was done.
 | Updates | When extra or edited files stop an update, the message names them and says what to do. |
 | CI | Every push and pull request also builds the Docker image, waits until it's healthy, and signs in, with HTTP and with HTTPS. |
 | Docs | All settings are in one table, in the README. The self-hosting guide links to the deployment guide instead of repeating its steps. |
-| Code | All pop-ups share one frame (`static/js/core/dialog.js`). They look and work as before. |
+| Code | All pop-ups share one frame (`static/js/core/dialog.js`). They work as before. **Close** is now the same size and at the bottom right in User Mgmt, Activity Log and Epics too. |
 
 Tests: 298 passing. See [docs/testing.md](docs/testing.md).
 

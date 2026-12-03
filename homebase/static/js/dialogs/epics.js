@@ -268,6 +268,7 @@ Homebase.epics = (function () {
 
     listEl = el('ul', 'category-list epic-list');
     const closeButton = button('Close', '', close);
+    closeButton.className = 'btn';
     const footer = el('div', 'form-actions');
     footer.append(closeButton);
 

@@ -124,7 +124,12 @@ Homebase.users = (function () {
       // New users are always active, so the form belongs to that tab.
       form.hidden = !showActive;
     }
-    dialog.append(heading, tabs, form, error, list, button('Close', close));
+    const closeButton = button('Close', close);
+    closeButton.className = 'btn';
+    const footer = document.createElement('div');
+    footer.className = 'form-actions';
+    footer.append(closeButton);
+    dialog.append(heading, tabs, form, error, list, footer);
 
     async function update(user, changes) {
       error.textContent = '';

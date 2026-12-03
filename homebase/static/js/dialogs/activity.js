@@ -207,7 +207,9 @@ Homebase.activity = (function () {
     const close = el('button', 'btn', 'Close');
     close.type = 'button';
 
-    dialog.append(header, filters, status, list, close);
+    const footer = el('div', 'form-actions');
+    footer.append(close);
+    dialog.append(header, filters, status, list, footer);
 
     let entries = [];
 
