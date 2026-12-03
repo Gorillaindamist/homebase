@@ -63,17 +63,15 @@ the Python image ships everything.
 
 ## 0. Choose a deployment directory
 
-Pick a stable home for the deployment. The directory name becomes the Docker
-Compose **project name**, which is used to name the container and the volume.
-Keep it short and constant — changing it later would orphan the existing
-volume.
+Pick a stable home for the deployment:
 
 ```
 DEPLOY_DIR=/opt/homebase        # example; or /srv/homebase, ~/homebase, ...
 ```
 
-> For example, `/opt/homebase` gives project `homebase`, container `homebase`,
-> and volume `homebase_homebase-data`.
+The `.env` from step 2 sets the Docker Compose **project name**, which names the
+volume (`homebase_homebase-data`). Without that line it's the folder's name, and
+renaming the folder would leave the data behind in the old volume.
 
 ---
 
@@ -110,45 +108,25 @@ created fresh on the server in step 2, so a local secret is never copied.)
 
 Create the `.env` file on the server. `SECRET_KEY` is **required** — the app
 refuses to start without a real one — and it must be stable across restarts
-(changing it signs every user out).
+(changing it signs every user out). Keep a copy in your password manager.
+This is for a new install: on an existing one, changing `COMPOSE_PROJECT_NAME`
+starts with an empty board.
 
 ```bash
 cd "$DEPLOY_DIR"
 
 SECRET=$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')
 cat > .env <<EOF
-PORT=8080
-HOST=0.0.0.0
-DEBUG=false
+# Pins the Docker volume name to homebase_homebase-data, whatever this folder is called.
+COMPOSE_PROJECT_NAME=homebase
 SECRET_KEY=$SECRET
-SESSION_COOKIE_SECURE=false
 EOF
-
 chmod 600 .env
+unset SECRET
 ```
 
-### Environment variables
-
-| Variable | Purpose | Default |
-|---|---|---|
-| `SECRET_KEY` | **Required.** Signs session cookies. Must be random and stable. | — |
-| `HTTPS_PORT` | Set to `9443` to serve HTTPS on that port instead of HTTP on 8080, see [Turn on HTTPS](#turn-on-https-optional). | (empty: off) |
-| `HTTPS_HOSTS` | Addresses people use to open the board, separated by commas, for the self-signed certificate and signing requests. | (empty) |
-| `SESSION_COOKIE_SECURE` | `true` = only send the session cookie over HTTPS. Set it for an HTTPS reverse proxy; `HTTPS_PORT` turns it on by itself. | `false` |
-| `DEBUG` | Enables verbose (DEBUG-level) logging. | `false` |
-| `PORT` | App port (used by the dev server). In Docker the container listens on `8080`, or on `HTTPS_PORT` when set. | `8080` |
-| `HOST` | Bind address (dev server). In Docker the container binds `0.0.0.0`. | `0.0.0.0` |
-| `DATABASE_PATH` | SQLite file location. **Overridden by compose** to `/app/data/homebase.db`. | `data/homebase.db` |
-| `ACTIVITY_LOG_PATH` | Activity log file. Empty means `activity.log` next to the database, which in Docker is on the volume. | (empty) |
-| `ACTIVITY_LOG_MAX_BYTES` | Cap for `activity.log` plus its one rotated copy, together. | `20971520` (20 MB) |
-| `TIMEZONE` | IANA time zone for "today" on the server, e.g. the start date filled in when a card moves to In Progress. | `UTC` |
-| `ARCHIVE_AFTER_DAYS` | Done cards unchanged this many days are archived automatically; `0` turns it off. | `30` |
-| `BACKUP_KEEP` | How many automatic backups `backup.sh` keeps. | `14` |
-| `UPDATE_REPO` | GitHub `owner/name` that Server Status → **Check for updates** compares with. Empty turns it off. | `Gorillaindamist/homebase` |
-| `UI_UPDATES` | `true` = admins get **Update now** in Server Status. Needs the host helper, see [Turn on Update now](#turn-on-update-now-optional). | `false` |
-
-> `DATABASE_PATH` is set explicitly in `docker-compose.yml` so the database
-> always lands on the volume, no matter what `.env` says.
+All settings are in the [README](../README.md#configuration). `docker-compose.yml`
+sets `DATABASE_PATH` itself, so the database always lands on the volume.
 
 ---
 
@@ -245,21 +223,16 @@ Admins can also read the activity log in the app: profile menu → **Activity Lo
 
 ### Update / redeploy
 
-Push new source, then rebuild and recreate the container. The volume (and thus
-all data) is untouched.
+For a git clone, use [`update.sh`](#update-with-updatesh). For copied source, run the
+`rsync` and `git describe` commands from step 1 again, then on the server:
 
 ```bash
-# from the source machine:
-rsync -avz -e ssh --exclude='.venv' --exclude='.git' --exclude='__pycache__' \
-  --exclude='.pytest_cache' --exclude='data/' --exclude='*.pyc' --exclude='.env' --exclude='backups/' --exclude='update/' --exclude='homelab/' \
-  ./ deploy@SERVER:$DEPLOY_DIR/        # from the repo root
-git describe --always --dirty --abbrev=40 --exclude='*' | ssh deploy@SERVER "cat > $DEPLOY_DIR/COMMIT"   # for Server Status
-
-# on the server:
 cd "$DEPLOY_DIR"
 docker compose build
 docker compose up -d        # recreates the container with the new image
 ```
+
+The volume (and thus all data) is untouched.
 
 > If a new release changes the database schema, the app migrates it
 > automatically at startup (idempotent `ALTER TABLE` additions), so no manual
@@ -716,20 +689,11 @@ Use `https://` and port 9443; `http://...:8080` is off. Check the firewall allow
 ## Quick reference
 
 ```bash
-# --- one-time setup (server) -------------------------------------------
-rsync ... ./ deploy@SERVER:$DEPLOY_DIR/                # step 1, from the repo root
-# create .env with a real SECRET_KEY (step 2)
-cd $DEPLOY_DIR
-docker compose build                                    # step 3
-docker compose run --rm homebase flask --app app:create_app create-admin admin # step 4
-docker compose up -d                                    # step 5
-
-# --- everyday -----------------------------------------------------------
 docker compose logs -f
 ./update.sh                                             # update a git clone on main
 docker compose build && docker compose up -d            # deploy copied source
 ./backup.sh                                             # backup (WAL-safe)
-scripts/deploy-verify.sh                                      # smoke test (prompts for password)
+scripts/deploy-verify.sh                                # smoke test (prompts for password)
 docker compose down && docker compose up -d             # clean restart
 ./uninstall.sh                                          # remove Homebase (asks about your data)
 ```

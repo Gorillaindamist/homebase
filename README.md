@@ -175,14 +175,15 @@ follow it, is in [docs/api.md](docs/api.md).
 
 ## Configuration
 
-Settings come from environment variables or `.env` (see `.env.example`).
+Settings come from `.env` (see `.env.example`). In Docker, run `docker compose up -d`
+after changing it. Without Docker, environment variables override it.
 
 | Variable | Default | What it does |
 |---|---|---|
 | `SECRET_KEY` | none (required) | Signs sessions. 32+ random characters; changing it signs everyone out. |
 | `PORT` | `8080` | HTTP port without Docker (Docker always uses 8080) |
 | `HOST` | `0.0.0.0` | Bind address; `127.0.0.1` for this machine only |
-| `DEBUG` | `false` | Flask debug mode. Never on a shared network. |
+| `DEBUG` | `false` | Verbose logging; without Docker, also Flask's debug mode. Never on a shared network. |
 | `HTTPS_PORT` | empty (off) | Set to `9443` to serve HTTPS on that port, instead of HTTP on 8080, with a certificate Homebase makes itself ([how](#turn-on-https-optional)) |
 | `HTTPS_HOSTS` | empty | Addresses people use to open the board, for that certificate: `192.168.1.50,homebase.local` |
 | `SESSION_COOKIE_SECURE` | `false` | Only for an HTTPS reverse proxy; `HTTPS_PORT` turns it on by itself |
@@ -194,6 +195,8 @@ Settings come from environment variables or `.env` (see `.env.example`).
 | `BACKUP_KEEP` | `14` | How many automatic backups `backup.sh` keeps; older ones are deleted |
 | `UPDATE_REPO` | `Gorillaindamist/homebase` | GitHub repo **Check for updates** compares with; empty turns it off |
 | `UI_UPDATES` | `false` | Show **Update now**. Needs the [host helper](docs/deployment.md#turn-on-update-now-optional). |
+| `UPDATE_DIR` | `update/` | Folder shared with that helper. Leave it alone in Docker. |
+| `COMPOSE_PROJECT_NAME` | the folder's name | Docker only: names the data volume. Changing it starts with an empty board. |
 
 ## Security
 

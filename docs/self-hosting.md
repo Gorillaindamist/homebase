@@ -6,8 +6,8 @@ This setup serves plain HTTP. To encrypt it, [turn on HTTPS](deployment.md#turn-
 afterwards: it needs no proxy and no CA.
 
 Just trying it out? The [README](../README.md) quick start is enough.
-[deployment.md](deployment.md) explains each piece in more depth (environment
-variables, restore, admin password recovery). After a deploy, run the checks in
+[deployment.md](deployment.md) explains each piece in more depth (HTTPS,
+restore, admin password recovery). After a deploy, run the checks in
 [testing.md](testing.md).
 
 ---
@@ -122,39 +122,9 @@ git checkout v1.1            # fixed version only; skip it to follow main
 **If you follow `main`,** run `./setup.sh` now: it does the rest of this step, and can
 set up HTTPS and **Update now** too. Then go on with step 4.
 
-**Create `.env`** by hand otherwise. It isn't in git, and the app refuses to start without
-a real `SECRET_KEY`:
-
-```bash
-cd /srv/homebase
-SECRET=$(python3 -c 'import secrets; print(secrets.token_urlsafe(48))')
-cat > .env <<EOF
-# Pins the Docker volume name to homebase_homebase-data, whatever this folder is called.
-COMPOSE_PROJECT_NAME=homebase
-SECRET_KEY=$SECRET
-# Must stay false on plain HTTP, or sign-in breaks. HTTPS_PORT turns it on by itself.
-SESSION_COOKIE_SECURE=false
-DEBUG=false
-EOF
-chmod 600 .env
-unset SECRET
-```
-
-Keep `SECRET_KEY` stable: changing it signs everyone out. Store a copy in
-your password manager, because restoring a backup on a new server with a
-different key works but signs everyone out.
-
-**Build, create the admin, start:**
-
-```bash
-docker compose build
-docker compose run --rm homebase flask --app app:create_app create-admin admin
-#   enter a strong password (12+ characters) twice; save it in your password manager
-docker compose up -d
-docker compose ps            # wait for "healthy"
-```
-
-Don't write the admin password to a file on the server.
+**On a fixed version,** do [steps 2 to 5 of deployment.md](deployment.md#2-configure-the-environment)
+in `/srv/homebase`: create `.env`, build, create the admin, start. Save `SECRET_KEY`
+and the admin password in your password manager, not in another file on the server.
 
 **Starting with data from a test copy (optional).** A fresh, empty board is
 recommended. To carry cards over from another Homebase, take a snapshot there
@@ -257,24 +227,21 @@ Then:
 
 ## 7. Backups
 
-`backup.sh` takes a consistent snapshot of the database while the app runs,
-checks it, and keeps the newest 14 (`BACKUP_KEEP` in `.env`) in `/srv/homebase/backups/`
-(gitignored). It doesn't include the activity log, so copy that alongside.
-
-If you used `./setup.sh`, nightly backups may already be on. Then add only the second
-line below, for the activity log.
+Turn on nightly backups, unless `./setup.sh` already did:
 
 ```bash
-crontab -e     # as the deploy user
+scripts/install-backups.sh     # without sudo
 ```
 
+They go to `/srv/homebase/backups/` (gitignored); the newest 14 are kept.
+[How it works, and cron instead](deployment.md#back-up-the-data). The activity log
+isn't included. To copy it too, run `crontab -e` as the deploy user and add:
+
 ```cron
-# 03:15 nightly: database snapshot, then a copy of the activity log
-15 3 * * * /srv/homebase/backup.sh >> /srv/homebase/backups/backup.log 2>&1
 20 3 * * * docker cp homebase:/app/data/activity.log /srv/homebase/backups/activity-$(date +\%a).log
 ```
 
-The activity log copies are named by weekday, so the last seven are kept.
+The copies are named by weekday, so the last seven are kept.
 
 **Get backups off the server.** A backup on the same disk doesn't survive
 that disk failing. Copy `backups/` to your NAS or backup system as part of
@@ -404,9 +371,8 @@ missing from `.env` and the folder name changed. `docker volume ls` shows the
 old volume; put `COMPOSE_PROJECT_NAME` back to the name in its prefix and run
 `docker compose up -d`.
 
-**The container keeps restarting.** Check `docker compose logs`. Usually
-`SECRET_KEY` is missing or still the placeholder, or a line starts with
-`HTTPS can't start:` and says what to fix.
+**The container keeps restarting, a port is taken, or Docker says permission
+denied.** See [deployment.md](deployment.md#troubleshooting).
 
 **Sign-in fails with no error, over plain HTTP.** `SESSION_COOKIE_SECURE`
 is `true`, so the browser never sends the session cookie. Set it to `false`

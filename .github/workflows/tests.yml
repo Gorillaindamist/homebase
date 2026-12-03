@@ -23,3 +23,50 @@ jobs:
           cache-dependency-path: requirements*.txt
       - run: pip install -r requirements-dev.txt pytest-github-actions-annotate-failures
       - run: python -m pytest -q
+
+  # What an install does: build the image, start it and wait until it's healthy.
+  docker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - mode: http
+            https_port: ""
+            url: http://127.0.0.1:8080
+          - mode: https
+            https_port: "9443"
+            url: https://127.0.0.1:9443
+    name: docker (${{ matrix.mode }})
+    steps:
+      - uses: actions/checkout@v5
+      - name: Write .env
+        run: |
+          echo "SECRET_KEY=$(openssl rand -hex 32)" > .env
+          echo "HTTPS_PORT=${{ matrix.https_port }}" >> .env
+          echo "HTTPS_HOSTS=127.0.0.1" >> .env
+      - name: Build the image
+        run: docker compose build
+      - name: Start it and wait until it's healthy
+        run: docker compose up -d --wait --wait-timeout 120
+      - name: Create the administrator
+        run: printf 'ci-password-123\nci-password-123\n' | docker compose exec -T homebase flask --app app:create_app create-admin admin
+      - name: Back up the database
+        run: ./backup.sh
+      - name: Sign in, then create, move and delete a card
+        env:
+          HOMEBASE_PASSWORD: ci-password-123
+        run: |
+          if [ "${{ matrix.mode }}" = https ]; then
+            docker compose cp homebase:/app/data/https/homebase.crt homebase.crt
+            export CURL_CA_BUNDLE=$PWD/homebase.crt
+          fi
+          scripts/deploy-verify.sh "${{ matrix.url }}" | tee result.txt
+          grep -q 'login: *ok' result.txt
+          grep -q 'created id=' result.txt
+          grep -q '(move): *in_progress' result.txt
+          grep -q '(purge): *204' result.txt
+      - name: Show the container's log
+        if: failure()
+        run: docker compose logs --tail 100
