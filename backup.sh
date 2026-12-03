@@ -41,10 +41,9 @@ if result != "ok":
 docker cp "$CONTAINER:$SNAPSHOT" "$DEST" >/dev/null
 chmod 600 "$DEST"
 
-# Prune old automatic backups (including kanban-auto-* ones from before the
-# rename), newest first; keep $KEEP.
+# Prune old automatic backups, newest first; keep $KEEP.
 if [[ $KEEP =~ ^[1-9][0-9]{0,3}$ ]]; then
-  { ls -1t backups/homebase-auto-*.db backups/kanban-auto-*.db 2>/dev/null || true; } | tail -n +"$((KEEP + 1))" | xargs -r rm -f --
+  { ls -1t backups/homebase-auto-*.db 2>/dev/null || true; } | tail -n +"$((KEEP + 1))" | xargs -r rm -f --
 else
   # A typo must not delete backups, nor stop new ones.
   echo "WARNING: BACKUP_KEEP must be a number from 1 to 9999, not '$KEEP'. No old backups were deleted." >&2

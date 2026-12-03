@@ -11,7 +11,7 @@
     (function () {
       var theme = null;
       try {
-        theme = localStorage.getItem('homebase.theme') || localStorage.getItem('kanban.theme');
+        theme = localStorage.getItem('homebase.theme');
       } catch (e) {}
       if (theme !== 'dark' && theme !== 'light') {
         theme = (window.matchMedia &&

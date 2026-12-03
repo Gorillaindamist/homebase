@@ -575,41 +575,6 @@ in, recreate the `claude` and `local-ai` regular-user accounts in User Mgmt,
 use **Create API key** for each, and put the new keys in
 `~/.config/homebase/keys.env` on the machine that runs the AIs.
 
-### Upgrading from a Kanban-named install
-
-Before December 2026 the project was called Kanban, and so were its Docker
-names: service `kanban`, container `kanbanapp`, volume `<project>_kanban-data`,
-and database file `kanban.db`. The new compose file uses `homebase` names, so
-a plain update would start on a new, empty volume. Copy the data over once:
-
-```bash
-cd "$DEPLOY_DIR"
-./backup.sh                         # with the old version still running
-docker compose down                 # no -v: the old volume stays as a fallback
-OLD=$(docker volume ls -q | grep '_kanban-data$')
-# Copy in the new source (step 1 / "Update / redeploy"), then:
-echo COMPOSE_PROJECT_NAME=homebase >> .env
-docker compose build
-NEW=homebase_homebase-data          # <COMPOSE_PROJECT_NAME>_homebase-data
-docker volume create "$NEW"
-docker run --rm --user 0 -v "$OLD":/from:ro -v "$NEW":/to --entrypoint sh \
-  "$(docker compose config --images homebase)" \
-  -c 'cp -a /from/. /to/ && chown -R appuser:appuser /to'
-docker compose up -d
-```
-
-Pre-filling the volume skips Docker's usual copy of the image's folder
-permissions, hence the `chown`.
-
-On first start, the app renames `kanban.db` (and its `-wal`/`-shm` files) to
-`homebase.db`. Check your cards are there, then remove the old volume with
-`docker volume rm "$OLD"`. Old `kanban-auto-*.db` backups are pruned
-together with the new `homebase-auto-*.db` ones.
-
-Scripts and keys files that used `KANBAN_URL`, `KANBAN_API_KEY`,
-`KANBAN_USER` or `KANBAN_PASSWORD` now use `HOMEBASE_*`. Existing API keys
-(starting with `kb_`) keep working; new keys start with `hb_`.
-
 ### Change the published port
 
 With HTTPS, set `HTTPS_PORT` instead. With plain HTTP, the container always
