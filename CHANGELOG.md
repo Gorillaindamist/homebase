@@ -7,7 +7,7 @@ Newest first. Dates are when the work was done.
 | Area | Change |
 |---|---|
 | Name | The project is now **Homebase**, inside and out. "Kanban" stays only as the name of the board view. |
-| Rename (breaking) | Docker service and container `homebase`, volume `homebase-data`, database `homebase.db`, backups `homebase-auto-*.db`, env vars `HOMEBASE_*`, keys folder `~/.config/homebase`, JS namespace `Homebase`, logger `homebase`. The app renames an old `kanban.db` on start. Existing installs: see [Upgrading from a Kanban-named install](docs/deployment.md#upgrading-from-a-kanban-named-install). |
+| Rename (breaking) | Docker service and container `homebase`, volume `homebase-data`, database `homebase.db`, backups `homebase-auto-*.db`, env vars `HOMEBASE_*`, keys folder `~/.config/homebase`, JS namespace `Homebase`, logger `homebase`. |
 | API keys | New keys start with `hb_`. Existing `kb_` keys keep working. |
 | Repo | Moved into its own repository, with its history. Docs moved to `docs/`, with a new README, CONTRIBUTING and this changelog. |
 | Requirements | `pytest` moved to `requirements-dev.txt`, so the Docker image no longer installs it. |
@@ -67,8 +67,10 @@ Newest first. Dates are when the work was done.
 | Code | All pop-ups share one frame (`static/js/core/dialog.js`). They work as before. **Close** is now the same size and at the bottom right in User Mgmt, Activity Log and Epics too, and Profile and Create user have **Cancel** before the main button. |
 | Fix | On touch screens, opening Profile or Activity Log no longer pops up the keyboard. |
 | Fix | Escape on a confirm box, or while renaming a category, no longer closes the pop-up behind it too. |
+| Epics | **Archive** an epic once all of its cards are in Done: its cards move to the Archive tab with it. **Restore epic** brings them back. |
+| Removed | The code and instructions for moving over from a Kanban-named install (`kanban.db`, `kanban-auto-*` backups). API keys starting with `kb_` still work. |
 
-Tests: 298 passing. See [docs/testing.md](docs/testing.md).
+Tests: 302 passing. See [docs/testing.md](docs/testing.md).
 
 ## 2026-11-30: activity log and API key reset
 

@@ -4,6 +4,7 @@ An epic has a title, description, color (from the category palette), owner,
 optional start/due dates, and a status (open or done). A card links to at
 most one epic through cards.epic_id. Any signed-in user can create and edit
 epics; deleting one is admin-only and leaves its cards in place, unlinked.
+Archiving one, with its cards, is in archive.py.
 
 All SQL for epics lives here, mirroring cards.py and categories.py.
 """
@@ -37,11 +38,21 @@ _SELECT = """
 
 
 def list_epics(conn: sqlite3.Connection) -> list[dict]:
-    """Open epics first (by due date, undated last), then done ones."""
+    """Open epics first (by due date, undated last), then done ones. Not the archived ones."""
     rows = conn.execute(
         _SELECT + """
+        WHERE e.archived_at IS NULL
         ORDER BY e.status = 'done', e.due_date IS NULL, e.due_date, e.title COLLATE NOCASE
         """,
+        (workflow.done_status(),),
+    ).fetchall()
+    return [dict(row) for row in rows]
+
+
+def list_archived(conn: sqlite3.Connection) -> list[dict]:
+    """Archived epics, most recently archived first."""
+    rows = conn.execute(
+        _SELECT + " WHERE e.archived_at IS NOT NULL ORDER BY e.archived_at DESC, e.id DESC",
         (workflow.done_status(),),
     ).fetchall()
     return [dict(row) for row in rows]
@@ -71,7 +82,7 @@ def _check_dates(start: Optional[str], due: Optional[str]) -> None:
 
 def _least_used_color(conn: sqlite3.Connection) -> str:
     counts = {color: 0 for color in config.CATEGORY_COLORS}
-    for row in conn.execute("SELECT color FROM epics WHERE status = 'open'"):
+    for row in conn.execute("SELECT color FROM epics WHERE status = 'open' AND archived_at IS NULL"):
         if row["color"] in counts:
             counts[row["color"]] += 1
     return min(config.CATEGORY_COLORS, key=lambda color: counts[color])
@@ -120,6 +131,8 @@ def update_epic(conn: sqlite3.Connection, epic_id: int, data: dict) -> Optional[
         epic = get_epic(conn, epic_id)
         if epic is None:
             return None
+        if epic["archived_at"]:
+            raise ValidationError("That epic is archived; restore it before editing it.")
         check_expected("epic", epic, expected, _COLUMNS)
         title = validate_title(data["title"]) if "title" in data else epic["title"]
         description = validate_description(data["description"]) if "description" in data else epic["description"]

@@ -30,7 +30,6 @@ from homebase.system import certificates, status
 def create_app(database_path: Path | None = None) -> Flask:
     """Application factory (also used by the Flask CLI and the test suite)."""
     db_path = Path(database_path) if database_path else config.DATABASE_PATH
-    renamed = database.adopt_legacy_db(db_path)
 
     app = Flask(__name__)
     if len(config.SECRET_KEY) < 32 or config.SECRET_KEY.startswith('replace-with-'):
@@ -108,8 +107,6 @@ def create_app(database_path: Path | None = None) -> Flask:
     _register_error_handlers(app)
 
     database.initialize(db_path)
-    if renamed:
-        logging.getLogger("homebase").info("Renamed the old kanban.db to %s", db_path.name)
     logging.getLogger("homebase").info("Database initialized: %s", db_path)
     return app
 

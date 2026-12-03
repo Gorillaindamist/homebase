@@ -7,6 +7,8 @@ from flask import Blueprint, abort, current_app, g, jsonify, request, send_from_
 
 from homebase.common.requests import json_object
 from homebase.features import activity, archive
+from homebase.features import cards as card_repo
+from homebase.features import epics as epic_repo
 from homebase.features.auth import admin_required
 
 logger = logging.getLogger("homebase")
@@ -61,11 +63,41 @@ def archive_card(card_id: int):
 @bp.post("/archive/<int:card_id>/restore")
 def restore_card(card_id: int):
     """Put an archived card back on the board (end of its column)."""
+    before = card_repo.get_card(g.conn, card_id)
     card = archive.restore_card(g.conn, card_id)
     if card is None:
         abort(404, description="That card isn't in the archive.")
-    activity.record("card.unarchive", card_id=card_id, title=card["title"])
+    activity.record("card.unarchive", card_id=card_id, title=card["title"],
+                    **activity.epic_returned(before, card))
     return jsonify(card)
+
+
+@bp.get("/archive/epics")
+def list_archived_epics():
+    """Archived epics, most recently archived first."""
+    return jsonify(epic_repo.list_archived(g.conn))
+
+
+@bp.post("/epics/<int:epic_id>/archive")
+def archive_epic(epic_id: int):
+    """Archive an epic with its cards; 400 unless they are all in Done."""
+    result = archive.archive_epic(g.conn, epic_id, g.user["id"])
+    if result is None:
+        abort(404, description="Epic not found.")
+    epic, card_ids = result
+    activity.record("epic.archive", epic_id=epic_id, title=epic["title"], card_ids=card_ids)
+    return jsonify(epic=epic, card_ids=card_ids)
+
+
+@bp.post("/epics/<int:epic_id>/restore")
+def restore_epic(epic_id: int):
+    """Bring back an archived epic and the cards archived with it."""
+    result = archive.restore_epic(g.conn, epic_id)
+    if result is None:
+        abort(404, description="That epic isn't in the archive.")
+    epic, card_ids = result
+    activity.record("epic.unarchive", epic_id=epic_id, title=epic["title"], card_ids=card_ids)
+    return jsonify(epic=epic, card_ids=card_ids)
 
 
 @bp.get("/archive/purge-preview")

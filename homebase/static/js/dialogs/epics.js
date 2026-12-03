@@ -193,6 +193,24 @@ Homebase.epics = (function () {
       button('Edit', '', function () {
         editingId = editingId === epic.id ? null : epic.id;
         render();
+      }),
+      button('Archive', '', function () {
+        const left = epic.card_count - epic.done_count;
+        if (left) {
+          Homebase.toast('Move all of its cards to Done first. ' + left + (left === 1 ? ' isn’t' : ' aren’t') + ' there yet.', 'error');
+          return;
+        }
+        Homebase.confirm({
+          title: 'Archive epic',
+          message: 'Archive “' + epic.title + '”' + (epic.card_count ? ' and its cards' : '') +
+            '? You can restore it from the Archive tab.',
+          confirmLabel: 'Archive',
+          onConfirm: async function () {
+            await Homebase.api.archiveEpic(epic.id);
+            Homebase.toast('Epic archived.');
+            await Homebase.refresh();
+          },
+        });
       })
     );
     if (isAdmin()) {

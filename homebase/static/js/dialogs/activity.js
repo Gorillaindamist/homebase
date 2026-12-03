@@ -22,6 +22,8 @@ Homebase.activity = (function () {
     'epic.create': 'Created epic',
     'epic.update': 'Edited epic',
     'epic.delete': 'Deleted epic',
+    'epic.archive': 'Archived epic',
+    'epic.unarchive': 'Restored epic',
     'app.restart': 'Restarted Homebase',
     'https.request': 'Made a certificate signing request',
     'https.install': 'Installed an HTTPS certificate:',
@@ -30,7 +32,7 @@ Homebase.activity = (function () {
     'update.finish': 'Homebase update finished:',
   };
   const FIELD_LABELS = {
-    owner_name: 'owner', start_date: 'start', due_date: 'due', epic_title: 'epic',
+    owner_name: 'owner', start_date: 'start', due_date: 'due', epic_title: 'epic', epic_archived_at: 'epic archived',
   };
   // Shown elsewhere or redundant with another field.
   const HIDDEN_FIELDS = { owner_id: true, epic_id: true };

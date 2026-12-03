@@ -80,6 +80,9 @@ Homebase.api = (function () {
     createEpic: function (data) { return request('POST', '/api/epics', data); },
     updateEpic: function (id, data) { return request('PUT', '/api/epics/' + id, data); },
     deleteEpic: function (id) { return request('DELETE', '/api/epics/' + id); },
+    getArchivedEpics: function () { return request('GET', '/api/archive/epics'); },
+    archiveEpic: function (id) { return request('POST', '/api/epics/' + id + '/archive'); },
+    restoreEpic: function (id) { return request('POST', '/api/epics/' + id + '/restore'); },
     // Comments and the notification bell.
     getComments: function (cardId) { return request('GET', '/api/cards/' + cardId + '/comments'); },
     addComment: function (cardId, body) { return request('POST', '/api/cards/' + cardId + '/comments', { body: body }); },

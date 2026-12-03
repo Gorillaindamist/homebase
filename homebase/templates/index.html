@@ -11,7 +11,7 @@
     (function () {
       var theme = null;
       try {
-        theme = localStorage.getItem('homebase.theme') || localStorage.getItem('kanban.theme');
+        theme = localStorage.getItem('homebase.theme');
       } catch (e) {}
       if (theme !== 'dark' && theme !== 'light') {
         theme = (window.matchMedia &&
@@ -188,10 +188,15 @@
         <header class="auto-intro">
           <h2>Archive</h2>
           <p>Done cards move here automatically after 30 days without changes, or when you archive
-             them from the card. They keep their comments and history, and you can restore them.</p>
+             them from the card. Archiving an epic moves its cards here too. They keep their comments
+             and history, and you can restore them.</p>
         </header>
         <input id="archive-search" class="search-input archive-search" type="search"
-               placeholder="Search archived cards" aria-label="Search archived cards" autocomplete="off">
+               placeholder="Search archived cards and epics" aria-label="Search archived cards and epics" autocomplete="off">
+        <section id="archive-epics" class="auto-section" hidden>
+          <h3 class="auto-section-title">Epics</h3>
+          <ul id="archive-epic-list" class="auto-list"></ul>
+        </section>
         <p id="archive-summary" class="auto-empty" aria-live="polite"></p>
         <ul id="archive-list" class="auto-list"></ul>
         <button id="archive-more" class="btn archive-more" type="button" hidden>Load more</button>

@@ -103,7 +103,7 @@ Homebase.notifications = (function () {
         close();
         if (item.kind === 'epic_assigned') {
           if (item.epic_id && Homebase.epicFor(item.epic_id)) Homebase.epics.open(item.epic_id);
-          else Homebase.toast('That epic no longer exists.', 'error');
+          else Homebase.toast('That epic was archived or deleted.', 'error');
           return;
         }
         if (item.kind === 'certificate') { Homebase.status.open(); return; }

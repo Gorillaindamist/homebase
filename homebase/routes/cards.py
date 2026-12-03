@@ -144,11 +144,13 @@ def list_trash():
 @bp.post("/trash/<int:card_id>/restore")
 @admin_required
 def restore_card(card_id: int):
+    before = card_repo.get_card(g.conn, card_id, include_deleted=True)
     card = card_repo.restore_card(g.conn, card_id)
     if card is None:
         abort(404, description="That card isn't in the trash.")
     logger.info("Card restored from trash: id=%s", card_id)
-    activity.record("card.restore", card_id=card_id, title=card["title"])
+    activity.record("card.restore", card_id=card_id, title=card["title"],
+                    **activity.epic_returned(before, card))
     return jsonify(card)
 
 
