@@ -2,36 +2,9 @@
 window.Homebase = window.Homebase || {};
 
 Homebase.modal = (function () {
-  let lastFocused = null;
-
   function open(options) {
-    const rootEl = document.getElementById('modal-root');
-    rootEl.innerHTML = '';
-
-    lastFocused = document.activeElement;
     const value = options.value || {};
-
-    const overlay = document.createElement('div');
-    overlay.className = 'modal-overlay';
-
-    const dialog = document.createElement('div');
-    dialog.className = 'modal';
-    dialog.setAttribute('role', 'dialog');
-    dialog.setAttribute('aria-modal', 'true');
-    dialog.setAttribute('aria-labelledby', 'modal-heading');
-
-    const onKeydown = function (event) {
-      if (event.key === 'Escape') close();
-    };
-
-    function close() {
-      document.removeEventListener('keydown', onKeydown);
-      rootEl.innerHTML = '';
-      if (lastFocused && typeof lastFocused.focus === 'function') {
-        lastFocused.focus();
-      }
-      lastFocused = null;
-    }
+    const { dialog, close } = Homebase.openDialog({ labelledBy: 'modal-heading' });
 
     const heading = document.createElement('h2');
     heading.id = 'modal-heading';
@@ -177,17 +150,9 @@ Homebase.modal = (function () {
         });
     });
 
-    overlay.addEventListener('mousedown', function (event) {
-      if (event.target === overlay) close();
-    });
-
-    document.addEventListener('keydown', onKeydown);
-
     dialog.append(heading, form);
     // Existing cards get a comments section under the form.
     if (editing && Homebase.comments) Homebase.comments.mount(dialog, value);
-    overlay.appendChild(dialog);
-    rootEl.appendChild(overlay);
 
     // On touch devices, focusing a text field pops up the on-screen keyboard;
     // focus the dialog itself there and let a tap on a field bring it up.

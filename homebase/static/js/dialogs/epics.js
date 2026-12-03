@@ -4,6 +4,7 @@ window.Homebase = window.Homebase || {};
 
 Homebase.epics = (function () {
   let listEl = null;        // set while the dialog is open
+  let closeDialog = null;   // likewise
   let showDone = false;
   let editingId = null;     // epic whose edit form is expanded
 
@@ -187,7 +188,7 @@ Homebase.epics = (function () {
     actions.append(
       button('Show cards', '', function () {
         Homebase.filters.showEpic(epic.id);
-        close();
+        closeDialog();
       }),
       button('Edit', '', function () {
         editingId = editingId === epic.id ? null : epic.id;
@@ -232,26 +233,15 @@ Homebase.epics = (function () {
     for (const epic of shown) listEl.appendChild(epicRow(epic));
   }
 
-  function close() {
-    document.removeEventListener('keydown', onKey);
-    document.getElementById('modal-root').innerHTML = '';
-    listEl = null;
-    editingId = null;
-    const trigger = document.getElementById('epics-button');
-    if (trigger) trigger.focus();
-  }
-
-  function onKey(event) { if (event.key === 'Escape') close(); }
-
   // focusId (optional): open with that epic's edit form expanded.
   async function open(focusId) {
-    const root = document.getElementById('modal-root');
-    root.innerHTML = '';
-    const overlay = el('div', 'modal-overlay');
-    const dialog = el('div', 'modal modal-wide');
-    dialog.setAttribute('role', 'dialog');
-    dialog.setAttribute('aria-modal', 'true');
-    dialog.setAttribute('aria-label', 'Epics');
+    const { dialog, close } = Homebase.openDialog({
+      label: 'Epics',
+      wide: true,
+      returnFocus: document.getElementById('epics-button'),
+      onClose: function () { listEl = null; editingId = null; },
+    });
+    closeDialog = close;
 
     const header = el('div', 'activity-header');
     header.append(el('h2', '', 'Epics'));
@@ -282,10 +272,6 @@ Homebase.epics = (function () {
     footer.append(closeButton);
 
     dialog.append(header, form, error, listEl, footer);
-    overlay.appendChild(dialog);
-    root.appendChild(overlay);
-    overlay.addEventListener('mousedown', function (event) { if (event.target === overlay) close(); });
-    document.addEventListener('keydown', onKey);
 
     form.addEventListener('submit', async function (event) {
       event.preventDefault();

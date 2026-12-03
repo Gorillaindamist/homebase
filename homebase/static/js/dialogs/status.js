@@ -185,14 +185,11 @@ Homebase.status = (function () {
   }
 
   async function open() {
-    const root = document.getElementById('modal-root');
-    const previous = document.activeElement;
-    root.innerHTML = '';
-    const overlay = el('div', 'modal-overlay');
-    const dialog = el('div', 'modal');
-    dialog.setAttribute('role', 'dialog');
-    dialog.setAttribute('aria-modal', 'true');
-    dialog.setAttribute('aria-label', 'Server status');
+    let closed = false;
+    const { dialog, close: closeDialog } = Homebase.openDialog({
+      label: 'Server status',
+      onClose: function () { closed = true; },
+    });
 
     const message = el('p', 'activity-status', 'Loading…');
     message.setAttribute('aria-live', 'polite');
@@ -213,20 +210,8 @@ Homebase.status = (function () {
     let instance = null;     // which run of the app this dialog was opened on
     footer.append(update, check, restart, close);
     dialog.append(el('h2', '', 'Server status'), message, body, result, footer);
-    overlay.appendChild(dialog);
-    root.appendChild(overlay);
     close.focus();
 
-    let closed = false;
-    function closeDialog() {
-      closed = true;
-      document.removeEventListener('keydown', onKey);
-      root.innerHTML = '';
-      if (previous) previous.focus();
-    }
-    function onKey(event) { if (event.key === 'Escape') closeDialog(); }
-    document.addEventListener('keydown', onKey);
-    overlay.addEventListener('mousedown', function (event) { if (event.target === overlay) closeDialog(); });
     close.addEventListener('click', closeDialog);
 
     // Follow a running update until it ends. The board restarts on the way, so

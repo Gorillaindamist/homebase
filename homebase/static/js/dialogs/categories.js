@@ -5,19 +5,6 @@
 window.Homebase = window.Homebase || {};
 
 Homebase.categories = (function () {
-  let lastFocused = null;
-
-  function close() {
-    document.removeEventListener('keydown', onKeydown);
-    document.getElementById('modal-root').innerHTML = '';
-    if (lastFocused && typeof lastFocused.focus === 'function') lastFocused.focus();
-    lastFocused = null;
-  }
-
-  function onKeydown(event) {
-    if (event.key === 'Escape') close();
-  }
-
   async function afterChange() {
     // Refresh the category list, then re-render every view so card badges,
     // table cells, and column counts follow the change.
@@ -195,20 +182,7 @@ Homebase.categories = (function () {
   }
 
   function open() {
-    const rootEl = document.getElementById('modal-root');
-    rootEl.innerHTML = '';
-    lastFocused = document.activeElement;
-
-    const overlay = document.createElement('div');
-    overlay.className = 'modal-overlay';
-
-    const dialog = document.createElement('div');
-    dialog.className = 'modal';
-    dialog.setAttribute('role', 'dialog');
-    dialog.setAttribute('aria-modal', 'true');
-    dialog.setAttribute('aria-labelledby', 'modal-heading');
-
-    document.addEventListener('keydown', onKeydown);
+    const { dialog, close } = Homebase.openDialog({ labelledBy: 'modal-heading' });
 
     const heading = document.createElement('h2');
     heading.id = 'modal-heading';
@@ -274,13 +248,7 @@ Homebase.categories = (function () {
         .then(function () { addButton.disabled = false; });
     });
 
-    overlay.addEventListener('mousedown', function (event) {
-      if (event.target === overlay) close();
-    });
-
     dialog.append(heading, form, errorEl, emptyEl, listEl, actions);
-    overlay.appendChild(dialog);
-    rootEl.appendChild(overlay);
 
     renderList();
     // On touch devices, focusing the text field pops up the on-screen
@@ -293,5 +261,5 @@ Homebase.categories = (function () {
     }
   }
 
-  return { open: open, close: close };
+  return { open: open };
 })();
