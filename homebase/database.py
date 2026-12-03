@@ -283,6 +283,12 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE cards ADD COLUMN epic_id INTEGER REFERENCES epics(id) ON DELETE SET NULL")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_cards_epic ON cards (epic_id)")
 
+    epic_columns = {row["name"] for row in conn.execute("PRAGMA table_info(epics)")}
+    if "archived_at" not in epic_columns:
+        conn.execute("ALTER TABLE epics ADD COLUMN archived_at TEXT")
+    if "archived_by" not in epic_columns:
+        conn.execute("ALTER TABLE epics ADD COLUMN archived_by INTEGER REFERENCES users(id)")
+
     user_columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
     if "name" not in user_columns:
         conn.execute("ALTER TABLE users ADD COLUMN name TEXT")

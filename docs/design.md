@@ -560,6 +560,9 @@ DELETE /api/trash             empty the trash                             admin
 GET    /api/archive           archived cards, newest first (?q=&limit=&offset=)
 POST   /api/cards/<id>/archive    archive a card in Done
 POST   /api/archive/<id>/restore  back to the end of its column
+GET    /api/archive/epics     archived epics, newest first
+POST   /api/epics/<id>/archive    archive an epic and its cards, if all are in Done
+POST   /api/epics/<id>/restore    bring back an epic and the cards archived with it
 GET    /api/archive/purge-preview what a purge would delete (?before=YYYY-MM-DD)  admin
 POST   /api/archive/purge     export, then delete, cards archived before a date   admin
 GET    /api/archive/exports   purge exports; /<name> downloads one                admin
@@ -818,11 +821,16 @@ categories.
 - Put a card in an epic with the **Epic** field in the card window. Cards
   show the epic as a badge with a square mark (categories use a round dot),
   and the Table view has an Epic column.
+- **Archive** moves an epic and its cards to the Archive tab. All of its cards
+  must be in Done first; cards in the trash don't count. **Restore epic** there
+  brings back the epic and the cards archived with it. If one of its cards
+  returns to the board some other way, the epic comes back too. A purge deletes
+  archived cards, never epics; admins can delete those in the Archive tab.
 - The **epic filter** in the header (All epics / one epic / No epic) works
   with the search box and the other filters, in all three views.
 - New epics get the least-used color. Making someone an epic's owner
   notifies them through the bell. Epic changes are in the activity log
-  (`epic.create`, `epic.update`, `epic.delete`; a delete keeps the epic and
+  (`epic.create`, `epic.update`, `epic.archive`, `epic.unarchive`, `epic.delete`; a delete keeps the epic and
   the ids of its cards).
 
 ## Editing at the same time
@@ -882,7 +890,7 @@ the card out of the trash.
 Actions: `card.create`, `card.update`, `card.move`, `card.delete` (to the
 trash), `card.restore`, `card.revert`, `card.purge` (deleted for good; keeps the
 card and its comments), `comment.create`, `comment.delete`, `epic.create`,
-`epic.update`, `epic.delete`,
+`epic.update`, `epic.archive`, `epic.unarchive`, `epic.delete`,
 `category.create`, `category.rename`, `category.recolor`, `category.delete`, `apikey.reset`
 (an admin replaced a user's API key from User Mgmt; key prefixes only),
 `user.create` and `user.update` (accounts: role, active, name and email; a new password

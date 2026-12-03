@@ -4,6 +4,9 @@
   GET /api/cards. Its comments, epic link and finding history stay, and it
   can be restored at any time. Moving an archived card to another column
   restores it too, which is how a recurring automated finding comes back.
+- Archiving an epic archives its cards too, and needs all of them in Done.
+  Restoring it brings back the cards that were archived with it. If one of its
+  cards returns to the board some other way, the epic comes back as well.
 - Auto-archive: Done cards not updated for config.ARCHIVE_AFTER_DAYS (30 by
   default; 0 turns it off) are archived. It runs at most every few minutes per
   worker, when someone loads the board or the archive.
@@ -25,11 +28,12 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Optional
 
-from homebase import config
+from homebase import config, database
 from homebase.common.clock import utcnow_iso
 from homebase.common.errors import ValidationError
 from homebase.features import cards as card_repo
 from homebase.features import comments as comment_repo
+from homebase.features import epics as epic_repo
 from homebase.features import workflow
 
 AUTO_ARCHIVE_EVERY_SECONDS = 300
@@ -89,11 +93,66 @@ def restore_card(conn: sqlite3.Connection, card_id: int) -> Optional[dict]:
             "UPDATE cards SET archived_at = NULL, archived_by = NULL, position = ?, updated_at = ? WHERE id = ?",
             (card_repo._next_position(conn, row["status"]), utcnow_iso(), card_id),
         )
+        card_repo._unarchive_epic_of(conn, card_id)
         conn.commit()
     except Exception:
         conn.rollback()
         raise
     return card_repo.get_card(conn, card_id)
+
+
+def archive_epic(conn: sqlite3.Connection, epic_id: int, user_id: Optional[int]) -> Optional[tuple[dict, list[int]]]:
+    """Archive an epic and its cards, if they are all in Done (cards in the trash don't count).
+
+    Returns the epic and the ids of the cards archived with it, or None if the
+    epic doesn't exist.
+    """
+    with database.transaction(conn):
+        epic = epic_repo.get_epic(conn, epic_id)
+        if epic is None:
+            return None
+        if epic["archived_at"]:
+            raise ValidationError("That epic is already archived.")
+        left = epic["card_count"] - epic["done_count"]
+        if left:
+            done = workflow.label_for(workflow.done_status())
+            raise ValidationError(f"Not archived: {left} of this epic's cards {'is' if left == 1 else 'are'} "
+                                  f"not in {done} yet.")
+        ids = [row["id"] for row in conn.execute(
+            "SELECT id FROM cards WHERE epic_id = ? AND archived_at IS NULL AND deleted_at IS NULL ORDER BY id",
+            (epic_id,))]
+        # The shared timestamp is how restore_epic finds these cards again.
+        stamp = utcnow_iso()
+        conn.execute("UPDATE epics SET archived_at = ?, archived_by = ? WHERE id = ?", (stamp, user_id, epic_id))
+        conn.execute(
+            "UPDATE cards SET archived_at = ?, archived_by = ? "
+            "WHERE epic_id = ? AND archived_at IS NULL AND deleted_at IS NULL",
+            (stamp, user_id, epic_id),
+        )
+        _renumber(conn, workflow.done_status())
+    return epic_repo.get_epic(conn, epic_id), ids
+
+
+def restore_epic(conn: sqlite3.Connection, epic_id: int) -> Optional[tuple[dict, list[int]]]:
+    """Bring back an archived epic and the cards archived with it, at the end of
+    their column. Returns both like archive_epic, or None if it isn't archived."""
+    with database.transaction(conn):
+        epic = epic_repo.get_epic(conn, epic_id)
+        if epic is None or not epic["archived_at"]:
+            return None
+        cards = conn.execute(
+            "SELECT id, status FROM cards WHERE epic_id = ? AND archived_at = ? AND deleted_at IS NULL "
+            "ORDER BY position, id",
+            (epic_id, epic["archived_at"]),
+        ).fetchall()
+        conn.execute("UPDATE epics SET archived_at = NULL, archived_by = NULL WHERE id = ?", (epic_id,))
+        for card in cards:
+            # updated_at too, so auto-archive doesn't take them straight back.
+            conn.execute(
+                "UPDATE cards SET archived_at = NULL, archived_by = NULL, position = ?, updated_at = ? WHERE id = ?",
+                (card_repo._next_position(conn, card["status"]), utcnow_iso(), card["id"]),
+            )
+    return epic_repo.get_epic(conn, epic_id), [card["id"] for card in cards]
 
 
 def auto_archive(conn: sqlite3.Connection, days: int, now: Optional[datetime] = None) -> list[int]:
@@ -147,8 +206,9 @@ def list_archive(conn: sqlite3.Connection, query: str = "", limit: int = 50, off
     if query:
         like = "%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
         where += (" AND (cards.title LIKE ? ESCAPE '\\' OR cards.description LIKE ? ESCAPE '\\'"
-                  " OR cards.category LIKE ? ESCAPE '\\')")
-        params += [like, like, like]
+                  " OR cards.category LIKE ? ESCAPE '\\'"
+                  " OR cards.epic_id IN (SELECT id FROM epics WHERE title LIKE ? ESCAPE '\\'))")
+        params += [like, like, like, like]
     total = conn.execute(f"SELECT COUNT(*) FROM cards WHERE {where}", params).fetchone()[0]
     rows = conn.execute(
         f"""

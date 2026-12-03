@@ -283,6 +283,13 @@ still returns them, with `archived_at` set.
 * `POST /api/archive/<id>/restore`: back to the end of its column. Moving an
   archived card to another column (`PUT` with `status`, or `PATCH`) restores
   it too.
+* `POST /api/epics/<id>/archive`: archive an epic and its cards. `400` unless all of
+  them are in Done (cards in the trash don't count). `GET /api/archive/epics` lists
+  archived epics; `GET /api/epics` leaves them out.
+* `POST /api/epics/<id>/restore`: bring it back, with the cards archived with it. Both
+  return `{"epic": {...}, "card_ids": [...]}`.
+* An archived epic can't be edited or given cards (`400`). If one of its cards returns
+  to the board, the epic comes back too.
 * Admins only: `GET /api/archive/purge-preview?before=YYYY-MM-DD`, then
   `POST /api/archive/purge` `{"before": "YYYY-MM-DD"}` deletes cards archived
   before that date, after saving a JSON export (cards, comments, finding

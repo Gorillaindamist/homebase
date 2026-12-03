@@ -6,6 +6,7 @@ window.Homebase = window.Homebase || {};
 Homebase.archive = (function () {
   const PAGE = 50;
   let items = [];
+  let epics = [];    // archived epics
   let total = 0;
   let query = '';
   let loading = 0;   // request counter, so a slow old search can't overwrite a newer one
@@ -66,9 +67,60 @@ Homebase.archive = (function () {
     return li;
   }
 
+  function epicRow(epic) {
+    const li = el('li', 'auto-item');
+    const head = el('div', 'auto-head');
+    const mark = el('span', 'epic-mark cat-' + epic.color);
+    mark.setAttribute('aria-hidden', 'true');
+    head.append(mark, el('strong', '', epic.title));
+    const meta = el('div', 'auto-meta');
+    meta.append(el('span', '', 'Archived ' + day(epic.archived_at)),
+      el('span', '', epic.card_count + (epic.card_count === 1 ? ' card' : ' cards')));
+    if (epic.owner_name) meta.append(el('span', '', 'Owner: ' + epic.owner_name));
+
+    const actions = el('div', 'auto-actions');
+    const restore = el('button', 'btn', 'Restore epic');
+    restore.type = 'button';
+    restore.addEventListener('click', async function () {
+      restore.disabled = true;
+      try {
+        const count = (await Homebase.api.restoreEpic(epic.id)).card_ids.length;
+        Homebase.toast('Epic restored' + (count ? ' with ' + count + (count === 1 ? ' card.' : ' cards.') : '.'));
+        await Homebase.refresh();   // reloads this tab too
+      } catch (error) {
+        Homebase.toast(error.message, 'error');
+        restore.disabled = false;
+      }
+    });
+    actions.append(restore);
+    if (Homebase.state.user && Homebase.state.user.role === 'admin') {
+      const remove = el('button', 'btn btn-danger', 'Delete');
+      remove.type = 'button';
+      remove.addEventListener('click', function () {
+        Homebase.confirm({
+          title: 'Delete epic',
+          message: 'Delete “' + epic.title + '”? ' + (epic.card_count
+            ? 'Its cards stay in the archive without an epic.' : 'It has no cards.'),
+          confirmLabel: 'Delete',
+          onConfirm: async function () {
+            await Homebase.api.deleteEpic(epic.id);
+            Homebase.toast('Epic deleted.');
+            await Homebase.refresh();
+          },
+        });
+      });
+      actions.append(remove);
+    }
+    li.append(head, meta, actions);
+    return li;
+  }
+
   function render() {
     const list = $('archive-list');
     if (!list) return;
+    const shownEpics = epics.filter(function (e) { return e.title.toLowerCase().indexOf(query.toLowerCase()) >= 0; });
+    $('archive-epics').hidden = !shownEpics.length;
+    $('archive-epic-list').replaceChildren.apply($('archive-epic-list'), shownEpics.map(epicRow));
     list.innerHTML = '';
     for (const card of items) list.append(row(card));
     let summary;
@@ -82,8 +134,12 @@ Homebase.archive = (function () {
   async function load(more) {
     const ticket = ++loading;
     try {
-      const page = await Homebase.api.getArchive(query, PAGE, more ? items.length : 0);
+      const [page, archivedEpics] = await Promise.all([
+        Homebase.api.getArchive(query, PAGE, more ? items.length : 0),
+        Homebase.api.getArchivedEpics(),
+      ]);
       if (ticket !== loading) return;
+      epics = archivedEpics;
       items = more ? items.concat(page.items) : page.items;
       total = page.total;
       render();

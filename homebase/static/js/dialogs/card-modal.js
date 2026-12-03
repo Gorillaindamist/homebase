@@ -34,7 +34,7 @@ Homebase.modal = (function () {
       { options: ownerOptions(editing, editing ? value.owner_id : undefined) }));
     form.appendChild(makeField('select', 'epic', 'Epic',
       value.epic_id != null ? String(value.epic_id) : '',
-      { options: epicOptions(value.epic_id) }));
+      { options: epicOptions(value.epic_id, value.epic_title) }));
     form.appendChild(makeField('select', 'priority', 'Priority', value.priority || '', {
       options: [['', 'None'], ['low', 'Low'], ['medium', 'Medium'], ['high', 'High']],
     }));
@@ -218,14 +218,15 @@ Homebase.modal = (function () {
     return options;
   }
 
-  // Open epics, plus the card's current epic even if it's done.
-  function epicOptions(currentId) {
+  // Open epics, plus the card's current epic even if it's done or archived.
+  function epicOptions(currentId, currentTitle) {
     const options = [['', 'No epic']];
     (Homebase.state.epics || []).forEach(function (e) {
       if (e.status === 'open' || e.id === currentId) {
         options.push([String(e.id), e.status === 'done' ? e.title + ' (done)' : e.title]);
       }
     });
+    if (currentId && !Homebase.epicFor(currentId)) options.push([String(currentId), currentTitle + ' (archived)']);
     return options;
   }
 

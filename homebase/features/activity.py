@@ -23,6 +23,7 @@ import json
 import logging
 import os
 from pathlib import Path
+from typing import Optional
 
 from flask import current_app, g
 
@@ -59,6 +60,12 @@ def card_changes(before: dict, after: dict) -> dict:
         if field not in _IGNORED_FIELDS and not field.startswith("automation_")
         and before.get(field) != after.get(field)
     }
+
+
+def epic_returned(before: Optional[dict], after: dict) -> dict:
+    """The `changes` to log if restoring a card brought its archived epic back too."""
+    was = (before or {}).get("epic_archived_at")
+    return {"changes": {"epic_archived_at": [was, None]}} if was and not after["epic_archived_at"] else {}
 
 
 def record(action: str, **details) -> None:

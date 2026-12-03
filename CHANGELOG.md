@@ -67,8 +67,9 @@ Newest first. Dates are when the work was done.
 | Code | All pop-ups share one frame (`static/js/core/dialog.js`). They work as before. **Close** is now the same size and at the bottom right in User Mgmt, Activity Log and Epics too, and Profile and Create user have **Cancel** before the main button. |
 | Fix | On touch screens, opening Profile or Activity Log no longer pops up the keyboard. |
 | Fix | Escape on a confirm box, or while renaming a category, no longer closes the pop-up behind it too. |
+| Epics | **Archive** an epic once all of its cards are in Done: its cards move to the Archive tab with it. **Restore epic** brings them back. |
 
-Tests: 298 passing. See [docs/testing.md](docs/testing.md).
+Tests: 307 passing. See [docs/testing.md](docs/testing.md).
 
 ## 2026-11-30: activity log and API key reset
 

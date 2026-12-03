@@ -59,7 +59,7 @@ def get_card(conn: sqlite3.Connection, card_id: int, include_deleted: bool = Fal
     row = conn.execute(
         f"""
         SELECT cards.*, creator.username AS creator_name, owner.username AS owner_name,
-               epic.title AS epic_title,
+               epic.title AS epic_title, epic.archived_at AS epic_archived_at,
                (SELECT COUNT(*) FROM card_comments cc WHERE cc.card_id = cards.id) AS comment_count,
                {_AUTOMATION_COLUMNS}
         FROM cards
@@ -122,14 +122,18 @@ def _validate_category(conn: sqlite3.Connection, category: Any) -> Optional[str]
     return row["name"]
 
 
-def _validate_epic(conn: sqlite3.Connection, epic: Any) -> Optional[int]:
-    """None/empty clears the epic; otherwise an id of an existing epic."""
+def _validate_epic(conn: sqlite3.Connection, epic: Any, current: Optional[int] = None) -> Optional[int]:
+    """None/empty clears the epic; otherwise an id of an existing epic. An
+    archived one is refused, unless the card is already in it (`current`)."""
     if epic in (None, ""):
         return None
     if isinstance(epic, bool) or not isinstance(epic, int):
         raise ValidationError("epic must be an epic id (integer).")
-    if conn.execute("SELECT id FROM epics WHERE id = ?", (epic,)).fetchone() is None:
+    row = conn.execute("SELECT archived_at FROM epics WHERE id = ?", (epic,)).fetchone()
+    if row is None:
         raise ValidationError(f"epic {epic} does not exist.")
+    if row["archived_at"] and epic != current:
+        raise ValidationError(f"epic {epic} is archived; restore it first.")
     return epic
 
 
@@ -164,6 +168,20 @@ def _unarchive(conn: sqlite3.Connection, card_id: int) -> None:
     """Take a card out of the archive (no commit; positions are set by the caller)."""
     conn.execute(
         "UPDATE cards SET archived_at = NULL, archived_by = NULL WHERE id = ?", (card_id,)
+    )
+    _unarchive_epic_of(conn, card_id)
+
+
+def _unarchive_epic_of(conn: sqlite3.Connection, card_id: int) -> None:
+    """An archived epic has no cards on the board: if this one is back, so is its epic."""
+    conn.execute(
+        """
+        UPDATE epics SET archived_at = NULL, archived_by = NULL
+        WHERE archived_at IS NOT NULL
+          AND id = (SELECT epic_id FROM cards
+                    WHERE id = ? AND deleted_at IS NULL AND archived_at IS NULL)
+        """,
+        (card_id,),
     )
 
 
@@ -212,10 +230,11 @@ def create_card(
     clean_start_date = _start_date_for(clean_status, validate_date(start_date, "start_date"))
     clean_due_date = validate_date(due_date, "due_date")
     clean_owner = validate_owner(conn, owner)
-    clean_epic = _validate_epic(conn, epic)
     now = utcnow_iso()
 
     with database.transaction(conn):
+        # Under the write lock, so the epic can't be archived before the card is in it.
+        clean_epic = _validate_epic(conn, epic)
         # Read the append position under the write lock, so two cards created
         # at the same moment cannot be given the same position.
         position = _next_position(conn, clean_status)
@@ -304,7 +323,7 @@ def update_card(conn: sqlite3.Connection, card_id: int, payload: dict) -> Option
             validate_owner(conn, payload["owner"]) if "owner" in payload else card["owner_id"]
         )
         new_epic = (
-            _validate_epic(conn, payload["epic"]) if "epic" in payload else card["epic_id"]
+            _validate_epic(conn, payload["epic"], card["epic_id"]) if "epic" in payload else card["epic_id"]
         )
 
         current_status = card["status"]
@@ -435,6 +454,7 @@ def restore_card(conn: sqlite3.Connection, card_id: int) -> Optional[dict]:
             "UPDATE cards SET deleted_at = NULL, deleted_by = NULL, position = ?, updated_at = ? WHERE id = ?",
             (_next_position(conn, row["status"]), utcnow_iso(), card_id),
         )
+        _unarchive_epic_of(conn, card_id)
         conn.commit()
     except Exception:
         conn.rollback()
