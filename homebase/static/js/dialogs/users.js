@@ -11,16 +11,7 @@ Homebase.users = (function () {
   }
 
   async function open() {
-    const root = document.getElementById('modal-root');
-    const previous = document.activeElement;
-    root.innerHTML = '';
-    const overlay = document.createElement('div');
-    overlay.className = 'modal-overlay';
-    const dialog = document.createElement('div');
-    dialog.className = 'modal';
-    dialog.setAttribute('role', 'dialog');
-    dialog.setAttribute('aria-modal', 'true');
-    dialog.setAttribute('aria-label', 'User management');
+    const { dialog, close } = Homebase.openDialog({ label: 'User management' });
     const heading = document.createElement('h2');
     heading.textContent = 'User management';
     const form = document.createElement('form');
@@ -88,7 +79,10 @@ Homebase.users = (function () {
       event.preventDefault();
       showFields(true);
     });
-    form.append(fields, submit, cancel);
+    const formActions = document.createElement('div');
+    formActions.className = 'form-actions';
+    formActions.append(cancel, submit);
+    form.append(fields, formActions);
     const error = document.createElement('p');
     error.className = 'category-error';
     error.setAttribute('role', 'alert');
@@ -133,17 +127,12 @@ Homebase.users = (function () {
       // New users are always active, so the form belongs to that tab.
       form.hidden = !showActive;
     }
-    function close() {
-      document.removeEventListener('keydown', onKey);
-      root.innerHTML = '';
-      if (previous) previous.focus();
-    }
-    function onKey(event) { if (event.key === 'Escape') close(); }
-    document.addEventListener('keydown', onKey);
-    overlay.addEventListener('mousedown', function (event) { if (event.target === overlay) close(); });
-    dialog.append(heading, tabs, form, error, list, button('Close', close));
-    overlay.appendChild(dialog);
-    root.appendChild(overlay);
+    const closeButton = button('Close', close);
+    closeButton.className = 'btn';
+    const footer = document.createElement('div');
+    footer.className = 'form-actions';
+    footer.append(closeButton);
+    dialog.append(heading, tabs, form, error, list, footer);
 
     async function update(user, changes) {
       error.textContent = '';

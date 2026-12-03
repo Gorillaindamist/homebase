@@ -12,17 +12,7 @@ Homebase.profile = (function () {
 
   async function open() {
     const user = Homebase.state.user;
-    const root = document.getElementById('modal-root');
-    const previous = document.activeElement;
-    root.innerHTML = '';
-
-    const overlay = document.createElement('div');
-    overlay.className = 'modal-overlay';
-    const dialog = document.createElement('div');
-    dialog.className = 'modal';
-    dialog.setAttribute('role', 'dialog');
-    dialog.setAttribute('aria-modal', 'true');
-    dialog.setAttribute('aria-label', 'Profile');
+    const { dialog, close } = Homebase.openDialog({ label: 'Profile' });
     const heading = document.createElement('h2');
     heading.textContent = 'Profile';
 
@@ -59,21 +49,10 @@ Homebase.profile = (function () {
     cancel.type = 'button';
     cancel.className = 'btn';
     cancel.textContent = 'Cancel';
-    actions.append(save, cancel);
-
-    function close() {
-      document.removeEventListener('keydown', onKey);
-      root.innerHTML = '';
-      if (previous) previous.focus();
-    }
-    function onKey(event) { if (event.key === 'Escape') close(); }
-    document.addEventListener('keydown', onKey);
-    overlay.addEventListener('mousedown', function (event) { if (event.target === overlay) close(); });
+    actions.append(cancel, save);
 
     dialog.append(heading, username.wrap, name.wrap, email.wrap, error, actions);
-    overlay.appendChild(dialog);
-    root.appendChild(overlay);
-    name.input.focus();
+    Homebase.focusField(dialog, name.input);
 
     cancel.addEventListener('click', close);
     save.addEventListener('click', async function () {

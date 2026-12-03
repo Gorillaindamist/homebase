@@ -17,14 +17,7 @@ Homebase.trash = (function () {
   }
 
   async function open() {
-    const root = document.getElementById('modal-root');
-    const previous = document.activeElement;
-    root.innerHTML = '';
-    const overlay = el('div', 'modal-overlay');
-    const dialog = el('div', 'modal modal-wide');
-    dialog.setAttribute('role', 'dialog');
-    dialog.setAttribute('aria-modal', 'true');
-    dialog.setAttribute('aria-label', 'Trash');
+    const { dialog, close: closeDialog } = Homebase.openDialog({ label: 'Trash', wide: true });
 
     const header = el('div', 'activity-header');
     header.append(el('h2', '', 'Trash'));
@@ -42,17 +35,7 @@ Homebase.trash = (function () {
     const footer = el('div', 'form-actions');
     footer.append(close);
     dialog.append(header, intro, status, list, footer);
-    overlay.appendChild(dialog);
-    root.appendChild(overlay);
 
-    function closeDialog() {
-      document.removeEventListener('keydown', onKey);
-      root.innerHTML = '';
-      if (previous) previous.focus();
-    }
-    function onKey(event) { if (event.key === 'Escape') closeDialog(); }
-    document.addEventListener('keydown', onKey);
-    overlay.addEventListener('mousedown', function (event) { if (event.target === overlay) closeDialog(); });
     close.addEventListener('click', closeDialog);
 
     function action(label, className, handler) {

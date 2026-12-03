@@ -196,29 +196,11 @@ Homebase.epicBadge = function (card) {
 Homebase.confirm = function (options) {
   // Own root, so the confirm box can appear on top of an already-open dialog
   // (e.g. the Categories dialog) instead of replacing it.
-  const rootEl = document.getElementById('confirm-root');
-  rootEl.innerHTML = '';
-
-  const lastFocused = document.activeElement;
-
-  const overlay = document.createElement('div');
-  overlay.className = 'modal-overlay';
-
-  const dialog = document.createElement('div');
-  dialog.className = 'modal';
-  dialog.setAttribute('role', 'alertdialog');
-  dialog.setAttribute('aria-modal', 'true');
-  dialog.setAttribute('aria-labelledby', 'confirm-heading');
-
-  const onKeydown = function (event) {
-    if (event.key === 'Escape') close();
-  };
-
-  function close() {
-    document.removeEventListener('keydown', onKeydown);
-    rootEl.innerHTML = '';
-    if (lastFocused && typeof lastFocused.focus === 'function') lastFocused.focus();
-  }
+  const { dialog, close } = Homebase.openDialog({
+    rootId: 'confirm-root',
+    role: 'alertdialog',
+    labelledBy: 'confirm-heading',
+  });
 
   const heading = document.createElement('h2');
   heading.id = 'confirm-heading';
@@ -247,16 +229,8 @@ Homebase.confirm = function (options) {
     });
   });
 
-  overlay.addEventListener('mousedown', function (event) {
-    if (event.target === overlay) close();
-  });
-
   actions.append(cancelButton, confirmButton);
   dialog.append(heading, message, actions);
-  overlay.appendChild(dialog);
-  rootEl.appendChild(overlay);
-
-  document.addEventListener('keydown', onKeydown);
   confirmButton.focus();
 };
 

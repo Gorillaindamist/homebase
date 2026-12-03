@@ -183,14 +183,7 @@ Homebase.activity = (function () {
   }
 
   async function open() {
-    const root = document.getElementById('modal-root');
-    const previous = document.activeElement;
-    root.innerHTML = '';
-    const overlay = el('div', 'modal-overlay');
-    const dialog = el('div', 'modal modal-wide');
-    dialog.setAttribute('role', 'dialog');
-    dialog.setAttribute('aria-modal', 'true');
-    dialog.setAttribute('aria-label', 'Activity log');
+    const { dialog, close: closeDialog } = Homebase.openDialog({ label: 'Activity log', wide: true });
 
     const header = el('div', 'activity-header');
     header.append(el('h2', '', 'Activity log'));
@@ -214,20 +207,12 @@ Homebase.activity = (function () {
     const close = el('button', 'btn', 'Close');
     close.type = 'button';
 
-    dialog.append(header, filters, status, list, close);
-    overlay.appendChild(dialog);
-    root.appendChild(overlay);
+    const footer = el('div', 'form-actions');
+    footer.append(close);
+    dialog.append(header, filters, status, list, footer);
 
     let entries = [];
 
-    function closeDialog() {
-      document.removeEventListener('keydown', onKey);
-      root.innerHTML = '';
-      if (previous) previous.focus();
-    }
-    function onKey(event) { if (event.key === 'Escape') closeDialog(); }
-    document.addEventListener('keydown', onKey);
-    overlay.addEventListener('mousedown', function (event) { if (event.target === overlay) closeDialog(); });
     close.addEventListener('click', closeDialog);
 
     function fillUsers() {
@@ -278,7 +263,7 @@ Homebase.activity = (function () {
     userFilter.addEventListener('change', render);
     search.addEventListener('input', render);
     await load();
-    search.focus();
+    if (dialog.isConnected) Homebase.focusField(dialog, search);
   }
 
   function wire() {
