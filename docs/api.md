@@ -270,6 +270,22 @@ card's comments; an AI can delete only its own (`DELETE /api/comments/<id>`).
 `GET /api/notifications` returns the AI account's own notifications, for
 example when someone @mentions it.
 
+## Watchers
+
+Whoever creates a card watches it. Watchers get the bell for the card's
+comments, column moves, owner changes and due date changes, besides the owner's
+own notifications (nobody hears about their own changes, or twice about one).
+
+| Endpoint | Does |
+|---|---|
+| `GET /api/cards/<id>/watchers` | `[{id, username, name, added_by, created_at}]`. Card objects also carry `watcher_ids`. |
+| `POST /api/cards/<id>/watchers` | `{}` to watch it yourself, or `{"user_id": n}` to add someone (they get a `watch_added` notice). `201` if added, `200` if already watching; the list either way. |
+| `DELETE /api/cards/<id>/watchers/<user_id>` | Stop watching. Others may be removed by the card's creator, whoever added them, or an admin (else `403`). Returns the list. |
+
+Watch notifications have kind `watch`; `detail` is `commented` (with the
+comment's excerpt) or changes such as `moved:Done;assigned:alice;due:2027-01-10`
+(an empty value means unassigned or no due date).
+
 ## Reminders and the Home tab
 
 Reminders are private: each one belongs to the account that made it, and an
@@ -289,7 +305,7 @@ curl -X POST http://localhost:8080/api/reminders \
 | `PATCH /api/reminders/<id>` | Any of `title`, `note`, `remind_on`, `repeat`, `card_id`, `done` (true/false). A new date notifies again. |
 | `POST /api/reminders/<id>/card` | Turn it into a card you own (title, note as description, due on its date), then mark it done and link it to the card. `201` + `{"card", "reminder"}`. |
 | `DELETE /api/reminders/<id>` | `204`. |
-| `GET /api/home/activity?limit=` | Changes other people made to cards you own, newest first (1-50, default 20): `ts`, `user`, `action`, `card_id`, `title`, `fields` changed, and `status` for moves. Never comment text or old values. |
+| `GET /api/home/activity?limit=` | Changes other people made to cards you own or watch, newest first (1-50, default 20): `ts`, `user`, `action`, `card_id`, `title`, `fields` changed, and `status` for moves. Never comment text or old values. |
 
 **Repeating:** `repeat` is `daily`, `weekly`, `monthly`, `yearly` or `null`.
 Marking a repeating reminder done moves `remind_on` to the next date on its

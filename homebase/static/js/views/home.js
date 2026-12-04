@@ -21,6 +21,9 @@ Homebase.home = (function () {
     'comment.delete': 'deleted a comment on',
   };
 
+  // Log fields that are one thing to a person (an id and its display name).
+  const FIELD_NAMES = { owner_id: 'owner', owner_name: 'owner', epic_id: 'epic', epic_title: 'epic' };
+
   let reminders = [];
   let done = [];
   let showDone = false;   // the Done recently list stays open across redraws
@@ -174,6 +177,45 @@ Homebase.home = (function () {
     return box;
   }
 
+  // ---- Cards I'm watching (and don't own) ----
+
+  function ownerName(card) {
+    const user = (Homebase.state.users || []).find(function (u) { return u.id === card.owner_id; });
+    return user ? (user.name || user.username) : (card.owner_name || 'Unassigned');
+  }
+
+  function watchingSection() {
+    const me = Homebase.state.user;
+    const done = doneStatus();
+    const cards = (Homebase.automation ? Homebase.automation.onBoard(Homebase.state.cards) : (Homebase.state.cards || []))
+      .filter(function (c) {
+        return c.owner_id !== me.id && c.status !== done && (c.watcher_ids || []).indexOf(me.id) !== -1;
+      });
+    const box = section('Cards I’m watching', cards.length);
+    if (!cards.length) {
+      box.append(el('p', 'home-empty', 'Open a card and choose Watch to follow it here. You watch cards you create.'));
+      return box;
+    }
+    const today = Homebase.todayKey();
+    const list = el('ul', 'home-list');
+    for (const card of cards) {
+      const row = el('li', 'home-item');
+      const body = el('div', 'home-item-body');
+      body.append(cardButton(card));
+      const meta = el('span', 'home-meta');
+      meta.append(el('span', '', statusLabel(card.status)), el('span', '', card.owner_id ? ownerName(card) : 'Unassigned'));
+      if (card.due_date) {
+        meta.append(el('span', 'home-due' + (card.due_date < today ? ' is-overdue' : ''),
+          'Due ' + prettyDate(card.due_date)));
+      }
+      body.append(meta);
+      row.append(body);
+      list.append(row);
+    }
+    box.append(list);
+    return box;
+  }
+
   // ---- Unread notifications ----
 
   function notificationsSection() {
@@ -219,9 +261,9 @@ Homebase.home = (function () {
   }
 
   function activitySection() {
-    const box = section('Recent activity on my cards');
+    const box = section('Recent activity on my cards');  // owned or watched
     if (!activity.length) {
-      box.append(el('p', 'home-empty', 'No one else has changed your cards lately.'));
+      box.append(el('p', 'home-empty', 'No one else has changed your cards or cards you watch lately.'));
       return box;
     }
     const list = el('ul', 'home-list');
@@ -233,7 +275,10 @@ Homebase.home = (function () {
       line.append(card ? cardButton(card) : el('strong', '', '“' + entry.title + '”'));
       if (entry.action === 'card.move' && entry.status) line.append(' to ' + statusLabel(entry.status));
       else if (entry.action === 'card.update' && entry.fields && entry.fields.length) {
-        line.append(el('span', 'home-note', ' (' + entry.fields.join(', ').replace(/_/g, ' ') + ')'));
+        const names = entry.fields.map(function (f) { return FIELD_NAMES[f] || f.replace(/_/g, ' '); });
+        line.append(el('span', 'home-note', ' (' + names.filter(function (n, i) {
+          return names.indexOf(n) === i;
+        }).join(', ') + ')'));
       }
       row.append(line, el('span', 'home-time', Homebase.notifications.relative(entry.ts)));
       list.append(row);
@@ -253,7 +298,7 @@ Homebase.home = (function () {
       { weekday: 'long', month: 'long', day: 'numeric' })));
     const grid = el('div', 'home-grid');
     const main = el('div', 'home-col');
-    main.append(remindersSection(), cardsSection());
+    main.append(remindersSection(), cardsSection(), watchingSection());
     const side = el('div', 'home-col');
     side.append(notificationsSection(), activitySection());
     grid.append(main, side);

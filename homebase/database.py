@@ -157,6 +157,17 @@ CREATE INDEX IF NOT EXISTS idx_reminders_user
     ON reminders (user_id, done_at, remind_on);
 """
 
+# People who get the bell for a card's changes besides its owner (see watchers.py).
+CARD_WATCHERS_TABLE = """
+CREATE TABLE card_watchers (
+    card_id     INTEGER NOT NULL REFERENCES cards(id) ON DELETE CASCADE,
+    user_id     INTEGER NOT NULL REFERENCES users(id),
+    added_by    INTEGER REFERENCES users(id),
+    created_at  TEXT    NOT NULL,
+    PRIMARY KEY (card_id, user_id)
+)
+"""
+
 # How long a connection waits for another writer before raising
 # "database is locked". Several gunicorn workers share one database file.
 BUSY_TIMEOUT_MS = 5000
@@ -295,6 +306,23 @@ def _migrate(conn: sqlite3.Connection) -> None:
     if "card_id" not in reminder_columns:
         conn.execute("ALTER TABLE reminders ADD COLUMN card_id INTEGER REFERENCES cards(id) ON DELETE SET NULL")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_reminders_card ON reminders (card_id)")
+
+    # Card watchers (see watchers.py). Created here rather than in SCHEMA so the
+    # first start after the upgrade can tell it is new: creators then watch
+    # their open cards, as they do every card they create from now on.
+    has_watchers = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'card_watchers'").fetchone()
+    if not has_watchers:
+        conn.execute(CARD_WATCHERS_TABLE)
+        conn.execute(
+            """
+            INSERT INTO card_watchers (card_id, user_id, added_by, created_at)
+            SELECT id, created_by, created_by, COALESCE(created_at, updated_at, ?) FROM cards
+            WHERE created_by IN (SELECT id FROM users) AND deleted_at IS NULL AND archived_at IS NULL
+            """,
+            (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),),
+        )
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_card_watchers_user ON card_watchers (user_id)")
 
     category_columns = {row["name"] for row in conn.execute("PRAGMA table_info(categories)")}
     if "color" not in category_columns:

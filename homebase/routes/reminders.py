@@ -111,7 +111,7 @@ def _home_entry(entry: dict, title: str) -> dict:
 
 @bp.get("/home/activity")
 def home_activity():
-    """Recent changes other people made to cards you own, newest first. `?limit=` 1-50."""
+    """Recent changes other people made to cards you own or watch, newest first. `?limit=` 1-50."""
     try:
         limit = int(request.args.get("limit", HOME_ACTIVITY_DEFAULT))
     except ValueError:
@@ -120,7 +120,11 @@ def home_activity():
     owned = {
         row["id"]: row["title"]
         for row in g.conn.execute(
-            "SELECT id, title FROM cards WHERE owner_id = ? AND deleted_at IS NULL", (g.user["id"],)
+            """
+            SELECT id, title FROM cards
+            WHERE deleted_at IS NULL AND (owner_id = ? OR id IN (SELECT card_id FROM card_watchers WHERE user_id = ?))
+            """,
+            (g.user["id"], g.user["id"]),
         )
     }
     out = []
@@ -130,7 +134,8 @@ def home_activity():
             card_id = entry.get("card_id")
             if not isinstance(card_id, int) or card_id not in owned:
                 continue
-            if not str(entry.get("action", "")).startswith(("card.", "comment.")):
+            if not str(entry.get("action", "")).startswith(("card.", "comment.")) or \
+                    entry.get("action") in ("card.watch", "card.unwatch"):
                 continue
             if str(entry.get("user") or "").lower() == me:
                 continue

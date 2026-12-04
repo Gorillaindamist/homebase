@@ -34,6 +34,17 @@ _AUTOMATION_COLUMNS = """af.source AS automation_source, af.fingerprint AS autom
                af.reviewed_at AS automation_reviewed_at, af.dismissed_at AS automation_dismissed_at"""
 
 
+# Who watches each card (see watchers.py), as a list of user ids.
+_WATCHER_IDS = "(SELECT GROUP_CONCAT(w.user_id) FROM card_watchers w WHERE w.card_id = cards.id) AS watcher_ids"
+
+
+def _card(row) -> dict:
+    card = dict(row)
+    ids = card.get("watcher_ids")
+    card["watcher_ids"] = sorted(int(i) for i in str(ids).split(",")) if ids else []
+    return card
+
+
 def list_cards(conn: sqlite3.Connection) -> list[dict]:
     """Cards on the board: not in the trash and not archived."""
     rows = conn.execute(
@@ -41,6 +52,7 @@ def list_cards(conn: sqlite3.Connection) -> list[dict]:
         SELECT cards.*, creator.username AS creator_name, owner.username AS owner_name,
                epic.title AS epic_title,
                (SELECT COUNT(*) FROM card_comments cc WHERE cc.card_id = cards.id) AS comment_count,
+               {_WATCHER_IDS},
                {_AUTOMATION_COLUMNS}
         FROM cards
         LEFT JOIN users AS creator ON creator.id = cards.created_by
@@ -51,7 +63,7 @@ def list_cards(conn: sqlite3.Connection) -> list[dict]:
         ORDER BY cards.position, cards.id
         """
     ).fetchall()
-    return [dict(row) for row in rows]
+    return [_card(row) for row in rows]
 
 
 def get_card(conn: sqlite3.Connection, card_id: int, include_deleted: bool = False) -> Optional[dict]:
@@ -61,6 +73,7 @@ def get_card(conn: sqlite3.Connection, card_id: int, include_deleted: bool = Fal
         SELECT cards.*, creator.username AS creator_name, owner.username AS owner_name,
                epic.title AS epic_title, epic.archived_at AS epic_archived_at,
                (SELECT COUNT(*) FROM card_comments cc WHERE cc.card_id = cards.id) AS comment_count,
+               {_WATCHER_IDS},
                {_AUTOMATION_COLUMNS}
         FROM cards
         LEFT JOIN users AS creator ON creator.id = cards.created_by
@@ -71,7 +84,7 @@ def get_card(conn: sqlite3.Connection, card_id: int, include_deleted: bool = Fal
         """,
         (card_id, int(include_deleted)),
     ).fetchone()
-    return dict(row) if row else None
+    return _card(row) if row else None
 
 
 def _column_ids(conn: sqlite3.Connection, status: str) -> list[int]:
@@ -261,6 +274,11 @@ def create_card(
                 clean_epic,
             ),
         )
+        if created_by is not None:   # you watch the cards you create
+            conn.execute(
+                "INSERT INTO card_watchers (card_id, user_id, added_by, created_at) VALUES (?, ?, ?, ?)",
+                (cursor.lastrowid, created_by, created_by, now),
+            )
 
     return get_card(conn, cursor.lastrowid)
 

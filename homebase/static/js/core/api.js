@@ -102,6 +102,14 @@ Homebase.api = (function () {
     updateReminder: function (id, data) { return request('PATCH', '/api/reminders/' + id, data); },
     deleteReminder: function (id) { return request('DELETE', '/api/reminders/' + id); },
     reminderToCard: function (id) { return request('POST', '/api/reminders/' + id + '/card'); },
+    // Card watchers: addWatcher(cardId) watches it yourself.
+    getWatchers: function (cardId) { return request('GET', '/api/cards/' + cardId + '/watchers'); },
+    addWatcher: function (cardId, userId) {
+      return request('POST', '/api/cards/' + cardId + '/watchers', userId ? { user_id: userId } : {});
+    },
+    removeWatcher: function (cardId, userId) {
+      return request('DELETE', '/api/cards/' + cardId + '/watchers/' + userId);
+    },
     getHomeActivity: function (limit) { return request('GET', '/api/home/activity?limit=' + (limit || 20)); },
     // Archive: done cards kept off the board; purge is admin-only.
     getArchive: function (q, limit, offset) {

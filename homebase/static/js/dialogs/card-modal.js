@@ -151,7 +151,8 @@ Homebase.modal = (function () {
     });
 
     dialog.append(heading, form);
-    // Existing cards get your reminders for them, then comments, under the form.
+    // Existing cards get watchers, your reminders for them, then comments, under the form.
+    if (editing && Homebase.watchers) Homebase.watchers.mount(dialog, value);
     if (editing && Homebase.reminders) Homebase.reminders.mountOnCard(dialog, value);
     if (editing && Homebase.comments) Homebase.comments.mount(dialog, value);
 

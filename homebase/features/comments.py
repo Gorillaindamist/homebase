@@ -20,6 +20,7 @@ from typing import Optional
 from homebase import database
 from homebase.common.clock import utcnow_iso
 from homebase.common.errors import ValidationError
+from homebase.features import watchers
 
 COMMENT_MAX_LENGTH = 2000
 # Each user keeps at most this many notifications; older ones are pruned.
@@ -163,7 +164,25 @@ def create_comment(conn: sqlite3.Connection, card: dict, author_id: int, body) -
         owner = card.get("owner_id")
         if owner is not None and owner not in notified:
             _notify(conn, owner, author_id, "comment", card["id"], comment_id)
+            notified.add(owner)
+        for watcher in watchers.ids_for(conn, card["id"]):
+            if watcher not in notified:
+                _notify(conn, watcher, author_id, "watch", card["id"], comment_id, detail="commented")
     return _comment_row(conn, comment_id), [u["username"] for u in mentioned]
+
+
+def notify_watchers(conn: sqlite3.Connection, card_id: int, actor_id, detail: str, skip=()) -> int:
+    """Tell a card's watchers what changed (`detail`, see routes/cards.py), and commit.
+
+    Never the actor, nor anyone in `skip` (who already heard about this change).
+    """
+    targets = [uid for uid in watchers.ids_for(conn, card_id) if uid != actor_id and uid not in skip]
+    if not targets:
+        return 0   # nothing to write, so don't wait for the write lock
+    with database.transaction(conn):
+        for uid in targets:
+            _notify(conn, uid, actor_id, "watch", card_id, detail=detail)
+    return len(targets)
 
 
 def delete_comment(conn: sqlite3.Connection, comment_id: int) -> bool:

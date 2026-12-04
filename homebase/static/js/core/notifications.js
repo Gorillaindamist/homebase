@@ -49,6 +49,19 @@ Homebase.notifications = (function () {
     return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   }
 
+  // "moved:Done;assigned:bob;due:2027-01-10" (see routes/cards.py) as words.
+  function watchChanges(detail) {
+    return String(detail || '').split(';').filter(Boolean).map(function (part) {
+      const at = part.indexOf(':');
+      const field = part.slice(0, at);
+      const value = part.slice(at + 1);
+      if (field === 'moved') return 'moved to ' + value;
+      if (field === 'assigned') return value ? 'assigned to ' + value : 'unassigned';
+      if (field === 'due') return value ? 'due ' + Homebase.dates.label(value) : 'due date removed';
+      return part;
+    }).join(', ') || 'updated';
+  }
+
   // "alice mentioned you on “Fix the gate”", built from text nodes only.
   function describe(item) {
     const line = el('span', 'notif-text');
@@ -75,6 +88,19 @@ Homebase.notifications = (function () {
       const when = !label ? 'soon' : /^(Today|Tomorrow|Yesterday)$/.test(label) ? label.toLowerCase() : 'on ' + label;
       line.append(el('strong', '', '“' + (item.card_title || 'a deleted card') + '”'),
         due && due < today ? ' was due ' + when : ' is due ' + when);
+      return line;
+    }
+    if (item.kind === 'watch' || item.kind === 'watch_added') {
+      const actor = el('strong', '', item.actor_name || item.actor || 'Someone');
+      const title = el('strong', '', '“' + (item.card_title || 'a deleted card') + '”');
+      if (item.kind === 'watch_added') {
+        line.append(actor, ' added you as a watcher on ', title);
+      } else if (item.detail === 'commented') {
+        line.append(actor, ' commented on ', title);
+      } else {
+        line.append(actor, ' changed ', title, ': ' + watchChanges(item.detail));
+      }
+      line.append(el('span', 'notif-tag', 'watching'));
       return line;
     }
     const who = el('strong', '', item.actor_name || item.actor || 'Someone');
