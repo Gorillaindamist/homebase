@@ -911,9 +911,8 @@ Reminders are private: nobody else sees yours, admins included, and an API key
 sees only its own account's. Each has a title, a date, an optional note, and
 optionally a **repeat** (daily, weekly, monthly, yearly) and a **card**.
 
-* Add them on Home, or under **My reminders** in a card. The date field reads
-  "tomorrow", "fri", "in 2 weeks", "next month", "dec 20", "12/20" or
-  "2026-12-20" and shows the date it understood; there is also a date picker.
+* Add them on Home, or under **My reminders** in a card. Pick the date from
+  the calendar button (it starts on today); the chosen day shows beside it.
 * Ticking a reminder off finishes it, or, for a repeating one, moves it to its
   next date. Repeats count from the date the schedule started, so a monthly
   reminder on the 31st falls on the last day of shorter months and returns to

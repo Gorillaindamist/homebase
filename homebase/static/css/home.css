@@ -162,7 +162,7 @@
   border-radius: 8px;
   box-shadow: 0 6px 20px rgba(15, 23, 42, 0.18);
 }
-.rem-snooze-menu input[type="date"], .home-add select, .rem-picker {
+.rem-snooze-menu input[type="date"], .home-add select {
   font: inherit;
   font-size: 0.85rem;
   padding: 5px 8px;
@@ -172,11 +172,39 @@
   color: var(--text);
   color-scheme: light dark;
 }
-.rem-when-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 2 1 260px; }
-.home-add .rem-when { flex: 1 1 150px; }
-.rem-picker { width: 2.6em; padding-right: 0; cursor: pointer; }
+.rem-when-row { display: flex; align-items: center; gap: 8px; flex: 0 1 auto; }
+.rem-picker {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.4em;
+  height: 2.2em;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--input-bg);
+  color: var(--text);
+  cursor: pointer;
+}
+.rem-picker:focus-within { outline: 2px solid var(--primary); outline-offset: 1px; }
+/* The real date input covers the icon but is invisible, so only the icon shows. */
+.rem-picker input[type="date"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  cursor: pointer;
+  color-scheme: light dark;
+}
+.rem-picker input[type="date"]::-webkit-calendar-picker-indicator {
+  position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; cursor: pointer;
+}
 .rem-preview { font-size: 0.8rem; color: var(--text-muted); white-space: nowrap; }
-.rem-preview.is-invalid { color: var(--danger); }
 .rem-form.is-compact input[aria-label="Note"] { display: none; }
 
 .rem-done-list { margin-top: 12px; font-size: 0.875rem; }

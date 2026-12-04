@@ -156,6 +156,8 @@ Homebase.reminders = (function () {
     return item;
   }
 
+  const CALENDAR_ICON = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>';
+
   /* The add form. options: cardId (link to a card; title optional), titlePlaceholder. */
   function form(options) {
     options = options || {};
@@ -167,16 +169,19 @@ Homebase.reminders = (function () {
     title.placeholder = options.titlePlaceholder || 'Remind me to…';
     title.setAttribute('aria-label', 'Reminder');
 
-    const when = document.createElement('input');
-    when.type = 'text';
-    when.className = 'rem-when';
-    when.value = 'today';
-    when.placeholder = 'When: tomorrow, fri, in 2 weeks, dec 20';
-    when.setAttribute('aria-label', 'When (for example tomorrow, fri, in 2 weeks, dec 20)');
+    // Only a calendar icon shows: the date input sits invisibly on top of it,
+    // so a tap opens the phone's own picker and no date text is drawn in it.
+    const pickerWrap = el('span', 'rem-picker');
+    pickerWrap.innerHTML = CALENDAR_ICON;
     const picker = document.createElement('input');
     picker.type = 'date';
-    picker.className = 'rem-picker';
+    picker.value = dates().today();
     picker.setAttribute('aria-label', 'Pick a date');
+    picker.addEventListener('click', function () {
+      // Desktop browsers open the calendar only from their own indicator.
+      if (picker.showPicker) { try { picker.showPicker(); } catch (_err) { /* already open */ } }
+    });
+    pickerWrap.append(picker);
     const preview = el('span', 'rem-preview');
     preview.setAttribute('aria-live', 'polite');
 
@@ -196,28 +201,23 @@ Homebase.reminders = (function () {
     const add = el('button', 'btn btn-primary', 'Add');
     add.type = 'submit';
 
-    function chosen() { return dates().parse(when.value); }
+    function chosen() { return picker.value || null; }
     function showPreview() {
       const key = chosen();
-      preview.classList.toggle('is-invalid', !key && when.value.trim() !== '');
-      preview.textContent = key ? '→ ' + dates().label(key) : (when.value.trim() ? 'Can’t read that date' : '');
-      if (key) picker.value = key;
+      preview.textContent = key ? '→ ' + dates().label(key) : '';
     }
-    when.addEventListener('input', showPreview);
-    picker.addEventListener('change', function () {
-      if (picker.value) { when.value = picker.value; showPreview(); }
-    });
+    picker.addEventListener('change', showPreview);
     showPreview();
 
     const whenRow = el('div', 'rem-when-row');
-    whenRow.append(when, picker, preview);
+    whenRow.append(pickerWrap, preview);
     box.append(title, whenRow, repeat, note, add);
     box.addEventListener('submit', function (event) {
       event.preventDefault();
       const key = chosen();
       if (!key) {
-        Homebase.toast('Type a date like “tomorrow”, “fri”, “in 2 weeks” or “dec 20”, or pick one.', 'error');
-        when.focus();
+        Homebase.toast('Pick a date for the reminder.', 'error');
+        picker.focus();
         return;
       }
       const data = { title: title.value, remind_on: key, note: note.value, repeat: repeat.value || null };
