@@ -223,6 +223,11 @@
 /* The bell's list scrolls, so its snooze choices open in place instead of floating. */
 .notif-snooze .rem-snooze-menu { position: static; flex-direction: row; flex-wrap: wrap; align-items: center;
   margin-top: 6px; box-shadow: none; }
+/* On Home nothing clips, so the choices float below the button, like a reminder's own
+   Snooze, and leave the notice its full width. */
+.home-list .notif-snooze { flex: none; }
+.home-list .notif-snooze .rem-snooze-menu { position: absolute; right: 0; flex-direction: column;
+  align-items: stretch; margin-top: 0; box-shadow: 0 6px 20px rgba(15, 23, 42, 0.18); }
 
 /* Watchers in the card dialog (see dialogs/watchers.js). */
 .card-watchers { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
