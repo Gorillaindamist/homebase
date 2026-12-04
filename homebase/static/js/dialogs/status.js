@@ -173,26 +173,58 @@ Homebase.status = (function () {
         })));
         return part;
       }
-      const steps = el('ol', 'status-note');
-      [
-        'On the phone, open ' + location.origin + '/homebase-ca.cer in Safari and allow the download.',
-        'Settings → General → VPN & Device Management: install the Homebase CA profile.',
-        'Settings → General → About → Certificate Trust Settings: turn on full trust for it.',
-      ].forEach(function (text) { steps.append(el('li', '', text)); });
-      part.append(
-        el('p', 'status-note', https.ca
-          ? 'Phones and computers that install Homebase’s CA trust this board without warnings. Each person installs it once:'
-          : 'Homebase’s CA is ready. Restart the app to start using it; then each phone installs it once:'),
-        steps,
-        el('p', 'status-note', 'Check that the installed CA’s SHA-256 matches this one: it can’t be swapped then.'),
-        el('p', 'status-note status-fingerprint', 'CA SHA-256: ' + https.ca_fingerprint));
-      const actions = el('div', 'status-buttons');
-      if (https.ca) {
-        const link = el('a', 'btn btn-small', 'Download for a phone or computer');
-        link.href = '/homebase-ca.cer';
-        link.download = '';
-        actions.append(link);
+      if (!https.ca) {
+        part.append(el('p', 'status-note',
+          'Homebase’s CA is ready. Restart the app to start using it, then come back here to install it ' +
+          'and get the link for everyone else.'));
+      } else {
+        const link = location.origin + '/homebase-ca.cer';
+        const download = el('a', 'btn btn-small', 'Download for this device');
+        download.href = '/homebase-ca.cer';
+        download.download = '';
+        const copy = button('Copy link', async function () {
+          try {
+            await navigator.clipboard.writeText(link);
+            Homebase.toast('Link copied');
+          } catch (_err) {
+            Homebase.toast('Copy it from the box instead', 'error');
+          }
+        });
+        const shown = el('input', 'status-link');
+        shown.type = 'text';
+        shown.readOnly = true;
+        shown.value = link;
+        shown.setAttribute('aria-label', 'Link to Homebase’s CA');
+        shown.addEventListener('focus', function () { shown.select(); });
+        const mine = el('div', 'status-buttons');
+        mine.append(download);
+        const theirs = el('div', 'status-buttons');
+        theirs.append(shown, copy);
+        const steps = el('ol', 'status-note');
+        [
+          'Open the link in Safari and allow the download.',
+          'Settings → General → VPN & Device Management: install the Homebase CA profile.',
+          'Settings → General → About → Certificate Trust Settings: turn on full trust for it.',
+        ].forEach(function (text) { steps.append(el('li', '', text)); });
+        function lead(label, text) {
+          const note = el('p', 'status-note');
+          note.append(el('strong', '', label), ' ' + text);
+          return note;
+        }
+        part.append(
+          el('p', 'status-note', 'Phones and computers that install Homebase’s CA trust this board without ' +
+            'warnings, and phones can get notifications.'),
+          lead('This device:', 'download it and install it.'),
+          mine,
+          lead('Everyone else:', 'send them this link. It opens without signing in.'),
+          theirs,
+          lead('On an iPhone,', 'the steps are:'),
+          steps,
+          el('p', 'status-note', 'Before turning on trust, check that the profile’s SHA-256 matches this one, ' +
+            'so nobody can swap it on the way:'),
+          el('p', 'status-note status-fingerprint', 'CA SHA-256: ' + https.ca_fingerprint));
       }
+      const actions = el('div', 'status-buttons');
       actions.append(button('Stop using Homebase’s CA', function () {
         Homebase.confirm({
           title: 'Stop using Homebase’s CA?',

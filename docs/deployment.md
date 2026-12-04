@@ -377,7 +377,8 @@ the board. Homebase can be its own CA: as an admin, open **Server Status** →
   described above, without anyone noticing.
 - Its key stays in `data/https/` (mode 600) and `backup.sh` copies it.
 
-Each person installs it once. On an iPhone: open
+Each person installs it once. Server Status has a **Download for this device**
+button for you, and the link to send everyone else. On an iPhone: open
 `https://SERVER:PORT/homebase-ca.cer` in Safari (it can be opened without signing
 in), allow the download, install the profile under **Settings → General → VPN &
 Device Management**, then turn on full trust under **Settings → General → About →

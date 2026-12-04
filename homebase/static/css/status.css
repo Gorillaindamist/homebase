@@ -36,3 +36,7 @@ span.status-note { font-size: 0.8rem; color: var(--text-muted); }
 .status-ca h4 { margin: 0 0 6px; font-size: 0.85rem; }
 .status-ca ol { margin: 0 0 8px; padding-left: 20px; }
 .status-ca li { margin-bottom: 3px; overflow-wrap: anywhere; }
+.status-ca .status-link {
+  flex: 1 1 220px; min-width: 0; font: inherit; font-size: 0.82rem; padding: 5px 8px;
+  border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text);
+}
