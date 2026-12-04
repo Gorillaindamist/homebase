@@ -86,6 +86,22 @@ def test_password_reset_and_role_change_revoke_sessions(app):
     assert user.get('/api/users').status_code == 200
 
 
+@pytest.mark.real_password_hashing
+def test_passwords_are_stored_with_scrypt(app):
+    """The other tests hash cheaply (conftest.py); production must not."""
+    admin = app.test_client()
+    token = login(admin)
+    assert write(admin, 'POST', '/api/users', token,
+                 {'username': 'alice', 'password': 'a-secure-password', 'role': 'user'}).status_code == 201
+    login(app.test_client(), 'alice', 'a-secure-password')
+    conn = database.connect(app.config['DATABASE_PATH'])
+    try:
+        hashes = [row['password_hash'] for row in conn.execute('SELECT password_hash FROM users ORDER BY id')]
+    finally:
+        conn.close()
+    assert len(hashes) == 2 and all(h.startswith('scrypt:') for h in hashes)
+
+
 def test_no_default_secret(tmp_path, monkeypatch):
     monkeypatch.setattr(config, 'SECRET_KEY', '')
     with pytest.raises(RuntimeError):
