@@ -10,7 +10,7 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
-from flask import Flask, g, jsonify, redirect, render_template, request, url_for
+from flask import Flask, abort, g, jsonify, redirect, render_template, request, url_for
 from werkzeug.exceptions import HTTPException
 
 from homebase import cli, config, database
@@ -149,6 +149,19 @@ def create_app(database_path: Path | None = None, scheduler: bool = False) -> Fl
     def manifest():
         response = app.response_class(json.dumps(MANIFEST), mimetype='application/manifest+json')
         return response
+
+    # Homebase's own CA (Server Status → Make a certificate phones can trust),
+    # for phones and computers to install. Public, because people install it
+    # before they can sign in without a warning; it holds no secret. They check
+    # its fingerprint against Server Status, since a CA fetched over a
+    # connection that isn't trusted yet could have been swapped.
+    @app.get('/homebase-ca.cer')
+    def homebase_ca():
+        running = app.config['HTTPS_CERTIFICATE']
+        if not (running and running['ca']):
+            abort(404)
+        return app.response_class(certificates.der(running['trust']), mimetype='application/x-x509-ca-cert',
+                                  headers={'Content-Disposition': 'attachment; filename=homebase-ca.cer'})
 
     @app.get('/sw.js')
     def service_worker():

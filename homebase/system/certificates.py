@@ -5,8 +5,12 @@ the data volume and survives updates:
 
     own.crt, own.key            the owner's, from Server Status or docker cp; used if present
     own-ca.crt                  optional: who signed own.crt, for AIs to trust
-    homebase.crt, homebase.key  self-signed, made here when there is no own.*
-    homebase.hosts              the names homebase.crt was made for
+    ca.crt, ca.key              optional: Homebase's own CA (Server Status → Make a
+                                certificate phones can trust), limited to HTTPS_HOSTS
+                                (the names it may vouch for are in ca.crt itself)
+    homebase.crt, homebase.key  made here when there is no own.*: signed by the CA if
+                                there is one, otherwise self-signed
+    homebase.hosts              what homebase.crt was made for (names, and which CA)
     request.csr, request.key    a signing request waiting for its certificate
     active.*                    copies of what is being served
 
@@ -32,6 +36,9 @@ logger = logging.getLogger("homebase")
 
 # Apple devices refuse certificates that are valid for longer than this.
 VALID_DAYS = 825
+# Homebase's own CA lasts much longer: phones and AIs install it once, and every
+# renewal of the server's certificate is signed by the same CA.
+CA_VALID_DAYS = 3650
 RENEW_WITHIN_SECONDS = 30 * 24 * 3600
 ALWAYS_HOSTS = ("localhost", "127.0.0.1", "::1")
 
@@ -54,6 +61,35 @@ basicConstraints = critical, CA:FALSE
 keyUsage = critical, digitalSignature
 extendedKeyUsage = serverAuth
 subjectKeyIdentifier = hash
+subjectAltName = {names}
+"""
+
+# Homebase's own CA. A phone can only be told to trust a CA, so this is what
+# makes the built-in HTTPS work for phone notifications. Name constraints limit
+# it to this server's addresses: even someone with its key can't vouch for any
+# other site to a device that trusts it.
+_CA_CONFIG = """\
+[req]
+distinguished_name = name
+x509_extensions = extensions
+prompt = no
+[name]
+CN = {common_name}
+O = Homebase
+[extensions]
+basicConstraints = critical, CA:TRUE, pathlen:0
+keyUsage = critical, keyCertSign, cRLSign
+subjectKeyIdentifier = hash
+nameConstraints = critical, {permitted}
+"""
+
+_SIGNED_EXTENSIONS = """\
+[extensions]
+basicConstraints = critical, CA:FALSE
+keyUsage = critical, digitalSignature
+extendedKeyUsage = serverAuth
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid
 subjectAltName = {names}
 """
 
@@ -131,6 +167,100 @@ def _generate(folder: Path, names: str) -> None:
             os.replace(new / name, folder / name)
 
 
+def _generate_signed(folder: Path, names: str, marker: str) -> None:
+    """homebase.crt signed by Homebase's own CA (ca.crt, ca.key)."""
+    with tempfile.TemporaryDirectory(dir=folder) as temporary:
+        new = Path(temporary)
+        (new / "extensions.cnf").write_text(_SIGNED_EXTENSIONS.format(names=", ".join(names.split(","))))
+        result = _openssl(
+            "req", "-new", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-noenc",
+            "-subj", "/CN=Homebase", "-keyout", str(new / "homebase.key"), "-out", str(new / "request.csr"))
+        if result.returncode == 0:
+            result = _openssl(
+                "x509", "-req", "-in", str(new / "request.csr"), "-CA", str(folder / "ca.crt"),
+                "-CAkey", str(folder / "ca.key"), "-set_serial", "0x" + os.urandom(16).hex(),
+                "-days", str(VALID_DAYS), "-sha256", "-extfile", str(new / "extensions.cnf"),
+                "-extensions", "extensions", "-out", str(new / "homebase.crt"))
+        if result.returncode != 0:
+            raise CertificateError("Could not make the HTTPS certificate: " + result.stderr.strip())
+        os.chmod(new / "homebase.key", 0o600)
+        (new / "homebase.hosts").write_text(marker + "\n")
+        (folder / "homebase.hosts").unlink(missing_ok=True)
+        for name in ("homebase.key", "homebase.crt", "homebase.hosts"):
+            os.replace(new / name, folder / name)
+
+
+def _permitted(names: list[str]) -> str:
+    """nameConstraints for exactly these names (an IP as a single-address range)."""
+    permitted = []
+    for name in names:
+        kind, _, value = name.partition(":")
+        if kind == "IP":
+            address = ipaddress.ip_address(value)
+            mask = ipaddress.ip_network(f"{address}/{address.max_prefixlen}").netmask
+            permitted.append(f"permitted;IP:{address}/{mask}")
+        else:
+            permitted.append(f"permitted;DNS:{value}")
+    return ", ".join(permitted)
+
+
+def _ca_names(hosts: str) -> str:
+    """What Homebase's own CA vouches for: only HTTPS_HOSTS, never localhost."""
+    return ",".join(subject_alt_names(hosts, always=()))
+
+
+def _make_ca(folder: Path, names: str) -> None:
+    first = names.split(",")[0].partition(":")[2]
+    settings = _CA_CONFIG.format(common_name=f"Homebase CA for {first}"[:64],
+                                 permitted=_permitted(names.split(",")))
+    with tempfile.TemporaryDirectory(dir=folder) as temporary:
+        new = Path(temporary)
+        (new / "ca.cnf").write_text(settings)
+        result = _openssl(
+            "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-noenc",
+            "-days", str(CA_VALID_DAYS), "-config", str(new / "ca.cnf"),
+            "-keyout", str(new / "ca.key"), "-out", str(new / "ca.crt"))
+        if result.returncode != 0:
+            raise CertificateError("Could not make the CA: " + result.stderr.strip())
+        os.chmod(new / "ca.key", 0o600)
+        # A run interrupted between the two leaves a key that doesn't match the
+        # certificate, which counts as no CA (see _ca_covers).
+        for name in ("ca.key", "ca.crt"):
+            os.replace(new / name, folder / name)
+
+
+def _ca_covers(folder: Path) -> str | None:
+    """The names Homebase's own CA may vouch for, read from its certificate; None without a usable CA.
+
+    Read from the certificate itself, so restoring ca.crt and ca.key from a
+    backup is all it takes.
+    """
+    crt, key = folder / "ca.crt", folder / "ca.key"
+    if not (crt.exists() and key.exists()):
+        return None
+    try:
+        ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER).load_cert_chain(crt, key)
+    except (OSError, ValueError):
+        return None
+    names = []
+    for line in _openssl("x509", "-in", str(crt), "-noout", "-ext", "nameConstraints").stdout.splitlines():
+        kind, _, value = line.strip().partition(":")
+        if kind == "DNS":
+            names.append(f"DNS:{value.lower()}")
+        elif kind == "IP":
+            with contextlib.suppress(ValueError):
+                names.append(f"IP:{ipaddress.ip_address(value.partition('/')[0])}")
+    return ",".join(names) or None
+
+
+def _same_names(a: str | None, b: str) -> bool:
+    return a is not None and set(a.split(",")) == set(b.split(","))
+
+
+def _has_ca(folder: Path) -> bool:
+    return _ca_covers(folder) is not None
+
+
 def _check_pair(cert: Path, key: Path, cert_name: str = "", key_name: str = "") -> None:
     """Fail now with a clear message, not on every connection."""
     cert_name, key_name = cert_name or str(cert), key_name or str(key)
@@ -160,6 +290,23 @@ def _choose(folder: Path, hosts: str) -> tuple[Path, Path, Path]:
         return *own, folder / "own-ca.crt"
 
     cert, key = folder / "homebase.crt", folder / "homebase.key"
+    covers = _ca_covers(folder)
+    if covers is not None:
+        names = _ca_names(hosts)
+        if not names:
+            raise CertificateError("Homebase's own CA needs the board's addresses: set HTTPS_HOSTS in .env, "
+                                   "or delete ca.* in the https folder to go back to the self-signed certificate.")
+        if not _same_names(covers, names):
+            # Its name constraints can't cover the new addresses.
+            _make_ca(folder, names)
+            logger.warning("HTTPS_HOSTS changed, so Homebase made a new CA for %s. Phones and AIs must "
+                           "install it again (Server Status → Download CA certificate).", names)
+        marker = f"{names}|ca:{_fingerprint((folder / 'ca.crt').read_text())}"
+        if not _still_good(cert, key, folder / "homebase.hosts", marker):
+            _generate_signed(folder, names, marker)
+            logger.info("HTTPS: made a new certificate for %s, signed by Homebase's own CA", names)
+        return cert, key, folder / "ca.crt"
+
     names = ",".join(subject_alt_names(hosts))
     if not _still_good(cert, key, folder / "homebase.hosts", names):
         _generate(folder, names)
@@ -216,9 +363,12 @@ def active(folder: Path) -> dict | None:
     expires = _openssl("x509", "-in", str(folder / "active.crt"), "-noout", "-enddate",
                        "-dateopt", "iso_8601").stdout.strip().partition("=")[2]
     own = chain != _blocks(folder / "homebase.crt")
+    trust = _blocks(folder / "active-trust.crt")
     return {"own": own, "chain": chain, "fingerprint": _fingerprint(chain), "expires": expires[:10],
+            # Signed by Homebase's own CA, which phones can be told to trust.
+            "ca": not own and bool(trust) and trust != chain,
             # For AIs and scripts. Empty with an own certificate without its CA.
-            "trust": _blocks(folder / "active-trust.crt")}
+            "trust": trust}
 
 
 def expiry_notice(running: dict, today: date | None = None) -> str | None:
@@ -237,10 +387,20 @@ def expiry_notice(running: dict, today: date | None = None) -> str | None:
 def describe(folder: Path, running: dict) -> dict:
     """For the browser: what is served, and whether a restart would change it."""
     own = (folder / "own.crt").exists()
-    chain = _blocks(folder / ("own.crt" if own else "homebase.crt"))
-    trust = _blocks(folder / ("own-ca.crt" if own else "homebase.crt"))
+    has_ca = _has_ca(folder)
+    trust = _blocks(folder / ("own-ca.crt" if own else "ca.crt" if has_ca else "homebase.crt"))
+    if own:
+        chain = _blocks(folder / "own.crt")
+    elif has_ca != running["ca"]:
+        chain = None      # a restart makes a new certificate
+    else:
+        chain = _blocks(folder / "homebase.crt")
     return {
         "own": running["own"], "fingerprint": running["fingerprint"], "expires": running["expires"],
+        "ca": running["ca"],
+        # Homebase's own CA, if one is made (used once no own certificate is installed).
+        "ca_made": has_ca,
+        "ca_fingerprint": _fingerprint(_blocks(folder / "ca.crt")) if has_ca else None,
         "expires_soon": expiry_notice(running) is not None,
         "can_download": bool(running["trust"]),
         "own_installed": own,
@@ -362,6 +522,37 @@ def install(folder: Path, host: str, certificate: str, key: str = "", ca: str = 
         for end in ("cnf", "csr", "key"):
             (folder / f"request.{end}").unlink(missing_ok=True)
     return {"fingerprint": _fingerprint(chain)}
+
+
+def make_ca(folder: Path, hosts: str) -> str:
+    """Make Homebase's own CA; the next start serves a certificate it signed. Returns its fingerprint.
+
+    Kept if one already exists for these addresses, so phones that installed it
+    keep working.
+    """
+    names = _ca_names(hosts)
+    if not names:
+        raise CertificateError("Set HTTPS_HOSTS in .env first: the CA may only vouch for the board's addresses.")
+    with _locked(folder):
+        if (folder / "own.crt").exists():
+            raise CertificateError("Your own certificate is installed. Switch back from it first.")
+        if not _same_names(_ca_covers(folder), names):
+            _make_ca(folder, names)
+        return _fingerprint((folder / "ca.crt").read_text())
+
+
+def remove_ca(folder: Path) -> bool:
+    """Back to the self-signed certificate at the next start; the CA's key is deleted."""
+    with _locked(folder):
+        found = _has_ca(folder)
+        for name in ("ca.crt", "ca.key", "homebase.hosts"):
+            (folder / name).unlink(missing_ok=True)
+    return found
+
+
+def der(pem: str) -> bytes:
+    """The first certificate in the text, in the binary form phones install."""
+    return ssl.PEM_cert_to_DER_cert(_CERTIFICATE.search(pem)[0])
 
 
 def remove_own(folder: Path) -> bool:

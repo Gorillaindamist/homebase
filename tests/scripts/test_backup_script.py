@@ -8,6 +8,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 OLD = [f'homebase-auto-2026010{day}-031500.db' for day in range(1, 6)]
+KEYS = ('.vapid.pem', '.ca.key', '.ca.crt')
 
 
 @pytest.fixture
@@ -16,9 +17,11 @@ def backup(tmp_path):
     (folder / 'backups').mkdir(parents=True)
     fake.mkdir()
     shutil.copy2(ROOT / 'backup.sh', folder)
-    # "docker exec homebase test -f KEY" succeeds only with FAKE_KEY set (an install with a push key).
-    (fake / 'docker').write_text('#!/bin/sh\nif [ "$1 $3" = "exec test" ]; then [ -n "$FAKE_KEY" ]; exit $?; fi\n'
-                                 '[ "$1" != cp ] || echo data > "$3"\n')
+    # "docker exec homebase test -f PATH" succeeds only with FAKE_KEY set (an install with a push
+    # key) for the push key, and with FAKE_CA set (Homebase's own CA made) for the CA's files.
+    (fake / 'docker').write_text('#!/bin/sh\nif [ "$1 $3" = "exec test" ]; then\n'
+                                 '  case "$5" in *vapid*) [ -n "$FAKE_KEY" ];; *) [ -n "$FAKE_CA" ];; esac; exit $?\nfi\n'
+                                 '[ "$1" != cp ] || echo "data from $2" > "$3"\n')
     (fake / 'docker').chmod(0o755)
     for age, name in enumerate(reversed(OLD), start=1):
         (folder / 'backups' / name).write_text('old')
@@ -28,11 +31,11 @@ def backup(tmp_path):
     def run(env_file=None, **env):
         if env_file is not None:
             (folder / '.env').write_text(env_file)
-        clean = {k: v for k, v in os.environ.items() if k not in ('KEEP', 'CONTAINER', 'FAKE_KEY')}
+        clean = {k: v for k, v in os.environ.items() if k not in ('KEEP', 'CONTAINER', 'FAKE_KEY', 'FAKE_CA')}
         result = subprocess.run(['bash', str(folder / 'backup.sh')], check=True, capture_output=True, text=True,
                                 env={**clean, 'PATH': f'{fake}:{os.environ["PATH"]}', **env})
         assert 'backup ok' in result.stdout
-        names = {p.name for p in (folder / 'backups').iterdir() if not p.name.endswith('.vapid.pem')}
+        names = {p.name for p in (folder / 'backups').iterdir() if not p.name.endswith(KEYS)}
         assert 'before-the-move.db' in names   # never pruned
         kept = sorted(names & set(OLD))
         assert len(names) == len(kept) + 2     # plus the new one
@@ -69,9 +72,27 @@ def test_copies_the_push_key_and_prunes_it_with_its_database(backup, tmp_path):
                     and p.name != 'before-the-move.db')
     assert keys == sorted([n.replace('.db', '.vapid.pem') for n in kept + new_db])
     new_key = folder / new_db[0].replace('.db', '.vapid.pem')
-    assert new_key.read_text() == 'data\n' and oct(new_key.stat().st_mode & 0o777) == '0o600'
+    assert new_key.read_text() == 'data from homebase:/app/data/push/vapid_private.pem\n'
+    assert oct(new_key.stat().st_mode & 0o777) == '0o600'
+    assert not list(folder.glob('*.ca.*'))     # no CA made
+
+
+def test_copies_homebases_ca_and_prunes_it_with_its_database(backup, tmp_path):
+    folder = tmp_path / 'homebase' / 'backups'
+    for name in OLD:
+        for end in ('.ca.key', '.ca.crt'):
+            (folder / name.replace('.db', end)).write_text('old')
+    kept, _ = backup('BACKUP_KEEP=3\n', FAKE_CA='1')
+    new_db = [p.name for p in folder.glob('homebase-auto-*.db') if p.name not in OLD]
+    for end, inside in (('.ca.key', 'ca.key'), ('.ca.crt', 'ca.crt')):
+        copies = sorted(p.name for p in folder.iterdir() if p.name.endswith(end))
+        assert copies == sorted(n.replace('.db', end) for n in kept + new_db)
+        new = folder / new_db[0].replace('.db', end)
+        assert new.read_text() == f'data from homebase:/app/data/https/{inside}\n'
+        assert oct(new.stat().st_mode & 0o777) == '0o600'
+    assert not list(folder.glob('*.vapid.pem'))  # no push key on this install
 
 
 def test_no_key_without_phone_notifications(backup, tmp_path):
     backup()
-    assert not list((tmp_path / 'homebase' / 'backups').glob('*.vapid.pem'))
+    assert not [p for p in (tmp_path / 'homebase' / 'backups').iterdir() if p.name.endswith(KEYS)]

@@ -407,3 +407,190 @@ def test_a_connection_idle_after_the_handshake_is_closed(server):
     with socket.create_connection(('127.0.0.1', port), timeout=25) as raw:
         with trusting.wrap_socket(raw, server_hostname='localhost') as connection:
             assert connection.recv(1) == b''   # what a browser's spare connection sees
+
+
+# --- Homebase's own CA: what lets phones trust the board ---------------------
+
+HOSTS = '192.168.1.50,homebase.lan'
+
+
+def openssl_verify(ca, cert, *checks):
+    return subprocess.run(['openssl', 'verify', '-no-CApath', '-no-CAstore', '-CAfile', str(ca),
+                           '-purpose', 'sslserver', *checks, str(cert)], capture_output=True, text=True)
+
+
+def handshake(folder, ca, host):
+    """A real TLS connection to the served certificate, checked the way Python clients check it."""
+    import threading
+    server_side = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    server_side.load_cert_chain(folder / 'active.crt', folder / 'active.key')
+    with socket.socket() as listener:
+        listener.bind(('127.0.0.1', 0))
+        listener.listen(1)
+
+        def accept():
+            connection, _ = listener.accept()
+            try:
+                with server_side.wrap_socket(connection, server_side=True) as tls:
+                    tls.recv(1)
+            except (ssl.SSLError, OSError):
+                pass
+        thread = threading.Thread(target=accept, daemon=True)
+        thread.start()
+        client = ssl.create_default_context(cafile=str(ca))   # strict checks on Python 3.13+
+        try:
+            with socket.create_connection(listener.getsockname(), timeout=10) as raw:
+                with client.wrap_socket(raw, server_hostname=host):
+                    return True
+        finally:
+            thread.join(10)
+
+
+def test_homebases_ca_signs_a_certificate_phones_can_trust(tmp_path):
+    folder = tmp_path / 'https'
+    certificates.prepare(folder, HOSTS)                     # self-signed, as before
+    fingerprint = certificates.make_ca(folder, HOSTS)
+    assert certificates.make_ca(folder, HOSTS) == fingerprint   # kept: phones that installed it keep working
+    certificates.prepare(folder, HOSTS)
+    ca, cert = folder / 'ca.crt', folder / 'homebase.crt'
+
+    authority = text_of(ca)
+    assert 'CA:TRUE, pathlen:0' in authority and 'Certificate Sign' in authority
+    assert 'Permitted' in authority and 'IP:192.168.1.50/255.255.255.255' in authority
+    assert 'DNS:homebase.lan' in authority and 'localhost' not in authority
+    served = text_of(cert)
+    assert 'CA:FALSE' in served and 'TLS Web Server Authentication' in served
+    assert 'IP Address:192.168.1.50' in served and 'DNS:homebase.lan' in served and 'localhost' not in served
+    assert (folder / 'ca.key').stat().st_mode & 0o777 == 0o600
+    assert (folder / 'active-trust.crt').read_text() == ca.read_text()   # what AIs download
+
+    assert openssl_verify(ca, cert, '-verify_ip', '192.168.1.50').returncode == 0
+    assert openssl_verify(ca, cert, '-verify_hostname', 'homebase.lan').returncode == 0
+    assert handshake(folder, ca, '192.168.1.50') and handshake(folder, ca, 'homebase.lan')
+    with pytest.raises(ssl.SSLCertVerificationError):
+        handshake(folder, ca, 'localhost')
+
+
+def test_homebases_ca_cant_vouch_for_other_sites(tmp_path):
+    folder = tmp_path / 'https'
+    folder.mkdir()
+    certificates.make_ca(folder, HOSTS)
+    (tmp_path / 'other.cnf').write_text('[e]\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n'
+                                        'subjectAltName=DNS:www.bank.com\n')
+    run = lambda *args: subprocess.run(['openssl', *args], cwd=tmp_path, check=True, capture_output=True)
+    run('req', '-new', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-noenc',
+        '-subj', '/CN=www.bank.com', '-keyout', 'other.key', '-out', 'other.csr')
+    run('x509', '-req', '-in', 'other.csr', '-CA', str(folder / 'ca.crt'), '-CAkey', str(folder / 'ca.key'),
+        '-set_serial', '7', '-days', '1', '-extfile', 'other.cnf', '-extensions', 'e', '-out', 'other.crt')
+    refused = openssl_verify(folder / 'ca.crt', tmp_path / 'other.crt')
+    assert refused.returncode != 0 and 'permitted subtree violation' in refused.stderr
+
+
+def test_renewals_keep_the_ca_and_new_addresses_make_a_new_one(tmp_path, monkeypatch, caplog):
+    folder = tmp_path / 'https'
+    folder.mkdir()
+    certificates.make_ca(folder, HOSTS)
+    certificates.prepare(folder, HOSTS)
+    ca, first = (folder / 'ca.crt').read_bytes(), (folder / 'homebase.crt').read_bytes()
+    certificates.prepare(folder, HOSTS)
+    assert (folder / 'homebase.crt').read_bytes() == first          # nothing to do
+    monkeypatch.setattr(certificates, 'RENEW_WITHIN_SECONDS', certificates.VALID_DAYS * 86400)
+    certificates.prepare(folder, HOSTS)
+    assert (folder / 'homebase.crt').read_bytes() != first          # renewed...
+    assert (folder / 'ca.crt').read_bytes() == ca                   # ...by the same CA
+    assert openssl_verify(folder / 'ca.crt', folder / 'homebase.crt').returncode == 0
+    monkeypatch.undo()
+
+    certificates.prepare(folder, HOSTS + ',homebase.home.arpa')
+    assert (folder / 'ca.crt').read_bytes() != ca                   # its constraints can't cover the new name
+    assert 'install it again' in caplog.text
+    assert openssl_verify(folder / 'ca.crt', folder / 'homebase.crt', '-verify_hostname',
+                          'homebase.home.arpa').returncode == 0
+
+
+def test_homebases_ca_needs_the_addresses_and_gives_way_to_your_own(tmp_path, board, authority):
+    folder = tmp_path / 'https'
+    with pytest.raises(certificates.CertificateError, match='HTTPS_HOSTS'):
+        certificates.make_ca(folder, '')
+    certificate, key = authority.pair()
+    assert board.call('PUT', certificate=certificate, key=key).status_code == 200
+    refused = board.call('POST', '/api/status/certificate/ca')
+    assert refused.status_code == 400 and 'own certificate' in refused.json['error']
+    assert not (folder / 'ca.crt').exists()
+
+
+def test_server_status_makes_the_ca_and_phones_download_it(board):
+    phone = board.app.test_client()      # not signed in
+    assert phone.get('/homebase-ca.cer').status_code == 404
+    made = board.call('POST', '/api/status/certificate/ca')
+    assert made.status_code == 200, made.json
+    assert made.json['ca_made'] and not made.json['ca'] and made.json['restart_needed']
+    assert phone.get('/homebase-ca.cer').status_code == 404    # not until the restart
+
+    board.start()
+    status = board.https()
+    assert status['ca'] and not status['own'] and not status['restart_needed']
+    phone = board.app.test_client()
+    download = phone.get('/homebase-ca.cer')
+    assert download.status_code == 200 and download.mimetype == 'application/x-x509-ca-cert'
+    ca_pem = (board.folder / 'ca.crt').read_text()
+    assert download.data == ssl.PEM_cert_to_DER_cert(ca_pem)
+    assert b'PRIVATE' not in download.data
+    assert status['ca_fingerprint'] == certificates._fingerprint(ca_pem)
+    assert board.call('GET').text == ca_pem                     # AIs get the same CA, as PEM
+
+    removed = board.call('DELETE', '/api/status/certificate/ca')
+    assert removed.json['restart_needed'] and not removed.json['ca_made']
+    assert not (board.folder / 'ca.key').exists()
+    board.start()
+    assert not board.https()['ca']
+    assert board.app.test_client().get('/homebase-ca.cer').status_code == 404
+    log = (board.path / 'activity.log').read_text()
+    assert '"https.ca"' in log and '"https.ca_remove"' in log
+
+
+def test_only_admins_make_or_delete_the_ca(board):
+    for method in ('POST', 'DELETE'):
+        url = '/api/status/certificate/ca'
+        assert board.client.open(url, method=method).status_code == 403
+        assert board.client.open(url, method=method, headers={'Cookie': board.headers['Cookie']}).status_code == 403
+    board.call('POST', '/api/users', username='carol', password='a-secure-password', role='user')
+    carol = board.app.test_client()
+    token = carol.get('/api/auth/csrf').json['csrf_token']
+    token = carol.post('/api/auth/login', json={'username': 'carol', 'password': 'a-secure-password'},
+                       headers={'X-CSRF-Token': token}).json['csrf_token']
+    assert carol.post('/api/status/certificate/ca', headers={'X-CSRF-Token': token}).status_code == 403
+    assert not (board.folder / 'ca.crt').exists()
+
+
+def test_no_ca_over_plain_http(board, monkeypatch):
+    monkeypatch.setattr(config, 'HTTPS', False)
+    board.start()
+    assert board.call('POST', '/api/status/certificate/ca').status_code == 404
+    assert board.app.test_client().get('/homebase-ca.cer').status_code == 404
+
+
+def test_a_restored_ca_is_used_again(tmp_path):
+    """A backup holds only ca.crt and ca.key; a fresh install must keep using that CA."""
+    hosts = HOSTS + ',fd00::5'
+    old = tmp_path / 'old'
+    old.mkdir()
+    certificates.make_ca(old, hosts)
+    new = tmp_path / 'new'
+    new.mkdir(mode=0o700)
+    for name in ('ca.crt', 'ca.key'):
+        (new / name).write_bytes((old / name).read_bytes())
+    certificates.prepare(new, hosts)
+    assert (new / 'ca.crt').read_bytes() == (old / 'ca.crt').read_bytes()
+    assert openssl_verify(new / 'ca.crt', new / 'homebase.crt', '-verify_ip', 'fd00::5').returncode == 0
+    assert certificates.make_ca(new, hosts) == certificates._fingerprint((old / 'ca.crt').read_text())
+
+
+def test_a_ca_whose_key_doesnt_match_is_not_used(tmp_path):
+    folder = tmp_path / 'https'
+    folder.mkdir()
+    certificates.make_ca(folder, HOSTS)
+    subprocess.run(['openssl', 'genpkey', '-algorithm', 'EC', '-pkeyopt', 'ec_paramgen_curve:P-256',
+                    '-out', str(folder / 'ca.key')], check=True, capture_output=True)   # as if interrupted
+    certificates.prepare(folder, HOSTS)
+    assert 'CA:TRUE' not in text_of(folder / 'active-trust.crt')                     # self-signed again

@@ -87,6 +87,29 @@ def remove_certificate():
     return jsonify(certificates.describe(config.HTTPS_DIR, _running_certificate()))
 
 
+@bp.post("/status/certificate/ca")
+@admin_required
+def make_ca():
+    """Make Homebase's own CA, so phones can trust the board. Used after a restart."""
+    _running_certificate()
+    try:
+        fingerprint = certificates.make_ca(config.HTTPS_DIR, config.HTTPS_HOSTS)
+    except certificates.CertificateError as error:
+        raise ValidationError(str(error)) from None
+    activity.record("https.ca", name=fingerprint)
+    return jsonify(certificates.describe(config.HTTPS_DIR, _running_certificate()))
+
+
+@bp.delete("/status/certificate/ca")
+@admin_required
+def remove_ca():
+    """Back to the self-signed certificate after a restart; phones stop trusting the board."""
+    _running_certificate()
+    if certificates.remove_ca(config.HTTPS_DIR):
+        activity.record("https.ca_remove")
+    return jsonify(certificates.describe(config.HTTPS_DIR, _running_certificate()))
+
+
 @bp.post("/status/check-update")
 @admin_required
 def check_update():

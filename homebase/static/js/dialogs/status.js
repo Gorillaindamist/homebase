@@ -77,13 +77,14 @@ Homebase.status = (function () {
     function draw() {
       box.innerHTML = '';
       box.append(section('HTTPS certificate', [
-        ['In use', https.own ? 'Your own' : 'Self-signed'],
+        ['In use', https.own ? 'Your own' : https.ca ? 'Signed by Homebase’s CA' : 'Self-signed'],
         ['Expires', https.expires + (https.expires_soon ? ' (soon!)' : '')],
       ]), el('p', 'status-note status-fingerprint', 'SHA-256: ' + https.fingerprint));
       if (https.expires_soon) {
         box.append(el('p', 'status-note status-warning', https.own
           ? 'Install a renewed certificate before it expires.'
-          : 'Restart the app to renew it. Browsers will warn again, and AIs need the new file.'));
+          : https.ca ? 'Restart the app to renew it. Phones and AIs that trust Homebase’s CA keep working.'
+            : 'Restart the app to renew it. Browsers will warn again, and AIs need the new file.'));
       }
       if (https.restart_needed) {
         box.append(el('p', 'status-note status-warning',
@@ -127,7 +128,7 @@ Homebase.status = (function () {
 
       const actions = el('div', 'status-buttons');
       if (https.can_download) {
-        const link = el('a', 'btn btn-small', https.own ? 'Download CA certificate' : 'Download certificate');
+        const link = el('a', 'btn btn-small', https.own || https.ca ? 'Download CA certificate' : 'Download certificate');
         link.href = '/api/status/certificate';
         link.download = '';
         actions.append(link);
@@ -150,12 +151,62 @@ Homebase.status = (function () {
           });
         }));
       }
+      if (!https.own_installed) box.append(caPart(guarded));
       if (https.can_download) {
         box.append(el('p', 'status-note', 'AIs and scripts need the downloaded file to connect. Save it on the machine ' +
           'that runs them, then set CURL_CA_BUNDLE (curl) or SSL_CERT_FILE (Python) to its path. It isn’t secret.'));
       }
       box.append(actions, form, error);
     }
+    // Homebase's own CA: what lets phones trust the board (and get notifications).
+    function caPart(guarded) {
+      const part = el('div', 'status-ca');
+      part.append(el('h4', '', 'Phones'));
+      if (!https.ca_made) {
+        part.append(el('p', 'status-note', 'Phones only trust a certificate signed by a certificate authority ' +
+          'they have installed, and phone notifications need that. Homebase can be its own: it makes a CA that ' +
+          'can vouch only for this server’s addresses (HTTPS_HOSTS), signs its certificate with it at every ' +
+          'start, and keeps using it for renewals, so each phone installs it once.'),
+        button('Make a certificate phones can trust', guarded(async function () {
+          https = await Homebase.api.makeCa();
+          draw();
+        })));
+        return part;
+      }
+      const steps = el('ol', 'status-note');
+      [
+        'On the phone, open ' + location.origin + '/homebase-ca.cer in Safari and allow the download.',
+        'Settings → General → VPN & Device Management: install the Homebase CA profile.',
+        'Settings → General → About → Certificate Trust Settings: turn on full trust for it.',
+      ].forEach(function (text) { steps.append(el('li', '', text)); });
+      part.append(
+        el('p', 'status-note', https.ca
+          ? 'Phones and computers that install Homebase’s CA trust this board without warnings. Each person installs it once:'
+          : 'Homebase’s CA is ready. Restart the app to start using it; then each phone installs it once:'),
+        steps,
+        el('p', 'status-note', 'Check that the installed CA’s SHA-256 matches this one: it can’t be swapped then.'),
+        el('p', 'status-note status-fingerprint', 'CA SHA-256: ' + https.ca_fingerprint));
+      const actions = el('div', 'status-buttons');
+      if (https.ca) {
+        const link = el('a', 'btn btn-small', 'Download for a phone or computer');
+        link.href = '/homebase-ca.cer';
+        link.download = '';
+        actions.append(link);
+      }
+      actions.append(button('Stop using Homebase’s CA', function () {
+        Homebase.confirm({
+          title: 'Stop using Homebase’s CA?',
+          message: 'Its key is deleted, and after a restart the board goes back to a self-signed certificate. ' +
+            'Phones stop trusting the board, so phone notifications stop, and making a CA again means ' +
+            'installing it on every phone again.',
+          confirmLabel: 'Delete the CA',
+          onConfirm: async function () { https = await Homebase.api.removeCa(); draw(); },
+        });
+      }));
+      part.append(actions);
+      return part;
+    }
+
     draw();
     return box;
   }

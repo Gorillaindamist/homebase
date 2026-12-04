@@ -28,6 +28,8 @@ Homebase.activity = (function () {
     'https.request': 'Made a certificate signing request',
     'https.install': 'Installed an HTTPS certificate:',
     'https.remove': 'Went back to the self-signed HTTPS certificate',
+    'https.ca': 'Made Homebase’s own CA for phones to trust:',
+    'https.ca_remove': 'Deleted Homebase’s own CA',
     'update.request': 'Requested a Homebase update',
     'update.finish': 'Homebase update finished:',
     'push.device_add': 'Turned on phone notifications:',
