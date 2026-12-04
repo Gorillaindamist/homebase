@@ -19,7 +19,7 @@ from urllib.parse import urlsplit
 
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
-from py_vapid import Vapid02
+from py_vapid import Vapid02, _check_sub
 
 from homebase import config
 
@@ -52,6 +52,9 @@ def contact_problem(contact: str) -> str | None:
     if len(labels) < 2 or not all(labels) or labels[-1] in _REFUSED_CONTACT_HOSTS \
             or labels[-2] == "example" or labels[0] == "localhost":
         return "PUSH_CONTACT needs a real domain; push services refuse localhost and example addresses."
+    if not _check_sub(contact):
+        # The same rule the signing library applies to every alert, so the two can't disagree.
+        return "PUSH_CONTACT must be mailto:you@your-domain or just https://your-domain (no path after it)."
     return None
 
 

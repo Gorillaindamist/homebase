@@ -77,7 +77,8 @@ def test_off_without_a_contact(app, monkeypatch):
 
 
 @pytest.mark.parametrize('contact', ['me@home.org', 'mailto:me@localhost', 'https://homebase.local',
-                                     'mailto:admin@example.com', 'http://myhome.org'])
+                                     'mailto:admin@example.com', 'http://myhome.org',
+                                     'https://github.com/owner/repo', 'https://myhome.org/'])
 def test_contacts_push_services_refuse_are_refused(app, monkeypatch, contact):
     monkeypatch.setattr(config, 'PUSH_CONTACT', contact)
     data = browser(app, 'admin', 'password-12345').get('/api/push/config').json
@@ -208,6 +209,21 @@ def test_a_failed_test_says_why_and_a_gone_device_is_removed(app, people, push_o
     gone = alice.post('/api/push/test')
     assert gone.status_code == 502 and 'expired' in gone.json['error']
     assert device_rows(conn) == []
+
+
+def test_a_signing_failure_is_reported_as_ours_and_sends_nothing(app, people, push_on, monkeypatch):
+    from homebase.features import push_keys
+
+    class Unsigned:
+        def sign(self, claims):
+            raise ValueError('Missing sub')
+    monkeypatch.setattr(push_keys, 'load', lambda *_: Unsigned())
+    alice = people['alice']
+    subscribe(alice, Phone('alice'))
+    response = alice.post('/api/push/test')
+    assert response.status_code == 502
+    assert response.json['error'].startswith("Homebase couldn't send it") and 'Missing sub' in response.json['error']
+    assert push_on.sent == []
 
 
 def test_too_many_devices(app, people, monkeypatch):

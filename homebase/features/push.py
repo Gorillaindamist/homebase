@@ -344,8 +344,11 @@ def deliver(vapid, device, message: dict, ttl: int, urgency: str) -> push_endpoi
             "Content-Encoding": "aes128gcm",
             "Content-Type": "application/octet-stream",
         }
-    except Exception as error:   # bad keys stored for this device: it can never work
-        return push_endpoints.SendResult(400, error=f"encrypt: {type(error).__name__}")
+    except Exception as error:
+        # Never reached the push service: bad keys stored for this device, or a
+        # setting the signer refuses. Not retried; the log says which.
+        logger.exception("Could not sign or encrypt a push for device %s", device["id"])
+        return push_endpoints.SendResult(None, error=f"refused: could not sign or encrypt it ({error})"[:300])
     return push_endpoints.post(device["endpoint"], body, headers)
 
 

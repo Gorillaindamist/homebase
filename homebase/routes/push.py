@@ -101,5 +101,10 @@ def send_test():
     if result.status in (404, 410):
         session.pop("push_device_id", None)
         return jsonify(sent=False, error="This device's subscription has expired. Turn notifications on again."), 502
-    return jsonify(sent=False, error="The push service didn't accept it"
-                   + (f" ({result.status})." if result.status else f": {result.error}.")), 502
+    if result.status is not None:
+        return jsonify(sent=False, error=f"The push service didn't accept it ({result.status}): "
+                       f"{(result.error or '').strip()[:200]}"), 502
+    if (result.error or "").startswith("refused:"):
+        return jsonify(sent=False, error="Homebase couldn't send it: "
+                       + result.error.removeprefix("refused:").strip()), 502
+    return jsonify(sent=False, error=f"Couldn't reach the push service: {result.error}"), 502

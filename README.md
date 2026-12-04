@@ -144,8 +144,9 @@ needs to reach the internet. Nothing has to reach the server from outside.
    ```bash
    PUSH_CONTACT=mailto:you@your-domain.org
    ```
-   Push services want a real address they could write to; `localhost` and
-   `example.com` ones are refused.
+   Or `PUSH_CONTACT=https://your-domain.org`, with nothing after the domain. Push
+   services want a real address they could write to; `localhost` and `example.com`
+   ones are refused. **Profile** says so if the address can't be used.
 3. **On the iPhone (iOS 16.4 or later):** open Homebase in Safari, tap **Share →
    Add to Home Screen**, open Homebase from the new icon and sign in. Then go to
    **Profile → Phone notifications → Turn on for this device** and tap **Send test**.
@@ -241,7 +242,7 @@ after changing it. Without Docker, environment variables override it.
 | `ACTIVITY_LOG_MAX_BYTES` | `20971520` | Cap for the log and its one rotated copy (20 MB) |
 | `TIMEZONE` | `UTC` | Time zone for "today" on the server, for example `America/Chicago` |
 | `ARCHIVE_AFTER_DAYS` | `30` | Archive Done cards unchanged this long; `0` turns it off |
-| `PUSH_CONTACT` | empty (off) | Turns on [phone notifications](#iphone-and-phone-notifications-optional): `mailto:you@your-domain.org` or an `https://` address |
+| `PUSH_CONTACT` | empty (off) | Turns on [phone notifications](#iphone-and-phone-notifications-optional): `mailto:you@your-domain.org` or `https://your-domain.org` (no path) |
 | `PUSH_TTL` | `86400` | How long an alert waits for a phone that is off, in seconds |
 | `PUSH_ENABLED` | `true` | `false` turns phone notifications off without removing `PUSH_CONTACT` |
 | `HOMEBASE_SCHEDULER` | `1` | `0` turns off the background worker (due reminders on time, phone notifications) |
