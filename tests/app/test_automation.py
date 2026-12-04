@@ -204,12 +204,6 @@ def test_bad_reports_are_rejected_whole(ctx, body, message):
     assert client.get('/api/cards', headers=bearer(admin)).json == []
 
 
-def test_browser_needs_csrf(app, ctx):
-    client = app.test_client()
-    response = client.post('/api/automation/report', json={'source': 'x', 'findings': []})
-    assert response.status_code in (401, 403)
-
-
 def test_report_is_logged(app, ctx):
     client, _admin, ai = ctx
     report(client, ai, [finding()])

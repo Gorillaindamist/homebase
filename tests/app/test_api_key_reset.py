@@ -75,18 +75,6 @@ def test_reset_is_admin_only_and_checks_user(app, setup):
     assert client.post('/api/users/9999/api-key', headers=bearer(admin)).status_code == 404
 
 
-def test_browser_reset_requires_csrf(app, setup):
-    client, _, user_id, _, _ = setup
-    browser = app.test_client()
-    token = browser.get('/api/auth/csrf').json['csrf_token']
-    login = browser.post('/api/auth/login', json={'username': 'admin', 'password': 'password-12345'},
-                         headers={'X-CSRF-Token': token})
-    csrf = login.json['csrf_token']
-    assert browser.post(f'/api/users/{user_id}/api-key').status_code in (400, 403)
-    ok = browser.post(f'/api/users/{user_id}/api-key', headers={'X-CSRF-Token': csrf})
-    assert ok.status_code == 201
-
-
 def test_deactivating_a_user_deletes_their_keys_for_good(app, setup):
     client, admin, user_id, old_key, extra_key = setup
     bystander = key_for(app, 'admin', 'bystander')

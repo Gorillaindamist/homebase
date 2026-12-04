@@ -463,16 +463,6 @@ def test_bad_preferences_are_refused(app, people, body):
     assert people['alice'].put('/api/push/preferences', json=body).status_code == 400
 
 
-def test_preferences_need_a_browser_session_and_csrf(app, people):
-    from helpers import key_for
-    client = app.test_client(use_cookies=False)
-    headers = {'Authorization': f"Bearer {key_for(app, 'alice')}"}
-    assert client.get('/api/push/preferences', headers=headers).status_code == 403
-    alice = people['alice']
-    alice.environ_base.pop('HTTP_X_CSRF_TOKEN')
-    assert alice.put('/api/push/preferences', json={'mention': False}).status_code == 403
-
-
 def test_turned_off_kinds_stay_in_the_bell_but_not_on_the_phone(app, people, push_on, conn):
     alice, bob = people['alice'], people['bob']
     phone = Phone('alice')

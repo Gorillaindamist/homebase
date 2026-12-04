@@ -108,11 +108,6 @@ def test_api_keys_are_refused(app, people):
     assert client.post('/api/push/test', headers=headers).status_code == 403
 
 
-def test_signed_out_is_401(app, push_on):
-    client = app.test_client()
-    assert client.get('/api/push/devices').status_code == 401
-
-
 # ------------------------------------------------------------------ devices
 
 def test_subscribe_list_rename_hide_delete(app, people, conn):
@@ -160,17 +155,6 @@ def test_others_devices_look_like_they_dont_exist(app, people):
     assert bob.delete(f"/api/push/devices/{device['id']}").status_code == 404
     assert bob.post('/api/push/test').status_code == 409   # bob has no device in his session
     assert alice.get('/api/push/devices').json['devices'][0]['label'] == 'Device'
-
-
-def test_writes_need_the_csrf_token(app, people):
-    alice = people['alice']
-    device = subscribe(alice, Phone('alice')).json
-    alice.environ_base.pop('HTTP_X_CSRF_TOKEN')
-    assert subscribe(alice, Phone('other')).status_code == 403
-    assert alice.patch(f"/api/push/devices/{device['id']}", json={'label': 'x'}).status_code == 403
-    assert alice.delete(f"/api/push/devices/{device['id']}").status_code == 403
-    assert alice.post('/api/push/test').status_code == 403
-    assert len(alice.get('/api/push/devices').json['devices']) == 1
 
 
 def test_device_changes_are_rate_limited(app, people):

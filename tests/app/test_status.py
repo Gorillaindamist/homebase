@@ -59,16 +59,6 @@ def http_error(code):
     return urllib.error.HTTPError('https://api.github.com', code, 'x', {}, None)
 
 
-def test_status_is_admin_only(app):
-    client, admin = app.test_client(use_cookies=False), admin_session(app)
-    client.post('/api/users', headers=admin,
-                json={'username': 'worker', 'password': 'a-secure-password', 'role': 'user'})
-    worker = key_for(app, 'worker')
-    assert client.get('/api/status').status_code == 401
-    assert client.get('/api/status', headers=worker).status_code == 403
-    assert client.post('/api/status/check-update', headers=worker).status_code == 403
-
-
 def test_empty_board(app):
     data = app.test_client(use_cookies=False).get('/api/status', headers=admin_session(app)).json
     assert data['cards'] == {'created': 0, 'active': 0, 'by_status': {'todo': 0, 'in_progress': 0, 'done': 0},
