@@ -185,14 +185,16 @@ textarea {
 
 @media (max-width: 860px) {
   /* On phones the notification list is pinned to the screen, just under the
-     bell (notifications.js sets --notif-top), and sized to the visible
-     screen height so every entry can be scrolled to. */
+     bell, across the visible part of the page (notifications.js sets the
+     --notif-* values when it opens), and sized to the visible screen height
+     so every entry can be scrolled to. */
   .notif-pop {
     position: fixed;
     top: var(--notif-top, 64px);
-    left: 12px;
-    right: 12px;
-    width: auto;
+    left: var(--notif-left, 12px);
+    right: auto;
+    width: var(--notif-width, calc(100vw - 24px));
+    max-width: none;
     max-height: calc(100dvh - var(--notif-top, 64px) - 12px);
     overscroll-behavior: contain;
     -webkit-overflow-scrolling: touch;

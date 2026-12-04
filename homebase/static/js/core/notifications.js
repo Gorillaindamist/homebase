@@ -191,9 +191,24 @@ Homebase.notifications = (function () {
     button().setAttribute('aria-expanded', 'false');
   }
 
+  // Phones show the list pinned to the screen (see controls.css): just under the
+  // bell, and across the part of the page that is actually visible. iOS widens
+  // the area fixed things are placed in when anything on the page is wider than
+  // the screen, so "12px from the right" alone could land past the screen's edge.
+  function place() {
+    const view = window.visualViewport;
+    const left = view ? view.offsetLeft : 0;
+    const width = view ? view.width : document.documentElement.clientWidth;
+    const style = pop().style;
+    style.setProperty('--notif-top', Math.round(button().getBoundingClientRect().bottom + 6) + 'px');
+    style.setProperty('--notif-left', Math.round(left + 12) + 'px');
+    style.setProperty('--notif-width', Math.max(200, Math.round(width - 24)) + 'px');
+  }
+
+  function placeWhileOpen() { if (isOpen()) place(); }
+
   async function open() {
-    // Phones show the list pinned to the screen (see controls.css); start it just under the bell.
-    pop().style.setProperty('--notif-top', Math.round(button().getBoundingClientRect().bottom + 6) + 'px');
+    place();
     pop().hidden = false;
     button().setAttribute('aria-expanded', 'true');
     render();                 // show what we have right away
@@ -225,6 +240,11 @@ Homebase.notifications = (function () {
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'visible') poll();
     });
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', placeWhileOpen);
+      window.visualViewport.addEventListener('scroll', placeWhileOpen);
+    }
+    window.addEventListener('orientationchange', placeWhileOpen);
     poll();
     timer = setInterval(function () {
       if (document.visibilityState === 'visible') poll();
