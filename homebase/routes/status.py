@@ -20,6 +20,7 @@ def show_status():
     certificate = current_app.config["HTTPS_CERTIFICATE"]
     return jsonify(
         **status.collect(g.conn, current_app.config["DATABASE_PATH"]),
+        version=current_app.config["RELEASE_VERSION"],
         commit=current_app.config["INSTALLED_COMMIT"],
         can_restart=restart.supported(),
         https=certificate and certificates.describe(config.HTTPS_DIR, certificate),

@@ -84,6 +84,8 @@ def create_app(database_path: Path | None = None, scheduler: bool = False) -> Fl
     app.config["INSTALLED_COMMIT"] = status.installed_commit(config.BASE_DIR)
     # What open pages compare with, to reload after an update (see version.py).
     app.config["BUILD_ID"] = version.build_id(Path(__file__).parent, app.config["INSTALLED_COMMIT"])
+    # The release people know it by, shown in Server Status.
+    app.config["RELEASE_VERSION"] = version.release_version(config.BASE_DIR)
     app.config["HTTPS_CERTIFICATE"] = certificates.active(config.HTTPS_DIR) if config.HTTPS else None
 
     _configure_logging(config.DEBUG)

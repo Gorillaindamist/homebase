@@ -1,5 +1,5 @@
-/* Server status (administrators only; enforced by the API): database size,
-   card counts, uptime, a check for newer commits on GitHub, Update now, Restart app, and the HTTPS certificate. */
+/* Server status (administrators only; enforced by the API): version, database size,
+   uptime, phone notifications and backups, card counts, a check for newer commits on GitHub, Update now, Restart app, and the HTTPS certificate. */
 window.Homebase = window.Homebase || {};
 
 Homebase.status = (function () {
@@ -19,23 +19,56 @@ Homebase.status = (function () {
     return (i ? bytes.toFixed(1) : bytes) + ' ' + units[i];
   }
 
-  function formatDuration(seconds) {
-    if (seconds === null) return 'Not available';
+  // Uptime for a tile: "4d 12h", "3h 5m", "40s".
+  function formatShort(seconds) {
+    if (seconds === null || seconds === undefined) return 'Not available';
     const days = Math.floor(seconds / 86400);
     const hours = Math.floor(seconds / 3600) % 24;
     const minutes = Math.floor(seconds / 60) % 60;
-    if (days) return plural(days, 'day') + ', ' + plural(hours, 'hour');
-    if (hours) return plural(hours, 'hour') + ', ' + plural(minutes, 'minute');
-    return minutes ? plural(minutes, 'minute') : 'Less than a minute';
+    if (days) return days + 'd ' + hours + 'h';
+    if (hours) return hours + 'h ' + minutes + 'm';
+    return minutes ? minutes + 'm' : seconds + 's';
   }
 
+  // "Today, 3:15 AM", "Yesterday, 3:15 AM" or "Mar 4, 3:15 AM".
+  function formatWhen(iso) {
+    const when = iso ? new Date(iso) : null;
+    if (!when || isNaN(when)) return 'Never';
+    const time = when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const day = new Date(when); day.setHours(0, 0, 0, 0);
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const ago = Math.round((today - day) / 86400000);
+    if (ago === 0) return 'Today, ' + time;
+    if (ago === 1) return 'Yesterday, ' + time;
+    const date = when.toLocaleDateString([], {
+      month: 'short', day: 'numeric',
+      year: when.getFullYear() === today.getFullYear() ? undefined : 'numeric',
+    });
+    return date + ', ' + time;
+  }
+
+  // The summary blocks at the top: [label, value, small line under it (optional)].
+  function tiles(items) {
+    const grid = el('div', 'status-tiles');
+    for (const item of items) {
+      const tile = el('div', 'status-tile');
+      tile.append(el('span', 'status-tile-label', item[0]), el('strong', 'status-tile-value', item[1]));
+      if (item[2]) tile.append(el('span', 'status-tile-sub', item[2]));
+      grid.append(tile);
+    }
+    return grid;
+  }
+
+  // Rows are [label, value, hover text (optional)].
   function section(title, rows) {
     const box = el('section', 'status-section');
     box.append(el('h3', '', title));
     const list = el('dl', 'status-list');
     for (const row of rows) {
       const line = el('div', 'status-row');
-      line.append(el('dt', '', row[0]), el('dd', '', typeof row[1] === 'number' ? row[1].toLocaleString() : row[1]));
+      const value = el('dd', '', typeof row[1] === 'number' ? row[1].toLocaleString() : row[1]);
+      if (row[2]) value.title = row[2];
+      line.append(el('dt', '', row[0]), value);
       list.append(line);
     }
     box.append(list);
@@ -243,11 +276,6 @@ Homebase.status = (function () {
     return box;
   }
 
-  function statusLabel(key) {
-    const match = (Homebase.state.workflows || []).find(function (w) { return w.status === key; });
-    return match ? match.label : key;
-  }
-
   function updateMessage(result) {
     if (result.state === 'disabled') return 'Update checks are turned off on this server (UPDATE_REPO is empty).';
     if (result.state === 'unknown') return 'This install doesn’t record which commit it runs, so it can’t be compared.';
@@ -407,27 +435,28 @@ Homebase.status = (function () {
       const cards = data.cards;
       instance = data.app_instance;
       restart.hidden = !data.can_restart;
-      const version = data.commit
-        ? data.commit.sha.slice(0, 7) + (data.commit.modified ? ' + uncommitted changes' : '') : 'Unknown';
-      const active = Object.keys(cards.by_status).map(function (key) {
-        return ['On the board: ' + statusLabel(key), cards.by_status[key]];
-      });
+      const services = data.services;
+      const commit = data.commit
+        ? data.commit.sha.slice(0, 7) + (data.commit.modified ? ' + uncommitted changes' : '') : '';
       body.append(
-        section('Server', [
-          ['App running for', formatDuration(data.app_uptime_seconds)],
-          ['Machine running for', formatDuration(data.host_uptime_seconds)],
-          ['Database size', formatBytes(data.database_bytes)],
-          ['Installed version', version],
+        tiles([
+          data.version ? ['Application version', data.version, commit && 'Commit ' + commit]
+            : ['Application version', commit || 'Unknown'],
+          ['Database', formatBytes(data.database_bytes)],
+          ['App uptime', formatShort(data.app_uptime_seconds)],
+          ['Machine uptime', formatShort(data.host_uptime_seconds)],
         ]),
-        section('Cards', [['Created, all time', cards.created]].concat(active, [
+        section('Background services', [
+          ['Push delivery', services.push_enabled ? 'Enabled' : 'Off', services.push_off_reason],
+          ['Registered devices', services.devices],
+          ['Pending notifications', services.pending],
+          ['Failed deliveries (24h)', services.failed_24h],
+          ['Last successful backup', formatWhen(services.last_backup)],
+        ]),
+        section('Cards', [
+          ['Created, all time', cards.created],
           ['Archived', cards.archived],
-          ['In the trash', cards.trash],
           ['Deleted for good', cards.purged],
-        ])),
-        section('Everything else', [
-          ['Epics', data.epics],
-          ['Comments', data.comments],
-          ['Active users', data.active_users],
         ])
       );
       if (data.https) body.append(certificateSection(data.https));

@@ -6,8 +6,9 @@ import urllib.error
 import pytest
 
 from helpers import admin_session
-from homebase import config
-from homebase.system import status
+from homebase import config, database
+from homebase.system import status, version
+from push_helpers import ago
 
 SHA = 'a' * 40
 
@@ -50,6 +51,35 @@ def test_empty_board(app):
     assert data['database_bytes'] > 0
     assert data['app_uptime_seconds'] >= 0
     assert data['commit'] == {'sha': SHA, 'modified': False}
+    assert data['version'] == version.release_version(config.BASE_DIR) and data['version']
+    services = data['services']
+    assert {key: services[key] for key in ('devices', 'pending', 'failed_24h', 'last_backup')} == {
+        'devices': 0, 'pending': 0, 'failed_24h': 0, 'last_backup': None}
+    assert services['push_enabled'] is (services['push_off_reason'] is None)
+
+
+def test_services_count_devices_queue_and_recent_failures(app, tmp_path):
+    conn = database.connect(tmp_path / 'test.db')
+    with conn:
+        conn.execute("INSERT INTO push_subscriptions (user_id, endpoint, p256dh, auth, created_at) "
+                     "VALUES (1, 'https://push.test/1', 'k', 'a', ?)", (ago(),))
+        for _ in range(5):
+            conn.execute("INSERT INTO notifications (user_id, kind, created_at) VALUES (1, 'test', ?)", (ago(),))
+        for n, (state, when) in enumerate([('pending', ago()), ('sending', ago()), ('sent', ago()),
+                                           ('failed', ago(hours=2)), ('expired', ago(days=2))], start=1):
+            conn.execute("INSERT INTO push_deliveries (notification_id, subscription_id, status, next_attempt_at, "
+                         "created_at, updated_at) VALUES (?, 1, ?, ?, ?, ?)", (n, state, when, when, when))
+    conn.close()
+    (tmp_path / status.BACKUP_MARKER).write_text('2026-12-04T03:15:00Z\n')
+    services = app.test_client(use_cookies=False).get('/api/status', headers=admin_session(app)).json['services']
+    assert (services['devices'], services['pending'], services['failed_24h']) == (1, 2, 1)
+    assert services['last_backup'] == '2026-12-04T03:15:00Z'
+
+
+def test_release_version_is_the_newest_changelog_heading(tmp_path):
+    assert version.release_version(tmp_path) is None
+    (tmp_path / 'CHANGELOG.md').write_text('# Changelog\n\n## Unreleased\n\n## 2.3.4 (2027-01-01)\n\n## 2.3.3\n')
+    assert version.release_version(tmp_path) == '2.3.4'
 
 
 def test_counts_follow_cards_through_archive_trash_and_purge(app):

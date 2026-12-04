@@ -12,10 +12,12 @@ edits that aren't committed yet. Every worker computes the same value.
 """
 
 import hashlib
+import re
 from pathlib import Path
 
 HEADER = "X-Homebase-Version"
 _BROWSER_CODE = ("static", "templates")
+_RELEASE_RE = re.compile(r"^## (\d+\.\d+\.\d+)\b", re.MULTILINE)
 
 
 def build_id(package_dir: Path, commit: dict | None) -> str:
@@ -26,3 +28,12 @@ def build_id(package_dir: Path, commit: dict | None) -> str:
                 digest.update(str(path.relative_to(package_dir)).encode() + b"\0")
                 digest.update(path.read_bytes())
     return digest.hexdigest()[:16]
+
+
+def release_version(base: Path) -> str | None:
+    """The newest release in CHANGELOG.md (e.g. "1.1.0"), for people to read; None if unknown."""
+    try:
+        match = _RELEASE_RE.search((base / "CHANGELOG.md").read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError):
+        return None
+    return match.group(1) if match else None
