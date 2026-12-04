@@ -1,10 +1,17 @@
-/* Calendar view: one month at a time. Each dated card is drawn as a single
-   bar spanning every day from its start date to its due date (one day wide
-   when only one date is set). The toolbar navigates months; clicking a bar
-   opens the shared edit modal; clicking a day cell opens the create modal
-   pre-filled with that date as the start. The header search box filters
-   bars through the same matchesQuery() the board uses. Cards with neither
-   date do not appear here. */
+/* Calendar view, in three modes picked from the toolbar (remembered in this
+   browser):
+   - Month: each dated card is a single bar spanning every day from its start
+     date to its due date (one day wide when only one date is set).
+   - Week: seven day columns, Sunday to Saturday, each listing every card
+     planned that day in full, so nothing is cut off as in the month grid.
+   - Day: one list of every card planned that day, with more detail.
+   A card is "planned" on a day when the day falls within its range. The
+   arrows and Today move by the period shown. Clicking a card opens the
+   shared edit modal; clicking a month day cell (or a day's "+ Add card")
+   opens the create modal with that date as the start; clicking a day number
+   or a week column's heading opens that day. The header search box and
+   filters narrow every mode through the same matchesQuery() the board uses.
+   Cards with neither date do not appear here. */
 window.Homebase = window.Homebase || {};
 
 Homebase.calendar = (function () {
@@ -12,13 +19,25 @@ Homebase.calendar = (function () {
     'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December',
   ];
+  const MODES = ['month', 'week', 'day'];
+  const MODE_KEY = 'homebase.calendarMode';
+  const PERIOD = { month: 'Month', week: 'Week', day: 'Day' };
 
   let cards = [];
   let activeQuery = '';
   let activeOwner = '';
-  const initial = new Date();
-  let year = initial.getFullYear();
-  let month = initial.getMonth(); // 0-11, JS Date convention
+  let mode = storedMode();
+  // The date the calendar is looking at; its month, week or day is shown.
+  let anchor = Homebase.todayKey();
+
+  function storedMode() {
+    try {
+      const value = localStorage.getItem(MODE_KEY);
+      return MODES.indexOf(value) >= 0 ? value : 'month';
+    } catch (_err) {
+      return 'month';  // private mode
+    }
+  }
 
   function pad(value) {
     return String(value).padStart(2, '0');
@@ -26,6 +45,11 @@ Homebase.calendar = (function () {
 
   function dateKey(date) {
     return String(date.getFullYear()) + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
+  }
+
+  function fromKey(key) {
+    const parts = key.split('-').map(Number);
+    return new Date(parts[0], parts[1] - 1, parts[2]);
   }
 
   function localTodayKey() {
@@ -41,7 +65,6 @@ Homebase.calendar = (function () {
     return mq ? mq(card, activeQuery) : true;
   }
 
-
   // Board order (workflow status, then position), same as the table view.
   function byCardOrder(a, b) {
     const order = {};
@@ -50,6 +73,18 @@ Homebase.calendar = (function () {
     const sb = order[b.status] === undefined ? Number.MAX_SAFE_INTEGER : order[b.status];
     if (sa !== sb) return sa - sb;
     return a.position - b.position;
+  }
+
+  function statusLabel(status) {
+    const entry = (Homebase.state.workflows || []).find(function (w) { return w.status === status; });
+    return entry ? entry.label : status;
+  }
+
+  function ownerNameFor(ownerId) {
+    if (!ownerId) return '';
+    const users = (Homebase.state && Homebase.state.users) || [];
+    const user = users.find(function (u) { return String(u.id) === String(ownerId); });
+    return user ? (user.name || user.username) : '';
   }
 
   // A card's occupied span: anchored to its start date, and extended to the
@@ -69,26 +104,19 @@ Homebase.calendar = (function () {
     return 'due ' + card.due_date;
   }
 
-  // A segment of a card's bar within one week row: segStart/segEnd are cell
-  // indices (0 = the grid's first day, column-major, 7 per row) and lane
-  // stacks overlapping cards below the day number.
-  function barElement(card, segStart, segEnd, lane) {
-    const el = document.createElement('button');
-    el.type = 'button';
-    const range = cardRange(card);
-    el.className = 'cal-bar' + (card.priority ? ' cal-bar-' + card.priority : '');
+  // Visible cards whose range overlaps [first, last] (inclusive keys), in
+  // board order.
+  function cardsBetween(first, last) {
+    return (cards || []).filter(function (card) {
+      if (!matches(card)) return false;
+      const range = cardRange(card);
+      return Boolean(range) && range[0] <= last && range[1] >= first;
+    }).sort(byCardOrder);
+  }
+
+  function isOverdue(card) {
     // Overdue once the whole span (up to the due date) is in the past.
-    if (range[1] < localTodayKey()) el.classList.add('cal-bar-overdue');
-    el.textContent = card.title;
-    const label = card.title + ' (' + rangeLabel(card) + ')';
-    el.title = label;
-    el.setAttribute('aria-label', 'Edit card: ' + label);
-    // Week rows start at grid row 2 (row 1 holds the weekday header).
-    el.style.gridRow = String(Math.floor(segStart / 7) + 2);
-    el.style.gridColumn = (segStart % 7) + 1 + ' / span ' + (segEnd - segStart + 1);
-    el.style.marginTop = String(32 + lane * 24) + 'px';
-    el.addEventListener('click', function () { Homebase.modal.openEdit(card); });
-    return el;
+    return cardRange(card)[1] < localTodayKey();
   }
 
   function openNewForDate(key) {
@@ -104,20 +132,70 @@ Homebase.calendar = (function () {
     });
   }
 
+  function showDay(key) {
+    anchor = key;
+    setMode('day');
+  }
+
+  function longDate(key) {
+    return fromKey(key).toLocaleDateString(undefined, {
+      weekday: 'long', month: 'long', day: 'numeric', year: 'numeric',
+    });
+  }
+
+  function shortDate(key) {
+    return fromKey(key).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+  }
+
+  // Sunday of the anchor's week.
+  function weekStart(key) {
+    return Homebase.dates.addDays(key, -fromKey(key).getDay());
+  }
+
+  /* ----- Month ----- */
+
+  // A segment of a card's bar within one week row: segStart/segEnd are cell
+  // indices (0 = the grid's first day, column-major, 7 per row) and lane
+  // stacks overlapping cards below the day number.
+  function barElement(card, segStart, segEnd, lane) {
+    const el = document.createElement('button');
+    el.type = 'button';
+    el.className = 'cal-bar' + (card.priority ? ' cal-bar-' + card.priority : '');
+    if (isOverdue(card)) el.classList.add('cal-bar-overdue');
+    el.textContent = card.title;
+    const label = card.title + ' (' + rangeLabel(card) + ')';
+    el.title = label;
+    el.setAttribute('aria-label', 'Edit card: ' + label);
+    // Week rows start at grid row 2 (row 1 holds the weekday header).
+    el.style.gridRow = String(Math.floor(segStart / 7) + 2);
+    el.style.gridColumn = (segStart % 7) + 1 + ' / span ' + (segEnd - segStart + 1);
+    el.style.marginTop = String(32 + lane * 24) + 'px';
+    el.addEventListener('click', function () { Homebase.modal.openEdit(card); });
+    return el;
+  }
+
   function dayElement(key, dayNum, inMonth, todayKey) {
     const cell = document.createElement('div');
     cell.className = 'cal-day' + (inMonth ? '' : ' cal-day--out');
     cell.dataset.date = key;
     if (inMonth && key === todayKey) cell.classList.add('cal-day--today');
 
-    const num = document.createElement('span');
+    // The day number opens that day; the rest of the cell starts a new card
+    // on it. Out-of-month cells are purely decorative.
+    const num = document.createElement(inMonth ? 'button' : 'span');
     num.className = 'cal-daynum';
     num.textContent = String(dayNum);
     cell.appendChild(num);
 
-    // Clicking a day starts a new card on that day.
-    // Out-of-month cells are purely decorative.
     if (inMonth) {
+      num.type = 'button';
+      num.setAttribute('aria-label', 'Show ' + longDate(key));
+      num.addEventListener('click', function (event) {
+        event.stopPropagation();
+        showDay(key);
+      });
+      num.addEventListener('keydown', function (event) { event.stopPropagation(); });
+
       cell.tabIndex = 0;
       cell.setAttribute('role', 'button');
       cell.setAttribute('aria-label', 'New card starting ' + key);
@@ -133,46 +211,10 @@ Homebase.calendar = (function () {
     return cell;
   }
 
-  function refreshHints(monthVisible) {
-    const total = (cards || []).length;
-    let totalDated = 0;
-    for (const card of cards || []) if (card.start_date || card.due_date) totalDated += 1;
-
-    const emptyEl = document.getElementById('calendar-empty');
-    const noResEl = document.getElementById('calendar-no-results');
-
-    if (total > 0 && totalDated > 0 && monthVisible === 0 && (activeQuery || activeOwner || Homebase.filters.anyActive())) {
-      if (emptyEl) emptyEl.hidden = true;
-      if (noResEl) {
-        noResEl.textContent = Homebase.filters.noResultsMessage('calendar');
-        noResEl.hidden = false;
-      }
-      return;
-    }
-    if (noResEl) noResEl.hidden = true;
-    if (!emptyEl) return;
-
-    let text = '';
-    if (total === 0) {
-      text = 'No cards yet';
-    } else if (totalDated === 0) {
-      text = 'No cards have dates yet. Set a start date on a card to place it here.';
-    } else if (monthVisible === 0) {
-      text = 'Nothing scheduled in ' + MONTHS[month] + '.';
-    }
-    emptyEl.textContent = text;
-    emptyEl.hidden = !text;
-  }
-
-  function buildGrid() {
-    const gridEl = document.getElementById('calendar-grid');
-    if (!gridEl) return;
-
-    const labelEl = document.getElementById('cal-month-label');
-    if (labelEl) labelEl.textContent = MONTHS[month] + ' ' + year;
-
-    for (const el of gridEl.querySelectorAll('.cal-day, .cal-bar')) el.remove();
-
+  function buildMonth(gridEl) {
+    const start = fromKey(anchor);
+    const year = start.getFullYear();
+    const month = start.getMonth();
     const todayKey = localTodayKey();
 
     const startWeekday = new Date(year, month, 1).getDay(); // 0 = Sunday
@@ -198,23 +240,14 @@ Homebase.calendar = (function () {
 
     // One bar per card, spanning its date range; a range crossing a week
     // boundary is split into one segment per week row.
-    const visible = (cards || []).filter(matches);
     const dayIndex = function (key) {
-      const parts = key.split('-').map(Number);
-      const d = new Date(parts[0], parts[1] - 1, parts[2]);
-      return Math.round((d - gridStart) / DAY_MS);
+      return Math.round((fromKey(key) - gridStart) / DAY_MS);
     };
-    const firstOfMonth = dateKey(new Date(year, month, 1));
-    const lastOfMonth = dateKey(new Date(year, month, daysInMonth));
+    const inMonth = cardsBetween(dateKey(new Date(year, month, 1)), dateKey(new Date(year, month, daysInMonth)));
 
-    let monthVisible = 0;
     const rows = {};
-    for (const card of visible) {
+    for (const card of inMonth) {
       const range = cardRange(card);
-      if (!range) continue;
-      if (range[1] < firstOfMonth || range[0] > lastOfMonth) continue;
-      monthVisible += 1;
-
       const s = Math.max(0, dayIndex(range[0]));
       const e = Math.min(totalCells - 1, dayIndex(range[1]));
       if (s > e) continue;
@@ -228,35 +261,268 @@ Homebase.calendar = (function () {
     }
 
     for (const r of Object.keys(rows)) {
-      rows[r].sort(function (a, b) { return byCardOrder(a.card, b.card); });
       rows[r].forEach(function (seg, lane) {
         gridEl.appendChild(barElement(seg.card, seg.s, seg.e, lane));
       });
     }
 
-    refreshHints(monthVisible);
+    return inMonth.length;
   }
 
-  function shiftMonth(delta) {
-    const d = new Date(year, month + delta, 1);
-    year = d.getFullYear();
-    month = d.getMonth();
-    buildGrid();
+  /* ----- Week and Day ----- */
+
+  function badge(text, extraClass) {
+    const el = document.createElement('span');
+    el.className = 'badge' + (extraClass ? ' ' + extraClass : '');
+    el.textContent = text;
+    return el;
+  }
+
+  // One card in a week column or the day list. `detailed` (Day) adds the
+  // date range, epic, category and description.
+  function itemElement(card, key, detailed) {
+    const item = document.createElement('button');
+    item.type = 'button';
+    item.className = 'cal-item' + (card.priority ? ' cal-item-' + card.priority : '');
+    if (isOverdue(card)) item.classList.add('cal-item-overdue');
+    item.setAttribute('aria-label', 'Edit card: ' + card.title + ' (' + rangeLabel(card) + ')');
+    item.addEventListener('click', function () { Homebase.modal.openEdit(card); });
+
+    const title = document.createElement('span');
+    title.className = 'cal-item-title';
+    title.textContent = card.title;
+    item.appendChild(title);
+
+    const meta = document.createElement('span');
+    meta.className = 'cal-item-meta';
+    meta.appendChild(badge(statusLabel(card.status)));
+    if (card.priority) meta.appendChild(badge(card.priority, 'badge-' + card.priority));
+    const owner = ownerNameFor(card.owner_id);
+    if (owner) meta.appendChild(badge(owner, 'badge-owner'));
+    if (detailed) {
+      if (card.epic_id) meta.appendChild(Homebase.epicBadge(card));
+      if (card.category) meta.appendChild(Homebase.categoryBadge(card.category));
+    }
+    item.appendChild(meta);
+
+    // Where this day sits in the card's span.
+    const range = cardRange(card);
+    const when = document.createElement('span');
+    when.className = 'cal-item-when';
+    if (range[0] === range[1]) {
+      when.textContent = card.due_date ? 'Due' : 'Starts';
+    } else if (key === range[0]) {
+      when.textContent = 'Starts · due ' + shortDate(range[1]);
+    } else if (key === range[1]) {
+      when.textContent = 'Due · started ' + shortDate(range[0]);
+    } else {
+      when.textContent = 'Ongoing · ' + shortDate(range[0]) + ' – ' + shortDate(range[1]);
+    }
+    if (isOverdue(card)) when.textContent += ' · overdue';
+    item.appendChild(when);
+
+    if (detailed && card.description) {
+      const desc = document.createElement('span');
+      desc.className = 'cal-item-desc';
+      desc.textContent = card.description;
+      item.appendChild(desc);
+    }
+    return item;
+  }
+
+  function addButton(key) {
+    const add = document.createElement('button');
+    add.type = 'button';
+    add.className = 'cal-add';
+    add.textContent = '+ Add card';
+    add.setAttribute('aria-label', 'New card starting ' + key);
+    add.addEventListener('click', function () { openNewForDate(key); });
+    return add;
+  }
+
+  function buildWeek(listEl) {
+    const first = weekStart(anchor);
+    const todayKey = localTodayKey();
+    const wrap = document.createElement('div');
+    wrap.className = 'cal-week';
+    let count = 0;
+    const counted = {};
+
+    for (let i = 0; i < 7; i += 1) {
+      const key = Homebase.dates.addDays(first, i);
+      const dayCards = cardsBetween(key, key);
+      dayCards.forEach(function (card) {
+        if (!counted[card.id]) { counted[card.id] = true; count += 1; }
+      });
+
+      const col = document.createElement('section');
+      col.className = 'cal-week-day' + (key === todayKey ? ' cal-week-day--today' : '');
+      col.dataset.date = key;
+
+      const head = document.createElement('button');
+      head.type = 'button';
+      head.className = 'cal-week-head';
+      head.setAttribute('aria-label', 'Show ' + longDate(key));
+      const d = fromKey(key);
+      const weekday = document.createElement('span');
+      weekday.className = 'cal-week-weekday';
+      weekday.textContent = d.toLocaleDateString(undefined, { weekday: 'short' });
+      const num = document.createElement('span');
+      num.className = 'cal-week-num';
+      num.textContent = String(d.getDate());
+      head.append(weekday, num);
+      head.addEventListener('click', function () { showDay(key); });
+      col.appendChild(head);
+
+      const list = document.createElement('div');
+      list.className = 'cal-week-list';
+      dayCards.forEach(function (card) { list.appendChild(itemElement(card, key, false)); });
+      if (!dayCards.length) {
+        const none = document.createElement('p');
+        none.className = 'cal-none';
+        none.textContent = 'Nothing planned';
+        list.appendChild(none);
+      }
+      col.append(list, addButton(key));
+      wrap.appendChild(col);
+    }
+
+    listEl.appendChild(wrap);
+    return count;
+  }
+
+  function buildDay(listEl) {
+    const dayCards = cardsBetween(anchor, anchor);
+    const wrap = document.createElement('div');
+    wrap.className = 'cal-dayview';
+
+    const list = document.createElement('div');
+    list.className = 'cal-dayview-list';
+    dayCards.forEach(function (card) { list.appendChild(itemElement(card, anchor, true)); });
+    wrap.append(list, addButton(anchor));
+    listEl.appendChild(wrap);
+    return dayCards.length;
+  }
+
+  /* ----- Shared ----- */
+
+  function periodLabel() {
+    if (mode === 'day') return longDate(anchor);
+    const d = fromKey(anchor);
+    if (mode === 'month') return MONTHS[d.getMonth()] + ' ' + d.getFullYear();
+    const first = weekStart(anchor);
+    const last = Homebase.dates.addDays(first, 6);
+    const a = fromKey(first);
+    const b = fromKey(last);
+    const sameYear = a.getFullYear() === b.getFullYear();
+    const left = a.toLocaleDateString(undefined, sameYear
+      ? { month: 'short', day: 'numeric' }
+      : { month: 'short', day: 'numeric', year: 'numeric' });
+    const right = b.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    return left + ' – ' + right;
+  }
+
+  // Where "nothing here" points, e.g. "in December", "this week".
+  function periodPhrase() {
+    if (mode === 'day') return 'on ' + Homebase.dates.label(anchor);
+    if (mode === 'week') return 'this week';
+    return 'in ' + MONTHS[fromKey(anchor).getMonth()];
+  }
+
+  function refreshHints(visibleCount) {
+    const total = (cards || []).length;
+    let totalDated = 0;
+    for (const card of cards || []) if (card.start_date || card.due_date) totalDated += 1;
+
+    const emptyEl = document.getElementById('calendar-empty');
+    const noResEl = document.getElementById('calendar-no-results');
+
+    if (total > 0 && totalDated > 0 && visibleCount === 0 && (activeQuery || activeOwner || Homebase.filters.anyActive())) {
+      if (emptyEl) emptyEl.hidden = true;
+      if (noResEl) {
+        noResEl.textContent = Homebase.filters.noResultsMessage('calendar', periodPhrase());
+        noResEl.hidden = false;
+      }
+      return;
+    }
+    if (noResEl) noResEl.hidden = true;
+    if (!emptyEl) return;
+
+    let text = '';
+    if (total === 0) {
+      text = 'No cards yet';
+    } else if (totalDated === 0) {
+      text = 'No cards have dates yet. Set a start date on a card to place it here.';
+    } else if (visibleCount === 0 && mode !== 'week') {
+      // The week view already says "Nothing planned" under each day.
+      text = 'Nothing scheduled ' + periodPhrase() + '.';
+    }
+    emptyEl.textContent = text;
+    emptyEl.hidden = !text;
+  }
+
+  function syncToolbar() {
+    for (const m of MODES) {
+      const btn = document.getElementById('cal-mode-' + m);
+      if (btn) btn.setAttribute('aria-pressed', String(m === mode));
+    }
+    const prev = document.getElementById('cal-prev');
+    const next = document.getElementById('cal-next');
+    if (prev) prev.setAttribute('aria-label', 'Previous ' + PERIOD[mode].toLowerCase());
+    if (next) next.setAttribute('aria-label', 'Next ' + PERIOD[mode].toLowerCase());
+    const labelEl = document.getElementById('cal-month-label');
+    if (labelEl) labelEl.textContent = periodLabel();
+  }
+
+  function build() {
+    const gridEl = document.getElementById('calendar-grid');
+    const listEl = document.getElementById('calendar-list');
+    if (!gridEl || !listEl) return;
+
+    syncToolbar();
+    for (const el of gridEl.querySelectorAll('.cal-day, .cal-bar')) el.remove();
+    listEl.replaceChildren();
+    gridEl.hidden = mode !== 'month';
+    listEl.hidden = mode === 'month';
+
+    let count;
+    if (mode === 'month') count = buildMonth(gridEl);
+    else if (mode === 'week') count = buildWeek(listEl);
+    else count = buildDay(listEl);
+    refreshHints(count);
+  }
+
+  function setMode(next) {
+    if (MODES.indexOf(next) < 0) return;
+    mode = next;
+    try { localStorage.setItem(MODE_KEY, mode); } catch (_err) { /* private mode */ }
+    build();
+  }
+
+  function shift(delta) {
+    if (mode === 'month') {
+      // From the 1st, so short months never skip one.
+      anchor = Homebase.dates.addMonths(anchor.slice(0, 8) + '01', delta);
+    } else {
+      anchor = Homebase.dates.addDays(anchor, delta * (mode === 'week' ? 7 : 1));
+    }
+    build();
   }
 
   function goToday() {
-    const d = new Date();
-    year = d.getFullYear();
-    month = d.getMonth();
-    buildGrid();
+    anchor = localTodayKey();
+    build();
   }
 
   function wire() {
     const bindings = [
-      ['cal-prev', function () { shiftMonth(-1); }],
-      ['cal-next', function () { shiftMonth(1); }],
+      ['cal-prev', function () { shift(-1); }],
+      ['cal-next', function () { shift(1); }],
       ['cal-today', goToday],
     ];
+    MODES.forEach(function (m) {
+      bindings.push(['cal-mode-' + m, function () { setMode(m); }]);
+    });
     for (const [id, handler] of bindings) {
       const el = document.getElementById(id);
       if (!el || el.dataset.wired === 'true') continue; // guard against double-binding on retry
@@ -271,7 +537,7 @@ Homebase.calendar = (function () {
     if (newCards) cards = newCards;
     if (typeof newQuery === 'string') activeQuery = newQuery.trim();
     if (typeof newOwnerId === 'string') activeOwner = newOwnerId;
-    buildGrid();
+    build();
   }
 
   function applyFilter(query, ownerId) {
