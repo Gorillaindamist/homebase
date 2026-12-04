@@ -611,13 +611,19 @@ Any other answer changes nothing.
 | `update/` folder | Removed |
 | Data volume: cards, accounts, API keys, activity log, HTTPS certificates | **Kept**, unless you type `delete` |
 | Lingering, `docker` group membership | Asks if they're on; kept unless you say yes. Not asked with rootless Docker |
-| The Homebase folder, with `.env` and `backups/` | Kept. If you delete the data, it prints the command to delete the folder |
+| The Homebase folder | Asks last; kept unless you say yes. Before deleting it, `backups/`, `.env` and any `data/`, `homelab/` or `admin-credentials.txt` are moved to `~/homebase-saved-<date>`. It names any changes not in git first, because those would be lost |
 | A crontab line for this folder | Kept, but it tells you |
 | Docker, its build cache and base image, firewall rules | Kept |
 
 **HTTPS certificates and keys aren't in the last backup.** If you installed one from
 your own CA, keep your own copy. A new self-signed certificate is a different one, so
 AIs and browsers that trusted the old one need the new one.
+
+**To come back after deleting the folder:** `cd` out of it, clone again and run
+`./setup.sh`; the script prints the commands. If you kept the data, the new clone
+finds the volume by itself when it was named `homebase_homebase-data` (the usual
+name). For any other name, copy the saved `.env` into the new folder first; the
+script tells you when.
 
 **To come back after deleting the data:** run `./setup.sh` (in a new clone if you
 deleted the folder, with your backup copied into `backups/`) and create any admin
