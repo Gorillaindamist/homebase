@@ -10,6 +10,7 @@ from homebase.common.requests import json_object
 from homebase.features import activity
 from homebase.features import cards as card_repo
 from homebase.features import comments as comment_repo
+from homebase.features import reminders as reminder_repo
 from homebase.system import certificates
 
 logger = logging.getLogger("homebase")
@@ -82,6 +83,14 @@ def _remind_of_certificate_expiry() -> None:
         logger.exception("Could not add the certificate reminder")   # the next poll tries again
 
 
+def _remind_of_due_items() -> None:
+    """Your reminders and cards coming due, once each (see reminders.py)."""
+    try:
+        reminder_repo.due_notices(g.conn, g.user["id"])
+    except sqlite3.Error:
+        logger.exception("Could not add due reminders")   # the next poll tries again
+
+
 @bp.get("/notifications")
 def list_notifications():
     """The signed-in user's newest notifications and unread count. `?limit=` 1-100."""
@@ -91,6 +100,7 @@ def list_notifications():
         limit = NOTIFICATIONS_DEFAULT
     limit = max(1, min(limit, NOTIFICATIONS_MAX))
     _remind_of_certificate_expiry()
+    _remind_of_due_items()
     return jsonify(comment_repo.list_notifications(g.conn, g.user["id"], limit))
 
 

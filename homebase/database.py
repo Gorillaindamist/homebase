@@ -133,6 +133,22 @@ CREATE TABLE IF NOT EXISTS automation_findings (
     dismissed_at     TEXT,
     UNIQUE (source, fingerprint)
 );
+
+-- Private reminders (see reminders.py): each user sees only their own. The bell
+-- gets one notification when remind_on arrives; notified_at records that.
+CREATE TABLE IF NOT EXISTS reminders (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id      INTEGER NOT NULL REFERENCES users(id),
+    title        TEXT    NOT NULL,
+    note         TEXT    NOT NULL DEFAULT '',
+    remind_on    TEXT    NOT NULL,
+    done_at      TEXT,
+    notified_at  TEXT,
+    created_at   TEXT    NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_reminders_user
+    ON reminders (user_id, done_at, remind_on);
 """
 
 # How long a connection waits for another writer before raising

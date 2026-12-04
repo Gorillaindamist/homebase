@@ -124,6 +124,12 @@ def notify(conn: sqlite3.Connection, user_id, actor_id, kind: str, card_id,
         return _notify(conn, user_id, actor_id, kind, card_id, detail=detail, epic_id=epic_id)
 
 
+def add_system_notification(conn: sqlite3.Connection, user_id: int, kind: str,
+                            card_id=None, detail=None) -> None:
+    """Queue a notification from Homebase itself (no commit; call inside a transaction)."""
+    _notify(conn, user_id, None, kind, card_id, detail=detail)
+
+
 def notify_once(conn: sqlite3.Connection, user_id: int, kind: str, detail: str) -> None:
     """A notification from Homebase itself, unless the user already has this one."""
     def already() -> bool:

@@ -32,6 +32,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dialogs.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/automation-archive.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/status.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}">
 </head>
 <body>
   <header class="app-header">
@@ -99,8 +100,10 @@
   </header>
 
   <nav class="view-tabs" role="tablist" aria-label="Board views">
-    <button class="tab is-active" id="tab-kanban" type="button" role="tab"
-            aria-selected="true" aria-controls="view-kanban">Kanban</button>
+    <button class="tab is-active" id="tab-home" type="button" role="tab"
+            aria-selected="true" aria-controls="view-home">Home</button>
+    <button class="tab" id="tab-kanban" type="button" role="tab"
+            aria-selected="false" aria-controls="view-kanban">Kanban</button>
     <button class="tab" id="tab-table" type="button" role="tab"
             aria-selected="false" aria-controls="view-table">Table</button>
     <button class="tab" id="tab-calendar" type="button" role="tab"
@@ -113,7 +116,13 @@
   </nav>
 
   <main class="views">
-    <section id="view-kanban" class="view" role="tabpanel" aria-labelledby="tab-kanban">
+    <section id="view-home" class="view" role="tabpanel" aria-labelledby="tab-home">
+      <div id="home" class="home-wrap" aria-live="polite">
+        <div class="board-loading">Loading&hellip;</div>
+      </div>
+    </section>
+
+    <section id="view-kanban" class="view" role="tabpanel" aria-labelledby="tab-kanban" hidden>
       <div id="board" class="board" aria-busy="true" aria-label="Kanban board">
         <div class="board-loading">Loading board&hellip;</div>
       </div>
@@ -242,6 +251,7 @@
   <script src="{{ url_for('static', filename='js/core/notifications.js') }}"></script>
   <script src="{{ url_for('static', filename='js/views/automation.js') }}"></script>
   <script src="{{ url_for('static', filename='js/views/archive.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/views/home.js') }}"></script>
   <script src="{{ url_for('static', filename='js/core/app.js') }}"></script>
 </body>
 </html>

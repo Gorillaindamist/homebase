@@ -61,6 +61,18 @@ Homebase.notifications = (function () {
           : 'Restart the app in Server Status to renew it, then give AIs and scripts the new file.');
       return line;
     }
+    if (item.kind === 'reminder') {
+      line.append(el('strong', '', 'Reminder: '), item.detail || '');
+      return line;
+    }
+    if (item.kind === 'due') {
+      // detail is the due date (see features/reminders.py)
+      const due = item.detail || '';
+      const today = Homebase.todayKey();
+      line.append(el('strong', '', '“' + (item.card_title || 'a deleted card') + '”'),
+        due < today ? ' was due ' + due : due === today ? ' is due today' : ' is due ' + due);
+      return line;
+    }
     const who = el('strong', '', item.actor_name || item.actor || 'Someone');
     const card = el('strong', '', '“' + (item.kind === 'epic_assigned'
       ? (item.epic_title || 'a deleted epic')
@@ -101,24 +113,30 @@ Homebase.notifications = (function () {
       open.append(el('span', 'notif-time', relative(item.created_at)));
       open.addEventListener('click', function () {
         close();
-        if (item.kind === 'epic_assigned') {
-          if (item.epic_id && Homebase.epicFor(item.epic_id)) Homebase.epics.open(item.epic_id);
-          else Homebase.toast('That epic was archived or deleted.', 'error');
-          return;
-        }
-        if (item.kind === 'certificate') { Homebase.status.open(); return; }
-        if (item.kind === 'automation') { location.hash = 'automation'; return; }
-        const card = (Homebase.state.cards || []).find(function (c) { return c.id === item.card_id; });
-        if (card) { Homebase.modal.openEdit(card); return; }
-        // Not on the board: it may be archived.
-        Homebase.api.getCard(item.card_id).then(Homebase.modal.openEdit, function () {
-          Homebase.toast('That card no longer exists.', 'error');
-        });
+        openItem(item);
       });
       entry.appendChild(open);
       list.appendChild(entry);
     }
     panel.append(list);
+  }
+
+  // What clicking a notification does, in the bell or on the Home tab.
+  function openItem(item) {
+    if (item.kind === 'reminder') { location.hash = 'home'; return; }
+    if (item.kind === 'epic_assigned') {
+      if (item.epic_id && Homebase.epicFor(item.epic_id)) Homebase.epics.open(item.epic_id);
+      else Homebase.toast('That epic was archived or deleted.', 'error');
+      return;
+    }
+    if (item.kind === 'certificate') { Homebase.status.open(); return; }
+    if (item.kind === 'automation') { location.hash = 'automation'; return; }
+    const card = (Homebase.state.cards || []).find(function (c) { return c.id === item.card_id; });
+    if (card) { Homebase.modal.openEdit(card); return; }
+    // Not on the board: it may be archived.
+    Homebase.api.getCard(item.card_id).then(Homebase.modal.openEdit, function () {
+      Homebase.toast('That card no longer exists.', 'error');
+    });
   }
 
   function isOpen() { return !pop().hidden; }
@@ -168,5 +186,5 @@ Homebase.notifications = (function () {
     }, POLL_MS);
   }
 
-  return { wire: wire, poll: poll };
+  return { wire: wire, poll: poll, describe: describe, relative: relative, openItem: openItem };
 })();

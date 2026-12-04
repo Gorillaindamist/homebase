@@ -270,6 +270,32 @@ card's comments; an AI can delete only its own (`DELETE /api/comments/<id>`).
 `GET /api/notifications` returns the AI account's own notifications, for
 example when someone @mentions it.
 
+## Reminders and the Home tab
+
+Reminders are private: each one belongs to the account that made it, and an
+API key works on its own account's reminders. Another account's reminder
+answers `404`.
+
+```bash
+curl -X POST http://localhost:8080/api/reminders \
+  -H "Authorization: Bearer hb_..." -H 'Content-Type: application/json' \
+  -d '{"title": "Renew the domain", "remind_on": "2027-01-15", "note": "registrar login in the vault"}'
+```
+
+| Endpoint | Does |
+|---|---|
+| `GET /api/reminders` | Your open reminders, soonest first. `?done=1` includes finished ones. |
+| `POST /api/reminders` | `{"title", "remind_on": "YYYY-MM-DD", "note"?}` → `201` + the reminder. |
+| `PATCH /api/reminders/<id>` | Any of `title`, `note`, `remind_on`, `done` (true/false). A new date notifies again. |
+| `DELETE /api/reminders/<id>` | `204`. |
+| `GET /api/home/activity?limit=` | Changes other people made to cards you own, newest first (1-50, default 20): `ts`, `user`, `action`, `card_id`, `title`, `fields` changed, and `status` for moves. Never comment text or old values. |
+
+The bell (`GET /api/notifications`) adds, once each:
+
+- `reminder`: a reminder whose date has come (`detail` is its title);
+- `due`: a card you own that isn't done and is due tomorrow, today, or up to 7
+  days ago (`detail` is the due date). Changing the due date notifies again.
+
 ## Archive
 
 Done cards that haven't changed in 30 days are archived automatically

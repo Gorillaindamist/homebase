@@ -2,6 +2,14 @@
 
 Newest first. Dates are when the work was done.
 
+## Unreleased
+
+| Area | Change |
+|---|---|
+| Home tab | A new first tab, now the default: your reminders, your open cards by column, unread notifications, and recent changes other people made to your cards. `#kanban` and the other tab links still work. |
+| Reminders | Private dated reminders, added and ticked off on Home (`/api/reminders`). Cards you own that are due within 3 days show alongside them. |
+| Notifications | The bell tells you once when a reminder's date comes and when a card you own is coming due or overdue. |
+
 ## 1.0.0 (2026-12-02)
 
 The first release.

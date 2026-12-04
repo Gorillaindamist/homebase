@@ -22,6 +22,7 @@ from homebase.routes.cards import bp as cards_bp
 from homebase.routes.categories import bp as categories_bp
 from homebase.routes.comments import bp as comments_bp
 from homebase.routes.epics import bp as epics_bp
+from homebase.routes.reminders import bp as reminders_bp
 from homebase.routes.status import bp as status_bp
 from homebase.routes.users import bp as users_bp
 from homebase.system import certificates, status
@@ -76,6 +77,7 @@ def create_app(database_path: Path | None = None) -> Flask:
     app.register_blueprint(epics_bp, url_prefix="/api")
     app.register_blueprint(automation_bp, url_prefix="/api")
     app.register_blueprint(archive_bp, url_prefix="/api")
+    app.register_blueprint(reminders_bp, url_prefix="/api")
     app.register_blueprint(status_bp, url_prefix="/api")
     cli.register_cli(app)
 

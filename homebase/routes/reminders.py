@@ -1,0 +1,108 @@
+"""Reminder and Home tab API endpoints (mounted at /api by app.py).
+
+Reminders are private: every endpoint works on the signed-in user's own
+reminders (an API key acts for the user it belongs to). Another user's
+reminder answers 404, as if it didn't exist.
+"""
+
+import logging
+
+from flask import Blueprint, abort, g, jsonify, request
+
+from homebase.common.requests import json_object
+from homebase.features import activity
+from homebase.features import reminders as reminder_repo
+
+logger = logging.getLogger("homebase")
+
+bp = Blueprint("reminders", __name__)
+
+HOME_ACTIVITY_DEFAULT = 20
+HOME_ACTIVITY_MAX = 50
+# How far back in the activity log the Home tab looks for changes to your cards.
+HOME_ACTIVITY_SCANNED = 500
+
+
+@bp.get("/reminders")
+def list_reminders():
+    """Your reminders, soonest first. `?done=1` includes finished ones."""
+    include_done = request.args.get("done") in ("1", "true")
+    return jsonify(reminder_repo.list_for(g.conn, g.user["id"], include_done))
+
+
+@bp.post("/reminders")
+def create_reminder():
+    """{"title", "remind_on": "YYYY-MM-DD", "note"?}"""
+    reminder = reminder_repo.create(g.conn, g.user["id"], json_object())
+    activity.record("reminder.create", reminder_id=reminder["id"], title=reminder["title"])
+    return jsonify(reminder), 201
+
+
+@bp.patch("/reminders/<int:reminder_id>")
+def update_reminder(reminder_id: int):
+    """Change any of {"title", "note", "remind_on", "done": true/false}."""
+    data = json_object()
+    reminder = reminder_repo.update(g.conn, g.user["id"], reminder_id, data)
+    if reminder is None:
+        abort(404, description="Reminder not found.")
+    activity.record("reminder.update", reminder_id=reminder_id, title=reminder["title"],
+                    fields=sorted(key for key in data if key in ("title", "note", "remind_on", "done")))
+    return jsonify(reminder)
+
+
+@bp.delete("/reminders/<int:reminder_id>")
+def delete_reminder(reminder_id: int):
+    reminder = reminder_repo.delete(g.conn, g.user["id"], reminder_id)
+    if reminder is None:
+        abort(404, description="Reminder not found.")
+    activity.record("reminder.delete", reminder_id=reminder_id, title=reminder["title"])
+    return "", 204
+
+
+def _home_entry(entry: dict, title: str) -> dict:
+    """The part of a log entry anyone may see: never comment text or old values."""
+    out = {
+        "ts": entry.get("ts"),
+        "user": entry.get("user"),
+        "action": entry.get("action"),
+        "card_id": entry.get("card_id"),
+        "title": title,
+    }
+    changes = entry.get("changes")
+    if isinstance(changes, dict):
+        out["fields"] = sorted(changes)
+        status = changes.get("status")
+        if entry.get("action") == "card.move" and isinstance(status, list) and len(status) == 2:
+            out["status"] = status[1]
+    return out
+
+
+@bp.get("/home/activity")
+def home_activity():
+    """Recent changes other people made to cards you own, newest first. `?limit=` 1-50."""
+    try:
+        limit = int(request.args.get("limit", HOME_ACTIVITY_DEFAULT))
+    except ValueError:
+        limit = HOME_ACTIVITY_DEFAULT
+    limit = max(1, min(limit, HOME_ACTIVITY_MAX))
+    owned = {
+        row["id"]: row["title"]
+        for row in g.conn.execute(
+            "SELECT id, title FROM cards WHERE owner_id = ? AND deleted_at IS NULL", (g.user["id"],)
+        )
+    }
+    out = []
+    if owned:
+        me = g.user["username"].lower()
+        for entry in activity.recent(HOME_ACTIVITY_SCANNED):
+            card_id = entry.get("card_id")
+            if not isinstance(card_id, int) or card_id not in owned:
+                continue
+            if not str(entry.get("action", "")).startswith(("card.", "comment.")):
+                continue
+            if str(entry.get("user") or "").lower() == me:
+                continue
+            out.append(_home_entry(entry, owned[card_id]))
+            if len(out) >= limit:
+                break
+    return jsonify(out)

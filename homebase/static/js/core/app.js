@@ -255,6 +255,7 @@ Homebase.refresh = async function () {
   if (Homebase.archive) Homebase.archive.refreshIfVisible();
   Homebase.table.render(shown, filters.query, filters.ownerId);
   Homebase.calendar.render(shown, filters.query, filters.ownerId);
+  Homebase.home.render();
   return cards;
 };
 
@@ -431,15 +432,15 @@ function wireSearch() {
 }
 
 // ---------------------------------------------------------------------------
-// View tabs: Kanban (board) / Table, persisted in the URL hash so reloads
+// View tabs: Home / Kanban (board) / Table / ..., persisted in the URL hash so reloads
 // and the browser back button land on the view the user was looking at.
 // ---------------------------------------------------------------------------
 
-const VIEWS = ['kanban', 'table', 'calendar', 'automation', 'archive'];
+const VIEWS = ['home', 'kanban', 'table', 'calendar', 'automation', 'archive'];
 
 function viewFromHash() {
   const name = (location.hash || '').replace(/^#\/?/, '');
-  return VIEWS.indexOf(name) !== -1 ? name : 'kanban';
+  return VIEWS.indexOf(name) !== -1 ? name : 'home';
 }
 
 function switchView(name) {
@@ -453,6 +454,7 @@ function switchView(name) {
     }
   }
   if (name === 'archive' && Homebase.archive) Homebase.archive.load();
+  if (name === 'home' && Homebase.home) Homebase.home.load();
 }
 
 function wireTabs() {
@@ -524,6 +526,7 @@ async function boot() {
     Homebase.board.render(workflows, shown);
     Homebase.table.render(shown);
     Homebase.calendar.render(shown);
+    Homebase.home.render();
   } catch (error) {
     board.innerHTML = '';
     const errorBox = document.createElement('div');
