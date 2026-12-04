@@ -104,9 +104,10 @@ def test_time_zones(machine, answer, expected):
 
 
 def test_everything_on(machine):
-    output = machine.run('UTC', 'y', '', '', 'y', 'y', '', 'owner', 'a-long-password')
+    output = machine.run('UTC', 'y', '', '', 'y', 'me@myhome.org', 'y', 'y', '', 'owner', 'a-long-password')
     env = machine.env()
     assert (env['HTTPS_PORT'], env['HTTPS_HOSTS']) == ('9443', '10.0.0.5,server')
+    assert env['PUSH_CONTACT'] == 'mailto:me@myhome.org' and 'Phone notifications are on' in output
     assert env['UI_UPDATES'] == 'true'
     assert env['COMPOSE_FILE'] == 'docker-compose.yml:docker-compose.updates.yml'
     assert 'https://10.0.0.5:9443' in output and 'https://server:9443' in output and 'AB:CD' in output
@@ -115,13 +116,13 @@ def test_everything_on(machine):
 
 
 def test_running_it_again_keeps_the_settings_and_the_data(machine):
-    machine.run('', 'y', '9444', 'board.lan', 'y', '', '30', '', 'a-long-password')
+    machine.run('', 'y', '9444', 'board.lan', '', 'y', '', '30', '', 'a-long-password')
     with (machine.folder / '.env').open('a') as env:
         env.write('ARCHIVE_AFTER_DAYS=90\n')
     before = machine.env()
     (machine.fake / 'users').write_text('3\n')
     (machine.fake / 'running').touch()
-    output = machine.run('', '', '', '', '', '', '')
+    output = machine.run('', '', '', '', '', '', '', '')
     assert machine.env() == before and before['BACKUP_KEEP'] == '30'
     assert 'create-admin' not in machine.calls()
     assert machine.calls().index('\nbackup\n') < machine.calls().index('compose build')
@@ -131,6 +132,19 @@ def test_running_it_again_keeps_the_settings_and_the_data(machine):
     env = machine.env()
     assert not {'HTTPS_PORT', 'UI_UPDATES', 'COMPOSE_FILE'} & set(env)
     assert env['SECRET_KEY'] == before['SECRET_KEY'] and env['ARCHIVE_AFTER_DAYS'] == '90'
+
+
+def test_phone_notifications_are_offered_with_https(machine):
+    machine.run('', 'y', '', '', 'y', 'mailto:me@myhome.org', '', '', '', '', 'a-long-password')
+    assert machine.env()['PUSH_CONTACT'] == 'mailto:me@myhome.org'
+    (machine.fake / 'users').write_text('1\n')
+    machine.run('', '', '', '', '', '', '', '', '')   # the current address is the suggestion
+    assert machine.env()['PUSH_CONTACT'] == 'mailto:me@myhome.org'
+    # Without HTTPS_PORT it may be served through Tailscale or a proxy, so it stays.
+    output = machine.run('', 'n', '', '', '')
+    assert machine.env()['PUSH_CONTACT'] == 'mailto:me@myhome.org' and 'Phone notifications are on' not in output
+    machine.run('', 'y', '', '', 'n', '', '', '')
+    assert 'PUSH_CONTACT' not in machine.env()
 
 
 def test_a_hand_written_env_is_understood(machine):
@@ -158,10 +172,11 @@ def test_an_existing_data_volume_is_kept(machine, volume, project, expected):
 
 def test_bad_answers_are_asked_again(machine):
     machine.run('9', 'Mars/Base', '../../etc/passwd', 'UTC', 'maybe', 'y', '80', 'x', '9443', 'https://board', 'board:9443',
-                'board, 10.0.0.9', 'n', 'y', '0', 'all', '7', 'admin', 'short', 'y', 'admin', 'a-long-password')
+                'board, 10.0.0.9',
+                'y', 'me', 'me@myhome.example', 'https://myhome.org/path', 'https://myhome.org/', 'n', 'y', '0', 'all', '7', 'admin', 'short', 'y', 'admin', 'a-long-password')
     env = machine.env()
     assert env['TIMEZONE'] == 'UTC' and env['HTTPS_PORT'] == '9443' and env['HTTPS_HOSTS'] == 'board,10.0.0.9'
-    assert env['BACKUP_KEEP'] == '7'
+    assert env['BACKUP_KEEP'] == '7' and env['PUSH_CONTACT'] == 'https://myhome.org'
     assert machine.calls().count('create-admin') == 2
 
 

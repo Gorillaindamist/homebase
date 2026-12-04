@@ -54,7 +54,8 @@ cd homebase
 ./setup.sh
 ```
 
-It asks a few questions (time zone, HTTPS, **Update now**, nightly backups, your admin account),
+It asks a few questions (time zone, HTTPS and, with it, phone notifications, **Update now**,
+nightly backups, your admin account),
 does the rest, and prints the address to open. Press Enter to accept a suggestion.
 
 - **Run it without `sudo`**, signed in as yourself. It asks before using `sudo` for
@@ -145,7 +146,8 @@ needs to reach the internet. Nothing has to reach the server from outside.
      it can't vouch for other sites. Constrain host names *and* IP addresses: a
      constraint only limits its own kind, so a CA limited to IP addresses can
      still vouch for any host name.
-2. **Set a contact address** in `.env` and run `docker compose up -d`:
+2. **Set a contact address.** `./setup.sh` asks for one when you turn on HTTPS. Or
+   set it in `.env` yourself and run `docker compose up -d`:
    ```bash
    PUSH_CONTACT=mailto:you@your-domain.org
    ```

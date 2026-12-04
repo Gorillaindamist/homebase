@@ -22,6 +22,7 @@ Newest first. Dates are when the work was done.
 | Background worker | Reminders and due cards now reach the bell on time, not only when a bell asks. One worker does it, with another taking over if it stops; `HOMEBASE_SCHEDULER=0` turns it off. |
 | Backups | `backup.sh` also saves the phone notification key (`homebase-auto-<TS>.vapid.pem`). |
 | Faster entry | Type when: "tomorrow", "fri", "in 2 weeks", "dec 20", "12/20", with a preview of the date. Home lists reminders done in the last week, with Undo. |
+| Setup asks about phone notifications | With HTTPS on, `./setup.sh` offers phone notifications and asks for the contact address (`PUSH_CONTACT`), checked by the same rule as the app, then says how to make phones trust the board. Turning HTTPS off leaves a hand-set `PUSH_CONTACT` alone, for Tailscale or a proxy. |
 | Uninstall | `./uninstall.sh` now offers, last, to delete the Homebase folder, so a fresh `git clone` and `./setup.sh` work straight after. `backups/` and `.env` are moved to `~/homebase-saved-<date>` first, changes not in git are named before you answer, and the folder is kept unless you say yes. |
 
 ## 1.0.0 (2026-12-02)
