@@ -174,7 +174,9 @@ change, check on a test deployment:
 - [ ] **Light and dark mode** both look right (the toggle is in the header).
 - [ ] With **HTTPS on**: sign-in works after the browser warning, **Restart app**
       reconnects, and sign-in works over HTTP again after turning it off.
-- [ ] A **narrow window** or phone: nothing is cut off, and buttons wrap.
+- [ ] A **narrow window** or phone: nothing is cut off, and buttons wrap. The
+      view tabs scroll sideways to Archive, the **Filters** panel opens, filters
+      and closes (Done, tapping outside, Escape), and Home sections minimize.
 - [ ] **Keyboard:** dialogs close with Escape, and focus returns to where it
       was.
 - [ ] Changes **survive a page refresh** (the data really reached the server).
@@ -190,7 +192,9 @@ A plain reload picks up new CSS and JS, because the app sends
 ## Known gaps
 
 - **No automated frontend tests.** The JavaScript is checked only by hand.
-  Playwright would cover it.
+  Playwright would cover it. (A throwaway jsdom script against a local server
+  was used to check the Home tab, reminders, watchers and filter panel logic;
+  jsdom can't show layout, or run the card dialog's form.)
 - **Card validation, categories and search** have no dedicated test files.
   The version 1 checks (44 API checks) aren't in `tests/`. Validation is
   partly covered through other tests; a `test_cards.py` would close this.

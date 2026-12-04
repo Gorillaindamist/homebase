@@ -14,12 +14,19 @@ step.
 
 ## Features
 
+- **Home tab** for each person: their reminders, their open cards, cards they
+  watch, unread notifications, and what others changed on their cards.
 - **Board, Table and Calendar views** with drag and drop between To Do,
   In Progress and Done.
 - **Cards** with priority, start and due dates, owner, category and epic.
   Search and filter by text, owner, category and epic.
 - **Epics** to group cards toward a bigger goal, with progress bars.
 - **Comments and @mentions**, with a notification bell.
+- **Watchers:** follow a card, or add other people, to hear about its comments,
+  moves, owner and due date changes.
+- **Reminders:** private, dated, optionally repeating; snooze them, set them on
+  a card, or turn one into a card. The bell tells you when they, and your
+  cards, come due.
 - **Accounts:** admins and regular users. Give each AI its own regular account.
 - **API keys for AIs and scripts:** a plain REST API with Bearer keys
   ([docs/api.md](docs/api.md)).
@@ -34,7 +41,8 @@ step.
   ([setup](docs/deployment.md#turn-on-update-now-optional)).
 - **Optional HTTPS at no extra cost**, with a self-signed certificate Homebase
   makes itself, or one from your own CA ([how](#turn-on-https-optional)).
-- Light and dark mode, works on a phone.
+- Light and dark mode, works on a phone (filters in a panel, sections that
+  minimize).
 
 ## Quick start with Docker
 

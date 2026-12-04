@@ -272,13 +272,14 @@ Card ordering should remain correct after refreshing the browser.
 
 # Search
 
-The header bar contains a search box, centered, with the **New Card** button next to it.
+The header bar contains a search box, centered, with the filters, the **Epics** and **Categories** buttons, and **+ New Card** next to it.
 
 * Search matches a card's **title** or **description** (case-insensitive substring).
 * While a search is active, non-matching cards are hidden in every column and column counts show `n of m`.
 * If a search has no matches at all, a "no cards match" banner is shown above the columns.
 * Pressing **Esc** in the box (or clearing it) restores the full board.
-* Next to the search box, an **owner** filter and a **category** filter narrow the cards further. The category filter lists every category plus **No category** (cards without one). It keeps its selection when that category is renamed, and resets to **All categories** if it's deleted. The search box and both filters combine: a card must match all of them.
+* Next to the search box, an **owner**, a **category** and an **epic** filter narrow the cards further. The category filter lists every category plus **No category** (cards without one). It keeps its selection when that category is renamed, and resets to **All categories** if it's deleted. The search box and the filters combine: a card must match all of them. Filters start fresh on every visit.
+* **On phones** (860px wide or less) the header is one row: search, a **Filters** button that shows how many filters are on, and **+**. Filters opens a panel from the bottom of the screen with the same Owner, Category and Epic pickers, **Clear filters**, and the Epics and Categories buttons (`static/js/core/filter-panel.js`). The panel moves the same `<select>` elements, so filtering works the same at any width.
 * The same search box also filters the [Table view](#table-view) and the [Calendar view](#calendar-view): matching rows/chips are the only ones shown.
 * Filtering is client-side: the board already holds every card, so results update instantly with no extra requests. Hidden cards stay in the DOM, so drag-and-drop still works during a search and positions are computed over the full column order.
 
@@ -293,9 +294,10 @@ The header bar contains a search box, centered, with the **New Card** button nex
 
 # Table View
 
-Below the header bar, a tab strip switches between the views:
+Below the header bar, a tab strip switches between the views. On a narrow screen it scrolls sideways, and the chosen tab is scrolled into sight.
 
-* **Kanban** (default) — the column board with drag-and-drop.
+* **Home** (default) — what concerns you (see [Home tab](#home-tab)).
+* **Kanban** — the column board with drag-and-drop.
 * **Table** — every card as a row, in board order (workflow status, then position), with columns for Title, Status, Owner, Epic, Category, Priority, Start Date, Due Date, and Description.
 * **Calendar** — cards on their due dates (see [Calendar View](#calendar-view)).
 * **Automation** — scan findings waiting for review (see [api.md](api.md#automated-findings-scanners)).
@@ -319,7 +321,7 @@ The **Calendar** tab shows one month at a time, with each card placed on its due
 * Today's cell is highlighted; chips on past dates are flagged as overdue.
 * The header search box filters chips with the same title/description matching; a search that matches nothing in the month shows the "no cards match" banner.
 * Cards without a due date do not appear in the calendar.
-* The active view is stored in the URL hash (`#kanban` / `#table` / `#calendar`), so reloading or using the browser back button lands on the view you were looking at.
+* The active view is stored in the URL hash (`#home` / `#kanban` / `#table` / `#calendar` / `#automation` / `#archive`), so reloading or using the browser back button lands on the view you were looking at. With no hash, Home opens.
 * All views always show the same data; a card created, edited, or deleted in one view appears (or disappears) in the others.
 
 ---
@@ -444,6 +446,10 @@ The application should work well on a normal desktop browser.
 Desktop is the primary target.
 
 Reasonable tablet and mobile usability is desirable but does not need to be the main focus of the first version.
+
+Since then, phones get: stacked board columns, a sideways-scrolling tab strip,
+the filter panel (see [Search](#search)), Home sections that minimize, and a
+notification list pinned under the bell.
 
 ---
 
@@ -582,6 +588,17 @@ POST   /api/cards/<id>/comments   add a comment ("body", up to 2000 chars; @user
 DELETE /api/comments/<id>         delete a comment (its author or an admin)
 GET    /api/notifications         your newest notifications + unread count (?limit=1-100)
 POST   /api/notifications/read    mark read: {"ids": [...]} or {} for all
+
+GET    /api/cards/<id>/watchers           a card's watchers
+POST   /api/cards/<id>/watchers           watch it ({}), or add someone ({"user_id"})
+DELETE /api/cards/<id>/watchers/<user>    stop watching / remove a watcher (see Watchers)
+
+GET    /api/reminders             your reminders (?done=1, ?card_id=)
+POST   /api/reminders             add one ("title", "remind_on"; optional note, repeat, card_id)
+PATCH  /api/reminders/<id>        edit, snooze (remind_on), or tick off ("done")
+POST   /api/reminders/<id>/card   turn it into a card you own
+DELETE /api/reminders/<id>        delete it
+GET    /api/home/activity         others' changes to cards you own or watch (?limit=1-50)
 ```
 
 Every `/api/` route except
@@ -858,15 +875,72 @@ unread count and your recent notifications:
 | moved | someone moved a card you own to another column |
 | epic_assigned | you were made the owner of an epic |
 | automation | a scan report created a card for you |
+| watch | something changed on a card you watch: a comment, a move, a new owner or due date |
+| watch_added | someone added you as a watcher of a card |
+| reminder | one of your reminders has come due (snooze it from the bell) |
+| due | a card you own and haven't finished is due tomorrow, today, or up to 7 days ago |
 | certificate | admins: the HTTPS certificate expires within 30 days, within 7 days, or has expired |
 
-You're never notified of your own actions. Opening the bell marks
+You're never notified of your own actions, and one change notifies you once
+(an owner or mention notice wins over a watch notice). `reminder` and `due`
+notices, like `certificate`, are added when the bell asks for news, so they
+need no background job; they appear only once someone has Homebase open. Opening the bell marks
 everything read; clicking an entry opens the card. The bell refreshes every
 minute while the page is visible. Each user keeps their newest 200
 notifications. A card in the trash hides its notifications until it's
 restored; deleting it for good, or deleting a comment, removes them.
 Comments are in the activity log (`comment.create`, `comment.delete`; a
 deleted comment's text is kept there).
+
+## Watchers
+
+A card's **Watchers** (in its dialog, above your reminders and the comments)
+hear about its comments, column moves, owner changes and due date changes,
+besides its owner. Whoever creates a card watches it; upgrading to this version
+made creators watch their existing open cards, once. Anyone can **Watch** a
+card or add someone else (who gets a notice). A watcher can be removed by
+themselves, the card's creator, whoever added them, or an admin. Deactivated
+accounts aren't notified. Stored in `card_watchers`
+(`homebase/features/watchers.py`); card objects carry `watcher_ids`.
+
+## Reminders
+
+Reminders are private: nobody else sees yours, admins included, and an API key
+sees only its own account's. Each has a title, a date, an optional note, and
+optionally a **repeat** (daily, weekly, monthly, yearly) and a **card**.
+
+* Add them on Home, or under **My reminders** in a card. The date field reads
+  "tomorrow", "fri", "in 2 weeks", "next month", "dec 20", "12/20" or
+  "2026-12-20" and shows the date it understood; there is also a date picker.
+* Ticking a reminder off finishes it, or, for a repeating one, moves it to its
+  next date. Repeats count from the date the schedule started, so a monthly
+  reminder on the 31st falls on the last day of shorter months and returns to
+  the 31st.
+* **Snooze** (Tomorrow, Next week, or a date) moves it without changing its
+  schedule, from Home or from its bell notice.
+* **Make card** turns a reminder into a card you own, due on its date, with the
+  note as the description.
+* Home lists reminders finished in the last week, with **Undo**.
+
+The bell notifies once when a reminder comes due (`notified_at` records it, so
+pruning old notifications never brings one back). Stored in `reminders`
+(`homebase/features/reminders.py`; dates in `static/js/core/dates.js`).
+
+## Home tab
+
+The first tab, and the one that opens by default. For the signed-in user:
+
+* **Reminders:** your reminders and your unfinished cards due within 3 days,
+  by date, overdue ones marked in red, with the add form underneath.
+* **My open cards**, by column.
+* **Cards I'm watching** that you don't own.
+* **Unread notifications**, with snooze for reminders and **Mark all read**.
+* **Recent activity on my cards:** what other people did to cards you own or
+  watch, from the activity log, but only the action, who, when and which
+  fields, never comment text or old values (`GET /api/home/activity`).
+
+Each section minimizes from its heading; which ones are minimized is remembered
+per browser (`localStorage` key `homebase.collapsedHome`).
 
 ## Activity log
 
@@ -1150,18 +1224,19 @@ Do not implement these unless the core application is complete.
 
 Potential future additions include (already built: user accounts,
 authentication, dark mode, categories as labels, search and owner filters, an
-activity history, card comments, epics and an archive):
+activity history, card comments, epics, an archive, watchers, reminders and
+due-date notifications in the bell):
 
 ```text
 Multiple boards
 Projects
 Custom workflow columns
 Attachments
-Recurring tasks
+Recurring tasks (reminders repeat; cards don't yet)
 Subtasks
 Card dependencies
 Board statistics
-Due-date notifications
+Notifications outside the app (SMS, push or email)
 ```
 
 Design the initial application so these features could reasonably be added later without requiring the entire application to be rewritten.
