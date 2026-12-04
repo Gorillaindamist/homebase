@@ -9,7 +9,7 @@ from werkzeug.security import generate_password_hash
 from homebase.common.clock import utcnow_iso
 from homebase.common.errors import ValidationError
 from homebase.common.requests import json_object
-from homebase.features import activity
+from homebase.features import activity, push
 from homebase.features.api_keys import hash_token
 from homebase.features.auth import admin_required
 from homebase.features.users import (
@@ -155,6 +155,9 @@ def update_user(user_id):
             removed_prefixes = [r['prefix'] for r in g.conn.execute(
                 'SELECT prefix FROM api_keys WHERE user_id = ? ORDER BY id', (user_id,))]
             g.conn.execute('DELETE FROM api_keys WHERE user_id = ?', (user_id,))
+        # Signed out everywhere (deactivated, or new password or role): their
+        # phones stop getting notifications too, until they turn them on again.
+        removed_devices = push.delete_all_for_user(g.conn, user_id) if changed else []
         g.conn.execute('UPDATE users SET role = ?, active = ?, password_hash = ?, name = ?, email = ?, session_version = session_version + ? WHERE id = ?',
                        (role, int(active), password_hash or user['password_hash'], name, email, int(changed), user_id))
         g.conn.commit()
@@ -165,4 +168,7 @@ def update_user(user_id):
     record_user_change('user.update', dict(user), updated, password_changed=password_hash is not None)
     if removed_prefixes:
         activity.record('apikey.remove', target_user=user['username'], revoked_prefixes=removed_prefixes)
+    why = 'account deactivated' if not active else 'password changed' if password_hash else 'role changed'
+    for device in removed_devices:
+        push.log_device('push.device_remove', device, why)
     return jsonify(updated)

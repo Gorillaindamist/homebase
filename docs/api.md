@@ -326,6 +326,34 @@ The bell (`GET /api/notifications`) adds, once each:
 - `due`: a card you own that isn't done and is due tomorrow, today, or up to 7
   days ago (`detail` is the due date). Changing the due date notifies again.
 
+## Phone notifications
+
+Browsers only: these need a password sign-in and the CSRF token, like the web
+UI. API keys get `403`, because a device belongs to a browser. Someone else's
+device answers `404`. Changes are limited to 20 and tests to 5 per 10 minutes
+per account (`429` with `Retry-After`).
+
+| Endpoint | Does |
+|---|---|
+| `GET /api/push/config` | `enabled`, `reason` when it's off, the server's `public_key` (VAPID, base64url) and this session's `device_id`. |
+| `GET /api/push/devices` | Your devices: `id`, `label`, `hide_content`, `created_at`, `last_success_at`, `last_failure_at`, plus `current`, this session's device. Never the push endpoint. |
+| `POST /api/push/subscribe` | The browser's `PushSubscription` (`{"endpoint", "keys": {"p256dh", "auth"}}`) plus optional `label` and `hide_content` → `201` + the device. The same endpoint again updates it. From another account, the device moves to that account, and alerts still waiting for the old one are dropped. Only Apple, Google, Mozilla and Microsoft push services are accepted. |
+| `PATCH /api/push/devices/<id>` | `label` and/or `hide_content`. |
+| `DELETE /api/push/devices/<id>` | `204`. |
+| `GET /api/push/preferences` | `types`: each kind you can choose (`key`, `label`, `enabled`, `default`). The same for all your devices; the bell always keeps everything. |
+| `PUT /api/push/preferences` | `{"moved": true, "mention": false, ...}`: only the kinds given change. Kinds: `mention`, `comment`, `assigned` (cards and epics), `watch_comment` (comments on cards you watch, and being added as a watcher), `watch_change` (other changes to them), `moved`, `reminder`, `due`, `automation`, and `certificate` for admins. `watch_change` and `moved` are off until turned on. |
+| `POST /api/push/test` | Sends a test alert to this session's device only. `200 {"sent": true}`, or `502` with the push service's answer. |
+
+Every bell notification made after a device was added is sent to it. Signing
+out removes this session's device. Deactivating an account, or changing its
+password or role, removes all of its devices.
+
+The Activity log gets one line when a device starts getting alerts
+(`push.device_add`) and when one stops (`push.device_remove`), with the reason:
+turned off on this device, removed in Profile, signed out, the account changed,
+or the push service saying the subscription no longer exists (logged by
+`system`). Re-registering the same device or renaming it writes nothing.
+
 ## Archive
 
 Done cards that haven't changed in 30 days are archived automatically
@@ -426,6 +454,11 @@ README).
   trash). Otherwise you'll get 403: ask the user, or move it to `done`.
 
 ## Errors
+
+Browsers send `X-Homebase-Version`, the version their page was loaded with;
+after an update, a change sent from an older page gets `409` with
+`"reload": true` and is not saved. API keys don't send it and are never
+affected.
 
 All errors are JSON with the message under `error`:
 

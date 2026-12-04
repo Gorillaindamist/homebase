@@ -41,9 +41,30 @@ if result != "ok":
 docker cp "$CONTAINER:$SNAPSHOT" "$DEST" >/dev/null
 chmod 600 "$DEST"
 
+# Keys kept with their database copy, readable only by you:
+# - the phone notification key (see push_keys.py): restoring it with the
+#   database keeps phones' notifications working;
+# - Homebase's own CA (see certificates.py), if one was made: restoring it
+#   means phones and AIs that installed it keep trusting the board.
+keep_copy() {  # keep_copy PATH-IN-CONTAINER SUFFIX
+  local dest=${DEST%.db}.$2
+  if docker exec "$CONTAINER" test -f "$1"; then
+    (umask 077 && docker cp "$CONTAINER:$1" "$dest" >/dev/null)
+    chmod 600 "$dest"
+  fi
+}
+keep_copy /app/data/push/vapid_private.pem vapid.pem
+keep_copy /app/data/https/ca.key ca.key
+keep_copy /app/data/https/ca.crt ca.crt
+
 # Prune old automatic backups, newest first; keep $KEEP.
 if [[ $KEEP =~ ^[1-9][0-9]{0,3}$ ]]; then
   { ls -1t backups/homebase-auto-*.db 2>/dev/null || true; } | tail -n +"$((KEEP + 1))" | xargs -r rm -f --
+  # A key copy goes when its database copy has gone.
+  for key in backups/homebase-auto-*.vapid.pem backups/homebase-auto-*.ca.key backups/homebase-auto-*.ca.crt; do
+    base=${key%.vapid.pem}; base=${base%.ca.key}; base=${base%.ca.crt}
+    if [ -e "$key" ] && [ ! -e "$base.db" ]; then rm -f -- "$key"; fi
+  done
 else
   # A typo must not delete backups, nor stop new ones.
   echo "WARNING: BACKUP_KEEP must be a number from 1 to 9999, not '$KEEP'. No old backups were deleted." >&2

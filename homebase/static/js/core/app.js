@@ -519,6 +519,7 @@ async function boot() {
     Homebase.trash.wire();
     Homebase.status.wire();
     Homebase.notifications.wire();
+    Homebase.push.wire();
     Homebase.profile.wire();
     Homebase.archive.wire();
     const [workflows, cards, categories, users, epics] = await Promise.all([
@@ -543,6 +544,7 @@ async function boot() {
     Homebase.table.render(shown);
     Homebase.calendar.render(shown);
     Homebase.home.render();
+    Homebase.push.handleLaunch();   // opened from a phone notification
   } catch (error) {
     board.innerHTML = '';
     const errorBox = document.createElement('div');

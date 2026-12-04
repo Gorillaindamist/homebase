@@ -27,7 +27,9 @@ def gunicorn_command() -> list[str]:
     if config.HTTPS:
         cert, key = certificates.prepare(config.HTTPS_DIR, config.HTTPS_HOSTS)
         command += ["--config", str(GUNICORN_HTTPS), "--certfile", str(cert), "--keyfile", str(key)]
-    return command + ["app:create_app()"]
+    # Called in each worker after the fork (no --preload), so the background
+    # worker thread starts there (see scheduler.py).
+    return command + ["app:create_app(scheduler=True)"]
 
 
 def check() -> None:

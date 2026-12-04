@@ -8,6 +8,7 @@ Homebase.notifications = (function () {
   const EXCERPT_CHARS = 90;  // a preview; the full comment is on the card
   let items = [];
   let timer = null;
+  let sheet = null;   // on phones, the pop-up the list is shown in: {body, close}
 
   function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -25,6 +26,8 @@ Homebase.notifications = (function () {
     badge.hidden = unread <= 0;
     badge.textContent = unread > 9 ? '9+' : String(unread);
     button().setAttribute('aria-label', unread > 0 ? 'Notifications, ' + unread + ' unread' : 'Notifications');
+    // The Home Screen app's icon shows the same count.
+    if (Homebase.push) Homebase.push.setBadge(unread);
   }
 
   async function poll() {
@@ -122,9 +125,9 @@ Homebase.notifications = (function () {
   }
 
   function render() {
-    const panel = pop();
+    const panel = sheet ? sheet.body : pop();
     panel.innerHTML = '';
-    panel.append(el('div', 'notif-title', 'Notifications'));
+    if (!sheet) panel.append(el('div', 'notif-title', 'Notifications'));   // the pop-up has its own heading
     if (!items.length) {
       panel.append(el('p', 'notif-empty', 'Nothing yet. You’ll see mentions, comments on your cards, and cards assigned to you here.'));
       return;
@@ -182,17 +185,44 @@ Homebase.notifications = (function () {
     });
   }
 
-  function isOpen() { return !pop().hidden; }
+  function isOpen() { return !!sheet || !pop().hidden; }
 
   function close() {
+    if (sheet) sheet.close();   // its onClose clears `sheet`
     pop().hidden = true;
     button().setAttribute('aria-expanded', 'false');
   }
 
+  // Phones: the list is its own pop-up over the page (the shared dialog frame:
+  // a backdrop, the page behind locked, closed by a tap outside, Escape or ×),
+  // instead of a drop-down attached to the header.
+  function phone() { return window.matchMedia('(max-width: 860px)').matches; }
+
+  function openSheet() {
+    const frame = Homebase.openDialog({
+      label: 'Notifications',
+      returnFocus: button(),
+      onClose: function () {
+        sheet = null;
+        button().setAttribute('aria-expanded', 'false');
+      },
+    });
+    frame.dialog.classList.add('notif-sheet');
+    const head = el('div', 'notif-sheet-head');
+    const shut = el('button', 'notif-sheet-close', '×');
+    shut.type = 'button';
+    shut.setAttribute('aria-label', 'Close notifications');
+    shut.addEventListener('click', function () { frame.close(); });
+    head.append(el('h2', '', 'Notifications'), shut);
+    const body = el('div', 'notif-sheet-body');
+    frame.dialog.append(head, body);
+    sheet = { body: body, close: frame.close };
+    Homebase.focusField(frame.dialog);
+  }
+
   async function open() {
-    // Phones show the list pinned to the screen (see controls.css); start it just under the bell.
-    pop().style.setProperty('--notif-top', Math.round(button().getBoundingClientRect().bottom + 6) + 'px');
-    pop().hidden = false;
+    if (phone()) openSheet();
+    else pop().hidden = false;
     button().setAttribute('aria-expanded', 'true');
     render();                 // show what we have right away
     const result = await poll();
@@ -215,7 +245,8 @@ Homebase.notifications = (function () {
       if (isOpen()) close(); else open();
     });
     document.addEventListener('click', function (event) {
-      if (isOpen() && !pop().contains(event.target)) close();
+      // The phone pop-up closes on its own backdrop; this is for the drop-down.
+      if (!sheet && isOpen() && !pop().contains(event.target)) close();
     });
     document.addEventListener('keydown', function (event) {
       if (event.key === 'Escape' && isOpen()) { close(); btn.focus(); }

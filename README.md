@@ -116,6 +116,62 @@ certificate**. The bell reminds admins before a certificate expires. To go back 
 HTTP, remove `HTTPS_PORT` and run `docker compose up -d`.
 [Full guide](docs/deployment.md#turn-on-https-optional).
 
+## iPhone and phone notifications (optional)
+
+Homebase can be added to a phone's Home Screen like an app and send lock-screen
+alerts: comments, changes to cards you watch, cards assigned to you, reminders and
+due dates. No App Store app, Apple account or Mac is needed. Each Homebase sends its
+own alerts through Apple's, Google's or Mozilla's push service, so the server only
+needs to reach the internet. Nothing has to reach the server from outside.
+
+1. **Give Homebase a trusted https:// address.** Phones refuse notifications from a
+   site whose certificate they don't trust, and the self-signed one from
+   `HTTPS_PORT` doesn't count on its own. Pick one:
+   - **Homebase's own CA** (simplest at home): with `HTTPS_PORT` and `HTTPS_HOSTS`
+     set, open **Server Status → Make a certificate phones can trust** and restart.
+     Each phone then installs Homebase's CA once, from
+     `https://SERVER:PORT/homebase-ca.cer`, following the steps Server Status
+     shows. The CA can only vouch for the addresses in `HTTPS_HOSTS`, and renewals
+     reuse it ([details](docs/deployment.md#turn-on-https-optional)).
+   - **Tailscale**: `tailscale serve` gives the server a free trusted
+     `https://NAME.TAILNET.ts.net` address that also works away from home.
+   - **Your own domain**: put Homebase behind a reverse proxy with a Let's Encrypt
+     certificate ([how](docs/self-hosting.md#https-through-a-reverse-proxy)). The
+     domain can point at a home network address and use a DNS challenge, so nothing
+     is exposed.
+   - **A CA you already run**: sign Homebase's request from **Server Status → Use
+     your own certificate**, install it, and restart. Then install that CA on the
+     iPhone as above. Limit it to Homebase's addresses with name constraints, so
+     it can't vouch for other sites. Constrain host names *and* IP addresses: a
+     constraint only limits its own kind, so a CA limited to IP addresses can
+     still vouch for any host name.
+2. **Set a contact address** in `.env` and run `docker compose up -d`:
+   ```bash
+   PUSH_CONTACT=mailto:you@your-domain.org
+   ```
+   Or `PUSH_CONTACT=https://your-domain.org`, with nothing after the domain.
+   **Why it's needed:** the push service delivers each alert for Homebase, and every
+   alert carries this contact, signed by your server, so the service's operators can
+   reach you if your server misbehaves (a flood of alerts, say) rather than just
+   blocking it. It never appears on anyone's phone, but Apple, Google and Mozilla see
+   it on every alert, so use an address you're happy for them to have and would read.
+   Nobody checks that it works, but it has to look real: `localhost` and
+   `example.com` ones are refused, and **Profile** says so if the address can't be
+   used. You can change it at any time: phones stay subscribed, because they're tied
+   to the server's key in `data/push/`, not to this address.
+3. **On the iPhone (iOS 16.4 or later):** open Homebase in Safari, tap **Share →
+   Add to Home Screen**, open Homebase from the new icon and sign in. Then go to
+   **Profile → Phone notifications → Turn on for this device** and tap **Send test**.
+
+Tapping an alert opens that card. Under Profile, each person picks which kinds of
+alert reach their phone (moves and other changes to watched cards start off; the
+bell always keeps everything), sees their devices,
+can rename or remove them, and can hide what alerts say on the lock screen. Signing
+out, or an admin deactivating the account or resetting its password, stops that
+account's alerts. The server's notification key is in `data/push/` and
+`backup.sh` saves a copy of it with each database backup: restore it with the
+database, or everyone has to turn notifications on again.
+
 ## Quick start without Docker
 
 You need Python 3.11 or newer.
@@ -200,6 +256,10 @@ after changing it. Without Docker, environment variables override it.
 | `ACTIVITY_LOG_MAX_BYTES` | `20971520` | Cap for the log and its one rotated copy (20 MB) |
 | `TIMEZONE` | `UTC` | Time zone for "today" on the server, for example `America/Chicago` |
 | `ARCHIVE_AFTER_DAYS` | `30` | Archive Done cards unchanged this long; `0` turns it off |
+| `PUSH_CONTACT` | empty (off) | Turns on [phone notifications](#iphone-and-phone-notifications-optional): `mailto:you@your-domain.org` or `https://your-domain.org` (no path) |
+| `PUSH_TTL` | `86400` | How long an alert waits for a phone that is off, in seconds |
+| `PUSH_ENABLED` | `true` | `false` turns phone notifications off without removing `PUSH_CONTACT` |
+| `HOMEBASE_SCHEDULER` | `1` | `0` turns off the background worker (due reminders on time, phone notifications) |
 | `BACKUP_KEEP` | `14` | How many automatic backups `backup.sh` keeps; older ones are deleted |
 | `UPDATE_REPO` | `Gorillaindamist/homebase` | GitHub repo **Check for updates** compares with; empty turns it off |
 | `UI_UPDATES` | `false` | Show **Update now**. Needs the [host helper](docs/deployment.md#turn-on-update-now-optional). |

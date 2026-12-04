@@ -362,6 +362,38 @@ browsers then warn again and AIs need the new file. The bell reminds admins 30 a
 7 days before it expires; **Restart app** renews it when it suits you. Changing
 `HTTPS_HOSTS` (and running `docker compose up -d`) also makes a new one.
 
+**Phones need a CA.** A phone can't be told to trust a self-signed certificate,
+only a certificate authority (CA), and phone notifications need the phone to trust
+the board. Homebase can be its own CA: as an admin, open **Server Status** →
+**Make a certificate phones can trust**, then **Restart app**. From then on:
+
+- Homebase signs its certificate with that CA at every start, including renewals,
+  so phones, browsers and AIs install the CA **once**.
+- The CA is limited to the addresses in `HTTPS_HOSTS` (name constraints, which
+  iPhones, browsers and OpenSSL enforce): even someone who stole its key couldn't
+  use it to vouch for any other site, host name or IP address, even when
+  `HTTPS_HOSTS` has only one kind. The server's certificate then covers only
+  those addresses, not `localhost`. A CA made before this was ensured is made
+  again at the next start, and phones must install it again.
+- It lasts 10 years; the server's certificate still lasts 825 days and renews as
+  described above, without anyone noticing.
+- Its key stays in `data/https/` (mode 600) and `backup.sh` copies it.
+
+Each person installs it once. Server Status has a **Download for this device**
+button for you, and the link to send everyone else. On an iPhone: open
+`https://SERVER:PORT/homebase-ca.cer` in Safari (it can be opened without signing
+in), allow the download, install the profile under **Settings → General → VPN &
+Device Management**, then turn on full trust under **Settings → General → About →
+Certificate Trust Settings**. Compare its SHA-256 with the **CA SHA-256** in
+Server Status first: the file came over a connection the phone didn't trust yet.
+On a computer, open the same address and add it to the system's trusted root
+certificates. AIs use **Download CA certificate** as above.
+
+**Changing `HTTPS_HOSTS`** to an address the CA doesn't cover makes a new CA at
+the next start (the log says so), and everyone installs it again. **Stop using
+Homebase's CA** deletes it and goes back to the self-signed certificate after a
+restart.
+
 **Your own certificate** (for example from your own CA) can replace the
 self-signed one. With HTTPS on, open **Server Status** → **Use your own
 certificate** as an admin, then either:
@@ -376,7 +408,12 @@ Files must be PEM (Base-64). Put any intermediate certificates after the server'
 own in the certificate file. Add your **CA certificate** too if AIs or scripts use
 the board: admins can then download it from Server Status for them to trust, and
 it stays the same when you renew. Python 3.13 and newer refuse a CA made without a key usage; if you make one with
-`openssl req -x509`, add `-addext keyUsage=critical,keyCertSign,cRLSign`.
+`openssl req -x509`, add `-addext keyUsage=critical,keyCertSign,cRLSign`. If phones will
+trust your CA, give it name constraints for Homebase's addresses, and cover
+both kinds of name: a constraint only limits its own kind, so with only
+`permitted;IP:…` the CA can still vouch for any host name. Exclude the kind you
+don't use, for example `excluded;IP:0.0.0.0/0.0.0.0,excluded;IP:::/::` for a CA
+that names only host names.
 
 Homebase checks that the key matches, that the certificate hasn't expired and is
 valid for the address you're using, and that the CA signed it. Otherwise nothing
@@ -386,9 +423,10 @@ Homebase can't renew your certificate. Server Status shows when it expires, with
 a warning in the last 30 days, and admins get the same bell notifications. Renew by
 making a new request. **Use the self-signed one** deletes yours and goes back.
 
-**Backups.** `backup.sh` doesn't copy certificates or keys. After moving to a new
-server, the self-signed certificate is made again (AIs need the new file), and your
-own must be installed again.
+**Backups.** `backup.sh` copies Homebase's own CA (see [Restore the
+data](#restore-the-data)), but not the server's certificate or your own. After
+moving to a new server, the self-signed certificate is made again (AIs need the
+new file), and your own must be installed again.
 
 Without the browser (or if a bad certificate locks you out), on the server:
 
@@ -487,6 +525,40 @@ would replay the old WAL file on top of the restored database. `--user 0` is
 needed because backups are readable only by the user who made them; the
 `chown` gives the restored file back to the app. If the copy fails, the current
 database is left as it was.
+
+**Phone notifications:** each backup has a `homebase-auto-<TS>.vapid.pem` next
+to it when phone notifications were on. Restore it with the database, still with
+the app stopped, so phones keep getting alerts:
+
+```bash
+docker run --rm --user 0 \
+  -v "$VOL":/data \
+  -v "$PWD/backups":/backup:ro \
+  --entrypoint sh "$IMG" -c \
+  'mkdir -p /data/push && cp /backup/homebase-auto-<TS>.vapid.pem /data/push/vapid_private.pem &&
+   chown -R appuser:appuser /data/push && chmod 700 /data/push && chmod 600 /data/push/vapid_private.pem'
+```
+
+Without it Homebase makes a new key, and everyone has to turn notifications on
+again under Profile (old devices are removed the first time an alert fails).
+
+**Homebase's own CA:** if one was made, each backup also has
+`homebase-auto-<TS>.ca.key` and `.ca.crt`. Restore them with the database, still
+with the app stopped, so phones, browsers and AIs that installed the CA keep
+trusting the board:
+
+```bash
+docker run --rm --user 0 \
+  -v "$VOL":/data \
+  -v "$PWD/backups":/backup:ro \
+  --entrypoint sh "$IMG" -c \
+  'mkdir -p /data/https && cp /backup/homebase-auto-<TS>.ca.key /data/https/ca.key &&
+   cp /backup/homebase-auto-<TS>.ca.crt /data/https/ca.crt &&
+   chown -R appuser:appuser /data/https && chmod 700 /data/https && chmod 600 /data/https/ca.key'
+```
+
+At the next start Homebase signs a new certificate with it, as long as
+`HTTPS_HOSTS` lists the same addresses as before.
 
 ### Reset the admin password (lost access)
 

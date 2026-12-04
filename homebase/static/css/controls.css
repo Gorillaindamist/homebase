@@ -105,6 +105,18 @@
   overscroll-behavior: contain;
 }
 
+/* The bell's list on phones: its own pop-up (notifications.js), not the drop-down. */
+/* The heading stays put; only the list scrolls. */
+.modal.notif-sheet { padding: 14px 12px 10px; display: flex; flex-direction: column; overflow: hidden; }
+.notif-sheet-body { overflow-y: auto; overscroll-behavior: contain; min-height: 0; flex: 1 1 auto; }
+.notif-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 0 4px 8px; }
+.modal .notif-sheet-head h2 { margin: 0; }
+.notif-sheet-close {
+  font: inherit; font-size: 1.5rem; line-height: 1; width: 40px; height: 40px; flex: none;
+  border: none; border-radius: 8px; background: transparent; color: var(--text-muted); cursor: pointer;
+}
+.notif-sheet-close:hover { background: var(--hover-bg); color: var(--text); }
+
 /* On touch screens, a swipe that went past the end of a pop-up, or started
    beside it, scrolled the page behind and left the pop-up stuck. Touch only:
    hiding a desktop scrollbar would make the page jump sideways. */
@@ -184,20 +196,6 @@ textarea {
 }
 
 @media (max-width: 860px) {
-  /* On phones the notification list is pinned to the screen, just under the
-     bell (notifications.js sets --notif-top), and sized to the visible
-     screen height so every entry can be scrolled to. */
-  .notif-pop {
-    position: fixed;
-    top: var(--notif-top, 64px);
-    left: 12px;
-    right: 12px;
-    width: auto;
-    max-height: calc(100dvh - var(--notif-top, 64px) - 12px);
-    overscroll-behavior: contain;
-    -webkit-overflow-scrolling: touch;
-    touch-action: pan-y;
-  }
   .view-tabs { padding: 0 12px; }
   /* Stacked columns: no wrapping and no shrinking. Safari wrapped the stack
      into side-by-side columns mid-drag and squeezed them down to their

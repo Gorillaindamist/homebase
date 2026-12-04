@@ -355,7 +355,11 @@ Homebase.users = (function () {
       users.dataset.wired = 'true';
       users.addEventListener('click', open);
       document.getElementById('menu-logout').addEventListener('click', async function () {
-        try { await Homebase.api.request('POST', '/api/auth/logout'); window.location.assign('/login'); }
+        try {
+          await Homebase.api.request('POST', '/api/auth/logout');   // the server drops this device
+          await Homebase.push.forget();
+          window.location.assign('/login');
+        }
         catch (err) { Homebase.toast(err.message, 'error'); }
       });
     }
