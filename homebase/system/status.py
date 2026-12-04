@@ -11,13 +11,15 @@ import sqlite3
 import time
 import urllib.error
 import urllib.request
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
-from homebase.features import workflow
+from homebase.features import push_keys, workflow
 
 UPDATE_BRANCH = "main"
 UPDATE_TIMEOUT_SECONDS = 8
+BACKUP_MARKER = "last-backup"   # in the data folder, written by backup.sh
 COMMIT_RE = re.compile(r"([0-9a-f]{40})(-dirty)?")
 
 _loaded_at = time.time()
@@ -133,19 +135,34 @@ def _card_counts(conn: sqlite3.Connection) -> dict:
     }
 
 
-def collect(conn: sqlite3.Connection, database_path: Path) -> dict:
-    def count(sql: str) -> int:
-        return conn.execute(sql).fetchone()[0]
+def _services(conn: sqlite3.Connection, data_dir: Path) -> dict:
+    """Phone notifications and backups: what runs without anyone watching."""
+    def count(sql: str, *args) -> int:
+        return conn.execute(sql, args).fetchone()[0]
 
+    # Same format as push.py's timestamps, so the text comparison is a time comparison.
+    day_ago = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    off = push_keys.disabled_reason()
+    return {
+        "push_enabled": off is None,
+        "push_off_reason": off,
+        "devices": count("SELECT COUNT(*) FROM push_subscriptions"),
+        "pending": count("SELECT COUNT(*) FROM push_deliveries WHERE status IN ('pending', 'sending')"),
+        "failed_24h": count("SELECT COUNT(*) FROM push_deliveries "
+                            "WHERE status IN ('failed', 'expired') AND updated_at >= ?", day_ago),
+        # backup.sh writes this after each good backup; the copies themselves are on the host.
+        "last_backup": _read(data_dir / BACKUP_MARKER) or None,
+    }
+
+
+def collect(conn: sqlite3.Connection, database_path: Path) -> dict:
     host = _host_uptime()
     return {
         # The write-ahead log holds recent changes, so it counts as database.
         "database_bytes": sum(_size(database_path.with_name(database_path.name + suffix))
                               for suffix in ("", "-wal", "-shm")),
         "cards": _card_counts(conn),
-        "epics": count("SELECT COUNT(*) FROM epics"),
-        "comments": count("SELECT COUNT(*) FROM card_comments"),
-        "active_users": count("SELECT COUNT(*) FROM users WHERE active = 1"),
+        "services": _services(conn, database_path.parent),
         "app_uptime_seconds": int(_app_uptime()),
         "app_instance": _start_ticks(),   # changes when the app restarts
         "host_uptime_seconds": None if host is None else int(host),

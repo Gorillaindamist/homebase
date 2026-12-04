@@ -57,6 +57,10 @@ keep_copy /app/data/push/vapid_private.pem vapid.pem
 keep_copy /app/data/https/ca.key ca.key
 keep_copy /app/data/https/ca.crt ca.crt
 
+# Tell the app when the last good backup was (Server Status reads it).
+docker exec "$CONTAINER" sh -c 'date -u +%Y-%m-%dT%H:%M:%SZ > /app/data/last-backup' ||
+  echo "WARNING: backup made, but Server Status couldn't be told about it." >&2
+
 # Prune old automatic backups, newest first; keep $KEEP.
 if [[ $KEEP =~ ^[1-9][0-9]{0,3}$ ]]; then
   { ls -1t backups/homebase-auto-*.db 2>/dev/null || true; } | tail -n +"$((KEEP + 1))" | xargs -r rm -f --

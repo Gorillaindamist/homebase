@@ -1,4 +1,26 @@
 /* Server status (admins) */
+.status-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 14px;
+}
+.status-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  background: var(--column-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  min-width: 0;
+}
+.status-tile-label { font-size: 0.8rem; color: var(--text-muted); }
+.status-tile-value { font-size: 1.25rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.status-tile-sub { font-size: 0.75rem; color: var(--text-muted); overflow-wrap: anywhere; }
+@media (max-width: 380px) {
+  .status-tiles { grid-template-columns: 1fr; }
+}
 .status-section { margin-bottom: 14px; }
 .status-section h3 { margin: 0 0 4px; font-size: 0.85rem; }
 .status-list { margin: 0; }
