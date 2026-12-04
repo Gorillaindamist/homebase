@@ -471,19 +471,60 @@ def test_homebases_ca_signs_a_certificate_phones_can_trust(tmp_path):
         handshake(folder, ca, 'localhost')
 
 
-def test_homebases_ca_cant_vouch_for_other_sites(tmp_path):
-    folder = tmp_path / 'https'
-    folder.mkdir()
-    certificates.make_ca(folder, HOSTS)
+def sign_with_ca(folder, tmp_path, name):
+    """A certificate for another site, signed with the CA's key, as someone who stole it would."""
     (tmp_path / 'other.cnf').write_text('[e]\nbasicConstraints=CA:FALSE\nextendedKeyUsage=serverAuth\n'
-                                        'subjectAltName=DNS:www.bank.com\n')
+                                        f'subjectAltName={name}\n')
     run = lambda *args: subprocess.run(['openssl', *args], cwd=tmp_path, check=True, capture_output=True)
     run('req', '-new', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1', '-noenc',
-        '-subj', '/CN=www.bank.com', '-keyout', 'other.key', '-out', 'other.csr')
+        '-subj', '/CN=other', '-keyout', 'other.key', '-out', 'other.csr')
     run('x509', '-req', '-in', 'other.csr', '-CA', str(folder / 'ca.crt'), '-CAkey', str(folder / 'ca.key'),
         '-set_serial', '7', '-days', '1', '-extfile', 'other.cnf', '-extensions', 'e', '-out', 'other.crt')
-    refused = openssl_verify(folder / 'ca.crt', tmp_path / 'other.crt')
-    assert refused.returncode != 0 and 'permitted subtree violation' in refused.stderr
+    return openssl_verify(folder / 'ca.crt', tmp_path / 'other.crt')
+
+
+# A name constraint only limits names of its own kind, so addresses alone, or
+# host names alone, must still keep the CA from vouching for the other kind.
+@pytest.mark.parametrize('hosts', [HOSTS, '192.168.1.50', 'homebase.lan'])
+@pytest.mark.parametrize('other', ['DNS:www.bank.com', 'IP:93.184.216.34', 'IP:2001:db8::1'])
+def test_homebases_ca_cant_vouch_for_other_sites(tmp_path, hosts, other):
+    folder = tmp_path / 'https'
+    folder.mkdir()
+    certificates.make_ca(folder, hosts)
+    refused = sign_with_ca(folder, tmp_path, other)
+    assert refused.returncode != 0
+    assert 'permitted subtree violation' in refused.stderr or 'excluded subtree violation' in refused.stderr
+
+
+@pytest.mark.parametrize('hosts', ['192.168.1.50', 'homebase.lan'])
+def test_a_ca_with_only_its_own_kind_of_name_is_used_for_that_kind(tmp_path, hosts):
+    folder = tmp_path / 'https'
+    folder.mkdir()
+    certificates.make_ca(folder, hosts)
+    certificates.prepare(folder, hosts)
+    check = ('-verify_ip', hosts) if hosts[0].isdigit() else ('-verify_hostname', hosts)
+    assert openssl_verify(folder / 'ca.crt', folder / 'homebase.crt', *check).returncode == 0
+    ca = (folder / 'ca.crt').read_bytes()
+    certificates.prepare(folder, hosts)
+    assert (folder / 'ca.crt').read_bytes() == ca               # the sentinel names don't count as a change
+
+
+def test_an_older_ca_that_limits_only_one_kind_is_made_again(tmp_path, caplog):
+    folder = tmp_path / 'https'
+    folder.mkdir()
+    (tmp_path / 'old.cnf').write_text(
+        '[req]\ndistinguished_name=n\nx509_extensions=e\nprompt=no\n[n]\nCN=Homebase CA\n'
+        '[e]\nbasicConstraints=critical,CA:TRUE,pathlen:0\nkeyUsage=critical,keyCertSign,cRLSign\n'
+        'subjectKeyIdentifier=hash\nnameConstraints=critical,permitted;IP:192.168.1.50/255.255.255.255\n')
+    subprocess.run(['openssl', 'req', '-x509', '-newkey', 'ec', '-pkeyopt', 'ec_paramgen_curve:prime256v1',
+                    '-noenc', '-days', '1', '-config', str(tmp_path / 'old.cnf'), '-keyout', str(folder / 'ca.key'),
+                    '-out', str(folder / 'ca.crt')], check=True, capture_output=True)
+    old = (folder / 'ca.crt').read_bytes()
+    assert sign_with_ca(folder, tmp_path, 'DNS:www.bank.com').returncode == 0   # the hole
+    certificates.prepare(folder, '192.168.1.50')
+    assert (folder / 'ca.crt').read_bytes() != old
+    assert 'install it again' in caplog.text
+    assert sign_with_ca(folder, tmp_path, 'DNS:www.bank.com').returncode != 0
 
 
 def test_renewals_keep_the_ca_and_new_addresses_make_a_new_one(tmp_path, monkeypatch, caplog):

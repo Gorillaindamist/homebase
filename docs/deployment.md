@@ -371,8 +371,10 @@ the board. Homebase can be its own CA: as an admin, open **Server Status** →
   so phones, browsers and AIs install the CA **once**.
 - The CA is limited to the addresses in `HTTPS_HOSTS` (name constraints, which
   iPhones, browsers and OpenSSL enforce): even someone who stole its key couldn't
-  use it to vouch for any other site. The server's certificate then covers only
-  those addresses, not `localhost`.
+  use it to vouch for any other site, host name or IP address, even when
+  `HTTPS_HOSTS` has only one kind. The server's certificate then covers only
+  those addresses, not `localhost`. A CA made before this was ensured is made
+  again at the next start, and phones must install it again.
 - It lasts 10 years; the server's certificate still lasts 825 days and renews as
   described above, without anyone noticing.
 - Its key stays in `data/https/` (mode 600) and `backup.sh` copies it.

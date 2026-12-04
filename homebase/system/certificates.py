@@ -190,8 +190,15 @@ def _generate_signed(folder: Path, names: str, marker: str) -> None:
             os.replace(new / name, folder / name)
 
 
+# A name constraint only limits names of its own kind (RFC 5280 4.2.1.10), so a
+# CA for IP addresses alone must also be kept from vouching for any host name,
+# and the other way round. .invalid is reserved and never resolves (RFC 6761).
+_NO_HOST_NAME = "invalid"
+_EVERY_ADDRESS = ("0.0.0.0/0.0.0.0", "::/::")
+
+
 def _permitted(names: list[str]) -> str:
-    """nameConstraints for exactly these names (an IP as a single-address range)."""
+    """nameConstraints for exactly these names (an IP as a single-address range), and nothing else of either kind."""
     permitted = []
     for name in names:
         kind, _, value = name.partition(":")
@@ -201,7 +208,38 @@ def _permitted(names: list[str]) -> str:
             permitted.append(f"permitted;IP:{address}/{mask}")
         else:
             permitted.append(f"permitted;DNS:{value}")
+    if not any(name.startswith("DNS:") for name in names):
+        permitted.append(f"permitted;DNS:{_NO_HOST_NAME}")
+    if not any(name.startswith("IP:") for name in names):
+        permitted.extend(f"excluded;IP:{every}" for every in _EVERY_ADDRESS)
     return ", ".join(permitted)
+
+
+def _constraints(crt: Path) -> dict[str, list[str]]:
+    """{"Permitted": [...], "Excluded": [...]}, each like "DNS:homebase.lan" or "IP:192.168.1.50/255.255.255.255"."""
+    found = {"Permitted": [], "Excluded": []}
+    section = None
+    for line in _openssl("x509", "-in", str(crt), "-noout", "-ext", "nameConstraints").stdout.splitlines():
+        line = line.strip()
+        if line.rstrip(":") in found:
+            section = line.rstrip(":")
+        elif section and line.startswith(("DNS:", "IP:")):
+            found[section].append(line)
+    return found
+
+
+def _limits_both_kinds(constraints: dict[str, list[str]]) -> bool:
+    """Whether the CA can't vouch for any host name or address outside its own (older CAs could)."""
+    permitted, excluded = constraints["Permitted"], constraints["Excluded"]
+    every = set()
+    for line in excluded:
+        if line.startswith("IP:"):
+            with contextlib.suppress(ValueError):
+                address, _, mask = line[3:].partition("/")
+                if int(ipaddress.ip_address(mask)) == 0:
+                    every.add(ipaddress.ip_address(address).version)
+    return (any(line.startswith("DNS:") for line in permitted)
+            and (any(line.startswith("IP:") for line in permitted) or every == {4, 6}))
 
 
 def _ca_names(hosts: str) -> str:
@@ -243,14 +281,19 @@ def _ca_covers(folder: Path) -> str | None:
     except (OSError, ValueError):
         return None
     names = []
-    for line in _openssl("x509", "-in", str(crt), "-noout", "-ext", "nameConstraints").stdout.splitlines():
-        kind, _, value = line.strip().partition(":")
-        if kind == "DNS":
+    for line in _constraints(crt)["Permitted"]:
+        kind, _, value = line.partition(":")
+        if kind == "DNS" and value.lower() != _NO_HOST_NAME:
             names.append(f"DNS:{value.lower()}")
         elif kind == "IP":
             with contextlib.suppress(ValueError):
                 names.append(f"IP:{ipaddress.ip_address(value.partition('/')[0])}")
     return ",".join(names) or None
+
+
+def _ca_fits(folder: Path, covers: str | None, names: str) -> bool:
+    """Whether the CA there vouches for exactly these names and nothing else."""
+    return _same_names(covers, names) and _limits_both_kinds(_constraints(folder / "ca.crt"))
 
 
 def _same_names(a: str | None, b: str) -> bool:
@@ -296,11 +339,13 @@ def _choose(folder: Path, hosts: str) -> tuple[Path, Path, Path]:
         if not names:
             raise CertificateError("Homebase's own CA needs the board's addresses: set HTTPS_HOSTS in .env, "
                                    "or delete ca.* in the https folder to go back to the self-signed certificate.")
-        if not _same_names(covers, names):
-            # Its name constraints can't cover the new addresses.
+        if not _ca_fits(folder, covers, names):
+            # Its name constraints can't cover the new addresses, or (made by an
+            # older Homebase) don't keep it from vouching for other sites.
+            why = "HTTPS_HOSTS changed" if not _same_names(covers, names) else "the old CA wasn't limited enough"
             _make_ca(folder, names)
-            logger.warning("HTTPS_HOSTS changed, so Homebase made a new CA for %s. Phones and AIs must "
-                           "install it again (Server Status → Download CA certificate).", names)
+            logger.warning("%s, so Homebase made a new CA for %s. Phones and AIs must "
+                           "install it again (Server Status → Download CA certificate).", why, names)
         marker = f"{names}|ca:{_fingerprint((folder / 'ca.crt').read_text())}"
         if not _still_good(cert, key, folder / "homebase.hosts", marker):
             _generate_signed(folder, names, marker)
@@ -536,7 +581,7 @@ def make_ca(folder: Path, hosts: str) -> str:
     with _locked(folder):
         if (folder / "own.crt").exists():
             raise CertificateError("Your own certificate is installed. Switch back from it first.")
-        if not _same_names(_ca_covers(folder), names):
+        if not _ca_fits(folder, _ca_covers(folder), names):
             _make_ca(folder, names)
         return _fingerprint((folder / "ca.crt").read_text())
 
