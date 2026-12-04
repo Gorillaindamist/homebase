@@ -196,6 +196,15 @@ CREATE INDEX IF NOT EXISTS idx_push_deliveries_due
 CREATE INDEX IF NOT EXISTS idx_push_deliveries_subscription
     ON push_deliveries (subscription_id);
 
+-- Which kinds of notification each person wants on their phones (see push.py
+-- PUSH_TYPES). Only choices that were made are stored; the rest use the default.
+CREATE TABLE IF NOT EXISTS push_preferences (
+    user_id  INTEGER NOT NULL REFERENCES users(id),
+    type     TEXT    NOT NULL,
+    enabled  INTEGER NOT NULL CHECK (enabled IN (0, 1)),
+    PRIMARY KEY (user_id, type)
+);
+
 -- Sliding-window rate limits (see push.py), shared by every worker like login_failures.
 CREATE TABLE IF NOT EXISTS rate_events (
     id   INTEGER PRIMARY KEY AUTOINCREMENT,

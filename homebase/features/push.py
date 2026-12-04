@@ -49,7 +49,35 @@ LABEL_MAX_LENGTH = 60
 DEVICES_PER_USER = 20
 VAPID_EXP = 12 * 3600
 HIDDEN_BODY = "You have a new notification."
+# Alerts have no title of their own: phones already show the app's name
+# ("Homebase"), and a title of "Homebase" too read "Homebase from Homebase".
 URGENT_KINDS = {"reminder", "due", "mention", "assigned"}
+
+# What each person can turn off for their phones; the bell always keeps
+# everything. key: (label, on by default, admins only). Off by default: the
+# ones that come in bursts while someone tidies the board.
+PUSH_TYPES = {
+    "mention": ("Someone mentions me", True, False),
+    "comment": ("Comments on my cards", True, False),
+    "assigned": ("Cards or epics assigned to me", True, False),
+    "watch_comment": ("Comments on cards I watch, and being added as a watcher", True, False),
+    "watch_change": ("Other changes to cards I watch", False, False),
+    "moved": ("Someone moves my card", False, False),
+    "reminder": ("My reminders", True, False),
+    "due": ("My cards coming due", True, False),
+    "automation": ("Automated findings assigned to me", True, False),
+    "certificate": ("HTTPS certificate expiring", True, True),
+}
+# A notification's type, from its kind (and detail, for watchers), in SQL.
+_TYPE_SQL = """CASE WHEN n.kind = 'watch' AND n.detail = 'commented' THEN 'watch_comment'
+                    WHEN n.kind = 'watch_added' THEN 'watch_comment'
+                    WHEN n.kind = 'watch' THEN 'watch_change'
+                    WHEN n.kind = 'epic_assigned' THEN 'assigned'
+                    ELSE n.kind END"""
+_OFF_BY_DEFAULT = ", ".join(f"'{key}'" for key, (_, on, _) in PUSH_TYPES.items() if not on)
+_WANTED_SQL = f"""COALESCE((SELECT p.enabled FROM push_preferences p
+                            WHERE p.user_id = n.user_id AND p.type = {_TYPE_SQL}),
+                           CASE WHEN {_TYPE_SQL} IN ({_OFF_BY_DEFAULT}) THEN 0 ELSE 1 END) = 1"""
 
 # Rate limits: (events allowed, window in seconds).
 LIMIT_CHANGES = (20, 600)
@@ -245,6 +273,31 @@ def delete_all_for_user(conn: sqlite3.Connection, user_id: int) -> list[dict]:
     return [device for device in removed if device]
 
 
+# -------------------------------------------------------------- preferences
+
+def preferences(conn: sqlite3.Connection, user) -> list[dict]:
+    """The kinds this person may choose, with their current choice."""
+    chosen = {row["type"]: bool(row["enabled"]) for row in
+              conn.execute("SELECT type, enabled FROM push_preferences WHERE user_id = ?", (user["id"],))}
+    return [{"key": key, "label": label, "enabled": chosen.get(key, on), "default": on}
+            for key, (label, on, admins) in PUSH_TYPES.items() if not admins or user["role"] == "admin"]
+
+
+def set_preferences(conn: sqlite3.Connection, user, data: dict) -> list[dict]:
+    """Save {type: true/false, ...}; types not given keep their choice."""
+    allowed = {item["key"] for item in preferences(conn, user)}
+    if not data or set(data) - allowed:
+        raise ValidationError("Give one or more of: " + ", ".join(sorted(allowed)) + ".")
+    if not all(isinstance(value, bool) for value in data.values()):
+        raise ValidationError("Each choice must be true or false.")
+    with database.transaction(conn):
+        for key, value in data.items():
+            conn.execute("""INSERT INTO push_preferences (user_id, type, enabled) VALUES (?, ?, ?)
+                            ON CONFLICT (user_id, type) DO UPDATE SET enabled = excluded.enabled""",
+                         (user["id"], key, int(value)))
+    return preferences(conn, user)
+
+
 # ------------------------------------------------------------- alert wording
 
 def _due_words(due: str, today: str) -> str:
@@ -358,7 +411,7 @@ def payload(item: dict, hide_content: bool, badge: int) -> dict:
         excerpt = " ".join((item.get("excerpt") or "").split())
         if excerpt:
             body += "\n" + (excerpt[:120].rstrip() + "…" if len(excerpt) > 120 else excerpt)
-    return {"title": "Homebase", "body": body, "tag": tag,
+    return {"title": "", "body": body, "tag": tag,
             "url": f"/?notification={item['id']}", "badge": badge}
 
 
@@ -399,15 +452,16 @@ def queue(conn: sqlite3.Connection) -> int:
     with database.transaction(conn):
         made = 0
         if enabled():
+            # _WANTED_SQL is built from the constants above, never from input.
             made = conn.execute(
-                """
+                f"""
                 INSERT OR IGNORE INTO push_deliveries
                     (notification_id, subscription_id, status, attempts, next_attempt_at, created_at, updated_at)
                 SELECT n.id, s.id, 'pending', 0, ?, ?, ?
                 FROM notifications n
                 JOIN users u ON u.id = n.user_id AND u.active = 1
                 JOIN push_subscriptions s ON s.user_id = n.user_id AND s.created_at <= n.created_at
-                WHERE n.push_queued_at IS NULL AND n.created_at >= ?
+                WHERE n.push_queued_at IS NULL AND n.created_at >= ? AND {_WANTED_SQL}
                 """, (stamp, stamp, stamp, cutoff)).rowcount
         conn.execute("UPDATE notifications SET push_queued_at = ? WHERE push_queued_at IS NULL", (stamp,))
     return made
@@ -535,7 +589,7 @@ def send_pending(conn: sqlite3.Connection, vapid=None, push_dir=None) -> dict:
 
 def send_test(conn: sqlite3.Connection, device, push_dir=None) -> push_endpoints.SendResult:
     """A test alert to one device, right now (from the request; no transaction open)."""
-    message = {"title": "Homebase", "body": "Test notification: this device will get your alerts.",
+    message = {"title": "", "body": "Test notification: this device will get your alerts.",
                "tag": "test", "url": "/", "badge": unread_count(conn, device["user_id"])}
     result = deliver(push_keys.load(push_dir), device, message, 300, "high")
     stamp = utcnow_iso()

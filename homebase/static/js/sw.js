@@ -28,7 +28,9 @@ self.addEventListener('push', function (event) {
   };
   if (data.tag) options.tag = data.tag;
   event.waitUntil(Promise.all([
-    self.registration.showNotification(data.title || 'Homebase', options),
+    // No title by default: the phone already shows the app's name above the text.
+    // A title can't be empty, so a blank one stands in.
+    self.registration.showNotification(data.title || ' ', options),
     setBadge(data.badge),
   ]));
 });

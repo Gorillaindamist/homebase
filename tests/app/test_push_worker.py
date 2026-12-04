@@ -49,7 +49,7 @@ def test_a_comment_reaches_the_phone_with_a_link_and_tag(app, people, push_on, c
     comment(people, card, 'Picked up the boards')
     assert tick(conn, app)['sent'] == 1
     [message] = push_on.to(phone)
-    assert message['title'] == 'Homebase'
+    assert message['title'] == ''   # the phone shows the app's name itself
     assert message['body'].startswith('bob ') and '“Fix the fence”' in message['body']
     assert 'Picked up the boards' in message['body']
     assert message['tag'] == f"card-{card['id']}"
@@ -435,3 +435,79 @@ def test_a_restored_key_keeps_the_same_public_key(tmp_path):
 ])
 def test_wording_matches_the_bell(item, expected):
     assert push.describe(item, '2026-12-04') == expected
+
+
+# ------------------------------------------------- which kinds reach the phone
+
+def kinds_sent(push_on, phone):
+    return [message['body'] for message in push_on.to(phone)]
+
+
+def test_preferences_defaults_and_choices(app, people):
+    alice, admin = people['alice'], people['admin']
+    types = {t['key']: t for t in alice.get('/api/push/preferences').json['types']}
+    assert 'certificate' not in types                    # admins only
+    assert 'certificate' in {t['key'] for t in admin.get('/api/push/preferences').json['types']}
+    assert not types['moved']['enabled'] and not types['watch_change']['enabled']
+    assert all(t['enabled'] for key, t in types.items() if key not in ('moved', 'watch_change'))
+    changed = alice.put('/api/push/preferences', json={'moved': True, 'mention': False})
+    assert changed.status_code == 200
+    now = {t['key']: t['enabled'] for t in changed.json['types']}
+    assert now['moved'] is True and now['mention'] is False and now['comment'] is True
+    # Others keep their own.
+    assert {t['key']: t['enabled'] for t in people['bob'].get('/api/push/preferences').json['types']}['mention']
+
+
+@pytest.mark.parametrize('body', [{}, {'nope': True}, {'mention': 'yes'}, {'certificate': False}, ['mention']])
+def test_bad_preferences_are_refused(app, people, body):
+    assert people['alice'].put('/api/push/preferences', json=body).status_code == 400
+
+
+def test_preferences_need_a_browser_session_and_csrf(app, people):
+    from helpers import key_for
+    client = app.test_client(use_cookies=False)
+    headers = {'Authorization': f"Bearer {key_for(app, 'alice')}"}
+    assert client.get('/api/push/preferences', headers=headers).status_code == 403
+    alice = people['alice']
+    alice.environ_base.pop('HTTP_X_CSRF_TOKEN')
+    assert alice.put('/api/push/preferences', json={'mention': False}).status_code == 403
+
+
+def test_turned_off_kinds_stay_in_the_bell_but_not_on_the_phone(app, people, push_on, conn):
+    alice, bob = people['alice'], people['bob']
+    phone = Phone('alice')
+    subscribe(alice, phone)
+    card = card_for(alice, title='Fix the fence')
+    bob.patch(f"/api/cards/{card['id']}", json={'status': 'in_progress', 'position': 0})   # moved: off by default
+    alice.put('/api/push/preferences', json={'comment': False})
+    comment(people, card, 'Picked up the boards')                                        # comment: turned off
+    comment(people, card, '@alice can you check?')                                       # mention: on
+    tick(conn, app)
+    bodies = kinds_sent(push_on, phone)
+    assert len(bodies) == 1 and bodies[0].startswith('bob mentioned you on')
+    bell = alice.get('/api/notifications').json['items']
+    assert {'moved', 'comment', 'mention'} <= {item['kind'] for item in bell}
+
+
+def test_turning_a_kind_on_sends_it_from_then_on(app, people, push_on, conn):
+    alice, bob = people['alice'], people['bob']
+    phone = Phone('alice')
+    subscribe(alice, phone)
+    card = card_for(alice)
+    alice.put('/api/push/preferences', json={'moved': True})
+    bob.patch(f"/api/cards/{card['id']}", json={'status': 'in_progress', 'position': 0})
+    tick(conn, app)
+    assert len(kinds_sent(push_on, phone)) == 1 and 'moved your card' in kinds_sent(push_on, phone)[0]
+
+
+def test_watched_cards_comments_on_changes_off(app, people, push_on, conn):
+    alice, bob = people['alice'], people['bob']
+    phone = Phone('alice')
+    subscribe(alice, phone)
+    card = card_for(bob, title='Paint the shed')                         # bob owns it
+    assert alice.post(f"/api/cards/{card['id']}/watchers").status_code in (200, 201)
+    people['admin'].patch(f"/api/cards/{card['id']}", json={'status': 'in_progress', 'position': 0})
+    comment(people, card, 'Bought the paint', who='admin')
+    tick(conn, app)
+    bodies = kinds_sent(push_on, phone)
+    assert len(bodies) == 1 and 'commented on “Paint the shed”' in bodies[0]

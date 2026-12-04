@@ -340,6 +340,8 @@ per account (`429` with `Retry-After`).
 | `POST /api/push/subscribe` | The browser's `PushSubscription` (`{"endpoint", "keys": {"p256dh", "auth"}}`) plus optional `label` and `hide_content` → `201` + the device. The same endpoint again updates it. From another account, the device moves to that account, and alerts still waiting for the old one are dropped. Only Apple, Google, Mozilla and Microsoft push services are accepted. |
 | `PATCH /api/push/devices/<id>` | `label` and/or `hide_content`. |
 | `DELETE /api/push/devices/<id>` | `204`. |
+| `GET /api/push/preferences` | `types`: each kind you can choose (`key`, `label`, `enabled`, `default`). The same for all your devices; the bell always keeps everything. |
+| `PUT /api/push/preferences` | `{"moved": true, "mention": false, ...}`: only the kinds given change. Kinds: `mention`, `comment`, `assigned` (cards and epics), `watch_comment` (comments on cards you watch, and being added as a watcher), `watch_change` (other changes to them), `moved`, `reminder`, `due`, `automation`, and `certificate` for admins. `watch_change` and `moved` are off until turned on. |
 | `POST /api/push/test` | Sends a test alert to this session's device only. `200 {"sent": true}`, or `502` with the push service's answer. |
 
 Every bell notification made after a device was added is sent to it. Signing

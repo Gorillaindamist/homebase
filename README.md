@@ -151,7 +151,9 @@ needs to reach the internet. Nothing has to reach the server from outside.
    Add to Home Screen**, open Homebase from the new icon and sign in. Then go to
    **Profile → Phone notifications → Turn on for this device** and tap **Send test**.
 
-Tapping an alert opens that card. Under Profile, each person sees their devices,
+Tapping an alert opens that card. Under Profile, each person picks which kinds of
+alert reach their phone (moves and other changes to watched cards start off; the
+bell always keeps everything), sees their devices,
 can rename or remove them, and can hide what alerts say on the lock screen. Signing
 out, or an admin deactivating the account or resetting its password, stops that
 account's alerts. The server's notification key is in `data/push/` and

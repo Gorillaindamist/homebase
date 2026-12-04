@@ -53,6 +53,18 @@ def list_devices():
     return jsonify(devices=push.list_devices(g.conn, g.user["id"]), current=session.get("push_device_id"))
 
 
+@bp.get("/push/preferences")
+def get_preferences():
+    """Which kinds of notification reach your phones (all your devices; the bell keeps everything)."""
+    return jsonify(types=push.preferences(g.conn, g.user))
+
+
+@bp.put("/push/preferences")
+def put_preferences():
+    """{type: true/false, ...}: only the types given change."""
+    return jsonify(types=push.set_preferences(g.conn, g.user, json_object()))
+
+
 @bp.post("/push/subscribe")
 def subscribe():
     reason = push_keys.disabled_reason()

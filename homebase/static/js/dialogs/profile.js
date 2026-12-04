@@ -102,9 +102,13 @@ Homebase.profile = (function () {
       const result = el('p', 'status-result', message || '');
       result.setAttribute('role', 'status');
       let devices = [];
+      let types = [];
       try {
         await Homebase.push.loadConfig();
         devices = (await Homebase.api.request('GET', '/api/push/devices')).devices;
+        if (Homebase.push.config().enabled) {
+          types = (await Homebase.api.request('GET', '/api/push/preferences')).types;
+        }
       } catch (err) {
         body.append(el('p', 'status-note', 'Could not load notification settings: ' + err.message));
         return;
@@ -164,12 +168,42 @@ Homebase.profile = (function () {
         }
       }
 
+      if (types.length) body.append(typeChoices(types));
+
       if (devices.length) {
         body.append(el('h3', '', 'Your devices'));
         const list = el('ul', 'category-list push-devices');
         devices.forEach(function (device) { list.append(deviceRow(device, device.id === current)); });
         body.append(list);
       }
+    }
+
+    /* Which kinds reach the phone: one set for all of this person's devices. */
+    function typeChoices(types) {
+      const wrap = el('div', 'push-types');
+      wrap.append(el('h3', '', 'Send to my phone'),
+        el('p', 'status-note', 'For all your devices. The bell still shows everything.'));
+      types.forEach(function (type) {
+        const label = el('label', 'push-hide');
+        const box = el('input');
+        box.type = 'checkbox';
+        box.checked = type.enabled;
+        label.append(box, ' ' + type.label);
+        box.addEventListener('change', async function () {
+          box.disabled = true;
+          const change = {};
+          change[type.key] = box.checked;
+          try {
+            await Homebase.api.request('PUT', '/api/push/preferences', change);
+          } catch (err) {
+            box.checked = !box.checked;
+            Homebase.toast(err.message, 'error');
+          }
+          box.disabled = false;
+        });
+        wrap.append(label);
+      });
+      return wrap;
     }
 
     function hideToggle(checked, onChange) {
