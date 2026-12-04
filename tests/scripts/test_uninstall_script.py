@@ -89,7 +89,7 @@ def test_deletes_the_data_after_a_last_backup(machine):
     calls = machine.calls()
     assert calls.index('\nbackup\n') < calls.index('docker cp homebase:/app/data/activity.log') < \
         calls.index('docker rm -f homebase') < calls.index('docker volume rm board_homebase-data')
-    assert 'rm -rf ' in output and (machine.folder / 'backups').exists()
+    assert 'last backups are in' in output and (machine.folder / 'backups').exists()
 
 
 @pytest.mark.parametrize('answers', [(), ('',), ('n',), ('y',), ('y', 'y'), ('y', 'DELETE'), ('y', 'yes')])
@@ -166,3 +166,41 @@ def test_system_settings_change_only_on_a_clear_yes(machine, answers, rootless, 
         (machine.fake / 'security').write_text('[name=seccomp name=rootless]\n')
     machine.run('uninstall.sh', 'y', '', *answers)
     assert [line[5:] for line in machine.calls().splitlines() if line.startswith('sudo ')] == expected
+
+
+def test_keeps_the_folder_unless_told_otherwise(machine):
+    assert 'This folder is still here' in machine.run('uninstall.sh', 'y', '')
+    assert (machine.folder / '.env').exists()
+
+
+def test_deletes_the_folder_after_moving_out_backups_and_settings(machine):
+    (machine.folder / 'backups').mkdir()
+    (machine.folder / 'backups/homebase-1.db').write_text('db')
+    (machine.folder / 'data').mkdir()   # empty: not worth saving
+    output = machine.run('uninstall.sh', 'y', '', 'y')
+    assert not machine.folder.exists()
+    saved, = (machine.fake / 'home').glob('homebase-saved-*')
+    assert sorted(p.name for p in saved.iterdir()) == ['.env', 'backups']
+    assert (saved / 'backups/homebase-1.db').read_text() == 'db'
+    assert 'git clone' in output and './setup.sh' in output
+    # The volume is board_homebase-data, which a clone named homebase wouldn't find.
+    assert f'copy {saved}/.env into the new folder' in output
+
+
+def test_a_folder_that_cannot_be_moved_out_of_is_kept(machine):
+    (machine.folder / 'backups').mkdir()
+    (machine.folder / 'backups/homebase-1.db').write_text('db')
+    (machine.fake / 'home').chmod(0o500)
+    try:
+        assert 'folder is kept' in machine.run('uninstall.sh', 'y', '', 'y', ok=False)
+    finally:
+        (machine.fake / 'home').chmod(0o700)
+    assert (machine.folder / 'backups/homebase-1.db').exists()
+
+
+def test_warns_about_changes_that_are_not_in_git(machine):
+    subprocess.run(['git', 'init', '-q', str(machine.folder)], check=True)
+    (machine.folder / 'mine.txt').write_text('notes')
+    output = machine.run('uninstall.sh', 'y', '')
+    assert 'would be lost' in output and 'mine.txt' in output
+    assert machine.folder.exists()

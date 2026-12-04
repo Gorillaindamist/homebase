@@ -5,8 +5,8 @@
 #
 # Removes the container, its images and the background services. Your data (the
 # Docker volume) is kept unless you type "delete"; a last backup is made first.
-# This folder, with .env and backups/, is never deleted: that's the last step,
-# by hand.
+# Last, it offers to delete this folder, so a fresh git clone can take its
+# place; backups/ and .env are moved to your home folder first.
 set -euo pipefail
 
 cd "$(dirname "$(readlink -f "$0")")"
@@ -123,8 +123,6 @@ say "Homebase is removed."
 say
 if [ "$delete" = y ]; then
   say "Your data is deleted. The last backups are in $DIR/backups."
-  say "Copy them somewhere else if you want to keep them, then delete this folder:"
-  say "  rm -rf $(printf '%q' "$DIR")"
 elif [ -n "$volume" ]; then
   say "Your data is still in the Docker volume $volume. To use it again: ./setup.sh"
   say "Keep .env too: it has the SECRET_KEY and the name of the volume."
@@ -163,3 +161,51 @@ if ! docker info -f '{{.SecurityOptions}}' 2>/dev/null | grep -q rootless; then
 fi
 say
 say "Docker itself and firewall rules weren't changed."
+
+# --- This folder ---------------------------------------------------------------------
+
+# Last, because everything above runs from it. A new git clone needs it gone, so
+# offer that, after moving out what isn't in git and may be wanted.
+case "$HOME/" in "$DIR"/*) exit 0 ;; esac   # never the home folder or above it
+[ "$DIR" != / ] || exit 0
+keep=()
+for path in backups .env data homelab admin-credentials.txt; do
+  if [ -f "$path" ] || { [ -d "$path" ] && [ -n "$(ls -A "$path" 2>/dev/null)" ]; }; then keep+=("$path"); fi
+done
+saved=$HOME/homebase-saved-$(date +%Y%m%d-%H%M%S)
+changes=$(git status --porcelain 2>/dev/null | head -n 5 || true)
+origin=$(git remote get-url origin 2>/dev/null || true)
+[ -n "$origin" ] || origin=https://github.com/Gorillaindamist/homebase.git
+
+say
+say "This folder is still here: $DIR"
+say "Delete it to start again with a fresh git clone."
+if [ ${#keep[@]} -gt 0 ]; then
+  say "First, these are moved to $saved:"
+  say "  ${keep[*]}"
+fi
+if [ -n "$changes" ]; then
+  say "It has changes that aren't in the repository. They would be lost:"
+  printf '  %s\n' "$changes"
+fi
+yes "Delete this folder?" || exit 0
+
+if [ ${#keep[@]} -gt 0 ]; then
+  (umask 077 && mkdir -p "$saved") || die "Could not make $saved, so the folder is kept."
+  mv -- "${keep[@]}" "$saved/" || die "Could not move everything to $saved, so the folder is kept."
+fi
+cd /
+if ! rm -rf -- "$DIR" 2>/dev/null; then
+  die "Some of it could not be deleted. Try: sudo rm -rf $(printf '%q' "$DIR")"
+fi
+say "Deleted $DIR."
+[ ${#keep[@]} -eq 0 ] || say "Your backups and settings are in $saved."
+say
+say "To install again (your shell is still in the deleted folder, so cd first):"
+say "  cd $(printf '%q' "$(dirname "$DIR")")"
+say "  git clone $(printf '%q' "$origin") $(printf '%q' "$(basename "$DIR")")"
+say "  cd $(printf '%q' "$(basename "$DIR")") && ./setup.sh"
+if [ "$delete" != y ] && [ -n "$volume" ] && [ "$project" != homebase ] &&
+   [ "$project" != "$(basename "$DIR")" ] && [ -f "$saved/.env" ]; then
+  say "To use the data in $volume again, copy $saved/.env into the new folder before ./setup.sh."
+fi

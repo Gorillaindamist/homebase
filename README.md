@@ -203,9 +203,10 @@ and asks about the rest:
 - **Your data** is kept unless you type `delete`. If Homebase is running, a last backup
   is made first. If you keep the data, `./setup.sh` brings everything back.
 - **System settings** (lingering and the `docker` group) stay unless you say yes.
+- **The Homebase folder** is deleted if you say yes, so you can start again with a
+  fresh `git clone`. Your backups and `.env` are moved to `~/homebase-saved-<date>`
+  first.
 
-The Homebase folder itself stays, because your backups and `.env` are in it. Copy
-the backups somewhere else before you delete it.
 [What is removed, and how to come back](docs/deployment.md#uninstall).
 
 ## Connect an AI
