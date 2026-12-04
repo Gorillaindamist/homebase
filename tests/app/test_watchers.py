@@ -3,22 +3,16 @@ import sqlite3
 
 import pytest
 
-from helpers import admin_session, bearer, key_for
+from helpers import add_user, admin_session, bearer
 from homebase import database
 
 
 @pytest.fixture
 def people(app):
     """admin plus alice, bob and carol, each with an API key and their user id."""
-    client = app.test_client(use_cookies=False)
     admin = admin_session(app)
-    out = {'admin': {'key': admin, 'id': 1}}
-    for name in ('alice', 'bob', 'carol'):
-        created = client.post('/api/users', headers=bearer(admin),
-                              json={'username': name, 'password': 'a-secure-password', 'role': 'user'})
-        assert created.status_code == 201
-        out[name] = {'key': key_for(app, name), 'id': created.json['id']}
-    return client, out
+    out = {'admin': {'key': admin, 'id': 1}, **{name: add_user(app, admin, name) for name in ('alice', 'bob', 'carol')}}
+    return app.test_client(use_cookies=False), out
 
 
 def h(who):

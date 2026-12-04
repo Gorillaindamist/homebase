@@ -1,24 +1,18 @@
 """Epics: anyone creates/edits, admins delete, cards link to one epic."""
-import json
 import sqlite3
 
 import pytest
 
-from helpers import admin_session, bearer, key_for
+from helpers import activity_log, add_user, admin_session, bearer
 from homebase import config
 from homebase.app import create_app
 
 
 @pytest.fixture
 def people(app):
-    client = app.test_client(use_cookies=False)
     admin = admin_session(app)
-    out = {'admin': {'key': admin, 'id': 1}}
-    for name in ('alice', 'claude'):
-        created = client.post('/api/users', headers=bearer(admin),
-                              json={'username': name, 'password': 'a-secure-password', 'role': 'user'})
-        out[name] = {'key': key_for(app, name), 'id': created.json['id']}
-    return client, out
+    out = {'admin': {'key': admin, 'id': 1}, **{name: add_user(app, admin, name) for name in ('alice', 'claude')}}
+    return app.test_client(use_cookies=False), out
 
 
 def h(who):
@@ -136,7 +130,7 @@ def test_epics_are_in_the_activity_log(app, people):
     client.put(f"/api/epics/{epic['id']}", json={'status': 'done'}, headers=h(p['alice']))
     client.put(f"/api/epics/{epic['id']}", json={'status': 'done'}, headers=h(p['alice']))   # no-op
     client.delete(f"/api/epics/{epic['id']}", headers=h(p['admin']))
-    log = [json.loads(l) for l in app.config['ACTIVITY_LOG_PATH'].read_text().splitlines()]
+    log = activity_log(app)
     epic_log = [e for e in log if e['action'].startswith('epic.')]
     assert [(e['action'], e['user']) for e in epic_log] == [
         ('epic.create', 'claude'), ('epic.update', 'alice'), ('epic.delete', 'admin')]

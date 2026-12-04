@@ -3,20 +3,15 @@ import json
 
 import pytest
 
-from helpers import admin_session, bearer, key_for
+from helpers import activity_log, add_user, admin_session, bearer, key_for
 from homebase import database
 
 
 @pytest.fixture
 def setup(app):
-    client = app.test_client(use_cookies=False)
     admin = admin_session(app)
-    created = client.post('/api/users', headers=bearer(admin),
-                          json={'username': 'local-ai', 'password': 'a-secure-password', 'role': 'user'})
-    assert created.status_code == 201
-    old_key = key_for(app, 'local-ai', 'local-ai')
-    extra_key = key_for(app, 'local-ai', 'stray')
-    return client, admin, created.json['id'], old_key, extra_key
+    user = add_user(app, admin, 'local-ai')
+    return app.test_client(use_cookies=False), admin, user['id'], user['key'], key_for(app, 'local-ai', 'stray')
 
 
 def test_reset_replaces_all_keys_with_one_working_key(app, setup):
@@ -41,7 +36,7 @@ def test_reset_replaces_all_keys_with_one_working_key(app, setup):
     assert body['token'] not in stored
     log_text = app.config['ACTIVITY_LOG_PATH'].read_text()
     assert body['token'] not in log_text
-    resets = [json.loads(l) for l in log_text.splitlines() if '"apikey.reset"' in l]
+    resets = activity_log(app, 'apikey.reset')
     assert resets[-1]['target_user'] == 'local-ai'
     assert resets[-1]['new_prefix'] == body['prefix']
     assert len(resets[-1]['revoked_prefixes']) == 2
@@ -86,7 +81,7 @@ def test_deactivating_a_user_deletes_their_keys_for_good(app, setup):
     set_active(False)
     users = {u['username']: u for u in client.get('/api/users', headers=bearer(admin)).json}
     assert users['local-ai']['api_key'] is None
-    log = [json.loads(l) for l in app.config['ACTIVITY_LOG_PATH'].read_text().splitlines()]
+    log = activity_log(app)
     removed = [e for e in log if e['action'] == 'apikey.remove']
     assert len(removed) == 1 and removed[0]['target_user'] == 'local-ai'
     assert removed[0]['revoked_prefixes'] == [old_key[:10], extra_key[:10]]

@@ -1,10 +1,9 @@
 """Category colors: palette validation, auto-assignment, recolor, migration."""
-import json
 import sqlite3
 
 import pytest
 
-from helpers import admin_session, bearer, key_for
+from helpers import activity_log, add_user, admin_session, bearer
 from homebase import config
 from homebase.app import create_app
 
@@ -75,9 +74,7 @@ def test_rename_still_moves_cards(app, admin):
 
 def test_only_admins_can_recolor(app, admin):
     client = app.test_client(use_cookies=False)
-    client.post('/api/users', headers=bearer(admin),
-                json={'username': 'local-ai', 'password': 'a-secure-password', 'role': 'user'})
-    ai = key_for(app, 'local-ai', 'local-ai')
+    ai = add_user(app, admin, 'local-ai')['key']
     cat = create(client, admin, {'name': 'Work', 'color': 'blue'}).json
     assert client.put(f"/api/categories/{cat['id']}", json={'color': 'red'}, headers=bearer(ai)).status_code == 403
     assert client.get('/api/categories', headers=bearer(ai)).json[0]['color'] == 'blue'
@@ -90,7 +87,7 @@ def test_color_changes_are_logged(app, admin):
     client.put(url, json={'color': 'red'}, headers=bearer(admin))
     client.put(url, json={'color': 'red'}, headers=bearer(admin))   # no change, not logged
     client.put(url, json={'name': 'Career', 'color': 'green'}, headers=bearer(admin))
-    log = [json.loads(line) for line in app.config['ACTIVITY_LOG_PATH'].read_text().splitlines()]
+    log = activity_log(app)
     assert [e['action'] for e in log] == ['category.create', 'category.recolor', 'category.rename']
     assert log[0]['color'] == 'blue'
     assert log[1]['changes'] == {'color': ['blue', 'red']}

@@ -6,9 +6,7 @@ import urllib.error
 import pytest
 
 from helpers import admin_session
-from homebase import config, database
-from homebase.app import create_app
-from homebase.features.api_keys import create_api_key
+from homebase import config
 from homebase.system import status
 
 SHA = 'a' * 40
@@ -22,24 +20,10 @@ def no_network(monkeypatch):
 
 
 @pytest.fixture
-def app(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, 'SECRET_KEY', 'test-secret-' * 5)
-    monkeypatch.setattr(config, 'UPDATE_REPO', 'someone/homebase')
-    app = create_app(tmp_path / 'test.db')
-    app.config['TESTING'] = True
+def app(make_app):
+    app = make_app(UPDATE_REPO='someone/homebase')
     app.config['INSTALLED_COMMIT'] = {'sha': SHA, 'modified': False}
-    result = app.test_cli_runner().invoke(args=['create-admin', 'admin'], input='password-12345\npassword-12345\n')
-    assert result.exit_code == 0, result.output
     return app
-
-
-def key_for(app, username):
-    conn = database.connect(app.config['DATABASE_PATH'])
-    try:
-        user = conn.execute('SELECT id FROM users WHERE username = ?', (username,)).fetchone()
-        return {'Authorization': 'Bearer ' + create_api_key(conn, user['id'], username)[0]}
-    finally:
-        conn.close()
 
 
 def github_says(monkeypatch, answer):

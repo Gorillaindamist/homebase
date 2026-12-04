@@ -5,6 +5,7 @@ import threading
 
 import pytest
 
+from helpers import log_in
 from homebase import database
 from homebase.features import cards as card_repo
 
@@ -19,12 +20,6 @@ def attempt(client, username='admin', password='password-12345'):
     token = client.get('/api/auth/csrf').json['csrf_token']
     return client.post('/api/auth/login', json={'username': username, 'password': password},
                        headers={'X-CSRF-Token': token})
-
-
-def login(client, username='admin', password='password-12345'):
-    response = attempt(client, username, password)
-    assert response.status_code == 200, response.json
-    return response.json['csrf_token']
 
 
 def write(client, method, url, token, data=None):
@@ -69,7 +64,7 @@ def test_successful_login_clears_failures(app):
     client = client_from(app)
     for _ in range(4):
         assert attempt(client, password='wrong-password').status_code == 401
-    login(client)
+    log_in(client)
     for _ in range(4):
         assert attempt(client, password='wrong-password').status_code == 401
     assert attempt(client).status_code == 200
@@ -117,7 +112,7 @@ def test_database_uses_wal_and_enforces_foreign_keys(app):
 
 def test_failed_status_change_rolls_back_field_edits(app, monkeypatch):
     client = client_from(app)
-    token = login(client)
+    token = log_in(client)
     card = write(client, 'POST', '/api/cards', token, {'title': 'Original'}).json
 
     def broken_place(*_args, **_kwargs):
@@ -135,7 +130,7 @@ def test_failed_status_change_rolls_back_field_edits(app, monkeypatch):
 
 def test_moves_and_deletes_keep_positions_dense(app):
     client = client_from(app)
-    token = login(client)
+    token = log_in(client)
     ids = [write(client, 'POST', '/api/cards', token, {'title': f'Card {n}'}).json['id'] for n in range(4)]
     write(client, 'PATCH', f'/api/cards/{ids[3]}', token, {'position': 0})
     write(client, 'PUT', f'/api/cards/{ids[0]}', token, {'status': 'done'})
@@ -182,7 +177,7 @@ def test_concurrent_creates_get_unique_positions(app):
 def test_new_card_lands_in_the_chosen_column(app):
     """Regression: POST /api/cards ignored "status" and always used To Do."""
     client = app.test_client()
-    token = login(client)
+    token = log_in(client)
     headers = {'X-CSRF-Token': token}
     todo = client.post('/api/cards', json={'title': 'Default'}, headers=headers).json
     first = client.post('/api/cards', json={'title': 'Started', 'status': 'in_progress'}, headers=headers).json

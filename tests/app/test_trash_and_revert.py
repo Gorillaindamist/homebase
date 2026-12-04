@@ -1,30 +1,22 @@
 """Trash (soft delete), creator-only delete, and reverting logged edits."""
-import json
 
 import pytest
 
-from helpers import admin_session, key_for
+from helpers import activity_log, add_user, admin_session, bearer
 
 
 @pytest.fixture
 def people(app):
-    client = app.test_client(use_cookies=False)
     admin = admin_session(app)
     out = {'admin': admin}
     for name in ('alice', 'claude'):
-        created = client.post('/api/users', headers=out['admin'],
-                              json={'username': name, 'password': 'a-secure-password', 'role': 'user'})
-        out[name] = {'Authorization': f'Bearer {key_for(app, name)}'}
-        out[name + '_id'] = created.json['id']
-    return client, out
+        user = add_user(app, admin, name)
+        out[name], out[name + '_id'] = bearer(user['key']), user['id']
+    return app.test_client(use_cookies=False), out
 
 
 def new_card(client, who, **fields):
     return client.post('/api/cards', json={'title': 'Card', **fields}, headers=who).json
-
-
-def log(app):
-    return [json.loads(line) for line in app.config['ACTIVITY_LOG_PATH'].read_text().splitlines()]
 
 
 # ---- creator-only delete ---------------------------------------------------
@@ -100,7 +92,7 @@ def test_purge_and_empty_trash_log_everything_first(app, people):
     assert client.get('/api/trash', headers=p['admin']).json == []
     assert [c['title'] for c in client.get('/api/cards', headers=p['admin']).json] == ['Live']
 
-    purged = [e for e in log(app) if e['action'] == 'card.purge']
+    purged = [e for e in activity_log(app) if e['action'] == 'card.purge']
     assert [e['title'] for e in purged] == ['A', 'B']
     assert purged[0]['card']['title'] == 'A'
     assert [c['body'] for c in purged[0]['comments']] == ['last words']
@@ -109,7 +101,7 @@ def test_purge_and_empty_trash_log_everything_first(app, people):
 # ---- revert ------------------------------------------------------------------
 
 def last_change(app, action='card.update'):
-    return [e for e in log(app) if e['action'] == action][-1]
+    return [e for e in activity_log(app) if e['action'] == action][-1]
 
 
 def test_revert_undoes_an_ai_rewrite(app, people):

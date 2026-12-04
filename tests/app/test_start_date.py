@@ -4,24 +4,15 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from homebase import config, database
-from homebase.app import create_app
+from helpers import bearer, key_for
+from homebase import config
 from homebase.features import cards
-from homebase.features.api_keys import create_api_key
 
 
 @pytest.fixture
-def ctx(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, 'SECRET_KEY', 'test-secret-' * 5)
-    monkeypatch.setattr(config, 'TIMEZONE', ZONE)   # UTC+14: "today" differs from UTC for half the day
-    app = create_app(tmp_path / 'test.db')
-    app.config['TESTING'] = True
-    result = app.test_cli_runner().invoke(args=['create-admin', 'admin'], input='password-12345\npassword-12345\n')
-    assert result.exit_code == 0, result.output
-    conn = database.connect(app.config['DATABASE_PATH'])
-    key = create_api_key(conn, 1, 'admin')[0]
-    conn.close()
-    return app.test_client(), {'Authorization': f'Bearer {key}'}
+def ctx(make_app):
+    app = make_app(TIMEZONE=ZONE)   # UTC+14: "today" differs from UTC for much of the day
+    return app.test_client(), bearer(key_for(app, 'admin'))
 
 
 def new(client, h, **fields):

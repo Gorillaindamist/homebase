@@ -3,7 +3,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from helpers import admin_session, bearer, key_for
+from helpers import add_user, admin_session, bearer
 from homebase.features import reminders as reminder_repo
 
 TODAY = '2026-12-04'
@@ -17,15 +17,9 @@ def day(offset):
 def people(app, monkeypatch):
     """admin plus alice and bob with API keys; "today" is fixed."""
     monkeypatch.setattr(reminder_repo, 'today_local', lambda: TODAY)
-    client = app.test_client(use_cookies=False)
     admin = admin_session(app)
-    out = {'admin': {'key': admin, 'id': 1}}
-    for name in ('alice', 'bob'):
-        created = client.post('/api/users', headers=bearer(admin),
-                              json={'username': name, 'password': 'a-secure-password', 'role': 'user'})
-        assert created.status_code == 201
-        out[name] = {'key': key_for(app, name), 'id': created.json['id']}
-    return client, out
+    out = {'admin': {'key': admin, 'id': 1}, **{name: add_user(app, admin, name) for name in ('alice', 'bob')}}
+    return app.test_client(use_cookies=False), out
 
 
 def add(client, who, **fields):
