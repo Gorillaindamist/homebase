@@ -133,9 +133,13 @@ needs to reach the internet. Nothing has to reach the server from outside.
      certificate ([how](docs/self-hosting.md#https-through-a-reverse-proxy)). The
      domain can point at a home network address and use a DNS challenge, so nothing
      is exposed.
-   - **Testing on your own phone**: install the CA certificate from **Server Status**
-     on the iPhone (Settings → General → VPN & Device Management), then turn on full
-     trust under Settings → General → About → Certificate Trust Settings.
+   - **Your own CA**: the certificate Homebase makes itself isn't a CA, so a phone
+     can't be told to trust it. Sign Homebase's request from **Server Status → Use
+     your own certificate** with a CA of your own, install it, and restart. Then
+     install that CA on the iPhone (Settings → General → VPN & Device Management)
+     and turn on full trust under Settings → General → About → Certificate Trust
+     Settings. Limit the CA to Homebase's addresses with name constraints, so it
+     can't vouch for other sites.
 2. **Set a contact address** in `.env` and run `docker compose up -d`:
    ```bash
    PUSH_CONTACT=mailto:you@your-domain.org
