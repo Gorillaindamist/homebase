@@ -215,3 +215,71 @@ textarea {
   .cal-weekday { font-size: 0.6rem; }
 }
 
+
+/* Filters (see filter-panel.js). Wide screens: the selects and Epics /
+   Categories sit in the header row as before; the panel's own parts are hidden. */
+.filter-panel, .filter-field, .filter-manage { display: contents; }
+.filter-panel-head, .filter-label, .filter-panel-only, .filters-button, .filter-backdrop { display: none; }
+.filters-count {
+  display: inline-block;
+  min-width: 18px;
+  height: 18px;
+  margin-left: 4px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--primary);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+}
+.filters-count[hidden] { display: none; }
+
+/* Phones: search, a Filters button and "+" in one row; the filters open in a
+   panel from the bottom of the screen. */
+@media (max-width: 860px) {
+  .header-search { flex-wrap: nowrap; }
+  .search-input { flex: 1 1 auto; min-width: 0; width: auto; }
+  .filters-button { display: inline-flex; align-items: center; flex: none; }
+  .filters-button.is-active { border-color: var(--primary); color: var(--primary); }
+  #new-card-button { flex: none; min-width: 40px; font-size: 1.1rem; line-height: 1; padding-left: 12px; padding-right: 12px; }
+  .new-card-label { display: none; }
+
+  .filter-panel {
+    display: none;
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 60;
+    max-height: 85dvh;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+    background: var(--surface);
+    border-top: 1px solid var(--border);
+    border-radius: 16px 16px 0 0;
+    box-shadow: 0 -8px 30px rgba(15, 23, 42, 0.25);
+  }
+  .filter-panel.is-open { display: flex; flex-direction: column; gap: 14px; animation: filter-panel-up 0.18s ease-out; }
+  .filter-panel-head { display: flex; align-items: center; justify-content: space-between; }
+  .filter-panel-head h2 { margin: 0; font-size: 1.05rem; }
+  .filter-field { display: flex; flex-direction: column; gap: 6px; }
+  .filter-label { display: block; font-size: 0.83rem; font-weight: 600; color: var(--text-muted); }
+  .filter-panel .owner-filter { max-width: none; width: 100%; min-height: 44px; font-size: 1rem; }
+  .filter-panel-only { display: inline-flex; justify-content: center; min-height: 44px; }
+  .filter-manage {
+    display: flex;
+    gap: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+  .filter-manage .btn { flex: 1; min-height: 44px; }
+  .filter-manage .btn[hidden] { display: none; }
+  .filter-backdrop { display: block; position: fixed; inset: 0; z-index: 59; background: rgba(15, 23, 42, 0.45); }
+  .filter-backdrop[hidden] { display: none; }
+  body.filter-panel-open { overflow: hidden; }
+}
+@keyframes filter-panel-up { from { transform: translateY(30px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .filter-panel.is-open { animation: none; } }

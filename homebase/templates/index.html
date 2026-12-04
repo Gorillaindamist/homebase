@@ -46,18 +46,37 @@
         aria-label="Search by title, description, status, or category"
         autocomplete="off"
       >
-      <select id="owner-filter" class="owner-filter" aria-label="Filter cards by owner">
-        <option value="">All owners</option>
-      </select>
-      <select id="category-filter" class="owner-filter" aria-label="Filter cards by category">
-        <option value="">All categories</option>
-      </select>
-      <select id="epic-filter" class="owner-filter" aria-label="Filter cards by epic">
-        <option value="">All epics</option>
-      </select>
-      <button id="epics-button" class="btn" type="button">Epics</button>
-      <button id="categories-button" class="btn" type="button">Categories</button>
-      <button id="new-card-button" class="btn btn-primary" type="button">+ New Card</button>
+      <!-- Phones only: opens the filter panel below (see filter-panel.js). -->
+      <button id="filters-button" class="btn filters-button" type="button"
+              aria-haspopup="dialog" aria-expanded="false" aria-controls="filter-panel">Filters
+        <span id="filters-count" class="filters-count" hidden></span></button>
+      <!-- In the header row on wide screens; a panel from the bottom on phones. -->
+      <div id="filter-panel" class="filter-panel" aria-label="Filters">
+        <div class="filter-panel-head">
+          <h2>Filters</h2>
+          <button id="filters-done" class="btn btn-primary btn-small" type="button">Done</button>
+        </div>
+        <label class="filter-field"><span class="filter-label">Owner</span>
+          <select id="owner-filter" class="owner-filter" aria-label="Filter cards by owner">
+            <option value="">All owners</option>
+          </select></label>
+        <label class="filter-field"><span class="filter-label">Category</span>
+          <select id="category-filter" class="owner-filter" aria-label="Filter cards by category">
+            <option value="">All categories</option>
+          </select></label>
+        <label class="filter-field"><span class="filter-label">Epic</span>
+          <select id="epic-filter" class="owner-filter" aria-label="Filter cards by epic">
+            <option value="">All epics</option>
+          </select></label>
+        <button id="filters-clear" class="btn filter-panel-only" type="button">Clear filters</button>
+        <div class="filter-manage">
+          <button id="epics-button" class="btn" type="button">Epics</button>
+          <button id="categories-button" class="btn" type="button">Categories</button>
+        </div>
+      </div>
+      <div id="filter-backdrop" class="filter-backdrop" hidden></div>
+      <button id="new-card-button" class="btn btn-primary" type="button" aria-label="New card">+<span
+        class="new-card-label"> New Card</span></button>
     </div>
     <div class="header-actions">
       <div class="notif">
@@ -251,6 +270,7 @@
   <script src="{{ url_for('static', filename='js/dialogs/epics.js') }}"></script>
   <script src="{{ url_for('static', filename='js/dialogs/trash.js') }}"></script>
   <script src="{{ url_for('static', filename='js/dialogs/status.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/core/filter-panel.js') }}"></script>
   <script src="{{ url_for('static', filename='js/core/notifications.js') }}"></script>
   <script src="{{ url_for('static', filename='js/views/automation.js') }}"></script>
   <script src="{{ url_for('static', filename='js/views/archive.js') }}"></script>

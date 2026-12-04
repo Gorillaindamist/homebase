@@ -14,6 +14,7 @@ Newest first. Dates are when the work was done.
 | Card reminders | "My reminders" in each card lets you set a reminder about that card. A reminder's **Make card** turns it into a card you own, due on its date. |
 | Watchers | Each card has Watchers: you watch cards you create, can watch any card, and can add other people. Watchers hear about comments, moves, owner and due date changes. Home lists cards you watch, and Recent activity includes them. After the upgrade, creators watch their existing open cards. |
 | Home on phones | Each Home section minimizes from its heading (remembered in that browser), and the view tabs scroll sideways on narrow screens instead of being cut off. |
+| Filters on phones | The header is one row: search, a **Filters** button showing how many filters are on, and **+**. Filters opens a panel from the bottom with large Owner, Category and Epic pickers, Clear filters, and the Epics and Categories buttons. Wide screens are unchanged. |
 | Faster entry | Type when: "tomorrow", "fri", "in 2 weeks", "dec 20", "12/20", with a preview of the date. Home lists reminders done in the last week, with Undo. |
 
 ## 1.0.0 (2026-12-02)

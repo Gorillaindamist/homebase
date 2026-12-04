@@ -240,6 +240,7 @@ Homebase.refresh = async function () {
   Homebase.state.epics = epics;           // progress changes as cards move
   Homebase.filters.populateCategories();  // categories may have been added, renamed or deleted
   Homebase.filters.populateEpics();
+  Homebase.filterPanel.updateCount();      // a deleted category or epic clears its filter
   if (Homebase.epics) Homebase.epics.rerender();
   // Findings waiting in the Automation tab stay off the board, table and calendar.
   Homebase.automation.render(cards);
@@ -493,6 +494,7 @@ async function boot() {
   wireCategoriesButton();
   wireNewCardButton();
   wireSearch();
+  Homebase.filterPanel.wire();
   wireUserMenu();
   Homebase.calendar.wire();
 
@@ -534,6 +536,7 @@ async function boot() {
     populateOwnerFilter(users);
     Homebase.filters.populateCategories();
     Homebase.filters.populateEpics();
+    Homebase.filterPanel.updateCount();
     Homebase.automation.render(cards);
     const shown = Homebase.automation.onBoard(cards);
     Homebase.board.render(workflows, shown);
