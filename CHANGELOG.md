@@ -2,6 +2,17 @@
 
 Newest first. Dates are when the work was done.
 
+## Unreleased
+
+| Area | Change |
+|---|---|
+| Calendar week and day | The Calendar has a **Month / Week / Day** switch. Week lists every card planned on each day of the week in full; Day lists one day's cards with their details. Click a day's number in Month (or its heading in Week) to open it; each day has **+ Add card**. |
+| Server Status | Tiles at the top for the release version (with the commit underneath), database size, app uptime and machine uptime. A **Background services** list shows phone push delivery, registered devices, pending and recently failed deliveries, and the last successful backup, which `backup.sh` now records. Cards keeps created, archived and deleted for good; the per-column and "Everything else" rows are gone. |
+| Reminder dates | Reminders take their date from a calendar button (it starts on today), with the chosen day shown beside it; typing a date in words is gone. On phones only the calendar icon shows. |
+| Snooze on Home | Snooze on an unread reminder notice on Home opens its choices below the button, leaving the notice its full width. |
+| Setup asks about phone notifications | With HTTPS on, `./setup.sh` offers phone notifications and asks for the contact address (`PUSH_CONTACT`), checked by the same rule as the app, then says how to make phones trust the board. Turning HTTPS off leaves a hand-set `PUSH_CONTACT` alone, for Tailscale or a proxy. |
+| Uninstall | `./uninstall.sh` now offers, last, to delete the Homebase folder, so a fresh `git clone` and `./setup.sh` work straight after. `backups/` and `.env` are moved to `~/homebase-saved-<date>` first, changes not in git are named before you answer, and the folder is kept unless you say yes. |
+
 ## 1.1.0 (2026-12-04)
 
 | Area | Change |
@@ -22,9 +33,6 @@ Newest first. Dates are when the work was done.
 | Background worker | Reminders and due cards now reach the bell on time, not only when a bell asks. One worker does it, with another taking over if it stops; `HOMEBASE_SCHEDULER=0` turns it off. |
 | Backups | `backup.sh` also saves the phone notification key (`homebase-auto-<TS>.vapid.pem`). |
 | Faster entry | Type when: "tomorrow", "fri", "in 2 weeks", "dec 20", "12/20", with a preview of the date. Home lists reminders done in the last week, with Undo. |
-| Setup asks about phone notifications | With HTTPS on, `./setup.sh` offers phone notifications and asks for the contact address (`PUSH_CONTACT`), checked by the same rule as the app, then says how to make phones trust the board. Turning HTTPS off leaves a hand-set `PUSH_CONTACT` alone, for Tailscale or a proxy. |
-| Calendar week and day | The Calendar has a **Month / Week / Day** switch. Week lists every card planned on each day of the week in full; Day lists one day's cards with their details. Click a day's number in Month (or its heading in Week) to open it; each day has **+ Add card**. |
-| Uninstall | `./uninstall.sh` now offers, last, to delete the Homebase folder, so a fresh `git clone` and `./setup.sh` work straight after. `backups/` and `.env` are moved to `~/homebase-saved-<date>` first, changes not in git are named before you answer, and the folder is kept unless you say yes. |
 
 ## 1.0.0 (2026-12-02)
 
