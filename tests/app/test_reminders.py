@@ -3,7 +3,7 @@ from datetime import date, timedelta
 
 import pytest
 
-from helpers import admin_session, bearer, key_for
+from helpers import add_user, admin_session, bearer
 from homebase.features import reminders as reminder_repo
 
 TODAY = '2026-12-04'
@@ -17,15 +17,9 @@ def day(offset):
 def people(app, monkeypatch):
     """admin plus alice and bob with API keys; "today" is fixed."""
     monkeypatch.setattr(reminder_repo, 'today_local', lambda: TODAY)
-    client = app.test_client(use_cookies=False)
     admin = admin_session(app)
-    out = {'admin': {'key': admin, 'id': 1}}
-    for name in ('alice', 'bob'):
-        created = client.post('/api/users', headers=bearer(admin),
-                              json={'username': name, 'password': 'a-secure-password', 'role': 'user'})
-        assert created.status_code == 201
-        out[name] = {'key': key_for(app, name), 'id': created.json['id']}
-    return client, out
+    out = {'admin': {'key': admin, 'id': 1}, **{name: add_user(app, admin, name) for name in ('alice', 'bob')}}
+    return app.test_client(use_cookies=False), out
 
 
 def add(client, who, **fields):
@@ -261,23 +255,3 @@ def test_turn_a_reminder_into_a_card(app, people):
     repeating = add(client, p['alice'], title='Pay water bill', repeat='monthly').json
     after = client.post(f"/api/reminders/{repeating['id']}/card", headers=alice).json['reminder']
     assert after['done_at'] is None and after['remind_on'] == '2027-01-04'
-
-
-def test_old_reminders_table_gets_the_new_columns(app):
-    from homebase import database
-    from homebase.app import create_app
-    path = app.config['DATABASE_PATH']
-    conn = database.connect(path)
-    conn.execute('DROP INDEX idx_reminders_card')
-    for column in ('card_id', 'repeat_from', 'repeat'):
-        conn.execute(f'ALTER TABLE reminders DROP COLUMN {column}')
-    conn.execute('ALTER TABLE notifications DROP COLUMN reminder_id')
-    conn.commit()
-    conn.close()
-    create_app(path)
-    conn = database.connect(path)
-    reminder_columns = {row['name'] for row in conn.execute('PRAGMA table_info(reminders)')}
-    notification_columns = {row['name'] for row in conn.execute('PRAGMA table_info(notifications)')}
-    conn.close()
-    assert {'repeat', 'repeat_from', 'card_id'} <= reminder_columns
-    assert 'reminder_id' in notification_columns

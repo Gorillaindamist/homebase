@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from helpers import admin_session
+from helpers import admin_session, sign_in
 from homebase import config
 from homebase.app import create_app
 from homebase.system import certificates, serve
@@ -96,6 +96,7 @@ def test_own_key_must_match_and_have_no_password(tmp_path):
 def test_off_by_default(monkeypatch):
     monkeypatch.setattr(config, 'HTTPS', False)
     monkeypatch.setattr(certificates, 'prepare', lambda *_: pytest.fail('made a certificate'))
+    # No --preload: each worker imports the app after the fork, so each starts its own scheduler.
     assert serve.gunicorn_command() == [
         'gunicorn', '--workers', '2', '--bind', '0.0.0.0:8080', 'app:create_app(scheduler=True)']
 
@@ -596,11 +597,7 @@ def test_only_admins_make_or_delete_the_ca(board):
         assert board.client.open(url, method=method).status_code == 403
         assert board.client.open(url, method=method, headers={'Cookie': board.headers['Cookie']}).status_code == 403
     board.call('POST', '/api/users', username='carol', password='a-secure-password', role='user')
-    carol = board.app.test_client()
-    token = carol.get('/api/auth/csrf').json['csrf_token']
-    token = carol.post('/api/auth/login', json={'username': 'carol', 'password': 'a-secure-password'},
-                       headers={'X-CSRF-Token': token}).json['csrf_token']
-    assert carol.post('/api/status/certificate/ca', headers={'X-CSRF-Token': token}).status_code == 403
+    assert sign_in(board.app, 'carol').post('/api/status/certificate/ca').status_code == 403
     assert not (board.folder / 'ca.crt').exists()
 
 

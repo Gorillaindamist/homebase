@@ -1,10 +1,9 @@
 """Category colors: palette validation, auto-assignment, recolor, migration."""
-import json
 import sqlite3
 
 import pytest
 
-from helpers import admin_session, bearer, key_for
+from helpers import activity_log, add_user, admin_session, bearer
 from homebase import config
 from homebase.app import create_app
 
@@ -40,13 +39,6 @@ def test_explicit_color_and_validation(app, admin):
     assert names == ['Work']  # nothing half-created
 
 
-def test_list_includes_color(app, admin):
-    client = app.test_client(use_cookies=False)
-    create(client, admin, {'name': 'Home', 'color': 'teal'})
-    listed = client.get('/api/categories', headers=bearer(admin)).json
-    assert listed[0]['color'] == 'teal' and 'card_count' in listed[0]
-
-
 def test_recolor_rename_and_both(app, admin):
     client = app.test_client(use_cookies=False)
     cat = create(client, admin, {'name': 'Work', 'color': 'blue'}).json
@@ -73,15 +65,16 @@ def test_rename_still_moves_cards(app, admin):
     client = app.test_client(use_cookies=False)
     cat = create(client, admin, {'name': 'Work'}).json
     card = client.post('/api/cards', json={'title': 'T', 'category': 'Work'}, headers=bearer(admin)).json
+    assert client.get('/api/categories', headers=bearer(admin)).json[0]['card_count'] == 1
     client.put(f"/api/categories/{cat['id']}", json={'name': 'Career', 'color': 'green'}, headers=bearer(admin))
     assert client.get(f"/api/cards/{card['id']}", headers=bearer(admin)).json['category'] == 'Career'
+    listed = client.get('/api/categories', headers=bearer(admin)).json
+    assert [(c['name'], c['card_count']) for c in listed] == [('Career', 1)]
 
 
 def test_only_admins_can_recolor(app, admin):
     client = app.test_client(use_cookies=False)
-    client.post('/api/users', headers=bearer(admin),
-                json={'username': 'local-ai', 'password': 'a-secure-password', 'role': 'user'})
-    ai = key_for(app, 'local-ai', 'local-ai')
+    ai = add_user(app, admin, 'local-ai')['key']
     cat = create(client, admin, {'name': 'Work', 'color': 'blue'}).json
     assert client.put(f"/api/categories/{cat['id']}", json={'color': 'red'}, headers=bearer(ai)).status_code == 403
     assert client.get('/api/categories', headers=bearer(ai)).json[0]['color'] == 'blue'
@@ -94,7 +87,7 @@ def test_color_changes_are_logged(app, admin):
     client.put(url, json={'color': 'red'}, headers=bearer(admin))
     client.put(url, json={'color': 'red'}, headers=bearer(admin))   # no change, not logged
     client.put(url, json={'name': 'Career', 'color': 'green'}, headers=bearer(admin))
-    log = [json.loads(line) for line in app.config['ACTIVITY_LOG_PATH'].read_text().splitlines()]
+    log = activity_log(app)
     assert [e['action'] for e in log] == ['category.create', 'category.recolor', 'category.rename']
     assert log[0]['color'] == 'blue'
     assert log[1]['changes'] == {'color': ['blue', 'red']}

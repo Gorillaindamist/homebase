@@ -1,0 +1,204 @@
+"""Who may call each endpoint, checked for every endpoint at once.
+
+POLICY is written by hand, independently of the code: a new endpoint fails
+test_every_endpoint_has_a_policy until someone decides who may call it.
+Endpoint-specific tests still check that a refused request changed nothing
+(updates, restart, certificates, purge).
+"""
+import re
+
+import pytest
+
+from helpers import admin_session, bearer, key_for
+from push_helpers import browser
+
+PUBLIC = 'public'        # no sign-in needed (writes still need the CSRF token)
+SIGNED_IN = 'signed in'  # any account, by browser or API key
+ADMIN = 'admin'          # an administrator signed in with a password
+BROWSER = 'browser'      # any account signed in with a password; API keys refused
+
+POLICY = {
+    # Pages and files
+    ('GET', '/'): PUBLIC,                          # redirects to /login when signed out
+    ('GET', '/login'): PUBLIC,
+    ('GET', '/manifest.webmanifest'): PUBLIC,
+    ('GET', '/sw.js'): PUBLIC,
+    ('GET', '/homebase-ca.cer'): PUBLIC,           # phones install it before signing in
+    ('GET', '/static/<path:filename>'): PUBLIC,
+    # Signing in
+    ('GET', '/api/auth/csrf'): PUBLIC,
+    ('POST', '/api/auth/login'): PUBLIC,
+    ('POST', '/api/auth/logout'): SIGNED_IN,
+    ('GET', '/api/auth/me'): SIGNED_IN,
+    ('PATCH', '/api/auth/me'): SIGNED_IN,
+    # Cards
+    ('GET', '/api/workflow'): SIGNED_IN,
+    ('GET', '/api/cards'): SIGNED_IN,
+    ('POST', '/api/cards'): SIGNED_IN,
+    ('GET', '/api/cards/<int:card_id>'): SIGNED_IN,
+    ('PUT', '/api/cards/<int:card_id>'): SIGNED_IN,
+    ('PATCH', '/api/cards/<int:card_id>'): SIGNED_IN,
+    ('DELETE', '/api/cards/<int:card_id>'): SIGNED_IN,    # creators; admins any card
+    ('POST', '/api/cards/<int:card_id>/revert'): ADMIN,
+    ('GET', '/api/trash'): ADMIN,
+    ('DELETE', '/api/trash'): ADMIN,
+    ('POST', '/api/trash/<int:card_id>/restore'): ADMIN,
+    ('DELETE', '/api/trash/<int:card_id>'): ADMIN,
+    # Comments, notifications, watchers
+    ('GET', '/api/cards/<int:card_id>/comments'): SIGNED_IN,
+    ('POST', '/api/cards/<int:card_id>/comments'): SIGNED_IN,
+    ('DELETE', '/api/comments/<int:comment_id>'): SIGNED_IN,  # authors; admins any
+    ('GET', '/api/notifications'): SIGNED_IN,
+    ('POST', '/api/notifications/read'): SIGNED_IN,
+    ('GET', '/api/cards/<int:card_id>/watchers'): SIGNED_IN,
+    ('POST', '/api/cards/<int:card_id>/watchers'): SIGNED_IN,
+    ('DELETE', '/api/cards/<int:card_id>/watchers/<int:user_id>'): SIGNED_IN,
+    # Categories and epics
+    ('GET', '/api/categories'): SIGNED_IN,
+    ('POST', '/api/categories'): ADMIN,
+    ('PUT', '/api/categories/<int:category_id>'): ADMIN,
+    ('DELETE', '/api/categories/<int:category_id>'): ADMIN,
+    ('GET', '/api/epics'): SIGNED_IN,
+    ('POST', '/api/epics'): SIGNED_IN,
+    ('GET', '/api/epics/<int:epic_id>'): SIGNED_IN,
+    ('PUT', '/api/epics/<int:epic_id>'): SIGNED_IN,
+    ('DELETE', '/api/epics/<int:epic_id>'): ADMIN,
+    # Archive
+    ('GET', '/api/archive'): SIGNED_IN,
+    ('POST', '/api/cards/<int:card_id>/archive'): SIGNED_IN,
+    ('POST', '/api/archive/<int:card_id>/restore'): SIGNED_IN,
+    ('GET', '/api/archive/epics'): SIGNED_IN,
+    ('POST', '/api/epics/<int:epic_id>/archive'): SIGNED_IN,
+    ('POST', '/api/epics/<int:epic_id>/restore'): SIGNED_IN,
+    ('GET', '/api/archive/purge-preview'): ADMIN,
+    ('POST', '/api/archive/purge'): ADMIN,
+    ('GET', '/api/archive/exports'): ADMIN,
+    ('GET', '/api/archive/exports/<name>'): ADMIN,
+    # Automation
+    ('POST', '/api/automation/report'): SIGNED_IN,
+    ('POST', '/api/automation/cards/<int:card_id>/review'): SIGNED_IN,
+    ('POST', '/api/automation/cards/<int:card_id>/dismiss'): SIGNED_IN,
+    # Reminders and Home
+    ('GET', '/api/reminders'): SIGNED_IN,
+    ('POST', '/api/reminders'): SIGNED_IN,
+    ('PATCH', '/api/reminders/<int:reminder_id>'): SIGNED_IN,
+    ('DELETE', '/api/reminders/<int:reminder_id>'): SIGNED_IN,
+    ('POST', '/api/reminders/<int:reminder_id>/card'): SIGNED_IN,
+    ('GET', '/api/home/activity'): SIGNED_IN,
+    # Accounts and the Activity log
+    ('GET', '/api/users/active'): SIGNED_IN,
+    ('GET', '/api/users'): ADMIN,
+    ('POST', '/api/users'): ADMIN,
+    ('PATCH', '/api/users/<int:user_id>'): ADMIN,
+    ('POST', '/api/users/<int:user_id>/api-key'): ADMIN,
+    ('GET', '/api/activity'): ADMIN,
+    # Server Status
+    ('GET', '/api/status'): ADMIN,
+    ('POST', '/api/status/check-update'): ADMIN,
+    ('GET', '/api/status/update'): ADMIN,
+    ('POST', '/api/status/update'): ADMIN,
+    ('POST', '/api/status/restart'): ADMIN,
+    ('GET', '/api/status/certificate'): ADMIN,
+    ('PUT', '/api/status/certificate'): ADMIN,
+    ('DELETE', '/api/status/certificate'): ADMIN,
+    ('POST', '/api/status/certificate/request'): ADMIN,
+    ('POST', '/api/status/certificate/ca'): ADMIN,
+    ('DELETE', '/api/status/certificate/ca'): ADMIN,
+    # Phone notifications
+    ('GET', '/api/push/config'): BROWSER,
+    ('GET', '/api/push/devices'): BROWSER,
+    ('PATCH', '/api/push/devices/<int:device_id>'): BROWSER,
+    ('DELETE', '/api/push/devices/<int:device_id>'): BROWSER,
+    ('GET', '/api/push/preferences'): BROWSER,
+    ('PUT', '/api/push/preferences'): BROWSER,
+    ('POST', '/api/push/subscribe'): BROWSER,
+    ('POST', '/api/push/test'): BROWSER,
+}
+
+WRITES = ('POST', 'PUT', 'PATCH', 'DELETE')
+
+
+def endpoints(app):
+    """{(method, rule): view function} for everything the app serves."""
+    return {(method, rule.rule): app.view_functions[rule.endpoint]
+            for rule in app.url_map.iter_rules() for method in rule.methods - {'HEAD', 'OPTIONS'}}
+
+
+def url(rule):
+    return re.sub(r'<(?:int:)?\w+>', '1', rule).replace('<path:filename>', 'x')
+
+
+def with_policy(*policies, methods=None):
+    return [(method, rule) for (method, rule), policy in POLICY.items()
+            if policy in policies and (methods is None or method in methods)]
+
+
+def call(client, method, rule, **headers):
+    return client.open(url(rule), method=method, json={}, headers=headers)
+
+
+@pytest.fixture
+def user(app):
+    """A regular account: a browser signed in with its password, and an API key."""
+    response = app.test_client(use_cookies=False).post('/api/users', headers=admin_session(app), json={
+        'username': 'alice', 'password': 'a-secure-password', 'role': 'user'})
+    assert response.status_code == 201, response.json
+    return browser(app, 'alice'), bearer(key_for(app, 'alice'))
+
+
+def test_every_endpoint_has_a_policy(app):
+    served = set(endpoints(app))
+    assert sorted(served - set(POLICY)) == [], 'decide who may call these, and add them to POLICY'
+    assert sorted(set(POLICY) - served) == [], 'these endpoints are gone: remove them from POLICY'
+
+
+def test_the_policy_matches_the_admin_decorator(app):
+    admin_only = {key for key, view in endpoints(app).items() if getattr(view, 'admin_only', False)}
+    assert admin_only == set(with_policy(ADMIN))
+
+
+def test_reads_need_a_sign_in(app):
+    client = app.test_client()
+    wrong = [(m, r, status) for m, r in with_policy(SIGNED_IN, ADMIN, BROWSER, methods=('GET',))
+             if (status := call(client, m, r).status_code) != 401]
+    assert wrong == []
+
+
+def test_public_reads_need_no_sign_in(app):
+    client = app.test_client()
+    assert [(m, r) for m, r in with_policy(PUBLIC, methods=('GET',)) if call(client, m, r).status_code == 401] == []
+
+
+def test_writes_need_the_csrf_token_even_when_signed_in(app, user):
+    """Signed in first, so a missing sign-in can't hide a missing CSRF check."""
+    signed_in, _ = user
+    token = signed_in.environ_base.pop('HTTP_X_CSRF_TOKEN')
+    wrong = []
+    for method, rule in with_policy(PUBLIC, SIGNED_IN, ADMIN, BROWSER, methods=WRITES):
+        for headers in ({}, {'X-CSRF-Token': token[::-1]}):
+            response = call(signed_in, method, rule, **headers)
+            if response.status_code != 403 or response.json['error'] != 'Invalid CSRF token.':
+                wrong.append((method, rule, headers, response.status_code))
+    assert wrong == []
+    assert signed_in.get('/api/auth/me').status_code == 200   # still signed in: nothing above signed out
+
+
+def test_admin_endpoints_refuse_a_regular_users_browser(app, user):
+    signed_in, _ = user
+    wrong = []
+    for method, rule in with_policy(ADMIN):
+        response = call(signed_in, method, rule)
+        if response.status_code != 403 or response.json['error'] != 'Administrator access required.':
+            wrong.append((method, rule, response.status_code))
+    assert wrong == []
+
+
+def test_browser_endpoints_refuse_api_keys(app, user):
+    _, key = user
+    client = app.test_client(use_cookies=False)
+    wrong = []
+    for method, rule in with_policy(BROWSER):
+        response = client.open(url(rule), method=method, json={}, headers=key)
+        if response.status_code != 403 or 'API keys' not in response.json['error']:
+            wrong.append((method, rule, response.status_code))
+    assert wrong == []

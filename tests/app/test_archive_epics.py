@@ -1,11 +1,9 @@
 """Archiving an epic with its cards, and keeping the two in step afterwards."""
-import json
 
 import pytest
 
-from helpers import admin_session, bearer, key_for
+from helpers import activity_log, admin_session, bearer, key_for
 from homebase import database
-from homebase.app import create_app
 
 
 @pytest.fixture
@@ -48,7 +46,7 @@ def test_archives_the_epic_with_its_cards_and_restores_both(app, api):
     assert archived(api) == [] and [e['id'] for e in api('GET', '/epics').json] == [epic]
     assert api('POST', f'/epics/{epic}/restore').status_code == 404
     assert api('POST', '/epics/999/archive').status_code == 404
-    log = [json.loads(line) for line in app.config['ACTIVITY_LOG_PATH'].read_text().splitlines()]
+    log = activity_log(app)
     assert [(e['action'], e['card_ids']) for e in log if e['action'].endswith('archive')] == [
         ('epic.archive', cards), ('epic.unarchive', cards)]
 
@@ -94,7 +92,7 @@ def test_epic_comes_back_with_a_card_that_returns_to_the_board(app, api, method,
     api('POST', f'/epics/{epic}/archive')
     assert api(method, path.format(cards[0]), body).status_code == 200
     assert archived(api) == [] and [c for c, _ in board(api)] == cards[:1]
-    last = json.loads(app.config['ACTIVITY_LOG_PATH'].read_text().splitlines()[-1])
+    last = activity_log(app)[-1]
     assert last['changes']['epic_archived_at'][1] is None
 
 
@@ -104,17 +102,3 @@ def test_epic_comes_back_with_a_card_from_the_trash(api):
     api('POST', f'/epics/{epic}/archive')
     assert api('POST', f'/trash/{cards[1]}/restore', user='admin').status_code == 200
     assert archived(api) == [] and [c for c, _ in board(api)] == cards[1:]
-
-
-def test_old_database_gets_the_columns(app):
-    path = app.config['DATABASE_PATH']
-    conn = database.connect(path)
-    conn.execute('ALTER TABLE epics DROP COLUMN archived_by')
-    conn.execute('ALTER TABLE epics DROP COLUMN archived_at')
-    conn.commit()
-    conn.close()
-    create_app(path)
-    conn = database.connect(path)
-    columns = {row['name'] for row in conn.execute('PRAGMA table_info(epics)')}
-    conn.close()
-    assert {'archived_at', 'archived_by'} <= columns

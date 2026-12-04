@@ -6,9 +6,7 @@ import urllib.error
 import pytest
 
 from helpers import admin_session
-from homebase import config, database
-from homebase.app import create_app
-from homebase.features.api_keys import create_api_key
+from homebase import config
 from homebase.system import status
 
 SHA = 'a' * 40
@@ -22,24 +20,10 @@ def no_network(monkeypatch):
 
 
 @pytest.fixture
-def app(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, 'SECRET_KEY', 'test-secret-' * 5)
-    monkeypatch.setattr(config, 'UPDATE_REPO', 'someone/homebase')
-    app = create_app(tmp_path / 'test.db')
-    app.config['TESTING'] = True
+def app(make_app):
+    app = make_app(UPDATE_REPO='someone/homebase')
     app.config['INSTALLED_COMMIT'] = {'sha': SHA, 'modified': False}
-    result = app.test_cli_runner().invoke(args=['create-admin', 'admin'], input='password-12345\npassword-12345\n')
-    assert result.exit_code == 0, result.output
     return app
-
-
-def key_for(app, username):
-    conn = database.connect(app.config['DATABASE_PATH'])
-    try:
-        user = conn.execute('SELECT id FROM users WHERE username = ?', (username,)).fetchone()
-        return {'Authorization': 'Bearer ' + create_api_key(conn, user['id'], username)[0]}
-    finally:
-        conn.close()
 
 
 def github_says(monkeypatch, answer):
@@ -59,16 +43,6 @@ def http_error(code):
     return urllib.error.HTTPError('https://api.github.com', code, 'x', {}, None)
 
 
-def test_status_is_admin_only(app):
-    client, admin = app.test_client(use_cookies=False), admin_session(app)
-    client.post('/api/users', headers=admin,
-                json={'username': 'worker', 'password': 'a-secure-password', 'role': 'user'})
-    worker = key_for(app, 'worker')
-    assert client.get('/api/status').status_code == 401
-    assert client.get('/api/status', headers=worker).status_code == 403
-    assert client.post('/api/status/check-update', headers=worker).status_code == 403
-
-
 def test_empty_board(app):
     data = app.test_client(use_cookies=False).get('/api/status', headers=admin_session(app)).json
     assert data['cards'] == {'created': 0, 'active': 0, 'by_status': {'todo': 0, 'in_progress': 0, 'done': 0},
@@ -86,7 +60,7 @@ def test_counts_follow_cards_through_archive_trash_and_purge(app):
     for card_id in ids[3:]:
         assert client.delete(f'/api/cards/{card_id}', headers=admin).status_code == 204
     # Purge the newest card: the all-time count must not drop with it.
-    assert client.delete(f'/api/trash/{ids[4]}', headers=admin).status_code in (200, 204)
+    assert client.delete(f'/api/trash/{ids[4]}', headers=admin).status_code == 204
     assert client.get('/api/status', headers=admin).json['cards'] == {
         'created': 5, 'active': 2, 'by_status': {'todo': 1, 'in_progress': 1, 'done': 0},
         'archived': 1, 'trash': 1, 'purged': 1}

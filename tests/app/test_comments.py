@@ -1,9 +1,8 @@
 """Card comments, @mentions, and bell notifications."""
-import json
 
 import pytest
 
-from helpers import admin_session, bearer, key_for
+from helpers import activity_log, add_user, admin_session, bearer
 from homebase import database
 from homebase.features import comments as comment_repo
 
@@ -11,15 +10,9 @@ from homebase.features import comments as comment_repo
 @pytest.fixture
 def people(app):
     """admin plus two regular users, each with an API key and their user id."""
-    client = app.test_client(use_cookies=False)
     admin = admin_session(app)
-    out = {'admin': {'key': admin, 'id': 1}}
-    for name in ('alice', 'bob'):
-        created = client.post('/api/users', headers=bearer(admin),
-                              json={'username': name, 'password': 'a-secure-password', 'role': 'user'})
-        assert created.status_code == 201
-        out[name] = {'key': key_for(app, name), 'id': created.json['id']}
-    return client, out
+    out = {'admin': {'key': admin, 'id': 1}, **{name: add_user(app, admin, name) for name in ('alice', 'bob')}}
+    return app.test_client(use_cookies=False), out
 
 
 def card_by(client, who, **fields):
@@ -176,7 +169,7 @@ def test_comments_are_in_the_activity_log(app, people):
     card = card_by(client, p['admin'], owner=None)
     c = comment(client, p['alice'], card['id'], 'note for @bob').json
     client.delete(f"/api/comments/{c['id']}", headers=bearer(p['alice']['key']))
-    log = [json.loads(l) for l in app.config['ACTIVITY_LOG_PATH'].read_text().splitlines()]
+    log = activity_log(app)
     created = [e for e in log if e['action'] == 'comment.create'][0]
     deleted = [e for e in log if e['action'] == 'comment.delete'][0]
     assert (created['user'], created['mentions']) == ('alice', ['bob'])

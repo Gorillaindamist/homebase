@@ -2,15 +2,9 @@ import sqlite3
 
 import pytest
 
+from helpers import log_in
 from homebase import config, database
 from homebase.app import create_app
-
-
-def login(client, username='admin', password='password-12345'):
-    token = client.get('/api/auth/csrf').json['csrf_token']
-    response = client.post('/api/auth/login', json={'username': username, 'password': password}, headers={'X-CSRF-Token': token})
-    assert response.status_code == 200, response.json
-    return response.json['csrf_token']
 
 
 def write(client, method, url, token, data=None):
@@ -22,7 +16,7 @@ def test_authentication_and_csrf(app):
     assert client.get('/').status_code == 302
     assert client.get('/api/cards').status_code == 401
     assert client.post('/api/auth/login', json={}).status_code == 403
-    token = login(client)
+    token = log_in(client)
     assert client.get('/api/cards').status_code == 200
     assert client.post('/api/cards', json={'title': 'X'}).status_code == 403
     assert write(client, 'POST', '/api/auth/logout', token).status_code == 204
@@ -32,12 +26,12 @@ def test_authentication_and_csrf(app):
 def test_role_permissions_and_creator(app):
     admin = app.test_client()
     user = app.test_client()
-    token = login(admin)
+    token = log_in(admin)
     assert write(admin, 'POST', '/api/users', token, {'username': 'alice', 'password': 'a-secure-password', 'role': 'user'}).status_code == 201
     category = write(admin, 'POST', '/api/categories', token, {'name': 'Work'}).json
     card = write(admin, 'POST', '/api/cards', token, {'title': 'Admin card', 'created_by': 999}).json
     assert card['creator_name'] == 'admin'
-    user_token = login(user, 'alice', 'a-secure-password')
+    user_token = log_in(user, 'alice', 'a-secure-password')
     new_card = write(user, 'POST', '/api/cards', user_token, {'title': 'User card', 'created_by': 1}).json
     assert new_card['creator_name'] == 'alice'
     assert write(user, 'PUT', '/api/cards/' + str(card['id']), user_token, {'title': 'Edited', 'category': 'Work'}).status_code == 200
@@ -59,12 +53,12 @@ def test_role_permissions_and_creator(app):
 def test_last_admin_and_session_revocation(app):
     admin = app.test_client()
     user = app.test_client()
-    token = login(admin)
+    token = log_in(admin)
     me = admin.get('/api/auth/me').json['user']
     assert write(admin, 'PATCH', '/api/users/' + str(me['id']), token, {'active': False}).status_code == 400
     assert write(admin, 'PATCH', '/api/users/' + str(me['id']), token, {'role': 'user'}).status_code == 400
     account = write(admin, 'POST', '/api/users', token, {'username': 'alice', 'password': 'a-secure-password', 'role': 'user'}).json
-    login(user, 'alice', 'a-secure-password')
+    log_in(user, 'alice', 'a-secure-password')
     assert write(admin, 'PATCH', '/api/users/' + str(account['id']), token, {'active': False}).status_code == 200
     assert user.get('/api/cards').status_code == 401
     result = app.test_cli_runner().invoke(args=['create-admin', 'other'], input='password-12345\npassword-12345\n')
@@ -74,16 +68,32 @@ def test_last_admin_and_session_revocation(app):
 def test_password_reset_and_role_change_revoke_sessions(app):
     admin = app.test_client()
     user = app.test_client()
-    token = login(admin)
+    token = log_in(admin)
     account = write(admin, 'POST', '/api/users', token, {'username': 'alice', 'password': 'a-secure-password', 'role': 'user'}).json
-    login(user, 'alice', 'a-secure-password')
+    log_in(user, 'alice', 'a-secure-password')
     assert write(admin, 'PATCH', '/api/users/' + str(account['id']), token, {'password': 'different-password'}).status_code == 200
     assert user.get('/api/cards').status_code == 401
-    login(user, 'alice', 'different-password')
+    log_in(user, 'alice', 'different-password')
     assert write(admin, 'PATCH', '/api/users/' + str(account['id']), token, {'role': 'admin'}).status_code == 200
     assert user.get('/api/users').status_code == 401
-    login(user, 'alice', 'different-password')
+    log_in(user, 'alice', 'different-password')
     assert user.get('/api/users').status_code == 200
+
+
+@pytest.mark.real_password_hashing
+def test_passwords_are_stored_with_scrypt(app):
+    """The other tests hash cheaply (conftest.py); production must not."""
+    admin = app.test_client()
+    token = log_in(admin)
+    assert write(admin, 'POST', '/api/users', token,
+                 {'username': 'alice', 'password': 'a-secure-password', 'role': 'user'}).status_code == 201
+    log_in(app.test_client(), 'alice', 'a-secure-password')
+    conn = database.connect(app.config['DATABASE_PATH'])
+    try:
+        hashes = [row['password_hash'] for row in conn.execute('SELECT password_hash FROM users ORDER BY id')]
+    finally:
+        conn.close()
+    assert len(hashes) == 2 and all(h.startswith('scrypt:') for h in hashes)
 
 
 def test_no_default_secret(tmp_path, monkeypatch):
@@ -95,9 +105,9 @@ def test_no_default_secret(tmp_path, monkeypatch):
 def test_update_me_name_and_email(app):
     admin = app.test_client()
     user = app.test_client()
-    token = login(admin)
+    token = log_in(admin)
     write(admin, 'POST', '/api/users', token, {'username': 'alice', 'password': 'a-secure-password', 'role': 'user'})
-    user_token = login(user, 'alice', 'a-secure-password')
+    user_token = log_in(user, 'alice', 'a-secure-password')
     updated = write(user, 'PATCH', '/api/auth/me', user_token, {'name': 'Alice A.', 'email': 'alice@example.com'}).json
     assert updated['name'] == 'Alice A.' and updated['email'] == 'alice@example.com'
     assert user.get('/api/auth/me').json['user']['email'] == 'alice@example.com'
@@ -108,7 +118,7 @@ def test_update_me_name_and_email(app):
 
 def test_update_me_rejects_invalid_input(app):
     client = app.test_client()
-    token = login(client)
+    token = log_in(client)
     assert write(client, 'PATCH', '/api/auth/me', token, {'email': 'not-an-email'}).status_code == 400
     assert write(client, 'PATCH', '/api/auth/me', token, {}).status_code == 400
     assert write(client, 'PATCH', '/api/auth/me', token, {'name': 'x' * 101}).status_code == 400
@@ -117,7 +127,7 @@ def test_update_me_rejects_invalid_input(app):
 
 def test_create_and_update_user_with_name_email(app):
     client = app.test_client()
-    token = login(client)
+    token = log_in(client)
     created = write(client, 'POST', '/api/users', token,
                     {'username': 'alice', 'password': 'a-secure-password', 'role': 'user',
                      'name': 'Alice', 'email': 'alice@example.com'}).json
@@ -132,9 +142,9 @@ def test_create_and_update_user_with_name_email(app):
 def test_cosmetic_edit_does_not_revoke_sessions(app):
     admin = app.test_client()
     user = app.test_client()
-    token = login(admin)
+    token = log_in(admin)
     account = write(admin, 'POST', '/api/users', token, {'username': 'alice', 'password': 'a-secure-password', 'role': 'user'}).json
-    login(user, 'alice', 'a-secure-password')
+    log_in(user, 'alice', 'a-secure-password')
     assert write(admin, 'PATCH', '/api/users/' + str(account['id']), token, {'name': 'Alice', 'email': 'alice@example.com'}).status_code == 200
     assert user.get('/api/cards').status_code == 200
 
@@ -193,13 +203,13 @@ def test_migration_adds_owner_id(tmp_path):
 def test_card_owner_defaults_to_creator(app):
     admin = app.test_client()
     user = app.test_client()
-    token = login(admin)
+    token = log_in(admin)
     me = admin.get('/api/auth/me').json['user']
     account = write(admin, 'POST', '/api/users', token, {'username': 'alice', 'password': 'a-secure-password', 'role': 'user'}).json
     # Omitting owner defaults to the creating account.
     card = write(admin, 'POST', '/api/cards', token, {'title': 'Admin card'}).json
     assert card['owner_id'] == me['id'] and card['owner_name'] == 'admin'
-    user_token = login(user, 'alice', 'a-secure-password')
+    user_token = log_in(user, 'alice', 'a-secure-password')
     alice_card = write(user, 'POST', '/api/cards', user_token, {'title': 'Alice card'}).json
     assert alice_card['owner_id'] == account['id'] and alice_card['owner_name'] == 'alice'
     # An explicit owner at creation time overrides the default.
@@ -215,7 +225,7 @@ def test_card_owner_defaults_to_creator(app):
 
 def test_card_owner_validation(app):
     client = app.test_client()
-    token = login(client)
+    token = log_in(client)
     card = write(client, 'POST', '/api/cards', token, {'title': 'Card'}).json
     assert write(client, 'PUT', '/api/cards/' + str(card['id']), token, {'owner': 9999}).status_code == 400
     assert write(client, 'PUT', '/api/cards/' + str(card['id']), token, {'owner': 'alice'}).status_code == 400
@@ -226,9 +236,9 @@ def test_card_owner_validation(app):
 def test_users_active_endpoint(app):
     admin = app.test_client()
     user = app.test_client()
-    token = login(admin)
+    token = log_in(admin)
     write(admin, 'POST', '/api/users', token, {'username': 'alice', 'password': 'a-secure-password', 'role': 'user'})
-    user_token = login(user, 'alice', 'a-secure-password')
+    user_token = log_in(user, 'alice', 'a-secure-password')
     # Any signed-in user may list active users (unlike the admin-only /users).
     assert user.get('/api/users').status_code == 403
     rows = user.get('/api/users/active').json

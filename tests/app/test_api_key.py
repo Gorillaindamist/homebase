@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from helpers import admin_session, bearer
+from helpers import admin_session, bearer, key_for
 from homebase import database
 from homebase.features import auth
 from homebase.features.api_keys import create_api_key, revoke_api_key
@@ -85,10 +85,7 @@ def test_non_admin_key_keeps_role_limits(app):
     account = client.post('/api/users', json={'username': 'alice', 'password': 'a-secure-password', 'role': 'user'}, headers=admin)
     assert account.status_code == 201, account.json
 
-    conn = database.connect(app.config['DATABASE_PATH'])
-    user = conn.execute('SELECT * FROM users WHERE username = ?', ('alice',)).fetchone()
-    token, _ = create_api_key(conn, user['id'], 'alice-key')
-    conn.close()
+    token = key_for(app, 'alice', 'alice-key')
 
     card = client.post('/api/cards', json={'title': 'Admin card'}, headers=admin)
     assert card.status_code == 201

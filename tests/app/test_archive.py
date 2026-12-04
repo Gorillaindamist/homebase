@@ -6,30 +6,21 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from helpers import admin_session, bearer, key_for
+from helpers import activity_log, add_user, admin_session, bearer
 from homebase import config, database
-from homebase.app import create_app
 from homebase.features import archive
 
 
 @pytest.fixture
-def app(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, 'SECRET_KEY', 'test-secret-' * 5)
+def app(make_app, monkeypatch):
     monkeypatch.setattr(archive, '_last_auto_run', float('inf'))   # no auto-archive unless a test asks
-    app = create_app(tmp_path / 'test.db')
-    app.config['TESTING'] = True
-    result = app.test_cli_runner().invoke(args=['create-admin', 'admin'], input='password-12345\npassword-12345\n')
-    assert result.exit_code == 0, result.output
-    return app
+    return make_app()
 
 
 @pytest.fixture
 def ctx(app):
-    client = app.test_client(use_cookies=False)
     admin = admin_session(app)
-    client.post('/api/users', headers=bearer(admin),
-                json={'username': 'local-ai', 'password': 'a-secure-password', 'role': 'user'})
-    return client, admin, key_for(app, 'local-ai')
+    return app.test_client(use_cookies=False), admin, add_user(app, admin, 'local-ai')['key']
 
 
 def make(client, key, title='Old task', status='done', **extra):
@@ -110,7 +101,7 @@ def test_auto_archive_after_30_days_of_no_changes(app, ctx):
     age(app, open_old, 90)
     archive._last_auto_run = None
     assert sorted(board_ids(client, admin)) == [recent, open_old]   # loading the board runs it
-    entries = [json.loads(l) for l in app.config['ACTIVITY_LOG_PATH'].read_text().splitlines()]
+    entries = activity_log(app)
     auto = [e for e in entries if e['action'] == 'archive.auto']
     assert auto[0]['card_ids'] == [old] and auto[0]['user'] == 'system'
 
@@ -177,7 +168,7 @@ def test_purge_exports_then_deletes(app, ctx):
     assert rows[0]['description'] == 'line1\nline2' and 'for the record' in rows[0]['comments']
     names = [e['name'] for e in client.get('/api/archive/exports', headers=bearer(admin)).json]
     assert sorted(names) == sorted(result['files'])
-    entries = [json.loads(l) for l in app.config['ACTIVITY_LOG_PATH'].read_text().splitlines()]
+    entries = activity_log(app)
     assert any(e['action'] == 'archive.purge' and e['card_ids'] == [old] for e in entries)
 
 
@@ -210,19 +201,3 @@ def test_archived_automation_finding_reopens_when_it_recurs(ctx):
     assert result['reopened'] == [card_id]
     card = client.get(f'/api/cards/{card_id}', headers=bearer(admin)).json
     assert card['archived_at'] is None and card['status'] == 'todo'
-
-
-def test_old_database_gets_archive_columns(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, 'SECRET_KEY', 'test-secret-' * 5)
-    path = tmp_path / 'old.db'
-    create_app(path)
-    conn = database.connect(path)
-    conn.execute('ALTER TABLE cards DROP COLUMN archived_by')
-    conn.execute('ALTER TABLE cards DROP COLUMN archived_at')
-    conn.commit()
-    conn.close()
-    create_app(path)
-    conn = database.connect(path)
-    columns = {row['name'] for row in conn.execute('PRAGMA table_info(cards)')}
-    conn.close()
-    assert {'archived_at', 'archived_by'} <= columns

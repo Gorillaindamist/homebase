@@ -1,6 +1,7 @@
 """Phone notifications: the API, devices, sign-out and accounts, the Home Screen app files."""
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -107,11 +108,6 @@ def test_api_keys_are_refused(app, people):
     assert client.post('/api/push/test', headers=headers).status_code == 403
 
 
-def test_signed_out_is_401(app, push_on):
-    client = app.test_client()
-    assert client.get('/api/push/devices').status_code == 401
-
-
 # ------------------------------------------------------------------ devices
 
 def test_subscribe_list_rename_hide_delete(app, people, conn):
@@ -159,17 +155,6 @@ def test_others_devices_look_like_they_dont_exist(app, people):
     assert bob.delete(f"/api/push/devices/{device['id']}").status_code == 404
     assert bob.post('/api/push/test').status_code == 409   # bob has no device in his session
     assert alice.get('/api/push/devices').json['devices'][0]['label'] == 'Device'
-
-
-def test_writes_need_the_csrf_token(app, people):
-    alice = people['alice']
-    device = subscribe(alice, Phone('alice')).json
-    alice.environ_base.pop('HTTP_X_CSRF_TOKEN')
-    assert subscribe(alice, Phone('other')).status_code == 403
-    assert alice.patch(f"/api/push/devices/{device['id']}", json={'label': 'x'}).status_code == 403
-    assert alice.delete(f"/api/push/devices/{device['id']}").status_code == 403
-    assert alice.post('/api/push/test').status_code == 403
-    assert len(alice.get('/api/push/devices').json['devices']) == 1
 
 
 def test_device_changes_are_rate_limited(app, people):
@@ -264,14 +249,18 @@ def test_another_account_on_the_same_browser_takes_the_device(app, people, push_
     assert alice.get('/api/push/devices').json['devices'] == []
 
 
-@pytest.mark.parametrize('change', [{'active': False}, {'password': 'another-password-1'}, {'role': 'admin'}])
-def test_deactivation_and_password_reset_remove_all_their_devices(app, people, conn, change):
-    subscribe(browser(app, 'alice'), Phone('one'))
-    subscribe(browser(app, 'alice'), Phone('two'))
+@pytest.mark.parametrize('change, why', [({'active': False}, 'account deactivated'),
+                                         ({'password': 'another-password-1'}, 'password changed'),
+                                         ({'role': 'admin'}, 'role changed')])
+def test_deactivation_and_password_or_role_changes_remove_all_their_devices(app, people, conn, change, why):
+    subscribe(browser(app, 'alice'), Phone('one'), label='iPhone')
+    subscribe(browser(app, 'alice'), Phone('two'), label='iPad')
     bobs = subscribe(people['bob'], Phone('bob')).json
     response = people['admin'].patch(f"/api/users/{people['ids']['alice']}", json=change)
     assert response.status_code == 200, response.json
     assert [row['id'] for row in device_rows(conn)] == [bobs['id']]
+    removed = [(e['name'], e['user']) for e in device_log(app) if e['action'] == 'push.device_remove']
+    assert removed == [(f'iPhone of alice ({why})', 'admin'), (f'iPad of alice ({why})', 'admin')]
 
 
 def test_renaming_someone_keeps_their_devices(app, people, conn):
@@ -328,16 +317,6 @@ def test_turning_off_here_and_moving_to_another_account_are_logged(app, people):
     ]
 
 
-@pytest.mark.parametrize('change, why', [({'active': False}, 'account deactivated'),
-                                         ({'password': 'another-password-1'}, 'password changed'),
-                                         ({'role': 'admin'}, 'role changed')])
-def test_account_changes_are_logged(app, people, change, why):
-    subscribe(people['alice'], Phone('one'), label='iPhone')
-    people['admin'].patch(f"/api/users/{people['ids']['alice']}", json=change)
-    last = device_log(app)[-1]
-    assert (last['action'], last['name'], last['user']) == ('push.device_remove', f'iPhone of alice ({why})', 'admin')
-
-
 def test_a_subscription_the_push_service_dropped_is_logged_by_the_worker(app, people, push_on, conn):
     phone = Phone('alice')
     subscribe(people['alice'], phone, label='iPhone')
@@ -351,6 +330,5 @@ def test_a_subscription_the_push_service_dropped_is_logged_by_the_worker(app, pe
 
 
 def test_the_activity_screen_has_labels_for_them():
-    with open('homebase/static/js/dialogs/activity.js', encoding='utf-8') as handle:
-        source = handle.read()
+    source = (Path(__file__).resolve().parents[2] / 'homebase/static/js/dialogs/activity.js').read_text()
     assert "'push.device_add'" in source and "'push.device_remove'" in source

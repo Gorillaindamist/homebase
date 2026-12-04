@@ -15,7 +15,7 @@ from homebase import config, database
 from homebase.app import create_app
 from homebase.features import push, push_endpoints, push_keys
 from homebase.features import reminders as reminder_repo
-from homebase.system import scheduler, serve
+from homebase.system import scheduler
 from push_helpers import (Phone, ago, browser, card_for, conn, people, push_on, tick)  # noqa: F401 (fixtures)
 
 R = push_endpoints.SendResult
@@ -287,12 +287,6 @@ def test_create_app_never_starts_the_worker(app):
     assert scheduler._started is None
 
 
-def test_gunicorn_starts_it_in_each_worker_after_the_fork(monkeypatch):
-    monkeypatch.setattr(config, 'HTTPS', False)
-    command = serve.gunicorn_command()
-    assert command[-1] == 'app:create_app(scheduler=True)' and '--preload' not in command
-
-
 def test_it_can_be_turned_off(tmp_path, monkeypatch):
     monkeypatch.setattr(config, 'SECRET_KEY', 'test-secret-' * 5)
     monkeypatch.setattr(config, 'SCHEDULER', False)
@@ -463,16 +457,6 @@ def test_bad_preferences_are_refused(app, people, body):
     assert people['alice'].put('/api/push/preferences', json=body).status_code == 400
 
 
-def test_preferences_need_a_browser_session_and_csrf(app, people):
-    from helpers import key_for
-    client = app.test_client(use_cookies=False)
-    headers = {'Authorization': f"Bearer {key_for(app, 'alice')}"}
-    assert client.get('/api/push/preferences', headers=headers).status_code == 403
-    alice = people['alice']
-    alice.environ_base.pop('HTTP_X_CSRF_TOKEN')
-    assert alice.put('/api/push/preferences', json={'mention': False}).status_code == 403
-
-
 def test_turned_off_kinds_stay_in_the_bell_but_not_on_the_phone(app, people, push_on, conn):
     alice, bob = people['alice'], people['bob']
     phone = Phone('alice')
@@ -505,7 +489,7 @@ def test_watched_cards_comments_on_changes_off(app, people, push_on, conn):
     phone = Phone('alice')
     subscribe(alice, phone)
     card = card_for(bob, title='Paint the shed')                         # bob owns it
-    assert alice.post(f"/api/cards/{card['id']}/watchers").status_code in (200, 201)
+    assert alice.post(f"/api/cards/{card['id']}/watchers").status_code == 201
     people['admin'].patch(f"/api/cards/{card['id']}", json={'status': 'in_progress', 'position': 0})
     comment(people, card, 'Bought the paint', who='admin')
     tick(conn, app)

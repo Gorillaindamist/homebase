@@ -2,24 +2,9 @@
 import json
 import multiprocessing
 
-from helpers import admin_session, bearer, key_for
+from helpers import activity_log, add_user, admin_session, bearer
 from homebase import config
 from homebase.features import activity
-
-
-def make_ai(app, admin_token, username):
-    response = app.test_client(use_cookies=False).post(
-        '/api/users', headers=bearer(admin_token),
-        json={'username': username, 'password': 'a-secure-password', 'role': 'user'})
-    assert response.status_code == 201, response.json
-    return key_for(app, username, username)
-
-
-def entries(app):
-    path = app.config['ACTIVITY_LOG_PATH']
-    if not path.exists():
-        return []
-    return [json.loads(line) for line in path.read_text().splitlines()]
 
 
 def test_log_lives_next_to_database(app):
@@ -29,8 +14,8 @@ def test_log_lives_next_to_database(app):
 def test_card_changes_are_attributed_to_each_ai(app):
     client = app.test_client(use_cookies=False)
     admin = admin_session(app)
-    claude = make_ai(app, admin, 'claude')
-    local_ai = make_ai(app, admin, 'local-ai')
+    claude = add_user(app, admin, 'claude')['key']
+    local_ai = add_user(app, admin, 'local-ai')['key']
 
     card = client.post('/api/cards', json={'title': 'Write report', 'priority': 'low'},
                        headers=bearer(claude)).json
@@ -43,7 +28,7 @@ def test_card_changes_are_attributed_to_each_ai(app):
                       headers=bearer(claude)).status_code == 200
     assert client.delete(f"/api/cards/{card['id']}", headers=bearer(admin)).status_code == 204
 
-    log = [e for e in entries(app) if e['action'].startswith('card.')]
+    log = [e for e in activity_log(app) if e['action'].startswith('card.')]
     assert [(e['action'], e['user'], e['via']) for e in log] == [
         ('card.create', 'claude', 'api-key:claude'),
         ('card.update', 'local-ai', 'api-key:local-ai'),
@@ -59,25 +44,13 @@ def test_card_changes_are_attributed_to_each_ai(app):
     assert log[3]['card']['description'] == 'Q3'
 
 
-def test_browser_session_is_logged_as_browser(app):
-    client = app.test_client()
-    token = client.get('/api/auth/csrf').json['csrf_token']
-    login = client.post('/api/auth/login', json={'username': 'admin', 'password': 'password-12345'},
-                        headers={'X-CSRF-Token': token})
-    assert login.status_code == 200
-    token = login.json['csrf_token']
-    assert client.post('/api/cards', json={'title': 'By hand'},
-                       headers={'X-CSRF-Token': token}).status_code == 201
-    assert [(e['user'], e['via']) for e in entries(app)] == [('admin', 'browser')]
-
-
 def test_category_changes_are_logged(app):
     client = app.test_client(use_cookies=False)
     admin = admin_session(app)
     created = client.post('/api/categories', json={'name': 'Work'}, headers=bearer(admin)).json
     client.put(f"/api/categories/{created['id']}", json={'name': 'Office'}, headers=bearer(admin))
     client.delete(f"/api/categories/{created['id']}", headers=bearer(admin))
-    log = entries(app)
+    log = activity_log(app)
     assert [e['action'] for e in log] == ['category.create', 'category.rename', 'category.delete']
     assert log[1]['changes'] == {'name': ['Work', 'Office']}
     assert log[2]['name'] == 'Office'
@@ -95,7 +68,7 @@ def test_account_changes_are_logged_without_passwords(app):
     client.patch(url, headers=admin, json={'active': False})
     assert client.patch('/api/auth/me', headers=admin, json={'name': 'Ann'}).status_code == 200
 
-    log = entries(app)
+    log = activity_log(app)
     assert [(e['action'], e['user'], e['target_user']) for e in log] == [
         ('user.create', 'admin', 'bob'), ('user.update', 'admin', 'bob'),
         ('user.update', 'admin', 'bob'), ('user.update', 'admin', 'admin')]
@@ -110,13 +83,13 @@ def test_account_changes_are_logged_without_passwords(app):
 def test_failed_requests_and_reads_are_not_logged(app):
     client = app.test_client(use_cookies=False)
     admin = admin_session(app)
-    claude = make_ai(app, admin, 'claude')
-    before = entries(app)
+    claude = add_user(app, admin, 'claude')['key']
+    before = activity_log(app)
     client.get('/api/cards', headers=bearer(claude))
     client.post('/api/cards', json={'title': ''}, headers=bearer(claude))        # 400
     client.put('/api/cards/999', json={'title': 'x'}, headers=bearer(claude))    # 404
     client.delete('/api/cards/1', headers=bearer(claude))                        # 403
-    assert entries(app) == before
+    assert activity_log(app) == before
 
 
 def test_log_write_failure_does_not_fail_the_request(app, tmp_path):
@@ -186,7 +159,7 @@ def test_concurrent_processes_do_not_corrupt_or_exceed_cap(tmp_path):
 def test_activity_endpoint_is_admin_only_and_newest_first(app):
     client = app.test_client(use_cookies=False)
     admin = admin_session(app)
-    claude = make_ai(app, admin, 'claude')
+    claude = add_user(app, admin, 'claude')['key']
     for title in ('first', 'second', 'third'):
         client.post('/api/cards', json={'title': title}, headers=bearer(claude))
     assert client.get('/api/activity', headers=bearer(claude)).status_code == 403

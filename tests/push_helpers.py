@@ -10,11 +10,11 @@ import pytest
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 
+from helpers import PASSWORD, activity_log, sign_in
 from homebase import config, database
 from homebase.features import push, push_endpoints
 
 CONTACT = 'mailto:admin@homebase-tests.org'
-PASSWORD = 'a-secure-password'
 
 
 def b64(raw: bytes) -> str:
@@ -57,15 +57,7 @@ class FakePushService:
         return [phone.read(body) for endpoint, body, _ in self.sent if endpoint == phone.endpoint]
 
 
-def browser(app, username, password=PASSWORD):
-    """A test client signed in with a password, cookies kept, CSRF header on every request."""
-    client = app.test_client()
-    token = client.get('/api/auth/csrf').json['csrf_token']
-    login = client.post('/api/auth/login', json={'username': username, 'password': password},
-                        headers={'X-CSRF-Token': token})
-    assert login.status_code == 200, login.json
-    client.environ_base['HTTP_X_CSRF_TOKEN'] = login.json['csrf_token']
-    return client
+browser = sign_in   # the name these tests have always used
 
 
 def ago(**delta) -> str:
@@ -84,7 +76,7 @@ def push_on(monkeypatch):
 @pytest.fixture
 def people(app, push_on):
     """Browsers for admin, alice and bob, and their user ids."""
-    admin = browser(app, 'admin', 'password-12345')
+    admin = browser(app, 'admin')
     ids = {'admin': 1}
     for name in ('alice', 'bob'):
         created = admin.post('/api/users', json={'username': name, 'password': PASSWORD, 'role': 'user'})
@@ -110,12 +102,7 @@ def tick(conn, app):
 
 def device_log(app):
     """The Activity log's phone notification lines, oldest first."""
-    path = app.config['ACTIVITY_LOG_PATH']
-    if not os.path.exists(path):
-        return []
-    with open(path, encoding='utf-8') as handle:
-        entries = [json.loads(line) for line in handle if line.strip()]
-    return [e for e in entries if e['action'].startswith('push.')]
+    return activity_log(app, 'push.')
 
 
 def card_for(client, **fields):

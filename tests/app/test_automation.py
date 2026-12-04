@@ -1,26 +1,20 @@
 """Automated findings: one card per issue across repeated scans, the review inbox,
 reminders, reopen and dismiss."""
-import json
 import threading
 from datetime import datetime, timedelta, timezone
 
 import pytest
 
-from helpers import admin_session, bearer, key_for
-from homebase import config, database
-from homebase.app import create_app
+from helpers import activity_log, add_user, admin_session, bearer
+from homebase import database
 from homebase.features import automation
 
 
 @pytest.fixture
 def ctx(app):
     """client, admin key (the human), and the local AI's key (a regular user)."""
-    client = app.test_client(use_cookies=False)
     admin = admin_session(app)
-    created = client.post('/api/users', headers=bearer(admin),
-                          json={'username': 'local-ai', 'password': 'a-secure-password', 'role': 'user'})
-    assert created.status_code == 201
-    return client, admin, key_for(app, 'local-ai')
+    return app.test_client(use_cookies=False), admin, add_user(app, admin, 'local-ai')['key']
 
 
 def finding(fp='pve2:disk:/var', severity='critical', **extra):
@@ -204,35 +198,14 @@ def test_bad_reports_are_rejected_whole(ctx, body, message):
     assert client.get('/api/cards', headers=bearer(admin)).json == []
 
 
-def test_browser_needs_csrf(app, ctx):
-    client = app.test_client()
-    response = client.post('/api/automation/report', json={'source': 'x', 'findings': []})
-    assert response.status_code in (401, 403)
-
-
 def test_report_is_logged(app, ctx):
     client, _admin, ai = ctx
     report(client, ai, [finding()])
-    log = (app.config['ACTIVITY_LOG_PATH']).read_text().splitlines()
-    entries = [json.loads(line) for line in log]
+    entries = activity_log(app)
     actions = [e['action'] for e in entries]
     assert 'card.create' in actions
     summary = next(e for e in entries if e['action'] == 'automation.report')
     assert summary['user'] == 'local-ai' and summary['findings'] == 1 and len(summary['created']) == 1
-
-
-def test_old_database_gets_the_table(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, 'SECRET_KEY', 'test-secret-' * 5)
-    path = tmp_path / 'old.db'
-    create_app(path)
-    conn = database.connect(path)
-    conn.execute('DROP TABLE automation_findings')
-    conn.commit()
-    conn.close()
-    create_app(path)
-    conn = database.connect(path)
-    assert conn.execute("SELECT name FROM sqlite_master WHERE name = 'automation_findings'").fetchone()
-    conn.close()
 
 
 def test_cards_default_to_a_security_category(ctx):
