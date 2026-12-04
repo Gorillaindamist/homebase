@@ -142,7 +142,9 @@ needs to reach the internet. Nothing has to reach the server from outside.
    - **A CA you already run**: sign Homebase's request from **Server Status → Use
      your own certificate**, install it, and restart. Then install that CA on the
      iPhone as above. Limit it to Homebase's addresses with name constraints, so
-     it can't vouch for other sites.
+     it can't vouch for other sites. Constrain host names *and* IP addresses: a
+     constraint only limits its own kind, so a CA limited to IP addresses can
+     still vouch for any host name.
 2. **Set a contact address** in `.env` and run `docker compose up -d`:
    ```bash
    PUSH_CONTACT=mailto:you@your-domain.org
