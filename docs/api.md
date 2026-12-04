@@ -455,6 +455,11 @@ README).
 
 ## Errors
 
+Browsers send `X-Homebase-Version`, the version their page was loaded with;
+after an update, a change sent from an older page gets `409` with
+`"reload": true` and is not saved. API keys don't send it and are never
+affected.
+
 All errors are JSON with the message under `error`:
 
 ```

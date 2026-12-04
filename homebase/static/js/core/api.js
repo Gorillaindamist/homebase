@@ -1,9 +1,82 @@
 /* API client: thin fetch wrappers around the /api endpoints. */
 window.Homebase = window.Homebase || {};
 
+/* Reloading after an update (see system/version.py). A Home Screen app keeps
+   running the code it loaded, so every answer from the server says which
+   version it runs, and a page that sees a newer one reloads: right away if
+   nothing is being typed, otherwise after a banner and once the dialog is
+   closed. The server refuses changes from an old page (409), so nothing is
+   saved by the wrong version in between. */
+Homebase.version = (function () {
+  const HEADER = 'X-Homebase-Version';
+  const meta = document.querySelector('meta[name="homebase-version"]');
+  const loaded = meta ? meta.content : '';
+  let stale = false;
+  let timer = null;
+
+  function busy() {
+    const open = ['modal-root', 'confirm-root'].some(function (id) {
+      const root = document.getElementById(id);
+      return root && root.children.length > 0;
+    });
+    const field = document.activeElement;
+    const typing = field && (field.tagName === 'TEXTAREA' || (field.tagName === 'INPUT'
+      && !/^(checkbox|radio|button|submit)$/.test(field.type))) && field.value;
+    return open || !!typing;
+  }
+
+  function banner() {
+    if (document.getElementById('update-banner')) return;
+    const bar = document.createElement('div');
+    bar.id = 'update-banner';
+    bar.className = 'update-banner';
+    bar.setAttribute('role', 'alert');
+    const text = document.createElement('span');
+    text.textContent = 'Homebase was updated. Finish or copy what you’re typing, then reload.';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'btn btn-small btn-primary';
+    button.textContent = 'Reload';
+    button.addEventListener('click', function () { location.reload(); });
+    bar.append(text, button);
+    document.body.appendChild(bar);
+  }
+
+  function reloadWhenIdle() {
+    // Never twice for the same version: if a reload didn't bring it, ask instead.
+    let tried = '';
+    try { tried = sessionStorage.getItem('homebase.reloaded-from') || ''; } catch (_e) { /* private mode */ }
+    if (tried === loaded) { banner(); return; }
+    if (document.visibilityState === 'visible' && !busy()) {
+      try { sessionStorage.setItem('homebase.reloaded-from', loaded); } catch (_e) { /* private mode */ }
+      location.reload();
+      return;
+    }
+    banner();
+    if (!timer) timer = setInterval(reloadWhenIdle, 2000);
+  }
+
+  /* Called with each answer's version. */
+  function notice(served) {
+    if (stale || !loaded || !served || served === loaded) return;
+    stale = true;
+    reloadWhenIdle();
+  }
+
+  /* Coming back to the app (iOS resumes the old page): ask the server once. */
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState !== 'visible' || !loaded) return;
+    fetch('/manifest.webmanifest', { method: 'HEAD', cache: 'no-store' })
+      .then(function (response) { notice(response.headers.get(HEADER)); }, function () {});
+  });
+
+  return { header: HEADER, loaded: loaded, notice: notice, isStale: function () { return stale; } };
+})();
+
 Homebase.api = (function () {
   async function request(method, path, body) {
     const options = { method: method, headers: {} };
+    if (Homebase.version.loaded) options.headers[Homebase.version.header] = Homebase.version.loaded;
     if (method !== 'GET') options.headers['X-CSRF-Token'] = Homebase.csrfToken || '';
     if (body !== undefined) {
       options.headers['Content-Type'] = 'application/json';
@@ -11,6 +84,7 @@ Homebase.api = (function () {
     }
 
     const response = await fetch(path, options);
+    Homebase.version.notice(response.headers.get(Homebase.version.header));
 
     if (response.status === 204) {
       return null;

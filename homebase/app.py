@@ -29,7 +29,7 @@ from homebase.routes.reminders import bp as reminders_bp
 from homebase.routes.status import bp as status_bp
 from homebase.routes.users import bp as users_bp
 from homebase.routes.watchers import bp as watchers_bp
-from homebase.system import certificates, status
+from homebase.system import certificates, status, version
 from homebase.system import scheduler as background
 
 
@@ -82,6 +82,8 @@ def create_app(database_path: Path | None = None, scheduler: bool = False) -> Fl
 
     # Read once at startup: the code that is running, not what's on disk later.
     app.config["INSTALLED_COMMIT"] = status.installed_commit(config.BASE_DIR)
+    # What open pages compare with, to reload after an update (see version.py).
+    app.config["BUILD_ID"] = version.build_id(Path(__file__).parent, app.config["INSTALLED_COMMIT"])
     app.config["HTTPS_CERTIFICATE"] = certificates.active(config.HTTPS_DIR) if config.HTTPS else None
 
     _configure_logging(config.DEBUG)
@@ -91,6 +93,19 @@ def create_app(database_path: Path | None = None, scheduler: bool = False) -> Fl
     def open_connection():
         g.conn = database.connect(db_path)
         auth.load_user_and_authorize()
+
+    @app.before_request
+    def refuse_changes_from_an_old_page():
+        """A page loaded before an update may not change anything until it reloads.
+
+        Only pages send the header; API keys and scripts don't, so they're never
+        affected. Signing in and out is exempt, so an old sign-in page still works.
+        """
+        sent = request.headers.get(version.HEADER)
+        if (sent and sent != app.config["BUILD_ID"] and request.method not in ("GET", "HEAD", "OPTIONS")
+                and request.path.startswith("/api/") and not request.path.startswith("/api/auth/")):
+            return jsonify(error="Homebase was just updated. Reload the page to continue "
+                                 "(copy anything you typed first).", reload=True), 409
 
     @app.teardown_appcontext
     def close_connection(_exc=None):
@@ -153,6 +168,7 @@ def create_app(database_path: Path | None = None, scheduler: bool = False) -> Fl
             response.headers['Cache-Control'] = 'no-cache'   # always checked for a new version
         else:
             response.headers['Cache-Control'] = 'no-store'
+        response.headers[version.HEADER] = app.config["BUILD_ID"]
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['X-Frame-Options'] = 'DENY'
         return response
