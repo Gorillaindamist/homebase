@@ -96,6 +96,7 @@ def test_own_key_must_match_and_have_no_password(tmp_path):
 def test_off_by_default(monkeypatch):
     monkeypatch.setattr(config, 'HTTPS', False)
     monkeypatch.setattr(certificates, 'prepare', lambda *_: pytest.fail('made a certificate'))
+    # No --preload: each worker imports the app after the fork, so each starts its own scheduler.
     assert serve.gunicorn_command() == [
         'gunicorn', '--workers', '2', '--bind', '0.0.0.0:8080', 'app:create_app(scheduler=True)']
 

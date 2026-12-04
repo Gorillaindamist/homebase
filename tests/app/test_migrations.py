@@ -15,9 +15,13 @@ from homebase.app import create_app
 NEWER_COLUMNS = {
     'cards': {'archived_at', 'archived_by', 'epic_id'},
     'users': {'name', 'email'},
-    'notifications': {'epic_id'},
+    'notifications': {'epic_id', 'reminder_id'},
     'categories': {'color'},
+    'epics': {'archived_at', 'archived_by'},
+    'reminders': {'card_id', 'repeat', 'repeat_from'},
 }
+# Tables made by the schema script, which runs before the migration.
+NEWER_TABLES = {'automation_findings'}
 
 
 def columns(path, table):
@@ -32,12 +36,23 @@ def build_old_database(path):
     database.initialize(path)
     conn = sqlite3.connect(path)
     conn.execute('DROP INDEX idx_cards_epic')
+    conn.execute('DROP INDEX idx_reminders_card')
+    for table in NEWER_TABLES:
+        conn.execute(f'DROP TABLE {table}')
     for table, names in NEWER_COLUMNS.items():
         for name in names:
             conn.execute(f'ALTER TABLE {table} DROP COLUMN {name}')
     conn.execute("INSERT INTO cards (title, status, created_at, updated_at) VALUES ('Old card', 'todo', 'now', 'now')")
     conn.commit()
     conn.close()
+
+
+def tables(path):
+    conn = sqlite3.connect(path)
+    try:
+        return {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    finally:
+        conn.close()
 
 
 def start_worker(path, barrier, results):
@@ -67,6 +82,7 @@ def test_workers_starting_together_migrate_an_old_database_once(tmp_path):
         assert outcomes == ['ok', 'ok']
         for table, names in NEWER_COLUMNS.items():
             assert names <= columns(path, table)
+        assert NEWER_TABLES <= tables(path)
         conn = sqlite3.connect(path)
         assert conn.execute('SELECT title FROM cards').fetchall() == [('Old card',)]
         conn.close()
@@ -91,6 +107,7 @@ def test_interrupted_migration_leaves_no_partial_columns(tmp_path, monkeypatch):
     database.initialize(path)
     for table, names in NEWER_COLUMNS.items():
         assert names <= columns(path, table)
+    assert NEWER_TABLES <= tables(path)
 
 
 @pytest.mark.parametrize('missing', ['deleted_by', 'archived_by'])

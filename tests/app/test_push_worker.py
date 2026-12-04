@@ -15,7 +15,7 @@ from homebase import config, database
 from homebase.app import create_app
 from homebase.features import push, push_endpoints, push_keys
 from homebase.features import reminders as reminder_repo
-from homebase.system import scheduler, serve
+from homebase.system import scheduler
 from push_helpers import (Phone, ago, browser, card_for, conn, people, push_on, tick)  # noqa: F401 (fixtures)
 
 R = push_endpoints.SendResult
@@ -285,12 +285,6 @@ def test_a_tick_makes_due_reminders_and_sends_them_once(app, people, push_on, mo
 def test_create_app_never_starts_the_worker(app):
     assert not any(t.name == 'homebase-scheduler' for t in threading.enumerate())
     assert scheduler._started is None
-
-
-def test_gunicorn_starts_it_in_each_worker_after_the_fork(monkeypatch):
-    monkeypatch.setattr(config, 'HTTPS', False)
-    command = serve.gunicorn_command()
-    assert command[-1] == 'app:create_app(scheduler=True)' and '--preload' not in command
 
 
 def test_it_can_be_turned_off(tmp_path, monkeypatch):

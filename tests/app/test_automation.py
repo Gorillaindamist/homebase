@@ -6,8 +6,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from helpers import activity_log, add_user, admin_session, bearer
-from homebase import config, database
-from homebase.app import create_app
+from homebase import database
 from homebase.features import automation
 
 
@@ -207,20 +206,6 @@ def test_report_is_logged(app, ctx):
     assert 'card.create' in actions
     summary = next(e for e in entries if e['action'] == 'automation.report')
     assert summary['user'] == 'local-ai' and summary['findings'] == 1 and len(summary['created']) == 1
-
-
-def test_old_database_gets_the_table(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, 'SECRET_KEY', 'test-secret-' * 5)
-    path = tmp_path / 'old.db'
-    create_app(path)
-    conn = database.connect(path)
-    conn.execute('DROP TABLE automation_findings')
-    conn.commit()
-    conn.close()
-    create_app(path)
-    conn = database.connect(path)
-    assert conn.execute("SELECT name FROM sqlite_master WHERE name = 'automation_findings'").fetchone()
-    conn.close()
 
 
 def test_cards_default_to_a_security_category(ctx):

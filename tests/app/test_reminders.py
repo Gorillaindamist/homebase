@@ -255,23 +255,3 @@ def test_turn_a_reminder_into_a_card(app, people):
     repeating = add(client, p['alice'], title='Pay water bill', repeat='monthly').json
     after = client.post(f"/api/reminders/{repeating['id']}/card", headers=alice).json['reminder']
     assert after['done_at'] is None and after['remind_on'] == '2027-01-04'
-
-
-def test_old_reminders_table_gets_the_new_columns(app):
-    from homebase import database
-    from homebase.app import create_app
-    path = app.config['DATABASE_PATH']
-    conn = database.connect(path)
-    conn.execute('DROP INDEX idx_reminders_card')
-    for column in ('card_id', 'repeat_from', 'repeat'):
-        conn.execute(f'ALTER TABLE reminders DROP COLUMN {column}')
-    conn.execute('ALTER TABLE notifications DROP COLUMN reminder_id')
-    conn.commit()
-    conn.close()
-    create_app(path)
-    conn = database.connect(path)
-    reminder_columns = {row['name'] for row in conn.execute('PRAGMA table_info(reminders)')}
-    notification_columns = {row['name'] for row in conn.execute('PRAGMA table_info(notifications)')}
-    conn.close()
-    assert {'repeat', 'repeat_from', 'card_id'} <= reminder_columns
-    assert 'reminder_id' in notification_columns

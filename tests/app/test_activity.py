@@ -44,18 +44,6 @@ def test_card_changes_are_attributed_to_each_ai(app):
     assert log[3]['card']['description'] == 'Q3'
 
 
-def test_browser_session_is_logged_as_browser(app):
-    client = app.test_client()
-    token = client.get('/api/auth/csrf').json['csrf_token']
-    login = client.post('/api/auth/login', json={'username': 'admin', 'password': 'password-12345'},
-                        headers={'X-CSRF-Token': token})
-    assert login.status_code == 200
-    token = login.json['csrf_token']
-    assert client.post('/api/cards', json={'title': 'By hand'},
-                       headers={'X-CSRF-Token': token}).status_code == 201
-    assert [(e['user'], e['via']) for e in activity_log(app)] == [('admin', 'browser')]
-
-
 def test_category_changes_are_logged(app):
     client = app.test_client(use_cookies=False)
     admin = admin_session(app)

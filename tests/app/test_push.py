@@ -249,14 +249,18 @@ def test_another_account_on_the_same_browser_takes_the_device(app, people, push_
     assert alice.get('/api/push/devices').json['devices'] == []
 
 
-@pytest.mark.parametrize('change', [{'active': False}, {'password': 'another-password-1'}, {'role': 'admin'}])
-def test_deactivation_and_password_reset_remove_all_their_devices(app, people, conn, change):
-    subscribe(browser(app, 'alice'), Phone('one'))
-    subscribe(browser(app, 'alice'), Phone('two'))
+@pytest.mark.parametrize('change, why', [({'active': False}, 'account deactivated'),
+                                         ({'password': 'another-password-1'}, 'password changed'),
+                                         ({'role': 'admin'}, 'role changed')])
+def test_deactivation_and_password_or_role_changes_remove_all_their_devices(app, people, conn, change, why):
+    subscribe(browser(app, 'alice'), Phone('one'), label='iPhone')
+    subscribe(browser(app, 'alice'), Phone('two'), label='iPad')
     bobs = subscribe(people['bob'], Phone('bob')).json
     response = people['admin'].patch(f"/api/users/{people['ids']['alice']}", json=change)
     assert response.status_code == 200, response.json
     assert [row['id'] for row in device_rows(conn)] == [bobs['id']]
+    removed = [(e['name'], e['user']) for e in device_log(app) if e['action'] == 'push.device_remove']
+    assert removed == [(f'iPhone of alice ({why})', 'admin'), (f'iPad of alice ({why})', 'admin')]
 
 
 def test_renaming_someone_keeps_their_devices(app, people, conn):
@@ -311,16 +315,6 @@ def test_turning_off_here_and_moving_to_another_account_are_logged(app, people):
         'Shared iPad of bob (moved from alice: they signed in on this browser before)',
         'Shared iPad of bob (turned off on this device)',
     ]
-
-
-@pytest.mark.parametrize('change, why', [({'active': False}, 'account deactivated'),
-                                         ({'password': 'another-password-1'}, 'password changed'),
-                                         ({'role': 'admin'}, 'role changed')])
-def test_account_changes_are_logged(app, people, change, why):
-    subscribe(people['alice'], Phone('one'), label='iPhone')
-    people['admin'].patch(f"/api/users/{people['ids']['alice']}", json=change)
-    last = device_log(app)[-1]
-    assert (last['action'], last['name'], last['user']) == ('push.device_remove', f'iPhone of alice ({why})', 'admin')
 
 
 def test_a_subscription_the_push_service_dropped_is_logged_by_the_worker(app, people, push_on, conn):

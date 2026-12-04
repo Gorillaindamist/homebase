@@ -8,7 +8,6 @@ import pytest
 
 from helpers import activity_log, add_user, admin_session, bearer
 from homebase import config, database
-from homebase.app import create_app
 from homebase.features import archive
 
 
@@ -202,19 +201,3 @@ def test_archived_automation_finding_reopens_when_it_recurs(ctx):
     assert result['reopened'] == [card_id]
     card = client.get(f'/api/cards/{card_id}', headers=bearer(admin)).json
     assert card['archived_at'] is None and card['status'] == 'todo'
-
-
-def test_old_database_gets_archive_columns(tmp_path, monkeypatch):
-    monkeypatch.setattr(config, 'SECRET_KEY', 'test-secret-' * 5)
-    path = tmp_path / 'old.db'
-    create_app(path)
-    conn = database.connect(path)
-    conn.execute('ALTER TABLE cards DROP COLUMN archived_by')
-    conn.execute('ALTER TABLE cards DROP COLUMN archived_at')
-    conn.commit()
-    conn.close()
-    create_app(path)
-    conn = database.connect(path)
-    columns = {row['name'] for row in conn.execute('PRAGMA table_info(cards)')}
-    conn.close()
-    assert {'archived_at', 'archived_by'} <= columns
