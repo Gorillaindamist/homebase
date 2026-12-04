@@ -86,7 +86,7 @@ def test_counts_follow_cards_through_archive_trash_and_purge(app):
     for card_id in ids[3:]:
         assert client.delete(f'/api/cards/{card_id}', headers=admin).status_code == 204
     # Purge the newest card: the all-time count must not drop with it.
-    assert client.delete(f'/api/trash/{ids[4]}', headers=admin).status_code in (200, 204)
+    assert client.delete(f'/api/trash/{ids[4]}', headers=admin).status_code == 204
     assert client.get('/api/status', headers=admin).json['cards'] == {
         'created': 5, 'active': 2, 'by_status': {'todo': 1, 'in_progress': 1, 'done': 0},
         'archived': 1, 'trash': 1, 'purged': 1}

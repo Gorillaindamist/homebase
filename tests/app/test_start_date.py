@@ -13,6 +13,7 @@ from homebase.features.api_keys import create_api_key
 @pytest.fixture
 def ctx(tmp_path, monkeypatch):
     monkeypatch.setattr(config, 'SECRET_KEY', 'test-secret-' * 5)
+    monkeypatch.setattr(config, 'TIMEZONE', ZONE)   # UTC+14: "today" differs from UTC for half the day
     app = create_app(tmp_path / 'test.db')
     app.config['TESTING'] = True
     result = app.test_cli_runner().invoke(args=['create-admin', 'admin'], input='password-12345\npassword-12345\n')
@@ -27,8 +28,11 @@ def new(client, h, **fields):
     return client.post('/api/cards', json={'title': 't', **fields}, headers=h).json
 
 
+ZONE = 'Pacific/Kiritimati'
+
+
 def today():
-    return cards.today_local()
+    return datetime.now(ZoneInfo(ZONE)).date().isoformat()
 
 
 def test_drag_into_in_progress_sets_start_date(ctx):

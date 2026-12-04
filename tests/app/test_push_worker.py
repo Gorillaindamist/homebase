@@ -505,7 +505,7 @@ def test_watched_cards_comments_on_changes_off(app, people, push_on, conn):
     phone = Phone('alice')
     subscribe(alice, phone)
     card = card_for(bob, title='Paint the shed')                         # bob owns it
-    assert alice.post(f"/api/cards/{card['id']}/watchers").status_code in (200, 201)
+    assert alice.post(f"/api/cards/{card['id']}/watchers").status_code == 201
     people['admin'].patch(f"/api/cards/{card['id']}", json={'status': 'in_progress', 'position': 0})
     comment(people, card, 'Bought the paint', who='admin')
     tick(conn, app)

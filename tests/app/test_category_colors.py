@@ -40,13 +40,6 @@ def test_explicit_color_and_validation(app, admin):
     assert names == ['Work']  # nothing half-created
 
 
-def test_list_includes_color(app, admin):
-    client = app.test_client(use_cookies=False)
-    create(client, admin, {'name': 'Home', 'color': 'teal'})
-    listed = client.get('/api/categories', headers=bearer(admin)).json
-    assert listed[0]['color'] == 'teal' and 'card_count' in listed[0]
-
-
 def test_recolor_rename_and_both(app, admin):
     client = app.test_client(use_cookies=False)
     cat = create(client, admin, {'name': 'Work', 'color': 'blue'}).json
@@ -73,8 +66,11 @@ def test_rename_still_moves_cards(app, admin):
     client = app.test_client(use_cookies=False)
     cat = create(client, admin, {'name': 'Work'}).json
     card = client.post('/api/cards', json={'title': 'T', 'category': 'Work'}, headers=bearer(admin)).json
+    assert client.get('/api/categories', headers=bearer(admin)).json[0]['card_count'] == 1
     client.put(f"/api/categories/{cat['id']}", json={'name': 'Career', 'color': 'green'}, headers=bearer(admin))
     assert client.get(f"/api/cards/{card['id']}", headers=bearer(admin)).json['category'] == 'Career'
+    listed = client.get('/api/categories', headers=bearer(admin)).json
+    assert [(c['name'], c['card_count']) for c in listed] == [('Career', 1)]
 
 
 def test_only_admins_can_recolor(app, admin):

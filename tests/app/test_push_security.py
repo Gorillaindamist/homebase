@@ -155,11 +155,10 @@ def test_a_refused_send_is_not_retried(app, people, push_on, monkeypatch):
         conn.close()
 
 
-@pytest.mark.parametrize('header, low, high', [
-    ('120', 120, 120), ('0', 0, 0), (None, None, None), ('soon', None, None), ('99999999', 86400, 86400)])
-def test_retry_after_in_seconds(header, low, high):
-    value = endpoints.parse_retry_after(header)
-    assert value == low == high if low is not None else value is None
+@pytest.mark.parametrize('header, expected', [
+    ('120', 120), ('0', 0), (None, None), ('soon', None), ('99999999', 86400)])
+def test_retry_after_in_seconds(header, expected):
+    assert endpoints.parse_retry_after(header) == expected
 
 
 def test_retry_after_as_an_http_date():

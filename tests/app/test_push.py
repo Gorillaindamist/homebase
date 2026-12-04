@@ -1,6 +1,7 @@
 """Phone notifications: the API, devices, sign-out and accounts, the Home Screen app files."""
 
 import json
+from pathlib import Path
 
 import pytest
 
@@ -351,6 +352,5 @@ def test_a_subscription_the_push_service_dropped_is_logged_by_the_worker(app, pe
 
 
 def test_the_activity_screen_has_labels_for_them():
-    with open('homebase/static/js/dialogs/activity.js', encoding='utf-8') as handle:
-        source = handle.read()
+    source = (Path(__file__).resolve().parents[2] / 'homebase/static/js/dialogs/activity.js').read_text()
     assert "'push.device_add'" in source and "'push.device_remove'" in source
