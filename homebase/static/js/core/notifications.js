@@ -8,6 +8,7 @@ Homebase.notifications = (function () {
   const EXCERPT_CHARS = 90;  // a preview; the full comment is on the card
   let items = [];
   let timer = null;
+  let sheet = null;   // on phones, the pop-up the list is shown in: {body, close}
 
   function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -124,9 +125,9 @@ Homebase.notifications = (function () {
   }
 
   function render() {
-    const panel = pop();
+    const panel = sheet ? sheet.body : pop();
     panel.innerHTML = '';
-    panel.append(el('div', 'notif-title', 'Notifications'));
+    if (!sheet) panel.append(el('div', 'notif-title', 'Notifications'));   // the pop-up has its own heading
     if (!items.length) {
       panel.append(el('p', 'notif-empty', 'Nothing yet. You’ll see mentions, comments on your cards, and cards assigned to you here.'));
       return;
@@ -184,32 +185,44 @@ Homebase.notifications = (function () {
     });
   }
 
-  function isOpen() { return !pop().hidden; }
+  function isOpen() { return !!sheet || !pop().hidden; }
 
   function close() {
+    if (sheet) sheet.close();   // its onClose clears `sheet`
     pop().hidden = true;
     button().setAttribute('aria-expanded', 'false');
   }
 
-  // Phones show the list pinned to the screen (see controls.css): just under the
-  // bell, and across the part of the page that is actually visible. iOS widens
-  // the area fixed things are placed in when anything on the page is wider than
-  // the screen, so "12px from the right" alone could land past the screen's edge.
-  function place() {
-    const view = window.visualViewport;
-    const left = view ? view.offsetLeft : 0;
-    const width = view ? view.width : document.documentElement.clientWidth;
-    const style = pop().style;
-    style.setProperty('--notif-top', Math.round(button().getBoundingClientRect().bottom + 6) + 'px');
-    style.setProperty('--notif-left', Math.round(left + 12) + 'px');
-    style.setProperty('--notif-width', Math.max(200, Math.round(width - 24)) + 'px');
+  // Phones: the list is its own pop-up over the page (the shared dialog frame:
+  // a backdrop, the page behind locked, closed by a tap outside, Escape or ×),
+  // instead of a drop-down attached to the header.
+  function phone() { return window.matchMedia('(max-width: 860px)').matches; }
+
+  function openSheet() {
+    const frame = Homebase.openDialog({
+      label: 'Notifications',
+      returnFocus: button(),
+      onClose: function () {
+        sheet = null;
+        button().setAttribute('aria-expanded', 'false');
+      },
+    });
+    frame.dialog.classList.add('notif-sheet');
+    const head = el('div', 'notif-sheet-head');
+    const shut = el('button', 'notif-sheet-close', '×');
+    shut.type = 'button';
+    shut.setAttribute('aria-label', 'Close notifications');
+    shut.addEventListener('click', function () { frame.close(); });
+    head.append(el('h2', '', 'Notifications'), shut);
+    const body = el('div', 'notif-sheet-body');
+    frame.dialog.append(head, body);
+    sheet = { body: body, close: frame.close };
+    Homebase.focusField(frame.dialog);
   }
 
-  function placeWhileOpen() { if (isOpen()) place(); }
-
   async function open() {
-    place();
-    pop().hidden = false;
+    if (phone()) openSheet();
+    else pop().hidden = false;
     button().setAttribute('aria-expanded', 'true');
     render();                 // show what we have right away
     const result = await poll();
@@ -232,7 +245,8 @@ Homebase.notifications = (function () {
       if (isOpen()) close(); else open();
     });
     document.addEventListener('click', function (event) {
-      if (isOpen() && !pop().contains(event.target)) close();
+      // The phone pop-up closes on its own backdrop; this is for the drop-down.
+      if (!sheet && isOpen() && !pop().contains(event.target)) close();
     });
     document.addEventListener('keydown', function (event) {
       if (event.key === 'Escape' && isOpen()) { close(); btn.focus(); }
@@ -240,11 +254,6 @@ Homebase.notifications = (function () {
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'visible') poll();
     });
-    if (window.visualViewport) {
-      window.visualViewport.addEventListener('resize', placeWhileOpen);
-      window.visualViewport.addEventListener('scroll', placeWhileOpen);
-    }
-    window.addEventListener('orientationchange', placeWhileOpen);
     poll();
     timer = setInterval(function () {
       if (document.visibilityState === 'visible') poll();

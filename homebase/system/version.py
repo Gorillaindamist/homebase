@@ -3,7 +3,7 @@
 A Home Screen app (and a tab left open) keeps running the code it loaded,
 even after the server is updated. Every response carries this server's
 version in X-Homebase-Version; the page compares it with the one it loaded
-with and reloads (static/js/core/version.js). As a backstop, a page that sends
+with and reloads (Homebase.version in static/js/core/api.js). As a backstop, a page that sends
 an old version with a change gets 409 instead of saving it (app.py).
 
 The version is the installed commit plus a hash of everything the browser
