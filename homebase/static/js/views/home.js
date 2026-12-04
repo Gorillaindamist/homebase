@@ -6,6 +6,8 @@ window.Homebase = window.Homebase || {};
 
 Homebase.home = (function () {
   const DUE_SOON_DAYS = 3;
+  const DONE_SHOWN_DAYS = 7;
+  const DONE_SHOWN_MAX = 10;
   const ACTION_VERBS = {
     'card.create': 'created',
     'card.update': 'edited',
@@ -20,6 +22,8 @@ Homebase.home = (function () {
   };
 
   let reminders = [];
+  let done = [];
+  let showDone = false;   // the Done recently list stays open across redraws
   let notifications = [];
   let activity = [];
   let loading = null;
@@ -37,21 +41,8 @@ Homebase.home = (function () {
     return view && !view.hidden;
   }
 
-  function addDays(key, days) {
-    const [y, m, d] = key.split('-').map(Number);
-    const date = new Date(y, m - 1, d + days);
-    const pad = function (v) { return String(v).padStart(2, '0'); };
-    return date.getFullYear() + '-' + pad(date.getMonth() + 1) + '-' + pad(date.getDate());
-  }
-
-  function prettyDate(key) {
-    const today = Homebase.todayKey();
-    if (key === today) return 'Today';
-    if (key === addDays(today, 1)) return 'Tomorrow';
-    if (key === addDays(today, -1)) return 'Yesterday';
-    const [y, m, d] = key.split('-').map(Number);
-    return new Date(y, m - 1, d).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
-  }
+  function addDays(key, days) { return Homebase.dates.addDays(key, days); }
+  function prettyDate(key) { return Homebase.dates.label(key); }
 
   function workflows() { return Homebase.state.workflows || []; }
   function doneStatus() {
@@ -97,31 +88,6 @@ Homebase.home = (function () {
 
   // ---- Reminders: due-soon cards and personal reminders, merged by date ----
 
-  function reminderRow(reminder, today) {
-    const row = el('li', 'home-item' + (reminder.remind_on < today ? ' is-overdue' : ''));
-    const check = document.createElement('input');
-    check.type = 'checkbox';
-    check.className = 'home-check';
-    check.title = 'Mark done';
-    check.setAttribute('aria-label', 'Mark “' + reminder.title + '” done');
-    check.addEventListener('change', function () {
-      check.disabled = true;
-      act(Homebase.api.updateReminder(reminder.id, { done: true }));
-    });
-    const body = el('div', 'home-item-body');
-    body.append(el('span', 'home-item-title', reminder.title));
-    if (reminder.note) body.append(el('span', 'home-note', reminder.note));
-    const remove = el('button', 'home-remove', '×');
-    remove.type = 'button';
-    remove.title = 'Delete reminder';
-    remove.setAttribute('aria-label', 'Delete reminder “' + reminder.title + '”');
-    remove.addEventListener('click', function () {
-      act(Homebase.api.deleteReminder(reminder.id));
-    });
-    row.append(check, body, el('span', 'home-date', prettyDate(reminder.remind_on)), remove);
-    return row;
-  }
-
   function dueCardRow(card, today) {
     const row = el('li', 'home-item' + (card.due_date < today ? ' is-overdue' : ''));
     const body = el('div', 'home-item-body');
@@ -131,34 +97,11 @@ Homebase.home = (function () {
     return row;
   }
 
-  function addForm(today) {
-    const form = el('form', 'home-add');
-    const title = document.createElement('input');
-    title.type = 'text';
-    title.required = true;
-    title.maxLength = 200;
-    title.placeholder = 'Remind me to…';
-    title.setAttribute('aria-label', 'Reminder');
-    const date = document.createElement('input');
-    date.type = 'date';
-    date.required = true;
-    date.value = today;
-    date.setAttribute('aria-label', 'Remind on');
-    const note = document.createElement('input');
-    note.type = 'text';
-    note.maxLength = 2000;
-    note.placeholder = 'Note (optional)';
-    note.setAttribute('aria-label', 'Note');
-    const add = el('button', 'btn btn-primary', 'Add');
-    add.type = 'submit';
-    form.append(title, date, note, add);
-    form.addEventListener('submit', function (event) {
-      event.preventDefault();
-      add.disabled = true;
-      act(Homebase.api.createReminder({ title: title.value, remind_on: date.value, note: note.value }))
-        .finally(function () { add.disabled = false; });
-    });
-    return form;
+  function doneRecently() {
+    const since = Date.now() - DONE_SHOWN_DAYS * 24 * 60 * 60 * 1000;
+    return done.filter(function (r) { return Date.parse(r.done_at) >= since; })
+      .sort(function (a, b) { return b.done_at.localeCompare(a.done_at); })
+      .slice(0, DONE_SHOWN_MAX);
   }
 
   function remindersSection() {
@@ -175,14 +118,25 @@ Homebase.home = (function () {
     if (entries.length) {
       const list = el('ul', 'home-list');
       for (const entry of entries) {
-        list.append(entry.card ? dueCardRow(entry.card, today) : reminderRow(entry.reminder, today));
+        list.append(entry.card ? dueCardRow(entry.card, today) : Homebase.reminders.row(entry.reminder));
       }
       box.append(list);
     } else {
       box.append(el('p', 'home-empty', 'Nothing coming up. Cards you own that are due within '
         + DUE_SOON_DAYS + ' days show here too.'));
     }
-    box.append(addForm(today));
+    box.append(Homebase.reminders.form());
+    const finished = doneRecently();
+    if (finished.length) {
+      const more = el('details', 'rem-done-list');
+      more.open = showDone;
+      more.addEventListener('toggle', function () { showDone = more.open; });
+      more.append(el('summary', '', 'Done recently (' + finished.length + ')'));
+      const list = el('ul', 'home-list');
+      finished.forEach(function (r) { list.append(Homebase.reminders.doneRow(r)); });
+      more.append(list);
+      box.append(more);
+    }
     return box;
   }
 
@@ -243,6 +197,8 @@ Homebase.home = (function () {
         Homebase.notifications.openItem(item);
       });
       row.append(open);
+      const snooze = Homebase.notifications.snoozeFor(item, function () { load(); });
+      if (snooze) row.append(snooze);
       list.append(row);
     }
     box.append(list);
@@ -308,11 +264,13 @@ Homebase.home = (function () {
   function load() {
     if (loading) return loading;
     loading = Promise.all([
-      Homebase.api.getReminders(),
+      Homebase.api.getReminders({ done: true }),
       Homebase.api.getNotifications(50),
       Homebase.api.getHomeActivity(15),
     ]).then(function (results) {
-      reminders = results[0] || [];
+      const all = results[0] || [];
+      reminders = all.filter(function (r) { return !r.done_at; });
+      done = all.filter(function (r) { return r.done_at; });
       notifications = (results[1] && results[1].items) || [];
       activity = results[2] || [];
       draw();

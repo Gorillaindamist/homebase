@@ -9,6 +9,10 @@ Newest first. Dates are when the work was done.
 | Home tab | A new first tab, now the default: your reminders, your open cards by column, unread notifications, and recent changes other people made to your cards. `#kanban` and the other tab links still work. |
 | Reminders | Private dated reminders, added and ticked off on Home (`/api/reminders`). Cards you own that are due within 3 days show alongside them. |
 | Notifications | The bell tells you once when a reminder's date comes and when a card you own is coming due or overdue. |
+| Repeating reminders | Daily, weekly, monthly or yearly. Ticking one off moves it to its next date; month-end and leap-day dates stay put. |
+| Snooze | Tomorrow, Next week or a date, from Home or straight from the bell. |
+| Card reminders | "My reminders" in each card lets you set a reminder about that card. A reminder's **Make card** turns it into a card you own, due on its date. |
+| Faster entry | Type when: "tomorrow", "fri", "in 2 weeks", "dec 20", "12/20", with a preview of the date. Home lists reminders done in the last week, with Undo. |
 
 ## 1.0.0 (2026-12-02)
 

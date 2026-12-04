@@ -94,16 +94,17 @@ def _validate_body(body) -> str:
 
 
 def _notify(conn: sqlite3.Connection, user_id, actor_id, kind: str, card_id,
-            comment_id=None, detail=None, epic_id=None) -> bool:
+            comment_id=None, detail=None, epic_id=None, reminder_id=None) -> bool:
     """Queue one notification (no commit). Never notifies the actor."""
     if user_id is None or user_id == actor_id:
         return False
     conn.execute(
         """
-        INSERT INTO notifications (user_id, actor_id, kind, card_id, comment_id, epic_id, detail, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO notifications (user_id, actor_id, kind, card_id, comment_id, epic_id, detail,
+                                   created_at, reminder_id)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
-        (user_id, actor_id, kind, card_id, comment_id, epic_id, detail, utcnow_iso()),
+        (user_id, actor_id, kind, card_id, comment_id, epic_id, detail, utcnow_iso(), reminder_id),
     )
     conn.execute(
         """
@@ -125,9 +126,9 @@ def notify(conn: sqlite3.Connection, user_id, actor_id, kind: str, card_id,
 
 
 def add_system_notification(conn: sqlite3.Connection, user_id: int, kind: str,
-                            card_id=None, detail=None) -> None:
+                            card_id=None, detail=None, reminder_id=None) -> None:
     """Queue a notification from Homebase itself (no commit; call inside a transaction)."""
-    _notify(conn, user_id, None, kind, card_id, detail=detail)
+    _notify(conn, user_id, None, kind, card_id, detail=detail, reminder_id=reminder_id)
 
 
 def notify_once(conn: sqlite3.Connection, user_id: int, kind: str, detail: str) -> None:
@@ -175,6 +176,7 @@ def list_notifications(conn: sqlite3.Connection, user_id: int, limit: int) -> di
     rows = conn.execute(
         """
         SELECT n.id, n.kind, n.card_id, n.comment_id, n.epic_id, n.detail, n.created_at, n.read_at,
+               n.reminder_id, r.repeat AS reminder_repeat,
                a.username AS actor, a.name AS actor_name,
                k.title AS card_title, e.title AS epic_title,
                SUBSTR(c.body, 1, 160) AS excerpt
@@ -183,6 +185,7 @@ def list_notifications(conn: sqlite3.Connection, user_id: int, limit: int) -> di
         LEFT JOIN cards k ON k.id = n.card_id
         LEFT JOIN card_comments c ON c.id = n.comment_id
         LEFT JOIN epics e ON e.id = n.epic_id
+        LEFT JOIN reminders r ON r.id = n.reminder_id
         WHERE n.user_id = ? AND (k.id IS NULL OR k.deleted_at IS NULL)
         ORDER BY n.id DESC
         LIMIT ?

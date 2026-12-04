@@ -90,10 +90,18 @@ Homebase.api = (function () {
     getNotifications: function (limit) { return request('GET', '/api/notifications?limit=' + (limit || 20)); },
     markNotificationsRead: function (ids) { return request('POST', '/api/notifications/read', ids ? { ids: ids } : {}); },
     // Reminders are private to the signed-in user; Home shows them.
-    getReminders: function () { return request('GET', '/api/reminders'); },
+    // options: { done: true } includes finished ones; { card_id } only that card's.
+    getReminders: function (options) {
+      options = options || {};
+      const query = [];
+      if (options.done) query.push('done=1');
+      if (options.card_id) query.push('card_id=' + encodeURIComponent(options.card_id));
+      return request('GET', '/api/reminders' + (query.length ? '?' + query.join('&') : ''));
+    },
     createReminder: function (data) { return request('POST', '/api/reminders', data); },
     updateReminder: function (id, data) { return request('PATCH', '/api/reminders/' + id, data); },
     deleteReminder: function (id) { return request('DELETE', '/api/reminders/' + id); },
+    reminderToCard: function (id) { return request('POST', '/api/reminders/' + id + '/card'); },
     getHomeActivity: function (limit) { return request('GET', '/api/home/activity?limit=' + (limit || 20)); },
     // Archive: done cards kept off the board; purge is admin-only.
     getArchive: function (q, limit, offset) {

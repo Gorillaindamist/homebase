@@ -284,15 +284,29 @@ curl -X POST http://localhost:8080/api/reminders \
 
 | Endpoint | Does |
 |---|---|
-| `GET /api/reminders` | Your open reminders, soonest first. `?done=1` includes finished ones. |
-| `POST /api/reminders` | `{"title", "remind_on": "YYYY-MM-DD", "note"?}` → `201` + the reminder. |
-| `PATCH /api/reminders/<id>` | Any of `title`, `note`, `remind_on`, `done` (true/false). A new date notifies again. |
+| `GET /api/reminders` | Your open reminders, soonest first. `?done=1` includes finished ones; `?card_id=` only those on one card. |
+| `POST /api/reminders` | `{"title", "remind_on": "YYYY-MM-DD", "note"?, "repeat"?, "card_id"?}` → `201` + the reminder. With `card_id`, `title` may be left out and the card's title is used. |
+| `PATCH /api/reminders/<id>` | Any of `title`, `note`, `remind_on`, `repeat`, `card_id`, `done` (true/false). A new date notifies again. |
+| `POST /api/reminders/<id>/card` | Turn it into a card you own (title, note as description, due on its date), then mark it done and link it to the card. `201` + `{"card", "reminder"}`. |
 | `DELETE /api/reminders/<id>` | `204`. |
 | `GET /api/home/activity?limit=` | Changes other people made to cards you own, newest first (1-50, default 20): `ts`, `user`, `action`, `card_id`, `title`, `fields` changed, and `status` for moves. Never comment text or old values. |
 
+**Repeating:** `repeat` is `daily`, `weekly`, `monthly`, `yearly` or `null`.
+Marking a repeating reminder done moves `remind_on` to the next date on its
+schedule after both its current date and today, and it stays open. The
+schedule counts from `repeat_from` (the date when `repeat` was set), so a
+monthly reminder on the 31st lands on the last day of shorter months and goes
+back to the 31st after them. **Snoozing** is just a new `remind_on` (send
+`"done": false` too so a finished one comes back); it keeps the schedule.
+
+Reminder objects: `id`, `title`, `note`, `remind_on`, `done_at`, `created_at`,
+`repeat`, `repeat_from`, `card_id`, `card_title` (`null` if the card is in the
+trash).
+
 The bell (`GET /api/notifications`) adds, once each:
 
-- `reminder`: a reminder whose date has come (`detail` is its title);
+- `reminder`: a reminder whose date has come (`detail` is its title,
+  `reminder_id` and `reminder_repeat` identify it, and `card_id` is set if it is on a card);
 - `due`: a card you own that isn't done and is due tomorrow, today, or up to 7
   days ago (`detail` is the due date). Changing the due date notifies again.
 

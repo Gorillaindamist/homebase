@@ -157,3 +157,127 @@ def test_home_activity_shows_others_changes_to_my_cards(app, people):
     assert all('changes' not in e and 'body' not in e for e in feed)
     bobs = client.get('/api/home/activity', headers=bearer(p['bob']['key'])).json
     assert [(e['user'], e['card_id']) for e in bobs] == [('alice', theirs['id'])]
+
+
+# ---- repeating, snooze, cards ------------------------------------------------
+
+@pytest.mark.parametrize('repeat, start, after, expected', [
+    ('daily', '2026-12-04', '2026-12-04', '2026-12-05'),
+    ('daily', '2026-12-04', '2026-12-10', '2026-12-11'),
+    ('weekly', '2026-12-04', '2026-12-04', '2026-12-11'),
+    ('weekly', '2026-12-04', '2026-12-20', '2026-12-25'),
+    ('weekly', '2026-12-04', '2026-12-01', '2026-12-04'),
+    ('monthly', '2026-01-31', '2026-01-31', '2026-02-28'),
+    ('monthly', '2026-01-31', '2026-02-28', '2026-03-31'),   # keeps the 31st, no drift
+    ('monthly', '2026-12-15', '2026-12-15', '2027-01-15'),
+    ('yearly', '2024-02-29', '2024-02-29', '2025-02-28'),
+    ('yearly', '2024-02-29', '2027-06-01', '2028-02-29'),
+])
+def test_next_occurrence(repeat, start, after, expected):
+    assert reminder_repo.next_occurrence(repeat, start, after) == expected
+
+
+def test_done_moves_a_repeating_reminder_on(app, people):
+    client, p = people
+    alice = bearer(p['alice']['key'])
+    weekly = add(client, p['alice'], title='Bins out', remind_on=day(-1), repeat='weekly').json
+    assert (weekly['repeat'], weekly['repeat_from']) == ('weekly', day(-1))
+    assert [i['detail'] for i in bell(client, p['alice'])['items'] if i['kind'] == 'reminder'] == ['Bins out']
+
+    ticked = client.patch(f"/api/reminders/{weekly['id']}", json={'done': True}, headers=alice).json
+    assert (ticked['remind_on'], ticked['done_at']) == (day(6), None)
+    ticked = client.patch(f"/api/reminders/{weekly['id']}", json={'done': True}, headers=alice).json
+    assert ticked['remind_on'] == day(13)   # ticked early: the one after that
+
+    # Snoozing keeps the schedule: done after a snooze lands back on it.
+    client.patch(f"/api/reminders/{weekly['id']}", json={'remind_on': day(15)}, headers=alice)
+    assert client.patch(f"/api/reminders/{weekly['id']}", json={'done': True}, headers=alice).json['remind_on'] == day(20)
+
+    # Turning repeat off makes done finish it; a new repeat starts from its date.
+    once = client.patch(f"/api/reminders/{weekly['id']}", json={'repeat': None}, headers=alice).json
+    assert once['repeat'] is None and once['repeat_from'] is None
+    daily = client.patch(f"/api/reminders/{weekly['id']}", json={'repeat': 'daily'}, headers=alice).json
+    assert daily['repeat_from'] == daily['remind_on']
+    assert add(client, p['alice'], repeat='hourly').status_code == 400
+
+
+def test_a_repeating_reminder_notifies_again_on_its_next_date(app, people, monkeypatch):
+    client, p = people
+    reminder = add(client, p['alice'], repeat='daily').json
+    bell(client, p['alice'])
+    client.patch(f"/api/reminders/{reminder['id']}", json={'done': True}, headers=bearer(p['alice']['key']))
+    assert len([i for i in bell(client, p['alice'])['items'] if i['kind'] == 'reminder']) == 1
+    monkeypatch.setattr(reminder_repo, 'today_local', lambda: day(1))
+    assert len([i for i in bell(client, p['alice'])['items'] if i['kind'] == 'reminder']) == 2
+
+
+def test_bell_notice_carries_the_reminder_for_snoozing(app, people):
+    client, p = people
+    reminder = add(client, p['alice'], repeat='monthly').json
+    item = [i for i in bell(client, p['alice'])['items'] if i['kind'] == 'reminder'][0]
+    assert (item['reminder_id'], item['reminder_repeat']) == (reminder['id'], 'monthly')
+    client.delete(f"/api/reminders/{reminder['id']}", headers=bearer(p['alice']['key']))
+    assert [i for i in bell(client, p['alice'])['items'] if i['kind'] == 'reminder'] == []
+
+
+def test_reminders_on_a_card(app, people):
+    client, p = people
+    alice = bearer(p['alice']['key'])
+    card = card_by(client, p['bob'], title='Paint the fence')
+    other = card_by(client, p['bob'], title='Other')
+    linked = add(client, p['alice'], title='', card_id=card['id'], remind_on=day(2)).json
+    assert (linked['title'], linked['card_id'], linked['card_title']) == ('Paint the fence', card['id'], 'Paint the fence')
+    add(client, p['alice'], title='Ask about colour', card_id=card['id'])
+    add(client, p['alice'], card_id=other['id'])
+    add(client, p['bob'], card_id=card['id'])   # bob's own, never shown to alice
+    titles = [r['title'] for r in client.get(f"/api/reminders?card_id={card['id']}", headers=alice).json]
+    assert titles == ['Ask about colour', 'Paint the fence']
+    assert client.get('/api/reminders?card_id=x', headers=alice).status_code == 400
+    assert add(client, p['alice'], card_id=99999).status_code == 400
+    assert add(client, p['alice'], card_id='1').status_code == 400
+
+    # The bell notice opens the card; a trashed card leaves the reminder but drops the link.
+    client.patch(f"/api/reminders/{linked['id']}", json={'remind_on': TODAY}, headers=alice)
+    item = [i for i in bell(client, p['alice'])['items'] if i['detail'] == 'Paint the fence'][0]
+    assert (item['card_id'], item['card_title']) == (card['id'], 'Paint the fence')
+    client.delete(f"/api/cards/{card['id']}", headers=bearer(p['bob']['key']))
+    after = [r for r in client.get('/api/reminders', headers=alice).json if r['id'] == linked['id']][0]
+    assert after['card_title'] is None
+    assert add(client, p['alice'], card_id=card['id']).status_code == 400
+
+
+def test_turn_a_reminder_into_a_card(app, people):
+    client, p = people
+    alice = bearer(p['alice']['key'])
+    reminder = add(client, p['alice'], title='Fix the shed door', note='hinge is loose', remind_on=day(5)).json
+    made = client.post(f"/api/reminders/{reminder['id']}/card", headers=alice)
+    assert made.status_code == 201
+    card, after = made.json['card'], made.json['reminder']
+    assert (card['title'], card['description'], card['due_date'], card['owner_id'], card['status']) == \
+        ('Fix the shed door', 'hinge is loose', day(5), p['alice']['id'], 'todo')
+    assert after['done_at'] and after['card_id'] == card['id']
+    assert client.post(f"/api/reminders/{reminder['id']}/card", headers=bearer(p['bob']['key'])).status_code == 404
+
+    repeating = add(client, p['alice'], title='Pay water bill', repeat='monthly').json
+    after = client.post(f"/api/reminders/{repeating['id']}/card", headers=alice).json['reminder']
+    assert after['done_at'] is None and after['remind_on'] == '2027-01-04'
+
+
+def test_old_reminders_table_gets_the_new_columns(app):
+    from homebase import database
+    from homebase.app import create_app
+    path = app.config['DATABASE_PATH']
+    conn = database.connect(path)
+    conn.execute('DROP INDEX idx_reminders_card')
+    for column in ('card_id', 'repeat_from', 'repeat'):
+        conn.execute(f'ALTER TABLE reminders DROP COLUMN {column}')
+    conn.execute('ALTER TABLE notifications DROP COLUMN reminder_id')
+    conn.commit()
+    conn.close()
+    create_app(path)
+    conn = database.connect(path)
+    reminder_columns = {row['name'] for row in conn.execute('PRAGMA table_info(reminders)')}
+    notification_columns = {row['name'] for row in conn.execute('PRAGMA table_info(notifications)')}
+    conn.close()
+    assert {'repeat', 'repeat_from', 'card_id'} <= reminder_columns
+    assert 'reminder_id' in notification_columns

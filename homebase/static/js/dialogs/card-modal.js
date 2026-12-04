@@ -151,7 +151,8 @@ Homebase.modal = (function () {
     });
 
     dialog.append(heading, form);
-    // Existing cards get a comments section under the form.
+    // Existing cards get your reminders for them, then comments, under the form.
+    if (editing && Homebase.reminders) Homebase.reminders.mountOnCard(dialog, value);
     if (editing && Homebase.comments) Homebase.comments.mount(dialog, value);
 
     Homebase.focusField(dialog, dialog.querySelector('input, textarea, select'));

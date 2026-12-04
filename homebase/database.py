@@ -109,7 +109,8 @@ CREATE TABLE IF NOT EXISTS notifications (
     epic_id     INTEGER REFERENCES epics(id) ON DELETE CASCADE,
     detail      TEXT,
     created_at  TEXT    NOT NULL,
-    read_at     TEXT
+    read_at     TEXT,
+    reminder_id INTEGER REFERENCES reminders(id) ON DELETE CASCADE
 );
 
 CREATE INDEX IF NOT EXISTS idx_notifications_user
@@ -136,6 +137,8 @@ CREATE TABLE IF NOT EXISTS automation_findings (
 
 -- Private reminders (see reminders.py): each user sees only their own. The bell
 -- gets one notification when remind_on arrives; notified_at records that.
+-- A repeating one (repeat set) moves to its next date instead of finishing;
+-- repeat_from is the date its schedule counts from. card_id links it to a card.
 CREATE TABLE IF NOT EXISTS reminders (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id      INTEGER NOT NULL REFERENCES users(id),
@@ -144,7 +147,10 @@ CREATE TABLE IF NOT EXISTS reminders (
     remind_on    TEXT    NOT NULL,
     done_at      TEXT,
     notified_at  TEXT,
-    created_at   TEXT    NOT NULL
+    created_at   TEXT    NOT NULL,
+    repeat       TEXT    CHECK (repeat IN ('daily', 'weekly', 'monthly', 'yearly')),
+    repeat_from  TEXT,
+    card_id      INTEGER REFERENCES cards(id) ON DELETE SET NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_reminders_user
@@ -276,6 +282,19 @@ def _migrate(conn: sqlite3.Connection) -> None:
     notification_columns = {row["name"] for row in conn.execute("PRAGMA table_info(notifications)")}
     if "epic_id" not in notification_columns:
         conn.execute("ALTER TABLE notifications ADD COLUMN epic_id INTEGER REFERENCES epics(id) ON DELETE CASCADE")
+    if "reminder_id" not in notification_columns:
+        conn.execute("ALTER TABLE notifications ADD COLUMN reminder_id INTEGER "
+                     "REFERENCES reminders(id) ON DELETE CASCADE")
+
+    reminder_columns = {row["name"] for row in conn.execute("PRAGMA table_info(reminders)")}
+    if "repeat" not in reminder_columns:
+        conn.execute("ALTER TABLE reminders ADD COLUMN repeat TEXT "
+                     "CHECK (repeat IN ('daily', 'weekly', 'monthly', 'yearly'))")
+    if "repeat_from" not in reminder_columns:
+        conn.execute("ALTER TABLE reminders ADD COLUMN repeat_from TEXT")
+    if "card_id" not in reminder_columns:
+        conn.execute("ALTER TABLE reminders ADD COLUMN card_id INTEGER REFERENCES cards(id) ON DELETE SET NULL")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_reminders_card ON reminders (card_id)")
 
     category_columns = {row["name"] for row in conn.execute("PRAGMA table_info(categories)")}
     if "color" not in category_columns:

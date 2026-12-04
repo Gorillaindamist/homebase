@@ -1,0 +1,264 @@
+/* Reminder pieces shared by the Home tab, the card dialog and the bell: the
+   add form (typed dates, repeat), a reminder row (done, snooze, make a card,
+   delete) and the snooze menu. Reminders are private to the signed-in user. */
+window.Homebase = window.Homebase || {};
+
+Homebase.reminders = (function () {
+  const REPEATS = [['', 'Doesn’t repeat'], ['daily', 'Daily'], ['weekly', 'Weekly'],
+    ['monthly', 'Monthly'], ['yearly', 'Yearly']];
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function dates() { return Homebase.dates; }
+
+  // Everything that shows reminders catches up after a change.
+  function changed() {
+    document.dispatchEvent(new CustomEvent('homebase:reminders-changed'));
+    if (Homebase.home) Homebase.home.render();
+    if (Homebase.notifications) Homebase.notifications.poll();
+  }
+
+  async function save(promise, message) {
+    try {
+      const result = await promise;
+      if (message) Homebase.toast(typeof message === 'function' ? message(result) : message);
+      changed();
+      return result;
+    } catch (error) {
+      Homebase.toast(error.message, 'error');
+      throw error;
+    }
+  }
+
+  function snoozeTo(reminder, key) {
+    return save(Homebase.api.updateReminder(reminder.id, { remind_on: key, done: false }),
+      'Snoozed to ' + dates().label(key) + '.');
+  }
+
+  /* "Snooze" menu: Tomorrow, Next week, or a date. `after` runs once snoozed. */
+  function snooze(reminder, after) {
+    const box = el('details', 'rem-snooze');
+    const summary = el('summary', 'rem-action', 'Snooze');
+    summary.title = 'Remind me later';
+    const menu = el('div', 'rem-snooze-menu');
+    function pick(key) {
+      box.open = false;
+      snoozeTo(reminder, key).then(after || function () {}, function () {});
+    }
+    [['Tomorrow', 1], ['Next week', 7]].forEach(function (choice) {
+      const button = el('button', 'btn btn-small', choice[0]);
+      button.type = 'button';
+      button.addEventListener('click', function (event) {
+        event.stopPropagation();
+        pick(dates().addDays(dates().today(), choice[1]));
+      });
+      menu.append(button);
+    });
+    const picker = document.createElement('input');
+    picker.type = 'date';
+    picker.min = dates().today();
+    picker.setAttribute('aria-label', 'Snooze until');
+    picker.addEventListener('click', function (event) { event.stopPropagation(); });
+    picker.addEventListener('change', function () { if (picker.value) pick(picker.value); });
+    menu.append(picker);
+    box.append(summary, menu);
+    return box;
+  }
+
+  function openCard(cardId) {
+    const card = (Homebase.state.cards || []).find(function (c) { return c.id === cardId; });
+    if (card) { Homebase.modal.openEdit(card); return; }
+    Homebase.api.getCard(cardId).then(Homebase.modal.openEdit, function () {
+      Homebase.toast('That card no longer exists.', 'error');
+    });
+  }
+
+  /* One open reminder: done box, title, repeat, card link, note, date, actions.
+     options.onCard false hides the card link (the card dialog is already on it). */
+  function row(reminder, options) {
+    options = options || {};
+    const today = dates().today();
+    const item = el('li', 'home-item rem-row' + (reminder.remind_on < today ? ' is-overdue' : ''));
+    const check = document.createElement('input');
+    check.type = 'checkbox';
+    check.className = 'home-check';
+    check.title = reminder.repeat ? 'Done for now: moves to the next date' : 'Mark done';
+    check.setAttribute('aria-label', 'Mark “' + reminder.title + '” done');
+    check.addEventListener('change', function () {
+      check.disabled = true;
+      save(Homebase.api.updateReminder(reminder.id, { done: true }), function (updated) {
+        return updated.repeat ? 'Done. Next: ' + dates().label(updated.remind_on) + '.' : 'Done.';
+      }).catch(function () { check.checked = false; check.disabled = false; });
+    });
+
+    const body = el('div', 'home-item-body');
+    const title = el('span', 'home-item-title', reminder.title);
+    if (reminder.repeat) {
+      const badge = el('span', 'rem-repeat', '↻ ' + reminder.repeat);
+      badge.title = 'Repeats ' + reminder.repeat;
+      title.append(' ', badge);
+    }
+    body.append(title);
+    if (reminder.card_id && reminder.card_title && options.onCard !== false) {
+      const link = el('button', 'home-link rem-card', '▦ ' + reminder.card_title);
+      link.type = 'button';
+      link.title = 'Open card';
+      link.addEventListener('click', function () { openCard(reminder.card_id); });
+      body.append(link);
+    }
+    if (reminder.note) body.append(el('span', 'home-note', reminder.note));
+
+    const actions = el('div', 'rem-actions');
+    actions.append(snooze(reminder));
+    if (!reminder.card_id || !reminder.card_title) {
+      const makeCard = el('button', 'rem-action', 'Make card');
+      makeCard.type = 'button';
+      makeCard.title = 'Turn this into a card you own, due on this date';
+      makeCard.addEventListener('click', function () {
+        makeCard.disabled = true;
+        save(Homebase.api.reminderToCard(reminder.id), 'Card created.')
+          .then(function (result) { return Homebase.refresh().then(function () { openCard(result.card.id); }); })
+          .catch(function () { makeCard.disabled = false; });
+      });
+      actions.append(makeCard);
+    }
+    const remove = el('button', 'home-remove', '×');
+    remove.type = 'button';
+    remove.title = 'Delete reminder';
+    remove.setAttribute('aria-label', 'Delete reminder “' + reminder.title + '”');
+    remove.addEventListener('click', function () {
+      save(Homebase.api.deleteReminder(reminder.id), 'Reminder deleted.').catch(function () {});
+    });
+    actions.append(remove);
+
+    item.append(check, body, el('span', 'home-date', dates().label(reminder.remind_on)), actions);
+    return item;
+  }
+
+  /* A finished reminder, with Undo. */
+  function doneRow(reminder) {
+    const item = el('li', 'home-item rem-done');
+    const body = el('div', 'home-item-body');
+    body.append(el('span', 'home-item-title', reminder.title));
+    const undo = el('button', 'rem-action', 'Undo');
+    undo.type = 'button';
+    undo.addEventListener('click', function () {
+      undo.disabled = true;
+      save(Homebase.api.updateReminder(reminder.id, { done: false }), 'Back on your list.')
+        .catch(function () { undo.disabled = false; });
+    });
+    item.append(el('span', 'rem-tick', '✓'), body, el('span', 'home-date', dates().label(reminder.remind_on)), undo);
+    return item;
+  }
+
+  /* The add form. options: cardId (link to a card; title optional), titlePlaceholder. */
+  function form(options) {
+    options = options || {};
+    const box = el('form', 'home-add rem-form');
+    const title = document.createElement('input');
+    title.type = 'text';
+    title.maxLength = 200;
+    title.required = !options.cardId;
+    title.placeholder = options.titlePlaceholder || 'Remind me to…';
+    title.setAttribute('aria-label', 'Reminder');
+
+    const when = document.createElement('input');
+    when.type = 'text';
+    when.className = 'rem-when';
+    when.value = 'today';
+    when.placeholder = 'When: tomorrow, fri, in 2 weeks, dec 20';
+    when.setAttribute('aria-label', 'When (for example tomorrow, fri, in 2 weeks, dec 20)');
+    const picker = document.createElement('input');
+    picker.type = 'date';
+    picker.className = 'rem-picker';
+    picker.setAttribute('aria-label', 'Pick a date');
+    const preview = el('span', 'rem-preview');
+    preview.setAttribute('aria-live', 'polite');
+
+    const repeat = document.createElement('select');
+    repeat.setAttribute('aria-label', 'Repeat');
+    REPEATS.forEach(function (pair) {
+      const option = el('option', '', pair[1]);
+      option.value = pair[0];
+      repeat.append(option);
+    });
+
+    const note = document.createElement('input');
+    note.type = 'text';
+    note.maxLength = 2000;
+    note.placeholder = 'Note (optional)';
+    note.setAttribute('aria-label', 'Note');
+    const add = el('button', 'btn btn-primary', 'Add');
+    add.type = 'submit';
+
+    function chosen() { return dates().parse(when.value); }
+    function showPreview() {
+      const key = chosen();
+      preview.classList.toggle('is-invalid', !key && when.value.trim() !== '');
+      preview.textContent = key ? '→ ' + dates().label(key) : (when.value.trim() ? 'Can’t read that date' : '');
+      if (key) picker.value = key;
+    }
+    when.addEventListener('input', showPreview);
+    picker.addEventListener('change', function () {
+      if (picker.value) { when.value = picker.value; showPreview(); }
+    });
+    showPreview();
+
+    const whenRow = el('div', 'rem-when-row');
+    whenRow.append(when, picker, preview);
+    box.append(title, whenRow, repeat, note, add);
+    box.addEventListener('submit', function (event) {
+      event.preventDefault();
+      const key = chosen();
+      if (!key) {
+        Homebase.toast('Type a date like “tomorrow”, “fri”, “in 2 weeks” or “dec 20”, or pick one.', 'error');
+        when.focus();
+        return;
+      }
+      const data = { title: title.value, remind_on: key, note: note.value, repeat: repeat.value || null };
+      if (options.cardId) data.card_id = options.cardId;
+      add.disabled = true;
+      save(Homebase.api.createReminder(data), 'Reminder set for ' + dates().label(key) + '.')
+        .then(function (created) { if (options.onSaved) options.onSaved(created); })
+        .catch(function () {})
+        .finally(function () { add.disabled = false; });
+    });
+    return box;
+  }
+
+  /* "My reminders" on an open card: this card's reminders and a short form. */
+  function mountOnCard(dialog, card) {
+    const section = el('section', 'card-reminders');
+    section.setAttribute('aria-label', 'My reminders for this card');
+    const heading = el('h3', 'comments-heading', 'My reminders');
+    const list = el('ul', 'home-list');
+    section.append(heading, list);
+
+    async function load() {
+      try {
+        const items = await Homebase.api.getReminders({ card_id: card.id });
+        list.innerHTML = '';
+        items.forEach(function (r) { list.append(row(r, { onCard: false })); });
+        list.hidden = !items.length;
+      } catch (_err) { list.hidden = true; }
+    }
+    const add = form({ cardId: card.id, titlePlaceholder: card.title });
+    add.classList.add('is-compact');
+    section.append(add);
+    // Reload after any reminder change; stop listening once the dialog is gone.
+    document.addEventListener('homebase:reminders-changed', function reload() {
+      if (section.isConnected) load();
+      else document.removeEventListener('homebase:reminders-changed', reload);
+    });
+    dialog.appendChild(section);
+    load();
+    return section;
+  }
+
+  return { form: form, row: row, doneRow: doneRow, snooze: snooze, mountOnCard: mountOnCard, changed: changed };
+})();

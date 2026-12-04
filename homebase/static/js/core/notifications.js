@@ -63,14 +63,18 @@ Homebase.notifications = (function () {
     }
     if (item.kind === 'reminder') {
       line.append(el('strong', '', 'Reminder: '), item.detail || '');
+      if (item.reminder_repeat) line.append(' ↻');
       return line;
     }
     if (item.kind === 'due') {
       // detail is the due date (see features/reminders.py)
       const due = item.detail || '';
       const today = Homebase.todayKey();
+      const label = due ? Homebase.dates.label(due) : '';
+      // "is due tomorrow", "was due yesterday", "is due on Fri, Dec 11"
+      const when = !label ? 'soon' : /^(Today|Tomorrow|Yesterday)$/.test(label) ? label.toLowerCase() : 'on ' + label;
       line.append(el('strong', '', '“' + (item.card_title || 'a deleted card') + '”'),
-        due < today ? ' was due ' + due : due === today ? ' is due today' : ' is due ' + due);
+        due && due < today ? ' was due ' + when : ' is due ' + when);
       return line;
     }
     const who = el('strong', '', item.actor_name || item.actor || 'Someone');
@@ -116,14 +120,27 @@ Homebase.notifications = (function () {
         openItem(item);
       });
       entry.appendChild(open);
+      const snooze = snoozeFor(item, function () { poll().then(function () { if (isOpen()) render(); }); });
+      if (snooze) entry.appendChild(snooze);
       list.appendChild(entry);
     }
     panel.append(list);
   }
 
+  // A reminder's notice can be snoozed right from the list: the reminder gets the
+  // new date and this notice is marked read. `after` redraws the list.
+  function snoozeFor(item, after) {
+    if (item.kind !== 'reminder' || !item.reminder_id || !Homebase.reminders) return null;
+    const menu = Homebase.reminders.snooze({ id: item.reminder_id, title: item.detail }, function () {
+      Homebase.api.markNotificationsRead([item.id]).catch(function () {}).then(after);
+    });
+    menu.classList.add('notif-snooze');
+    return menu;
+  }
+
   // What clicking a notification does, in the bell or on the Home tab.
   function openItem(item) {
-    if (item.kind === 'reminder') { location.hash = 'home'; return; }
+    if (item.kind === 'reminder' && !item.card_id) { location.hash = 'home'; return; }
     if (item.kind === 'epic_assigned') {
       if (item.epic_id && Homebase.epicFor(item.epic_id)) Homebase.epics.open(item.epic_id);
       else Homebase.toast('That epic was archived or deleted.', 'error');
@@ -186,5 +203,6 @@ Homebase.notifications = (function () {
     }, POLL_MS);
   }
 
-  return { wire: wire, poll: poll, describe: describe, relative: relative, openItem: openItem };
+  return { wire: wire, poll: poll, describe: describe, relative: relative, openItem: openItem,
+    snoozeFor: snoozeFor };
 })();

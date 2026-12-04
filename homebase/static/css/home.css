@@ -84,3 +84,82 @@
 }
 .home-add input[type="text"]:first-child { flex: 2 1 180px; }
 .home-add input[type="text"]:not(:first-child) { flex: 1 1 140px; }
+
+/* Reminder rows, the add form and the snooze menu (see core/reminders.js). */
+.rem-row { flex-wrap: wrap; }
+.rem-repeat {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--badge-bg);
+  color: var(--badge-text);
+  font-size: 0.72rem;
+  font-weight: 600;
+  vertical-align: 1px;
+}
+.rem-card { font-weight: 500; font-size: 0.82rem; color: var(--text-muted); }
+.rem-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+.rem-action {
+  font: inherit;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 2px 6px;
+  cursor: pointer;
+  list-style: none;
+  white-space: nowrap;
+}
+.rem-action::-webkit-details-marker { display: none; }
+.rem-action:hover, .rem-snooze[open] > .rem-action { color: var(--primary); border-color: var(--border); background: var(--hover-bg); }
+.rem-action:disabled { opacity: 0.6; cursor: default; }
+.rem-snooze { position: relative; }
+.rem-snooze-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 150px;
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.18);
+}
+.rem-snooze-menu input[type="date"], .home-add select, .rem-picker {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--input-bg);
+  color: var(--text);
+  color-scheme: light dark;
+}
+.rem-when-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 2 1 260px; }
+.home-add .rem-when { flex: 1 1 150px; }
+.rem-picker { width: 2.6em; padding-right: 0; cursor: pointer; }
+.rem-preview { font-size: 0.8rem; color: var(--text-muted); white-space: nowrap; }
+.rem-preview.is-invalid { color: var(--danger); }
+.rem-form.is-compact input[aria-label="Note"] { display: none; }
+
+.rem-done-list { margin-top: 12px; font-size: 0.875rem; }
+.rem-done-list > summary { cursor: pointer; color: var(--text-muted); }
+.rem-done .home-item-title { color: var(--text-muted); text-decoration: line-through; }
+.rem-tick { flex: none; width: 18px; text-align: center; color: var(--low); }
+
+/* "My reminders" in the card dialog, above comments. */
+.card-reminders { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+.card-reminders .home-list[hidden] { display: none; }
+
+/* Snooze under a reminder notice in the bell or on Home. */
+.notif-snooze { padding: 0 12px 8px; }
+.notif-snooze .rem-snooze-menu { right: 12px; }
+.home-list .notif-snooze { padding: 0; }
+/* The bell's list scrolls, so its snooze choices open in place instead of floating. */
+.notif-snooze .rem-snooze-menu { position: static; flex-direction: row; flex-wrap: wrap; align-items: center;
+  margin-top: 6px; box-shadow: none; }

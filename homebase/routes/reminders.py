@@ -9,9 +9,12 @@ import logging
 
 from flask import Blueprint, abort, g, jsonify, request
 
+from homebase.common.errors import ValidationError
 from homebase.common.requests import json_object
 from homebase.features import activity
+from homebase.features import cards as card_repo
 from homebase.features import reminders as reminder_repo
+from homebase.features import workflow
 
 logger = logging.getLogger("homebase")
 
@@ -25,14 +28,18 @@ HOME_ACTIVITY_SCANNED = 500
 
 @bp.get("/reminders")
 def list_reminders():
-    """Your reminders, soonest first. `?done=1` includes finished ones."""
+    """Your reminders, soonest first. `?done=1` includes finished ones; `?card_id=` only one card's."""
     include_done = request.args.get("done") in ("1", "true")
-    return jsonify(reminder_repo.list_for(g.conn, g.user["id"], include_done))
+    card_id = request.args.get("card_id")
+    if card_id is not None and not card_id.isdigit():
+        raise ValidationError("card_id must be a card id.")
+    return jsonify(reminder_repo.list_for(g.conn, g.user["id"], include_done,
+                                          int(card_id) if card_id is not None else None))
 
 
 @bp.post("/reminders")
 def create_reminder():
-    """{"title", "remind_on": "YYYY-MM-DD", "note"?}"""
+    """{"title", "remind_on": "YYYY-MM-DD", "note"?, "repeat"?, "card_id"?}"""
     reminder = reminder_repo.create(g.conn, g.user["id"], json_object())
     activity.record("reminder.create", reminder_id=reminder["id"], title=reminder["title"])
     return jsonify(reminder), 201
@@ -40,14 +47,39 @@ def create_reminder():
 
 @bp.patch("/reminders/<int:reminder_id>")
 def update_reminder(reminder_id: int):
-    """Change any of {"title", "note", "remind_on", "done": true/false}."""
+    """Change any of {"title", "note", "remind_on", "repeat", "card_id", "done": true/false}.
+
+    Done on a repeating reminder moves it to its next date.
+    """
     data = json_object()
     reminder = reminder_repo.update(g.conn, g.user["id"], reminder_id, data)
     if reminder is None:
         abort(404, description="Reminder not found.")
     activity.record("reminder.update", reminder_id=reminder_id, title=reminder["title"],
-                    fields=sorted(key for key in data if key in ("title", "note", "remind_on", "done")))
+                    fields=sorted(key for key in data
+                                  if key in ("title", "note", "remind_on", "repeat", "card_id", "done")))
     return jsonify(reminder)
+
+
+@bp.post("/reminders/<int:reminder_id>/card")
+def reminder_to_card(reminder_id: int):
+    """Turn a reminder into a card you own, due on the reminder's date.
+
+    The reminder is then done (a repeating one moves to its next date) and
+    links to the new card. Returns {"card", "reminder"}.
+    """
+    reminder = reminder_repo.get(g.conn, g.user["id"], reminder_id)
+    if reminder is None:
+        abort(404, description="Reminder not found.")
+    card = card_repo.create_card(
+        g.conn, title=reminder["title"], description=reminder["note"], status=workflow.DEFAULT_STATUS,
+        due_date=reminder["remind_on"], created_by=g.user["id"], owner=g.user["id"],
+    )
+    logger.info("Card created from reminder %s: id=%s", reminder_id, card["id"])
+    activity.record("card.create", card_id=card["id"], title=card["title"], reminder_id=reminder_id,
+                    changes=activity.card_changes({}, card))
+    reminder = reminder_repo.update(g.conn, g.user["id"], reminder_id, {"card_id": card["id"], "done": True})
+    return jsonify(card=card, reminder=reminder), 201
 
 
 @bp.delete("/reminders/<int:reminder_id>")
