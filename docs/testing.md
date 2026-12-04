@@ -56,6 +56,8 @@ scanner example (the `*_script.py` files below).
 | `test_backup_script.py` | 14 | `backup.sh` with a fake docker: how many backups are kept, and a typo deleting nothing |
 | `test_uninstall_script.py` | 21 | `uninstall.sh` with fake commands: data kept by default, deleted only on request and after a last backup, unclear answers and failed backups changing nothing, other installs left alone, leftovers cleaned up, system settings changed only on a clear yes; `install-backups.sh` |
 | `test_update_script.py` | 15 | `update.sh` against throwaway git repos and a fake `docker`: a normal update, up to date, finishing a cut-off update, refusals (branch, uncommitted changes, local commits), unreachable remote, failed backup and build, rollback, failed rollback, one at a time |
+| `test_reminders.py` | 23 | Private reminders (create, list, edit, done, delete, other accounts get 404), validation, one bell notice per due reminder and a new one after a date change, due-card notices only for your own open cards in the window and again after the due date moves, repeat dates (month ends, leap days, no drift), done moving a repeating reminder on and snoozing keeping its schedule, reminders on cards (default title, filter, trashed cards), turning a reminder into a card, upgrading an older reminders table, the Home activity feed showing only others' changes to your cards without comment text |
+| `test_watchers.py` | 8 | Creators watching new cards, watching yourself and adding others (who are notified), who may remove a watcher, watchers hearing about comments, moves, owner and due date changes but not their own or twice, mentions winning over watch notices, deactivated watchers skipped, watched cards in the Home activity feed, the one-time upgrade making creators watch their live cards |
 | `test_trash_and_revert.py` | 8 | Creator-only delete, trashed cards vanishing from every view and count, restore with comments, delete forever and empty trash (logged first), Revert including skipped fields, status, owner and epic |
 
 ### How the tests are written
@@ -172,7 +174,9 @@ change, check on a test deployment:
 - [ ] **Light and dark mode** both look right (the toggle is in the header).
 - [ ] With **HTTPS on**: sign-in works after the browser warning, **Restart app**
       reconnects, and sign-in works over HTTP again after turning it off.
-- [ ] A **narrow window** or phone: nothing is cut off, and buttons wrap.
+- [ ] A **narrow window** or phone: nothing is cut off, and buttons wrap. The
+      view tabs scroll sideways to Archive, the **Filters** panel opens, filters
+      and closes (Done, tapping outside, Escape), and Home sections minimize.
 - [ ] **Keyboard:** dialogs close with Escape, and focus returns to where it
       was.
 - [ ] Changes **survive a page refresh** (the data really reached the server).
@@ -188,7 +192,9 @@ A plain reload picks up new CSS and JS, because the app sends
 ## Known gaps
 
 - **No automated frontend tests.** The JavaScript is checked only by hand.
-  Playwright would cover it.
+  Playwright would cover it. (A throwaway jsdom script against a local server
+  was used to check the Home tab, reminders, watchers and filter panel logic;
+  jsdom can't show layout, or run the card dialog's form.)
 - **Card validation, categories and search** have no dedicated test files.
   The version 1 checks (44 API checks) aren't in `tests/`. Validation is
   partly covered through other tests; a `test_cards.py` would close this.

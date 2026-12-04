@@ -33,7 +33,8 @@ from homebase.common.clock import utcnow_iso
 logger = logging.getLogger("homebase")
 
 # Card fields that never carry a user-visible change.
-_IGNORED_FIELDS = {"id", "created_at", "updated_at", "created_by", "creator_name", "comment_count"}
+_IGNORED_FIELDS = {"id", "created_at", "updated_at", "created_by", "creator_name", "comment_count",
+                   "watcher_ids"}
 
 
 def log_path() -> Path:

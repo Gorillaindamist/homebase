@@ -32,6 +32,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dialogs.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/automation-archive.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/status.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}">
 </head>
 <body>
   <header class="app-header">
@@ -45,18 +46,37 @@
         aria-label="Search by title, description, status, or category"
         autocomplete="off"
       >
-      <select id="owner-filter" class="owner-filter" aria-label="Filter cards by owner">
-        <option value="">All owners</option>
-      </select>
-      <select id="category-filter" class="owner-filter" aria-label="Filter cards by category">
-        <option value="">All categories</option>
-      </select>
-      <select id="epic-filter" class="owner-filter" aria-label="Filter cards by epic">
-        <option value="">All epics</option>
-      </select>
-      <button id="epics-button" class="btn" type="button">Epics</button>
-      <button id="categories-button" class="btn" type="button">Categories</button>
-      <button id="new-card-button" class="btn btn-primary" type="button">+ New Card</button>
+      <!-- Phones only: opens the filter panel below (see filter-panel.js). -->
+      <button id="filters-button" class="btn filters-button" type="button"
+              aria-haspopup="dialog" aria-expanded="false" aria-controls="filter-panel">Filters
+        <span id="filters-count" class="filters-count" hidden></span></button>
+      <!-- In the header row on wide screens; a panel from the bottom on phones. -->
+      <div id="filter-panel" class="filter-panel" aria-label="Filters">
+        <div class="filter-panel-head">
+          <h2>Filters</h2>
+          <button id="filters-done" class="btn btn-primary btn-small" type="button">Done</button>
+        </div>
+        <label class="filter-field"><span class="filter-label">Owner</span>
+          <select id="owner-filter" class="owner-filter" aria-label="Filter cards by owner">
+            <option value="">All owners</option>
+          </select></label>
+        <label class="filter-field"><span class="filter-label">Category</span>
+          <select id="category-filter" class="owner-filter" aria-label="Filter cards by category">
+            <option value="">All categories</option>
+          </select></label>
+        <label class="filter-field"><span class="filter-label">Epic</span>
+          <select id="epic-filter" class="owner-filter" aria-label="Filter cards by epic">
+            <option value="">All epics</option>
+          </select></label>
+        <button id="filters-clear" class="btn filter-panel-only" type="button">Clear filters</button>
+        <div class="filter-manage">
+          <button id="epics-button" class="btn" type="button">Epics</button>
+          <button id="categories-button" class="btn" type="button">Categories</button>
+        </div>
+      </div>
+      <div id="filter-backdrop" class="filter-backdrop" hidden></div>
+      <button id="new-card-button" class="btn btn-primary" type="button" aria-label="New card">+<span
+        class="new-card-label"> New Card</span></button>
     </div>
     <div class="header-actions">
       <div class="notif">
@@ -99,8 +119,10 @@
   </header>
 
   <nav class="view-tabs" role="tablist" aria-label="Board views">
-    <button class="tab is-active" id="tab-kanban" type="button" role="tab"
-            aria-selected="true" aria-controls="view-kanban">Kanban</button>
+    <button class="tab is-active" id="tab-home" type="button" role="tab"
+            aria-selected="true" aria-controls="view-home">Home</button>
+    <button class="tab" id="tab-kanban" type="button" role="tab"
+            aria-selected="false" aria-controls="view-kanban">Kanban</button>
     <button class="tab" id="tab-table" type="button" role="tab"
             aria-selected="false" aria-controls="view-table">Table</button>
     <button class="tab" id="tab-calendar" type="button" role="tab"
@@ -113,7 +135,13 @@
   </nav>
 
   <main class="views">
-    <section id="view-kanban" class="view" role="tabpanel" aria-labelledby="tab-kanban">
+    <section id="view-home" class="view" role="tabpanel" aria-labelledby="tab-home">
+      <div id="home" class="home-wrap" aria-live="polite">
+        <div class="board-loading">Loading&hellip;</div>
+      </div>
+    </section>
+
+    <section id="view-kanban" class="view" role="tabpanel" aria-labelledby="tab-kanban" hidden>
       <div id="board" class="board" aria-busy="true" aria-label="Kanban board">
         <div class="board-loading">Loading board&hellip;</div>
       </div>
@@ -227,6 +255,8 @@
   <script src="{{ url_for('static', filename='js/core/api.js') }}"></script>
   <script src="{{ url_for('static', filename='js/core/theme.js') }}"></script>
   <script src="{{ url_for('static', filename='js/core/dialog.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/core/dates.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/core/reminders.js') }}"></script>
   <script src="{{ url_for('static', filename='js/views/board.js') }}"></script>
   <script src="{{ url_for('static', filename='js/views/table.js') }}"></script>
   <script src="{{ url_for('static', filename='js/views/calendar.js') }}"></script>
@@ -236,12 +266,15 @@
   <script src="{{ url_for('static', filename='js/dialogs/users.js') }}"></script>
   <script src="{{ url_for('static', filename='js/dialogs/activity.js') }}"></script>
   <script src="{{ url_for('static', filename='js/dialogs/comments.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/dialogs/watchers.js') }}"></script>
   <script src="{{ url_for('static', filename='js/dialogs/epics.js') }}"></script>
   <script src="{{ url_for('static', filename='js/dialogs/trash.js') }}"></script>
   <script src="{{ url_for('static', filename='js/dialogs/status.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/core/filter-panel.js') }}"></script>
   <script src="{{ url_for('static', filename='js/core/notifications.js') }}"></script>
   <script src="{{ url_for('static', filename='js/views/automation.js') }}"></script>
   <script src="{{ url_for('static', filename='js/views/archive.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/views/home.js') }}"></script>
   <script src="{{ url_for('static', filename='js/core/app.js') }}"></script>
 </body>
 </html>

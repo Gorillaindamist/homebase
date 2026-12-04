@@ -1,0 +1,246 @@
+/* Home tab: the signed-in user's reminders, cards, notifications and activity (see home.js). */
+.home-wrap { max-width: 1100px; margin: 0 auto; padding: 20px 24px 40px; }
+.home-intro h2 { margin: 0 0 2px; font-size: 1.25rem; }
+.home-intro p { margin: 0 0 18px; color: var(--text-muted); font-size: 0.9rem; }
+
+.home-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; align-items: start; }
+.home-col { display: grid; gap: 20px; min-width: 0; }
+@media (max-width: 800px) {
+  .home-grid { grid-template-columns: minmax(0, 1fr); }
+  .home-wrap { padding: 16px 12px 32px; }
+}
+
+.home-section {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 14px 16px;
+}
+.home-section-title { margin: 0 0 10px; font-size: 0.95rem; }
+.home-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+  text-align: left;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.home-toggle:hover { color: var(--primary); }
+.home-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
+/* A small chevron: points down when open, right when minimized. */
+.home-chevron {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 3px 3px 2px;
+  border-right: 2px solid var(--text-muted);
+  border-bottom: 2px solid var(--text-muted);
+  transform: rotate(45deg);
+  transition: transform 0.15s;
+}
+.home-section.is-collapsed .home-chevron { transform: rotate(-45deg); margin-bottom: 0; }
+.home-section.is-collapsed { padding-top: 10px; padding-bottom: 10px; }
+.home-section.is-collapsed .home-section-title { margin: 0; }
+.home-section.is-collapsed > :not(.home-section-title) { display: none; }
+.home-count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--badge-bg);
+  color: var(--badge-text);
+  font-size: 0.75rem;
+  line-height: 20px;
+  text-align: center;
+}
+.home-group { margin: 12px 0 6px; font-size: 0.8rem; font-weight: 600; color: var(--text-muted);
+  text-transform: uppercase; letter-spacing: 0.04em; }
+.home-empty { margin: 0 0 4px; color: var(--text-muted); font-size: 0.875rem; }
+
+.home-list { list-style: none; margin: 0 0 10px; padding: 0; }
+.home-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--border);
+  font-size: 0.9rem;
+}
+.home-item:last-child { border-bottom: none; }
+.home-item.is-overdue { box-shadow: inset 3px 0 0 var(--danger); padding-left: 10px; }
+.home-item-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.home-item-title, .home-link { overflow-wrap: anywhere; }
+.home-note { color: var(--text-muted); font-size: 0.8rem; overflow-wrap: anywhere; }
+.home-date, .home-time { flex: none; color: var(--text-muted); font-size: 0.8rem; white-space: nowrap; }
+.home-item.is-overdue .home-date, .home-due.is-overdue { color: var(--danger); font-weight: 600; }
+.home-icon { flex: none; width: 18px; text-align: center; color: var(--text-muted); }
+.home-check { flex: none; width: 18px; height: 18px; margin: 0; cursor: pointer; }
+.home-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 0.8rem; color: var(--text-muted); }
+
+.home-link, .home-notif, .home-remove {
+  font: inherit;
+  color: var(--text);
+  background: none;
+  border: none;
+  padding: 0;
+  text-align: left;
+  cursor: pointer;
+}
+.home-link { font-weight: 600; }
+.home-link:hover { color: var(--primary); text-decoration: underline; }
+.home-notif { flex: 1; min-width: 0; display: flex; justify-content: space-between; gap: 10px; }
+.home-notif:hover .notif-text { color: var(--primary); }
+.home-activity { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.home-activity .home-link { display: inline; }
+.home-remove { flex: none; width: 24px; height: 24px; border-radius: 6px; color: var(--text-muted);
+  font-size: 1.1rem; line-height: 1; text-align: center; }
+.home-remove:hover { background: var(--hover-bg); color: var(--danger); }
+
+.home-add { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.home-add input {
+  font: inherit;
+  font-size: 0.875rem;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--input-bg);
+  color: var(--text);
+  min-width: 0;
+}
+.home-add input[type="text"]:first-child { flex: 2 1 180px; }
+.home-add input[type="text"]:not(:first-child) { flex: 1 1 140px; }
+
+/* Reminder rows, the add form and the snooze menu (see core/reminders.js). */
+.rem-row { flex-wrap: wrap; }
+.rem-repeat {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--badge-bg);
+  color: var(--badge-text);
+  font-size: 0.72rem;
+  font-weight: 600;
+  vertical-align: 1px;
+}
+.rem-card { font-weight: 500; font-size: 0.82rem; color: var(--text-muted); }
+.rem-actions { display: flex; align-items: center; gap: 4px; flex: none; }
+.rem-action {
+  font: inherit;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 2px 6px;
+  cursor: pointer;
+  list-style: none;
+  white-space: nowrap;
+}
+.rem-action::-webkit-details-marker { display: none; }
+.rem-action:hover, .rem-snooze[open] > .rem-action { color: var(--primary); border-color: var(--border); background: var(--hover-bg); }
+.rem-action:disabled { opacity: 0.6; cursor: default; }
+.rem-snooze { position: relative; }
+.rem-snooze-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 4px);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 150px;
+  padding: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.18);
+}
+.rem-snooze-menu input[type="date"], .home-add select, .rem-picker {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--input-bg);
+  color: var(--text);
+  color-scheme: light dark;
+}
+.rem-when-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex: 2 1 260px; }
+.home-add .rem-when { flex: 1 1 150px; }
+.rem-picker { width: 2.6em; padding-right: 0; cursor: pointer; }
+.rem-preview { font-size: 0.8rem; color: var(--text-muted); white-space: nowrap; }
+.rem-preview.is-invalid { color: var(--danger); }
+.rem-form.is-compact input[aria-label="Note"] { display: none; }
+
+.rem-done-list { margin-top: 12px; font-size: 0.875rem; }
+.rem-done-list > summary { cursor: pointer; color: var(--text-muted); }
+.rem-done .home-item-title { color: var(--text-muted); text-decoration: line-through; }
+.rem-tick { flex: none; width: 18px; text-align: center; color: var(--low); }
+
+/* "My reminders" in the card dialog, above comments. */
+.card-reminders { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+.card-reminders .home-list[hidden] { display: none; }
+
+/* Snooze under a reminder notice in the bell or on Home. */
+.notif-snooze { padding: 0 12px 8px; }
+.notif-snooze .rem-snooze-menu { right: 12px; }
+.home-list .notif-snooze { padding: 0; }
+/* The bell's list scrolls, so its snooze choices open in place instead of floating. */
+.notif-snooze .rem-snooze-menu { position: static; flex-direction: row; flex-wrap: wrap; align-items: center;
+  margin-top: 6px; box-shadow: none; }
+
+/* Watchers in the card dialog (see dialogs/watchers.js). */
+.card-watchers { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+.card-watchers[hidden] { display: none; }
+.watch-hint { margin: -4px 0 8px; color: var(--text-muted); font-size: 0.8rem; }
+.watch-chips { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.watch-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 4px 2px 10px;
+  border-radius: 999px;
+  background: var(--badge-bg);
+  color: var(--badge-text);
+  font-size: 0.82rem;
+}
+.watch-empty { color: var(--text-muted); font-size: 0.85rem; }
+.watch-remove {
+  font: inherit;
+  width: 20px;
+  height: 20px;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  line-height: 1;
+}
+.watch-remove:hover { background: var(--hover-bg); color: var(--danger); }
+.watch-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.watch-add {
+  font: inherit;
+  font-size: 0.85rem;
+  padding: 4px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--input-bg);
+  color: var(--text);
+}
+.notif-tag {
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--badge-bg);
+  color: var(--badge-text);
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+}

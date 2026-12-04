@@ -240,6 +240,7 @@ Homebase.refresh = async function () {
   Homebase.state.epics = epics;           // progress changes as cards move
   Homebase.filters.populateCategories();  // categories may have been added, renamed or deleted
   Homebase.filters.populateEpics();
+  Homebase.filterPanel.updateCount();      // a deleted category or epic clears its filter
   if (Homebase.epics) Homebase.epics.rerender();
   // Findings waiting in the Automation tab stay off the board, table and calendar.
   Homebase.automation.render(cards);
@@ -255,6 +256,7 @@ Homebase.refresh = async function () {
   if (Homebase.archive) Homebase.archive.refreshIfVisible();
   Homebase.table.render(shown, filters.query, filters.ownerId);
   Homebase.calendar.render(shown, filters.query, filters.ownerId);
+  Homebase.home.render();
   return cards;
 };
 
@@ -431,15 +433,27 @@ function wireSearch() {
 }
 
 // ---------------------------------------------------------------------------
-// View tabs: Kanban (board) / Table, persisted in the URL hash so reloads
+// View tabs: Home / Kanban (board) / Table / ..., persisted in the URL hash so reloads
 // and the browser back button land on the view the user was looking at.
 // ---------------------------------------------------------------------------
 
-const VIEWS = ['kanban', 'table', 'calendar', 'automation', 'archive'];
+const VIEWS = ['home', 'kanban', 'table', 'calendar', 'automation', 'archive'];
 
 function viewFromHash() {
   const name = (location.hash || '').replace(/^#\/?/, '');
-  return VIEWS.indexOf(name) !== -1 ? name : 'kanban';
+  return VIEWS.indexOf(name) !== -1 ? name : 'home';
+}
+
+// On a phone the tab bar scrolls sideways: bring the chosen tab into sight.
+// Only the bar scrolls (scrollIntoView could move the whole page too).
+function revealTab(tab) {
+  const bar = tab.parentElement;
+  if (!bar || bar.scrollWidth <= bar.clientWidth) return;
+  const left = tab.offsetLeft - bar.offsetLeft;
+  if (left < bar.scrollLeft) bar.scrollLeft = left - 12;
+  else if (left + tab.offsetWidth > bar.scrollLeft + bar.clientWidth) {
+    bar.scrollLeft = left + tab.offsetWidth - bar.clientWidth + 12;
+  }
 }
 
 function switchView(name) {
@@ -450,9 +464,11 @@ function switchView(name) {
     if (tab) {
       tab.classList.toggle('is-active', key === name);
       tab.setAttribute('aria-selected', key === name ? 'true' : 'false');
+      if (key === name) revealTab(tab);
     }
   }
   if (name === 'archive' && Homebase.archive) Homebase.archive.load();
+  if (name === 'home' && Homebase.home) Homebase.home.load();
 }
 
 function wireTabs() {
@@ -478,6 +494,7 @@ async function boot() {
   wireCategoriesButton();
   wireNewCardButton();
   wireSearch();
+  Homebase.filterPanel.wire();
   wireUserMenu();
   Homebase.calendar.wire();
 
@@ -519,11 +536,13 @@ async function boot() {
     populateOwnerFilter(users);
     Homebase.filters.populateCategories();
     Homebase.filters.populateEpics();
+    Homebase.filterPanel.updateCount();
     Homebase.automation.render(cards);
     const shown = Homebase.automation.onBoard(cards);
     Homebase.board.render(workflows, shown);
     Homebase.table.render(shown);
     Homebase.calendar.render(shown);
+    Homebase.home.render();
   } catch (error) {
     board.innerHTML = '';
     const errorBox = document.createElement('div');

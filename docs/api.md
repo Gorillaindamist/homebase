@@ -270,6 +270,62 @@ card's comments; an AI can delete only its own (`DELETE /api/comments/<id>`).
 `GET /api/notifications` returns the AI account's own notifications, for
 example when someone @mentions it.
 
+## Watchers
+
+Whoever creates a card watches it. Watchers get the bell for the card's
+comments, column moves, owner changes and due date changes, besides the owner's
+own notifications (nobody hears about their own changes, or twice about one).
+
+| Endpoint | Does |
+|---|---|
+| `GET /api/cards/<id>/watchers` | `[{id, username, name, added_by, created_at}]`. Card objects also carry `watcher_ids`. |
+| `POST /api/cards/<id>/watchers` | `{}` to watch it yourself, or `{"user_id": n}` to add someone (they get a `watch_added` notice). `201` if added, `200` if already watching; the list either way. |
+| `DELETE /api/cards/<id>/watchers/<user_id>` | Stop watching. Others may be removed by the card's creator, whoever added them, or an admin (else `403`). Returns the list. |
+
+Watch notifications have kind `watch`; `detail` is `commented` (with the
+comment's excerpt) or changes such as `moved:Done;assigned:alice;due:2027-01-10`
+(an empty value means unassigned or no due date).
+
+## Reminders and the Home tab
+
+Reminders are private: each one belongs to the account that made it, and an
+API key works on its own account's reminders. Another account's reminder
+answers `404`.
+
+```bash
+curl -X POST http://localhost:8080/api/reminders \
+  -H "Authorization: Bearer hb_..." -H 'Content-Type: application/json' \
+  -d '{"title": "Renew the domain", "remind_on": "2027-01-15", "note": "registrar login in the vault"}'
+```
+
+| Endpoint | Does |
+|---|---|
+| `GET /api/reminders` | Your open reminders, soonest first. `?done=1` includes finished ones; `?card_id=` only those on one card. |
+| `POST /api/reminders` | `{"title", "remind_on": "YYYY-MM-DD", "note"?, "repeat"?, "card_id"?}` → `201` + the reminder. With `card_id`, `title` may be left out and the card's title is used. |
+| `PATCH /api/reminders/<id>` | Any of `title`, `note`, `remind_on`, `repeat`, `card_id`, `done` (true/false). A new date notifies again. |
+| `POST /api/reminders/<id>/card` | Turn it into a card you own (title, note as description, due on its date), then mark it done and link it to the card. `201` + `{"card", "reminder"}`. |
+| `DELETE /api/reminders/<id>` | `204`. |
+| `GET /api/home/activity?limit=` | Changes other people made to cards you own or watch, newest first (1-50, default 20): `ts`, `user`, `action`, `card_id`, `title`, `fields` changed, and `status` for moves. Never comment text or old values. |
+
+**Repeating:** `repeat` is `daily`, `weekly`, `monthly`, `yearly` or `null`.
+Marking a repeating reminder done moves `remind_on` to the next date on its
+schedule after both its current date and today, and it stays open. The
+schedule counts from `repeat_from` (the date when `repeat` was set), so a
+monthly reminder on the 31st lands on the last day of shorter months and goes
+back to the 31st after them. **Snoozing** is just a new `remind_on` (send
+`"done": false` too so a finished one comes back); it keeps the schedule.
+
+Reminder objects: `id`, `title`, `note`, `remind_on`, `done_at`, `created_at`,
+`repeat`, `repeat_from`, `card_id`, `card_title` (`null` if the card is in the
+trash).
+
+The bell (`GET /api/notifications`) adds, once each:
+
+- `reminder`: a reminder whose date has come (`detail` is its title,
+  `reminder_id` and `reminder_repeat` identify it, and `card_id` is set if it is on a card);
+- `due`: a card you own that isn't done and is due tomorrow, today, or up to 7
+  days ago (`detail` is the due date). Changing the due date notifies again.
+
 ## Archive
 
 Done cards that haven't changed in 30 days are archived automatically

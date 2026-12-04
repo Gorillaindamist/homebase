@@ -67,7 +67,8 @@ def test_mention_notifies_the_mentioned_user_only(app, people):
     assert (item['kind'], item['actor'], item['card_title']) == ('mention', 'alice', 'Fix the gate')
     assert 'take this' in item['excerpt']
     assert bell(client, p['alice'])['unread'] == 0     # mentioning yourself does nothing
-    assert bell(client, p['admin'])['unread'] == 0     # not mentioned, doesn't own the card
+    # not mentioned and doesn't own the card: only the creator's watch notice
+    assert [i['kind'] for i in bell(client, p['admin'])['items']] == ['watch']
 
 
 def test_mention_parsing_rules(app, people):
@@ -125,7 +126,8 @@ def test_notifications_are_private_and_mark_read(app, people):
     for i in range(3):
         comment(client, p['alice'], card['id'], f'@bob ping {i}')
     items = bell(client, p['bob'])['items']
-    assert bell(client, p['admin'])['items'] == []
+    # the admin created the card, so watches it, but never sees bob's notifications
+    assert {i['kind'] for i in bell(client, p['admin'])['items']} == {'watch'}
     # Marking someone else's ids does nothing.
     other = client.post('/api/notifications/read', json={'ids': [i['id'] for i in items]},
                         headers=bearer(p['alice']['key']))

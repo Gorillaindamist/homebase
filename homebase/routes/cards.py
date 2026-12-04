@@ -17,6 +17,23 @@ logger = logging.getLogger("homebase")
 bp = Blueprint("cards", __name__)
 
 
+def _watch_detail(before: dict, after: dict) -> str:
+    """What watchers hear about: "moved:Done;assigned:alice;due:2026-12-20", or "".
+
+    An empty value means unassigned or no due date. A new card has nothing to report.
+    """
+    if not before:
+        return ""
+    parts = []
+    if before.get("status") != after.get("status"):
+        parts.append("moved:" + workflow.label_for(after["status"]))
+    if before.get("owner_id") != after.get("owner_id"):
+        parts.append("assigned:" + (after.get("owner_name") or ""))
+    if before.get("due_date") != after.get("due_date"):
+        parts.append("due:" + (after.get("due_date") or ""))
+    return ";".join(parts)
+
+
 def _notify_changes(before: dict, after: dict) -> None:
     """Bell notifications for a card change (never to the person making it).
 
@@ -24,11 +41,17 @@ def _notify_changes(before: dict, after: dict) -> None:
     """
     actor = g.user["id"]
     try:
+        told = set()
         if after.get("owner_id") is not None and after.get("owner_id") != before.get("owner_id"):
-            comment_repo.notify(g.conn, after["owner_id"], actor, "assigned", after["id"])
+            if comment_repo.notify(g.conn, after["owner_id"], actor, "assigned", after["id"]):
+                told.add(after["owner_id"])
         elif before and before.get("status") != after.get("status"):
-            comment_repo.notify(g.conn, after.get("owner_id"), actor, "moved", after["id"],
-                                detail=workflow.label_for(after["status"]))
+            if comment_repo.notify(g.conn, after.get("owner_id"), actor, "moved", after["id"],
+                                   detail=workflow.label_for(after["status"])):
+                told.add(after["owner_id"])
+        detail = _watch_detail(before, after)
+        if detail:
+            comment_repo.notify_watchers(g.conn, after["id"], actor, detail, skip=told)
     except Exception:
         g.conn.rollback()
         logger.exception("Could not record notification for card %s", after.get("id"))

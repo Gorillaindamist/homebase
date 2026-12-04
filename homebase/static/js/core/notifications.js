@@ -49,6 +49,19 @@ Homebase.notifications = (function () {
     return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   }
 
+  // "moved:Done;assigned:bob;due:2027-01-10" (see routes/cards.py) as words.
+  function watchChanges(detail) {
+    return String(detail || '').split(';').filter(Boolean).map(function (part) {
+      const at = part.indexOf(':');
+      const field = part.slice(0, at);
+      const value = part.slice(at + 1);
+      if (field === 'moved') return 'moved to ' + value;
+      if (field === 'assigned') return value ? 'assigned to ' + value : 'unassigned';
+      if (field === 'due') return value ? 'due ' + Homebase.dates.label(value) : 'due date removed';
+      return part;
+    }).join(', ') || 'updated';
+  }
+
   // "alice mentioned you on “Fix the gate”", built from text nodes only.
   function describe(item) {
     const line = el('span', 'notif-text');
@@ -59,6 +72,35 @@ Homebase.notifications = (function () {
         : 'The HTTPS certificate expires on ' + expires + '. '),
         type === 'own' ? 'Install a renewed one in Server Status.'
           : 'Restart the app in Server Status to renew it, then give AIs and scripts the new file.');
+      return line;
+    }
+    if (item.kind === 'reminder') {
+      line.append(el('strong', '', 'Reminder: '), item.detail || '');
+      if (item.reminder_repeat) line.append(' ↻');
+      return line;
+    }
+    if (item.kind === 'due') {
+      // detail is the due date (see features/reminders.py)
+      const due = item.detail || '';
+      const today = Homebase.todayKey();
+      const label = due ? Homebase.dates.label(due) : '';
+      // "is due tomorrow", "was due yesterday", "is due on Fri, Dec 11"
+      const when = !label ? 'soon' : /^(Today|Tomorrow|Yesterday)$/.test(label) ? label.toLowerCase() : 'on ' + label;
+      line.append(el('strong', '', '“' + (item.card_title || 'a deleted card') + '”'),
+        due && due < today ? ' was due ' + when : ' is due ' + when);
+      return line;
+    }
+    if (item.kind === 'watch' || item.kind === 'watch_added') {
+      const actor = el('strong', '', item.actor_name || item.actor || 'Someone');
+      const title = el('strong', '', '“' + (item.card_title || 'a deleted card') + '”');
+      if (item.kind === 'watch_added') {
+        line.append(actor, ' added you as a watcher on ', title);
+      } else if (item.detail === 'commented') {
+        line.append(actor, ' commented on ', title);
+      } else {
+        line.append(actor, ' changed ', title, ': ' + watchChanges(item.detail));
+      }
+      line.append(el('span', 'notif-tag', 'watching'));
       return line;
     }
     const who = el('strong', '', item.actor_name || item.actor || 'Someone');
@@ -101,24 +143,43 @@ Homebase.notifications = (function () {
       open.append(el('span', 'notif-time', relative(item.created_at)));
       open.addEventListener('click', function () {
         close();
-        if (item.kind === 'epic_assigned') {
-          if (item.epic_id && Homebase.epicFor(item.epic_id)) Homebase.epics.open(item.epic_id);
-          else Homebase.toast('That epic was archived or deleted.', 'error');
-          return;
-        }
-        if (item.kind === 'certificate') { Homebase.status.open(); return; }
-        if (item.kind === 'automation') { location.hash = 'automation'; return; }
-        const card = (Homebase.state.cards || []).find(function (c) { return c.id === item.card_id; });
-        if (card) { Homebase.modal.openEdit(card); return; }
-        // Not on the board: it may be archived.
-        Homebase.api.getCard(item.card_id).then(Homebase.modal.openEdit, function () {
-          Homebase.toast('That card no longer exists.', 'error');
-        });
+        openItem(item);
       });
       entry.appendChild(open);
+      const snooze = snoozeFor(item, function () { poll().then(function () { if (isOpen()) render(); }); });
+      if (snooze) entry.appendChild(snooze);
       list.appendChild(entry);
     }
     panel.append(list);
+  }
+
+  // A reminder's notice can be snoozed right from the list: the reminder gets the
+  // new date and this notice is marked read. `after` redraws the list.
+  function snoozeFor(item, after) {
+    if (item.kind !== 'reminder' || !item.reminder_id || !Homebase.reminders) return null;
+    const menu = Homebase.reminders.snooze({ id: item.reminder_id, title: item.detail }, function () {
+      Homebase.api.markNotificationsRead([item.id]).catch(function () {}).then(after);
+    });
+    menu.classList.add('notif-snooze');
+    return menu;
+  }
+
+  // What clicking a notification does, in the bell or on the Home tab.
+  function openItem(item) {
+    if (item.kind === 'reminder' && !item.card_id) { location.hash = 'home'; return; }
+    if (item.kind === 'epic_assigned') {
+      if (item.epic_id && Homebase.epicFor(item.epic_id)) Homebase.epics.open(item.epic_id);
+      else Homebase.toast('That epic was archived or deleted.', 'error');
+      return;
+    }
+    if (item.kind === 'certificate') { Homebase.status.open(); return; }
+    if (item.kind === 'automation') { location.hash = 'automation'; return; }
+    const card = (Homebase.state.cards || []).find(function (c) { return c.id === item.card_id; });
+    if (card) { Homebase.modal.openEdit(card); return; }
+    // Not on the board: it may be archived.
+    Homebase.api.getCard(item.card_id).then(Homebase.modal.openEdit, function () {
+      Homebase.toast('That card no longer exists.', 'error');
+    });
   }
 
   function isOpen() { return !pop().hidden; }
@@ -168,5 +229,6 @@ Homebase.notifications = (function () {
     }, POLL_MS);
   }
 
-  return { wire: wire, poll: poll };
+  return { wire: wire, poll: poll, describe: describe, relative: relative, openItem: openItem,
+    snoozeFor: snoozeFor };
 })();

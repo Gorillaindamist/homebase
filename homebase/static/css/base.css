@@ -140,14 +140,26 @@ body {
 /* View tabs (Kanban / Table) */
 .view-tabs {
   display: flex;
-  justify-content: center;
   gap: 4px;
   padding: 0 24px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);
+  /* Narrow screens scroll the tabs sideways instead of cutting them off. */
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
 }
+.view-tabs::-webkit-scrollbar { display: none; }
+/* Centered while they fit; auto margins (not justify-content: center) keep the
+   first tab reachable once they overflow. */
+.view-tabs > .tab:first-child { margin-left: auto; }
+.view-tabs > .tab:last-child { margin-right: auto; }
 
 .tab {
+  flex: none;
+  white-space: nowrap;
   font: inherit;
   font-size: 0.9rem;
   border: none;

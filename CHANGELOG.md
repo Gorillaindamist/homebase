@@ -2,6 +2,21 @@
 
 Newest first. Dates are when the work was done.
 
+## Unreleased
+
+| Area | Change |
+|---|---|
+| Home tab | A new first tab, now the default: your reminders, your open cards by column, unread notifications, and recent changes other people made to your cards. `#kanban` and the other tab links still work. |
+| Reminders | Private dated reminders, added and ticked off on Home (`/api/reminders`). Cards you own that are due within 3 days show alongside them. |
+| Notifications | The bell tells you once when a reminder's date comes and when a card you own is coming due or overdue. |
+| Repeating reminders | Daily, weekly, monthly or yearly. Ticking one off moves it to its next date; month-end and leap-day dates stay put. |
+| Snooze | Tomorrow, Next week or a date, from Home or straight from the bell. |
+| Card reminders | "My reminders" in each card lets you set a reminder about that card. A reminder's **Make card** turns it into a card you own, due on its date. |
+| Watchers | Each card has Watchers: you watch cards you create, can watch any card, and can add other people. Watchers hear about comments, moves, owner and due date changes. Home lists cards you watch, and Recent activity includes them. After the upgrade, creators watch their existing open cards. |
+| Home on phones | Each Home section minimizes from its heading (remembered in that browser), and the view tabs scroll sideways on narrow screens instead of being cut off. |
+| Filters on phones | The header is one row: search, a **Filters** button showing how many filters are on, and **+**. Filters opens a panel from the bottom with large Owner, Category and Epic pickers, Clear filters, and the Epics and Categories buttons. Wide screens are unchanged. |
+| Faster entry | Type when: "tomorrow", "fri", "in 2 weeks", "dec 20", "12/20", with a preview of the date. Home lists reminders done in the last week, with Undo. |
+
 ## 1.0.0 (2026-12-02)
 
 The first release.
