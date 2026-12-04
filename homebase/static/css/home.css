@@ -17,7 +17,39 @@
   box-shadow: var(--shadow);
   padding: 14px 16px;
 }
-.home-section-title { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 0.95rem; }
+.home-section-title { margin: 0 0 10px; font-size: 0.95rem; }
+.home-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 32px;
+  padding: 0;
+  font: inherit;
+  font-weight: 600;
+  color: var(--text);
+  text-align: left;
+  background: none;
+  border: none;
+  cursor: pointer;
+}
+.home-toggle:hover { color: var(--primary); }
+.home-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
+/* A small chevron: points down when open, right when minimized. */
+.home-chevron {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 3px 3px 2px;
+  border-right: 2px solid var(--text-muted);
+  border-bottom: 2px solid var(--text-muted);
+  transform: rotate(45deg);
+  transition: transform 0.15s;
+}
+.home-section.is-collapsed .home-chevron { transform: rotate(-45deg); margin-bottom: 0; }
+.home-section.is-collapsed { padding-top: 10px; padding-bottom: 10px; }
+.home-section.is-collapsed .home-section-title { margin: 0; }
+.home-section.is-collapsed > :not(.home-section-title) { display: none; }
 .home-count {
   min-width: 20px;
   padding: 0 6px;

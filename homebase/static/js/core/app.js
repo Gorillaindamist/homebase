@@ -443,6 +443,18 @@ function viewFromHash() {
   return VIEWS.indexOf(name) !== -1 ? name : 'home';
 }
 
+// On a phone the tab bar scrolls sideways: bring the chosen tab into sight.
+// Only the bar scrolls (scrollIntoView could move the whole page too).
+function revealTab(tab) {
+  const bar = tab.parentElement;
+  if (!bar || bar.scrollWidth <= bar.clientWidth) return;
+  const left = tab.offsetLeft - bar.offsetLeft;
+  if (left < bar.scrollLeft) bar.scrollLeft = left - 12;
+  else if (left + tab.offsetWidth > bar.scrollLeft + bar.clientWidth) {
+    bar.scrollLeft = left + tab.offsetWidth - bar.clientWidth + 12;
+  }
+}
+
 function switchView(name) {
   for (const key of VIEWS) {
     const view = document.getElementById('view-' + key);
@@ -451,6 +463,7 @@ function switchView(name) {
     if (tab) {
       tab.classList.toggle('is-active', key === name);
       tab.setAttribute('aria-selected', key === name ? 'true' : 'false');
+      if (key === name) revealTab(tab);
     }
   }
   if (name === 'archive' && Homebase.archive) Homebase.archive.load();

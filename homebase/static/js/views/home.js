@@ -64,10 +64,44 @@ Homebase.home = (function () {
     return cards.filter(function (c) { return me && c.owner_id === me.id && c.status !== done; });
   }
 
-  function section(title, count) {
+  // Minimized sections, remembered in this browser like minimized board columns.
+  const COLLAPSED_KEY = 'homebase.collapsedHome';
+
+  function collapsedKeys() {
+    try {
+      const value = JSON.parse(localStorage.getItem(COLLAPSED_KEY) || '[]');
+      return Array.isArray(value) ? value : [];
+    } catch (_err) {
+      return [];
+    }
+  }
+
+  function storeCollapsed(key, collapsed) {
+    const list = collapsedKeys().filter(function (k) { return k !== key; });
+    if (collapsed) list.push(key);
+    try { localStorage.setItem(COLLAPSED_KEY, JSON.stringify(list)); } catch (_err) { /* private mode */ }
+  }
+
+  // A section whose heading minimizes and expands it; the count stays visible.
+  function section(key, title, count) {
     const box = el('section', 'home-section');
-    const head = el('h3', 'home-section-title', title);
-    if (count) head.append(el('span', 'home-count', String(count)));
+    const head = el('h3', 'home-section-title');
+    const toggle = el('button', 'home-toggle');
+    toggle.type = 'button';
+    toggle.append(el('span', 'home-chevron'), el('span', '', title));
+    if (count) toggle.append(el('span', 'home-count', String(count)));
+    function set(collapsed) {
+      box.classList.toggle('is-collapsed', collapsed);
+      toggle.setAttribute('aria-expanded', String(!collapsed));
+      toggle.title = collapsed ? 'Expand' : 'Minimize';
+    }
+    toggle.addEventListener('click', function () {
+      const collapsed = !box.classList.contains('is-collapsed');
+      set(collapsed);
+      storeCollapsed(key, collapsed);
+    });
+    set(collapsedKeys().indexOf(key) !== -1);
+    head.append(toggle);
     box.append(head);
     return box;
   }
@@ -117,7 +151,7 @@ Homebase.home = (function () {
     for (const reminder of reminders) entries.push({ date: reminder.remind_on, reminder: reminder });
     entries.sort(function (a, b) { return a.date.localeCompare(b.date); });
 
-    const box = section('Reminders', entries.length);
+    const box = section('reminders', 'Reminders', entries.length);
     if (entries.length) {
       const list = el('ul', 'home-list');
       for (const entry of entries) {
@@ -147,7 +181,7 @@ Homebase.home = (function () {
 
   function cardsSection() {
     const cards = myOpenCards();
-    const box = section('My open cards', cards.length);
+    const box = section('cards', 'My open cards', cards.length);
     if (!cards.length) {
       box.append(el('p', 'home-empty', 'No open cards assigned to you.'));
       return box;
@@ -191,7 +225,7 @@ Homebase.home = (function () {
       .filter(function (c) {
         return c.owner_id !== me.id && c.status !== done && (c.watcher_ids || []).indexOf(me.id) !== -1;
       });
-    const box = section('Cards I’m watching', cards.length);
+    const box = section('watching', 'Cards I’m watching', cards.length);
     if (!cards.length) {
       box.append(el('p', 'home-empty', 'Open a card and choose Watch to follow it here. You watch cards you create.'));
       return box;
@@ -220,7 +254,7 @@ Homebase.home = (function () {
 
   function notificationsSection() {
     const unread = notifications.filter(function (n) { return !n.read_at; });
-    const box = section('Unread notifications', unread.length);
+    const box = section('notifications', 'Unread notifications', unread.length);
     if (!unread.length) {
       box.append(el('p', 'home-empty', 'You’re all caught up.'));
       return box;
@@ -261,7 +295,7 @@ Homebase.home = (function () {
   }
 
   function activitySection() {
-    const box = section('Recent activity on my cards');  // owned or watched
+    const box = section('activity', 'Recent activity on my cards');  // owned or watched
     if (!activity.length) {
       box.append(el('p', 'home-empty', 'No one else has changed your cards or cards you watch lately.'));
       return box;
