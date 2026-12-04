@@ -78,7 +78,8 @@ def update_device(device_id):
 @bp.delete("/push/devices/<int:device_id>")
 def delete_device(device_id):
     _limit("change", push.LIMIT_CHANGES)
-    if not push.delete_device(g.conn, g.user["id"], device_id):
+    reason = "turned off on this device" if session.get("push_device_id") == device_id else "removed in Profile"
+    if not push.delete_device(g.conn, g.user["id"], device_id, reason):
         abort(404, description="Device not found.")
     if session.get("push_device_id") == device_id:
         session.pop("push_device_id", None)

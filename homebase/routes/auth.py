@@ -50,7 +50,7 @@ def logout():
     # This browser stops getting phone notifications for the account.
     device_id = session.get('push_device_id')
     if g.user and device_id is not None:
-        push.delete_device(g.conn, g.user['id'], device_id)
+        push.delete_device(g.conn, g.user['id'], device_id, 'signed out')
     session.clear()
     return '', 204
 

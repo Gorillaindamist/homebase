@@ -346,6 +346,12 @@ Every bell notification made after a device was added is sent to it. Signing
 out removes this session's device. Deactivating an account, or changing its
 password or role, removes all of its devices.
 
+The Activity log gets one line when a device starts getting alerts
+(`push.device_add`) and when one stops (`push.device_remove`), with the reason:
+turned off on this device, removed in Profile, signed out, the account changed,
+or the push service saying the subscription no longer exists (logged by
+`system`). Re-registering the same device or renaming it writes nothing.
+
 ## Archive
 
 Done cards that haven't changed in 30 days are archived automatically

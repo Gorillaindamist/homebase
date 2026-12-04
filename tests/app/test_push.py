@@ -8,7 +8,7 @@ from helpers import key_for
 from homebase import config, database
 from homebase.app import safe_next
 from homebase.features import push, push_endpoints
-from push_helpers import (Phone, ago, browser, card_for, conn, people, push_on, tick)  # noqa: F401 (fixtures)
+from push_helpers import (Phone, ago, browser, card_for, conn, device_log, people, push_on, tick)  # noqa: F401
 
 
 def subscribe(client, phone, **extra):
@@ -292,3 +292,65 @@ def test_inactive_users_get_nothing(app, people, push_on, conn):
         conn.execute('UPDATE users SET active = 0 WHERE id = ?', (people['ids']['alice'],))
     tick(conn, app)
     assert push_on.sent == []
+
+
+# ------------------------------------------------------- the Activity log
+
+def test_devices_starting_and_stopping_are_logged_once_each(app, people, push_on):
+    phone, laptop = Phone('phone'), Phone('laptop')
+    on_phone, on_laptop = browser(app, 'alice'), browser(app, 'alice')
+    first = subscribe(on_phone, phone, label='iPhone').json
+    subscribe(on_phone, phone)                         # reconcile: same browser again
+    on_phone.patch(f"/api/push/devices/{first['id']}", json={'label': 'Kitchen'})   # renames aren't logged
+    laptop_id = subscribe(on_laptop, laptop, label='Laptop').json['id']
+    on_phone.delete(f"/api/push/devices/{laptop_id}")  # removed from another device's Profile
+    on_phone.post('/api/auth/logout')
+    log = device_log(app)
+    assert [(e['action'], e['name'], e['user']) for e in log] == [
+        ('push.device_add', 'iPhone of alice', 'alice'),
+        ('push.device_add', 'Laptop of alice', 'alice'),
+        ('push.device_remove', 'Laptop of alice (removed in Profile)', 'alice'),
+        ('push.device_remove', 'Kitchen of alice (signed out)', 'alice'),
+    ]
+    assert all(e['target_user'] == 'alice' and isinstance(e['device_id'], int) for e in log)
+    assert 'endpoint' not in json.dumps(log) and phone.endpoint not in json.dumps(log)
+
+
+def test_turning_off_here_and_moving_to_another_account_are_logged(app, people):
+    alice, bob, shared = people['alice'], people['bob'], Phone('shared')
+    device = subscribe(alice, shared, label='Shared iPad').json
+    subscribe(bob, shared, label='Shared iPad')
+    bob.delete(f"/api/push/devices/{device['id']}")
+    assert [e['name'] for e in device_log(app)] == [
+        'Shared iPad of alice',
+        'Shared iPad of bob (moved from alice: they signed in on this browser before)',
+        'Shared iPad of bob (turned off on this device)',
+    ]
+
+
+@pytest.mark.parametrize('change, why', [({'active': False}, 'account deactivated'),
+                                         ({'password': 'another-password-1'}, 'password changed'),
+                                         ({'role': 'admin'}, 'role changed')])
+def test_account_changes_are_logged(app, people, change, why):
+    subscribe(people['alice'], Phone('one'), label='iPhone')
+    people['admin'].patch(f"/api/users/{people['ids']['alice']}", json=change)
+    last = device_log(app)[-1]
+    assert (last['action'], last['name'], last['user']) == ('push.device_remove', f'iPhone of alice ({why})', 'admin')
+
+
+def test_a_subscription_the_push_service_dropped_is_logged_by_the_worker(app, people, push_on, conn):
+    phone = Phone('alice')
+    subscribe(people['alice'], phone, label='iPhone')
+    push_on.answers[phone.endpoint] = [push_endpoints.SendResult(410)]
+    card = card_for(people['alice'])
+    people['bob'].post(f"/api/cards/{card['id']}/comments", json={'body': 'hi'})
+    tick(conn, app)
+    last = device_log(app)[-1]
+    assert (last['user'], last['via'], last['action']) == ('system', 'push-worker', 'push.device_remove')
+    assert last['name'] == "iPhone of alice (the push service says this browser's subscription no longer exists (410))"
+
+
+def test_the_activity_screen_has_labels_for_them():
+    with open('homebase/static/js/dialogs/activity.js', encoding='utf-8') as handle:
+        source = handle.read()
+    assert "'push.device_add'" in source and "'push.device_remove'" in source

@@ -102,9 +102,20 @@ def conn(app):
 
 def tick(conn, app):
     """One round of the background worker's push work (without its due-reminder step)."""
-    push.queue(conn)
-    push.housekeeping(conn)
-    return push.send_pending(conn, push_dir=app.config['PUSH_DIR'])
+    with app.app_context():
+        push.queue(conn)
+        push.housekeeping(conn)
+        return push.send_pending(conn, push_dir=app.config['PUSH_DIR'])
+
+
+def device_log(app):
+    """The Activity log's phone notification lines, oldest first."""
+    path = app.config['ACTIVITY_LOG_PATH']
+    if not os.path.exists(path):
+        return []
+    with open(path, encoding='utf-8') as handle:
+        entries = [json.loads(line) for line in handle if line.strip()]
+    return [e for e in entries if e['action'].startswith('push.')]
 
 
 def card_for(client, **fields):

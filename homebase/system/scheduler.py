@@ -36,7 +36,9 @@ _start_lock = threading.Lock()
 
 
 class Scheduler:
-    def __init__(self, database_path: Path, push_dir: Path | None = None, interval: float = TICK_SECONDS):
+    def __init__(self, database_path: Path, push_dir: Path | None = None, interval: float = TICK_SECONDS,
+                 app=None):
+        self.app = app   # for the Activity log's location; None in some tests
         self.database_path = Path(database_path)
         self.push_dir = Path(push_dir or self.database_path.parent / "push")
         self.interval = interval
@@ -85,7 +87,14 @@ class Scheduler:
         return self._conn
 
     def tick(self) -> dict:
-        """One round of work. Each step is separate so one failing doesn't stop the rest."""
+        """One round of work, inside the app so device removals reach the Activity log."""
+        if self.app is None:
+            return self._tick()
+        with self.app.app_context():
+            return self._tick()
+
+    def _tick(self) -> dict:
+        """Each step is separate so one failing doesn't stop the rest."""
         conn = self.connection()
         result = {}
         try:
@@ -130,7 +139,7 @@ class Scheduler:
             self.thread.join(timeout)
 
 
-def start(database_path: Path) -> Scheduler | None:
+def start(database_path: Path, app=None) -> Scheduler | None:
     """Start this process's worker thread once (no-op when turned off or already running)."""
     global _started
     if not config.SCHEDULER:
@@ -139,5 +148,5 @@ def start(database_path: Path) -> Scheduler | None:
     with _start_lock:
         if _started is not None and _started.thread is not None and _started.thread.is_alive():
             return _started
-        _started = Scheduler(database_path).start()
+        _started = Scheduler(database_path, app=app).start()
         return _started

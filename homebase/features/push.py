@@ -29,12 +29,13 @@ import sqlite3
 from datetime import date, datetime, timedelta, timezone
 from urllib.parse import urlsplit
 
+from flask import has_app_context
 from pywebpush import WebPusher
 
 from homebase import config, database
 from homebase.common.clock import today_local, utcnow_iso
 from homebase.common.errors import ValidationError
-from homebase.features import push_endpoints, push_keys
+from homebase.features import activity, push_endpoints, push_keys
 
 logger = logging.getLogger("homebase")
 
@@ -110,6 +111,29 @@ def _label(value) -> str:
     return value.strip()
 
 
+GONE_REASON = "the push service says this browser's subscription no longer exists ({status})"
+
+
+def _device_info(conn: sqlite3.Connection, device_id) -> dict | None:
+    row = conn.execute("SELECT s.id, s.label, u.username FROM push_subscriptions s JOIN users u ON u.id = s.user_id"
+                       " WHERE s.id = ?", (device_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def log_device(action: str, device: dict | None, reason: str | None = None, **actor) -> None:
+    """One line in the Activity log when a device starts or stops getting alerts.
+
+    That log is capped (ACTIVITY_LOG_MAX_BYTES, see activity.py), and these are
+    rare: re-registering the same device or renaming it writes nothing.
+    Outside the app (some tests) there is no log to write to.
+    """
+    if device is None or not has_app_context():
+        return
+    name = f"{device['label'] or 'Device'} of {device['username']}" + (f" ({reason})" if reason else "")
+    activity.record(action, name=name, target_user=device["username"], device_id=device["id"],
+                    reason=reason, **actor)
+
+
 def public_device(row) -> dict:
     return {
         "id": row["id"], "label": row["label"] or "Device", "hide_content": bool(row["hide_content"]),
@@ -132,6 +156,7 @@ def subscribe(conn: sqlite3.Connection, user_id: int, data: dict) -> dict:
     if hide is not None and not isinstance(hide, bool):
         raise ValidationError("hide_content must be true or false.")
     now = utcnow_iso()
+    reason = "new"
     with database.transaction(conn):
         row = conn.execute("SELECT * FROM push_subscriptions WHERE endpoint = ?", (endpoint,)).fetchone()
         if row is None:
@@ -154,12 +179,17 @@ def subscribe(conn: sqlite3.Connection, user_id: int, data: dict) -> dict:
                           created_at = ?, last_success_at = NULL, last_failure_at = NULL WHERE id = ?""",
                 (user_id, p256dh, auth, label or "", int(bool(hide)), now, row["id"]))
             device_id = row["id"]
+            previous = conn.execute("SELECT username FROM users WHERE id = ?", (row["user_id"],)).fetchone()
+            reason = f"moved from {previous['username'] if previous else 'a removed account'}: they signed in on this browser before"
         else:
+            reason = None   # the same browser again: not a change worth a log line
             conn.execute(
                 "UPDATE push_subscriptions SET p256dh = ?, auth = ?, label = ?, hide_content = ? WHERE id = ?",
                 (p256dh, auth, row["label"] if label is None else label,
                  row["hide_content"] if hide is None else int(hide), row["id"]))
             device_id = row["id"]
+    if reason:
+        log_device("push.device_add", _device_info(conn, device_id), None if reason == "new" else reason)
     return public_device(conn.execute("SELECT * FROM push_subscriptions WHERE id = ?", (device_id,)).fetchone())
 
 
@@ -193,17 +223,26 @@ def update_device(conn: sqlite3.Connection, user_id: int, device_id: int, data: 
     return public_device(get_device(conn, user_id, device_id))
 
 
-def delete_device(conn: sqlite3.Connection, user_id: int, device_id) -> bool:
+def delete_device(conn: sqlite3.Connection, user_id: int, device_id, reason: str) -> bool:
     if get_device(conn, user_id, device_id) is None:
         return False
+    info = _device_info(conn, device_id)
     with database.transaction(conn):
         cursor = conn.execute("DELETE FROM push_subscriptions WHERE id = ? AND user_id = ?", (device_id, user_id))
+    if cursor.rowcount:
+        log_device("push.device_remove", info, reason)
     return cursor.rowcount > 0
 
 
-def delete_all_for_user(conn: sqlite3.Connection, user_id: int) -> int:
-    """No commit: called inside the caller's transaction (deactivation, password reset)."""
-    return conn.execute("DELETE FROM push_subscriptions WHERE user_id = ?", (user_id,)).rowcount
+def delete_all_for_user(conn: sqlite3.Connection, user_id: int) -> list[dict]:
+    """No commit: called inside the caller's transaction (deactivation, password reset).
+
+    Returns the removed devices, for the caller to log once it has committed.
+    """
+    removed = [_device_info(conn, row["id"]) for row in
+               conn.execute("SELECT id FROM push_subscriptions WHERE user_id = ? ORDER BY id", (user_id,)).fetchall()]
+    conn.execute("DELETE FROM push_subscriptions WHERE user_id = ?", (user_id,))
+    return [device for device in removed if device]
 
 
 # ------------------------------------------------------------- alert wording
@@ -423,6 +462,7 @@ def record(conn: sqlite3.Connection, job: dict, result: push_endpoints.SendResul
     now = _now()
     stamp = _iso(now)
     status = result.status
+    gone = None
     with database.transaction(conn):
         if status is not None and 200 <= status < 300:
             conn.execute("UPDATE push_deliveries SET status = 'sent', attempts = attempts + 1, last_http_status = ?,"
@@ -432,25 +472,35 @@ def record(conn: sqlite3.Connection, job: dict, result: push_endpoints.SendResul
             return "sent"
         if status in (404, 410):
             # The browser unsubscribed or the subscription expired: forget the device.
+            gone = _device_info(conn, job["subscription_id"])
             conn.execute("DELETE FROM push_subscriptions WHERE id = ?", (job["subscription_id"],))
-            return "gone"
-        attempts = job["attempts"] + 1
-        temporary = status is None or status == 429 or status >= 500
-        if result.error and result.error.startswith("refused:"):
-            temporary = False
-        if temporary and attempts < MAX_ATTEMPTS:
-            new_status = "pending"
-            next_at = _iso(now + timedelta(seconds=backoff(attempts, result.retry_after)))
         else:
-            new_status, next_at = "failed", stamp
-        conn.execute(
-            """UPDATE push_deliveries SET status = ?, attempts = ?, next_attempt_at = ?, last_http_status = ?,
-                      last_error = ?, updated_at = ? WHERE id = ?""",
-            (new_status, attempts, next_at, status, (result.error or "")[:300] or None, stamp, job["id"]))
-        conn.execute("UPDATE push_subscriptions SET last_failure_at = ? WHERE id = ?",
-                     (stamp, job["subscription_id"]))
+            new_status = _record_failure(conn, job, result, now, stamp)
+    if status in (404, 410):
+        log_device("push.device_remove", gone, GONE_REASON.format(status=status), user="system", via="push-worker")
+        return "gone"
     if new_status == "failed":
         logger.warning("Push to device %s failed for good: %s %s", job["subscription_id"], status, result.error)
+    return new_status
+
+
+def _record_failure(conn, job: dict, result: push_endpoints.SendResult, now: datetime, stamp: str) -> str:
+    """Inside record()'s transaction: schedule a retry, or give up. Returns the new status."""
+    status = result.status
+    attempts = job["attempts"] + 1
+    temporary = status is None or status == 429 or status >= 500
+    if result.error and result.error.startswith("refused:"):
+        temporary = False
+    if temporary and attempts < MAX_ATTEMPTS:
+        new_status = "pending"
+        next_at = _iso(now + timedelta(seconds=backoff(attempts, result.retry_after)))
+    else:
+        new_status, next_at = "failed", stamp
+    conn.execute(
+        """UPDATE push_deliveries SET status = ?, attempts = ?, next_attempt_at = ?, last_http_status = ?,
+                  last_error = ?, updated_at = ? WHERE id = ?""",
+        (new_status, attempts, next_at, status, (result.error or "")[:300] or None, stamp, job["id"]))
+    conn.execute("UPDATE push_subscriptions SET last_failure_at = ? WHERE id = ?", (stamp, job["subscription_id"]))
     return new_status
 
 
@@ -489,11 +539,15 @@ def send_test(conn: sqlite3.Connection, device, push_dir=None) -> push_endpoints
                "tag": "test", "url": "/", "badge": unread_count(conn, device["user_id"])}
     result = deliver(push_keys.load(push_dir), device, message, 300, "high")
     stamp = utcnow_iso()
+    gone = None
     with database.transaction(conn):
         if result.status is not None and 200 <= result.status < 300:
             conn.execute("UPDATE push_subscriptions SET last_success_at = ? WHERE id = ?", (stamp, device["id"]))
         elif result.status in (404, 410):
+            gone = _device_info(conn, device["id"])
             conn.execute("DELETE FROM push_subscriptions WHERE id = ?", (device["id"],))
         else:
             conn.execute("UPDATE push_subscriptions SET last_failure_at = ? WHERE id = ?", (stamp, device["id"]))
+    if gone:
+        log_device("push.device_remove", gone, GONE_REASON.format(status=result.status))
     return result

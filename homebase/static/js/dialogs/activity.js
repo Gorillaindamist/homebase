@@ -30,6 +30,8 @@ Homebase.activity = (function () {
     'https.remove': 'Went back to the self-signed HTTPS certificate',
     'update.request': 'Requested a Homebase update',
     'update.finish': 'Homebase update finished:',
+    'push.device_add': 'Turned on phone notifications:',
+    'push.device_remove': 'Phone notifications stopped:',
   };
   const FIELD_LABELS = {
     owner_name: 'owner', start_date: 'start', due_date: 'due', epic_title: 'epic', epic_archived_at: 'epic archived',

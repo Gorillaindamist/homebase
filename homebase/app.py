@@ -162,7 +162,7 @@ def create_app(database_path: Path | None = None, scheduler: bool = False) -> Fl
     database.initialize(db_path)
     logging.getLogger("homebase").info("Database initialized: %s", db_path)
     if scheduler:
-        background.start(db_path)
+        background.start(db_path, app)
     return app
 
 
