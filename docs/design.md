@@ -299,7 +299,7 @@ Below the header bar, a tab strip switches between the views. On a narrow screen
 * **Home** (default) — what concerns you (see [Home tab](#home-tab)).
 * **Kanban** — the column board with drag-and-drop.
 * **Table** — every card as a row, in board order (workflow status, then position), with columns for Title, Status, Owner, Epic, Category, Priority, Start Date, Due Date, and Description.
-* **Calendar** — cards on their due dates (see [Calendar View](#calendar-view)).
+* **Calendar** — dated cards by month, week or day (see [Calendar View](#calendar-view)).
 * **Automation** — scan findings waiting for review (see [api.md](api.md#automated-findings-scanners)).
 * **Archive** — old Done cards (see [api.md](api.md#archive)).
 
@@ -313,14 +313,16 @@ In the Table view:
 
 # Calendar View
 
-The **Calendar** tab shows one month at a time, with each card placed on its due date:
+The **Calendar** tab has three views, picked with the **Month / Week / Day** switch in its toolbar (remembered in that browser). A card is planned on every day from its start date to its due date, or on its one date when only one is set:
 
-* The toolbar has **‹ / ›** month navigation and a **Today** button, with the month label (e.g. "August 2026") between them.
-* A day shows up to three card chips (left edge colored by priority); a `+N more` toggle reveals the rest.
-* Clicking a chip opens the same edit modal as a board card. Clicking an empty day opens the create modal with that due date pre-filled.
-* Today's cell is highlighted; chips on past dates are flagged as overdue.
-* The header search box filters chips with the same title/description matching; a search that matches nothing in the month shows the "no cards match" banner.
-* Cards without a due date do not appear in the calendar.
+* **Month** draws each card as a bar across the days it spans. Clicking a day's number opens that day in the Day view; clicking anywhere else in the day opens the create modal with that start date.
+* **Week** shows Sunday to Saturday as seven columns (one list on phones), each listing every card planned that day in full: title, status, priority and owner, and where the day sits in the card's span (Starts, Due, Ongoing). Clicking a day's heading opens it in the Day view.
+* **Day** lists every card planned that day, with its epic, category and description as well.
+* **‹ / ›** move by the month, week or day shown, and **Today** comes back to today. The label between them names the period (e.g. "August 2026", "Nov 29 – Dec 5, 2026", "Friday, December 4, 2026").
+* In Week and Day, each day has **+ Add card**, which opens the create modal with that start date.
+* Clicking a card opens the same edit modal as a board card. Today is highlighted; cards whose due date has passed are flagged as overdue.
+* The header search box and filters narrow every view with the same matching as the board; a search that matches nothing in the period shown says so.
+* Cards with neither a start nor a due date do not appear in the calendar.
 * The active view is stored in the URL hash (`#home` / `#kanban` / `#table` / `#calendar` / `#automation` / `#archive`), so reloading or using the browser back button lands on the view you were looking at. With no hash, Home opens.
 * All views always show the same data; a card created, edited, or deleted in one view appears (or disappears) in the others.
 

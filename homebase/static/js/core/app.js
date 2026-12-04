@@ -101,8 +101,9 @@ Homebase.filters = (function () {
     return Boolean(value('card-search').trim() || value('owner-filter') ||
       value('category-filter') || value('epic-filter'));
   }
-  // One message for every combination of filters. scope: 'board' | 'calendar'.
-  function noResultsMessage(scope) {
+  // One message for every combination of filters. scope: 'board' | 'calendar';
+  // where (calendar only) is the period shown, e.g. "in December", "this week".
+  function noResultsMessage(scope, where) {
     const query = value('card-search').trim();
     const category = value('category-filter');
     let text = 'No cards';
@@ -113,7 +114,7 @@ Homebase.filters = (function () {
     const epic = value('epic-filter');
     if (epic === NO_CATEGORY) text += ' outside any epic';
     else if (epic) text += ' in epic \u201C' + epicTitle() + '\u201D';
-    if (scope === 'calendar') text += ' in this month';
+    if (scope === 'calendar') text += ' ' + (where || 'in this month');
     return text + '. Change the filters, or clear them to see the whole ' +
       (scope === 'calendar' ? 'calendar' : 'board') + '.';
   }

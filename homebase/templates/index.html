@@ -190,6 +190,11 @@
                       aria-label="Next month">&rsaquo;</button>
             </div>
             <h2 id="cal-month-label" class="cal-month-label" aria-live="polite"></h2>
+            <div class="cal-modes" role="group" aria-label="Calendar view">
+              <button id="cal-mode-month" class="cal-mode" type="button" aria-pressed="true">Month</button>
+              <button id="cal-mode-week" class="cal-mode" type="button" aria-pressed="false">Week</button>
+              <button id="cal-mode-day" class="cal-mode" type="button" aria-pressed="false">Day</button>
+            </div>
             <button id="cal-today" class="btn" type="button">Today</button>
           </div>
           <div class="calendar-grid" id="calendar-grid" aria-label="Calendar">
@@ -201,6 +206,7 @@
             <div class="cal-weekday">Fri</div>
             <div class="cal-weekday">Sat</div>
           </div>
+          <div class="calendar-list" id="calendar-list" hidden></div>
           <div class="empty-hint calendar-hint" id="calendar-empty" hidden></div>
           <div class="board-no-results calendar-hint" id="calendar-no-results" hidden></div>
         </div>

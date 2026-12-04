@@ -359,6 +359,145 @@
 
 .calendar-hint { margin-top: 12px; }
 
+/* Month / Week / Day switch */
+.cal-modes {
+  display: flex;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.cal-mode {
+  font: inherit;
+  font-size: 0.8rem;
+  padding: 6px 12px;
+  background: var(--surface);
+  color: var(--text-muted);
+  border: 0;
+  cursor: pointer;
+}
+.cal-mode + .cal-mode { border-left: 1px solid var(--border); }
+.cal-mode:hover { background: var(--hover-bg); }
+.cal-mode[aria-pressed="true"] { background: var(--primary); color: #fff; }
+.cal-mode:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+
+/* In the month grid the day number opens that day. */
+button.cal-daynum {
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+}
+button.cal-daynum:hover { background: var(--hover-bg); color: var(--text); }
+.cal-day--today button.cal-daynum:hover { background: var(--primary); color: #fff; }
+button.cal-daynum:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+/* Week: seven columns listing every card planned each day. */
+.cal-week {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+.cal-week-day {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 280px;
+  padding: 6px;
+  background: var(--cal-day-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.cal-week-day--today { background: var(--today-bg); border-color: var(--primary); }
+.cal-week-head {
+  font: inherit;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 2px 4px;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: var(--text-muted);
+  cursor: pointer;
+  text-align: left;
+}
+.cal-week-head:hover { background: var(--hover-bg); color: var(--text); }
+.cal-week-head:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.cal-week-weekday {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.cal-week-num { font-size: 1rem; font-weight: 600; color: var(--text); }
+.cal-week-day--today .cal-week-num { color: var(--primary); }
+.cal-week-list, .cal-dayview-list { display: flex; flex-direction: column; gap: 6px; }
+.cal-week-list { flex: 1; }
+.cal-none { margin: 4px; font-size: 0.75rem; color: var(--text-muted); }
+
+/* A card in the week or day list. */
+.cal-item {
+  font: inherit;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  width: 100%;
+  padding: 6px 8px;
+  text-align: left;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--border);
+  border-radius: 6px;
+  color: var(--text);
+  cursor: pointer;
+  box-shadow: var(--shadow);
+}
+.cal-item:hover { background: var(--hover-bg); }
+.cal-item:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.cal-item-low { border-left-color: var(--low); }
+.cal-item-medium { border-left-color: var(--medium); }
+.cal-item-high { border-left-color: var(--high); }
+.cal-item-title { font-size: 0.8rem; font-weight: 600; overflow-wrap: anywhere; }
+.cal-item-overdue .cal-item-title, .cal-item-overdue .cal-item-when { color: var(--danger); }
+.cal-item-meta { display: flex; flex-wrap: wrap; gap: 4px; font-size: 0.65rem; }
+.cal-item-meta .badge { padding: 1px 7px; }
+.cal-item-when { font-size: 0.68rem; color: var(--text-muted); }
+.cal-item-desc {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.cal-add {
+  font: inherit;
+  font-size: 0.75rem;
+  padding: 5px 8px;
+  background: transparent;
+  border: 1px dashed var(--border);
+  border-radius: 6px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.cal-add:hover { background: var(--hover-bg); color: var(--text); border-color: var(--border-hover); }
+.cal-add:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+/* Day: one roomier list. */
+.cal-dayview { display: flex; flex-direction: column; gap: 10px; max-width: 760px; margin: 0 auto; }
+.cal-dayview .cal-item { padding: 10px 12px; gap: 6px; }
+.cal-dayview .cal-item-title { font-size: 0.95rem; }
+.cal-dayview .cal-item-meta { font-size: 0.72rem; }
+.cal-dayview .cal-item-when { font-size: 0.78rem; }
+.cal-dayview .cal-add { align-self: flex-start; padding: 7px 12px; }
+
 /* SortableJS drag states */
 .sortable-ghost { opacity: 0.4; }
 .sortable-drag { cursor: grabbing; }
