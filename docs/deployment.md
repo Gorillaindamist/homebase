@@ -488,6 +488,22 @@ needed because backups are readable only by the user who made them; the
 `chown` gives the restored file back to the app. If the copy fails, the current
 database is left as it was.
 
+**Phone notifications:** each backup has a `homebase-auto-<TS>.vapid.pem` next
+to it when phone notifications were on. Restore it with the database, still with
+the app stopped, so phones keep getting alerts:
+
+```bash
+docker run --rm --user 0 \
+  -v "$VOL":/data \
+  -v "$PWD/backups":/backup:ro \
+  --entrypoint sh "$IMG" -c \
+  'mkdir -p /data/push && cp /backup/homebase-auto-<TS>.vapid.pem /data/push/vapid_private.pem &&
+   chown -R appuser:appuser /data/push && chmod 700 /data/push && chmod 600 /data/push/vapid_private.pem'
+```
+
+Without it Homebase makes a new key, and everyone has to turn notifications on
+again under Profile (old devices are removed the first time an alert fails).
+
 ### Reset the admin password (lost access)
 
 If you no longer have a working admin login, update the stored password hash

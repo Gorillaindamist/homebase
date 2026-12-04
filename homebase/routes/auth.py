@@ -5,6 +5,7 @@ from werkzeug.security import check_password_hash
 
 from homebase.common.errors import ValidationError
 from homebase.common.requests import json_object
+from homebase.features import push
 from homebase.features.auth import client_ip, csrf_token, login_retry_after, record_login_failure
 from homebase.features.users import public_user, record_user_change, validate_email, validate_name
 
@@ -46,6 +47,10 @@ def login():
 
 @bp.post('/auth/logout')
 def logout():
+    # This browser stops getting phone notifications for the account.
+    device_id = session.get('push_device_id')
+    if g.user and device_id is not None:
+        push.delete_device(g.conn, g.user['id'], device_id)
     session.clear()
     return '', 204
 

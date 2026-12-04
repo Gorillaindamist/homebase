@@ -326,6 +326,26 @@ The bell (`GET /api/notifications`) adds, once each:
 - `due`: a card you own that isn't done and is due tomorrow, today, or up to 7
   days ago (`detail` is the due date). Changing the due date notifies again.
 
+## Phone notifications
+
+Browsers only: these need a password sign-in and the CSRF token, like the web
+UI. API keys get `403`, because a device belongs to a browser. Someone else's
+device answers `404`. Changes are limited to 20 and tests to 5 per 10 minutes
+per account (`429` with `Retry-After`).
+
+| Endpoint | Does |
+|---|---|
+| `GET /api/push/config` | `enabled`, `reason` when it's off, the server's `public_key` (VAPID, base64url) and this session's `device_id`. |
+| `GET /api/push/devices` | Your devices: `id`, `label`, `hide_content`, `created_at`, `last_success_at`, `last_failure_at`, plus `current`, this session's device. Never the push endpoint. |
+| `POST /api/push/subscribe` | The browser's `PushSubscription` (`{"endpoint", "keys": {"p256dh", "auth"}}`) plus optional `label` and `hide_content` → `201` + the device. The same endpoint again updates it. From another account, the device moves to that account, and alerts still waiting for the old one are dropped. Only Apple, Google, Mozilla and Microsoft push services are accepted. |
+| `PATCH /api/push/devices/<id>` | `label` and/or `hide_content`. |
+| `DELETE /api/push/devices/<id>` | `204`. |
+| `POST /api/push/test` | Sends a test alert to this session's device only. `200 {"sent": true}`, or `502` with the push service's answer. |
+
+Every bell notification made after a device was added is sent to it. Signing
+out removes this session's device. Deactivating an account, or changing its
+password or role, removes all of its devices.
+
 ## Archive
 
 Done cards that haven't changed in 30 days are archived automatically

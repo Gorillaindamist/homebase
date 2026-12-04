@@ -110,7 +110,8 @@ CREATE TABLE IF NOT EXISTS notifications (
     detail      TEXT,
     created_at  TEXT    NOT NULL,
     read_at     TEXT,
-    reminder_id INTEGER REFERENCES reminders(id) ON DELETE CASCADE
+    reminder_id INTEGER REFERENCES reminders(id) ON DELETE CASCADE,
+    push_queued_at TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_notifications_user
@@ -155,6 +156,55 @@ CREATE TABLE IF NOT EXISTS reminders (
 
 CREATE INDEX IF NOT EXISTS idx_reminders_user
     ON reminders (user_id, done_at, remind_on);
+
+-- Phones and browsers that get push notifications (see push.py). One row per
+-- browser install; endpoint is the push service URL the browser gave us.
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id         INTEGER NOT NULL REFERENCES users(id),
+    endpoint        TEXT    NOT NULL UNIQUE,
+    p256dh          TEXT    NOT NULL,
+    auth            TEXT    NOT NULL,
+    label           TEXT    NOT NULL DEFAULT '',
+    hide_content    INTEGER NOT NULL DEFAULT 0 CHECK (hide_content IN (0, 1)),
+    created_at      TEXT    NOT NULL,
+    last_success_at TEXT,
+    last_failure_at TEXT
+);
+
+CREATE INDEX IF NOT EXISTS idx_push_subscriptions_user
+    ON push_subscriptions (user_id);
+
+-- One row per (notification, device): what was sent, and the retries left.
+CREATE TABLE IF NOT EXISTS push_deliveries (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    notification_id  INTEGER NOT NULL REFERENCES notifications(id) ON DELETE CASCADE,
+    subscription_id  INTEGER NOT NULL REFERENCES push_subscriptions(id) ON DELETE CASCADE,
+    status           TEXT    NOT NULL DEFAULT 'pending'
+                     CHECK (status IN ('pending', 'sending', 'sent', 'failed', 'expired')),
+    attempts         INTEGER NOT NULL DEFAULT 0,
+    next_attempt_at  TEXT    NOT NULL,
+    last_http_status INTEGER,
+    last_error       TEXT,
+    created_at       TEXT    NOT NULL,
+    updated_at       TEXT    NOT NULL,
+    UNIQUE (notification_id, subscription_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_push_deliveries_due
+    ON push_deliveries (status, next_attempt_at);
+CREATE INDEX IF NOT EXISTS idx_push_deliveries_subscription
+    ON push_deliveries (subscription_id);
+
+-- Sliding-window rate limits (see push.py), shared by every worker like login_failures.
+CREATE TABLE IF NOT EXISTS rate_events (
+    id   INTEGER PRIMARY KEY AUTOINCREMENT,
+    key  TEXT    NOT NULL,
+    at   TEXT    NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_rate_events_key
+    ON rate_events (key, at);
 """
 
 # People who get the bell for a card's changes besides its owner (see watchers.py).
@@ -296,6 +346,13 @@ def _migrate(conn: sqlite3.Connection) -> None:
     if "reminder_id" not in notification_columns:
         conn.execute("ALTER TABLE notifications ADD COLUMN reminder_id INTEGER "
                      "REFERENCES reminders(id) ON DELETE CASCADE")
+    if "push_queued_at" not in notification_columns:
+        # Everything already in the bell counts as handled, so turning on
+        # phone notifications never sends a flood of old ones.
+        conn.execute("ALTER TABLE notifications ADD COLUMN push_queued_at TEXT")
+        conn.execute("UPDATE notifications SET push_queued_at = created_at")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_notifications_push_queue "
+                 "ON notifications (push_queued_at) WHERE push_queued_at IS NULL")
 
     reminder_columns = {row["name"] for row in conn.execute("PRAGMA table_info(reminders)")}
     if "repeat" not in reminder_columns:

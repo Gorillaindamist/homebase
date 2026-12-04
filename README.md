@@ -116,6 +116,43 @@ certificate**. The bell reminds admins before a certificate expires. To go back 
 HTTP, remove `HTTPS_PORT` and run `docker compose up -d`.
 [Full guide](docs/deployment.md#turn-on-https-optional).
 
+## iPhone and phone notifications (optional)
+
+Homebase can be added to a phone's Home Screen like an app and send lock-screen
+alerts: comments, changes to cards you watch, cards assigned to you, reminders and
+due dates. No App Store app, Apple account or Mac is needed. Each Homebase sends its
+own alerts through Apple's, Google's or Mozilla's push service, so the server only
+needs to reach the internet. Nothing has to reach the server from outside.
+
+1. **Give Homebase a trusted https:// address.** Phones refuse notifications from a
+   site whose certificate they don't trust, and the self-signed one from
+   `HTTPS_PORT` doesn't count on its own. Pick one:
+   - **Tailscale**: `tailscale serve` gives the server a free trusted
+     `https://NAME.TAILNET.ts.net` address that also works away from home.
+   - **Your own domain**: put Homebase behind a reverse proxy with a Let's Encrypt
+     certificate ([how](docs/self-hosting.md#https-through-a-reverse-proxy)). The
+     domain can point at a home network address and use a DNS challenge, so nothing
+     is exposed.
+   - **Testing on your own phone**: install the CA certificate from **Server Status**
+     on the iPhone (Settings → General → VPN & Device Management), then turn on full
+     trust under Settings → General → About → Certificate Trust Settings.
+2. **Set a contact address** in `.env` and run `docker compose up -d`:
+   ```bash
+   PUSH_CONTACT=mailto:you@your-domain.org
+   ```
+   Push services want a real address they could write to; `localhost` and
+   `example.com` ones are refused.
+3. **On the iPhone (iOS 16.4 or later):** open Homebase in Safari, tap **Share →
+   Add to Home Screen**, open Homebase from the new icon and sign in. Then go to
+   **Profile → Phone notifications → Turn on for this device** and tap **Send test**.
+
+Tapping an alert opens that card. Under Profile, each person sees their devices,
+can rename or remove them, and can hide what alerts say on the lock screen. Signing
+out, or an admin deactivating the account or resetting its password, stops that
+account's alerts. The server's notification key is in `data/push/` and
+`backup.sh` saves a copy of it with each database backup: restore it with the
+database, or everyone has to turn notifications on again.
+
 ## Quick start without Docker
 
 You need Python 3.11 or newer.
@@ -200,6 +237,10 @@ after changing it. Without Docker, environment variables override it.
 | `ACTIVITY_LOG_MAX_BYTES` | `20971520` | Cap for the log and its one rotated copy (20 MB) |
 | `TIMEZONE` | `UTC` | Time zone for "today" on the server, for example `America/Chicago` |
 | `ARCHIVE_AFTER_DAYS` | `30` | Archive Done cards unchanged this long; `0` turns it off |
+| `PUSH_CONTACT` | empty (off) | Turns on [phone notifications](#iphone-and-phone-notifications-optional): `mailto:you@your-domain.org` or an `https://` address |
+| `PUSH_TTL` | `86400` | How long an alert waits for a phone that is off, in seconds |
+| `PUSH_ENABLED` | `true` | `false` turns phone notifications off without removing `PUSH_CONTACT` |
+| `HOMEBASE_SCHEDULER` | `1` | `0` turns off the background worker (due reminders on time, phone notifications) |
 | `BACKUP_KEEP` | `14` | How many automatic backups `backup.sh` keeps; older ones are deleted |
 | `UPDATE_REPO` | `Gorillaindamist/homebase` | GitHub repo **Check for updates** compares with; empty turns it off |
 | `UI_UPDATES` | `false` | Show **Update now**. Needs the [host helper](docs/deployment.md#turn-on-update-now-optional). |

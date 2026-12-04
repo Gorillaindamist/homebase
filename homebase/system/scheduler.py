@@ -1,0 +1,143 @@
+"""The background worker: due reminders on time, and phone notifications.
+
+Before this, reminders and due cards only reached the bell when someone's bell
+asked for news. Now one thread does it every TICK_SECONDS, then hands new
+notifications to push.py.
+
+Each gunicorn worker starts a thread once it is running (create_app with
+scheduler=True, called inside the worker after the fork; serve.py never uses
+--preload). Only one does the work: each tries a non-blocking flock on
+data/push/scheduler.lock every tick and the holder keeps the file open. If that
+process exits or is killed, the operating system releases the lock and another
+worker's thread takes over on its next tick. The thread has its own SQLite
+connection.
+
+Not started by create_app() on its own, so tests and the Flask CLI never run
+it; HOMEBASE_SCHEDULER=0 turns it off.
+"""
+
+import fcntl
+import logging
+import os
+import sqlite3
+import threading
+from pathlib import Path
+
+from homebase import config, database
+from homebase.features import push, push_keys
+from homebase.features import reminders as reminder_repo
+
+TICK_SECONDS = 10
+LOCK_NAME = "scheduler.lock"
+logger = logging.getLogger("homebase")
+
+_started = None   # the running Scheduler in this process, if any
+_start_lock = threading.Lock()
+
+
+class Scheduler:
+    def __init__(self, database_path: Path, push_dir: Path | None = None, interval: float = TICK_SECONDS):
+        self.database_path = Path(database_path)
+        self.push_dir = Path(push_dir or self.database_path.parent / "push")
+        self.interval = interval
+        self.stop_event = threading.Event()
+        self.thread = None
+        self._lock_file = None
+        self._conn = None
+
+    # The lock -------------------------------------------------------------
+
+    def try_lock(self) -> bool:
+        """True if this process is (now) the one that does the work."""
+        if self._lock_file is not None:
+            return True
+        self.push_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
+        handle = open(self.push_dir / LOCK_NAME, "a+")
+        try:
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            handle.close()
+            return False
+        handle.seek(0)
+        handle.truncate()
+        handle.write(str(os.getpid()))
+        handle.flush()
+        self._lock_file = handle
+        logger.info("Background worker active in process %s", os.getpid())
+        return True
+
+    def release(self) -> None:
+        if self._lock_file is not None:
+            try:
+                fcntl.flock(self._lock_file.fileno(), fcntl.LOCK_UN)
+            finally:
+                self._lock_file.close()
+                self._lock_file = None
+        if self._conn is not None:
+            self._conn.close()
+            self._conn = None
+
+    # The work -------------------------------------------------------------
+
+    def connection(self) -> sqlite3.Connection:
+        if self._conn is None:
+            self._conn = database.connect(self.database_path)
+        return self._conn
+
+    def tick(self) -> dict:
+        """One round of work. Each step is separate so one failing doesn't stop the rest."""
+        conn = self.connection()
+        result = {}
+        try:
+            users = [row["id"] for row in conn.execute("SELECT id FROM users WHERE active = 1")]
+            result["due"] = sum(reminder_repo.due_notices(conn, uid) for uid in users)
+        except sqlite3.Error:
+            logger.exception("Background worker: could not add due reminders")
+        try:
+            result["queued"] = push.queue(conn)
+            push.housekeeping(conn)
+        except sqlite3.Error:
+            logger.exception("Background worker: could not queue notifications")
+        try:
+            result.update(push.send_pending(conn, push_dir=self.push_dir))
+        except Exception:
+            logger.exception("Background worker: could not send notifications")
+        return result
+
+    def run(self) -> None:
+        if push_keys.disabled_reason() is None:
+            try:
+                push_keys.ensure_key(self.push_dir)
+            except OSError:
+                logger.exception("Could not make the push notification key")
+        while not self.stop_event.is_set():
+            try:
+                if self.try_lock():
+                    self.tick()
+            except Exception:
+                logger.exception("Background worker tick failed")
+            self.stop_event.wait(self.interval)
+        self.release()
+
+    def start(self) -> "Scheduler":
+        self.thread = threading.Thread(target=self.run, name="homebase-scheduler", daemon=True)
+        self.thread.start()
+        return self
+
+    def stop(self, timeout: float = 5) -> None:
+        self.stop_event.set()
+        if self.thread is not None:
+            self.thread.join(timeout)
+
+
+def start(database_path: Path) -> Scheduler | None:
+    """Start this process's worker thread once (no-op when turned off or already running)."""
+    global _started
+    if not config.SCHEDULER:
+        logger.info("Background worker turned off (HOMEBASE_SCHEDULER=0)")
+        return None
+    with _start_lock:
+        if _started is not None and _started.thread is not None and _started.thread.is_alive():
+            return _started
+        _started = Scheduler(database_path).start()
+        return _started

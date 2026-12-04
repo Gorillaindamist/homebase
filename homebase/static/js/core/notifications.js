@@ -25,6 +25,8 @@ Homebase.notifications = (function () {
     badge.hidden = unread <= 0;
     badge.textContent = unread > 9 ? '9+' : String(unread);
     button().setAttribute('aria-label', unread > 0 ? 'Notifications, ' + unread + ' unread' : 'Notifications');
+    // The Home Screen app's icon shows the same count.
+    if (Homebase.push) Homebase.push.setBadge(unread);
   }
 
   async function poll() {

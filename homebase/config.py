@@ -62,6 +62,18 @@ UI_UPDATES = _env_bool("UI_UPDATES")
 # The folder shared with the host helper.
 UPDATE_DIR = Path(os.getenv("UPDATE_DIR") or BASE_DIR / "update")
 
+# Phone notifications (Web Push, see features/push.py). PUSH_CONTACT is the
+# contact address push services see: "mailto:you@example.org" or an https URL.
+# Push is off until it is set; PUSH_ENABLED=false turns it off again.
+PUSH_CONTACT = os.getenv("PUSH_CONTACT", "").strip()
+PUSH_ENABLED = os.getenv("PUSH_ENABLED", "true").strip().lower() not in {"0", "false", "no", "off"}
+# How long a push service keeps an alert for a phone that is off (seconds).
+PUSH_TTL = int(os.getenv("PUSH_TTL", "86400"))
+# The VAPID key and the background worker's lock live here, next to the database.
+PUSH_DIR = DATABASE_PATH.parent / "push"
+# The background worker (due reminders on time, sending pushes). HOMEBASE_SCHEDULER=0 turns it off.
+SCHEDULER = os.getenv("HOMEBASE_SCHEDULER", "1").strip().lower() not in {"0", "false", "no", "off"}
+
 # Field limits shared by the API layer and the repository.
 TITLE_MAX_LENGTH = 200
 DESCRIPTION_MAX_LENGTH = 5000

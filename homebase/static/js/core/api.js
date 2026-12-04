@@ -24,7 +24,11 @@ Homebase.api = (function () {
     }
 
     if (!response.ok) {
-      if (response.status === 401 && path !== '/api/auth/login') window.location.assign('/login');
+      if (response.status === 401 && path !== '/api/auth/login') {
+        // Back to the same place after signing in (e.g. a tapped notification).
+        const here = location.pathname + location.search;
+        window.location.assign(here === '/' ? '/login' : '/login?next=' + encodeURIComponent(here));
+      }
       const message = (payload && payload.error) || 'Request failed (' + response.status + ')';
       const error = new Error(message);
       error.status = response.status;

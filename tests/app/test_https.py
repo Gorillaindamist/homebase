@@ -97,7 +97,7 @@ def test_off_by_default(monkeypatch):
     monkeypatch.setattr(config, 'HTTPS', False)
     monkeypatch.setattr(certificates, 'prepare', lambda *_: pytest.fail('made a certificate'))
     assert serve.gunicorn_command() == [
-        'gunicorn', '--workers', '2', '--bind', '0.0.0.0:8080', 'app:create_app()']
+        'gunicorn', '--workers', '2', '--bind', '0.0.0.0:8080', 'app:create_app(scheduler=True)']
 
 
 def test_one_setting_turns_it_on_and_picks_the_port():
