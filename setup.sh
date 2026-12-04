@@ -66,6 +66,30 @@ set_env() {
 
 unset_env() { edit_env sed "s/^$1=/# $1=/"; }
 
+# contact_problem VALUE: why push services would refuse it as PUSH_CONTACT, or
+# nothing. The same rule as homebase/features/push_keys.py contact_problem().
+contact_problem() {
+  local host
+  case $1 in
+    *[[:space:]\#\"\']*) echo "No spaces, quotes or #."; return ;;
+    mailto:?*@?*) host=${1##*@} ;;
+    https://*)
+      host=${1#https://}
+      [[ $host =~ ^[A-Za-z0-9_-]+(\.[A-Za-z0-9_.-]+)+$ ]] || { echo "Use https://your-domain, with nothing after the domain."; return; } ;;
+    *) echo "Use an email address, or https:// and your domain."; return ;;
+  esac
+  host=${host,,}
+  [[ $host =~ ^[a-z0-9_%-]+(\.[a-z0-9_%-]+)+$ ]] || { echo "That domain doesn't look right."; return; }
+  local IFS=. labels
+  read -r -a labels <<< "$host"
+  case ${labels[-1]} in localhost|localdomain|local|example|invalid|test|lan|home)
+    echo "Use a real domain: push services refuse local and example addresses."; return ;;
+  esac
+  if [ "${labels[-2]}" = example ] || [ "${labels[0]}" = localhost ]; then
+    echo "Use a real domain: push services refuse local and example addresses."
+  fi
+}
+
 # --- Checks, before anything is changed ---------------------------------------
 
 if [ "$(id -u)" = 0 ] && [ -n "${SUDO_USER:-}" ]; then
@@ -155,8 +179,29 @@ if yes "Turn on HTTPS?" "$([ -n "$https_port" ] && echo y || echo n)"; then
     say "  Only IP addresses or names, without https:// or a port."
     hosts=
   done
+
+  contact=$(get_env PUSH_CONTACT)
+  say
+  say "  Phone notifications send lock-screen alerts (comments, assignments, reminders)"
+  say "  through Apple's, Google's or Mozilla's push service. Every alert carries a contact"
+  say "  address they can see, so they can reach you if this server misbehaves."
+  if yes "  Turn on phone notifications?" "$([ -n "$contact" ] && echo y || echo n)"; then
+    while :; do
+      ask contact "  Your email address, or https://your-domain" "${contact#mailto:}"
+      contact=${contact%/}
+      case $contact in mailto:*|https://*|'') ;; *@*) contact=mailto:$contact ;; esac
+      problem=$(contact_problem "$contact")
+      [ -n "$problem" ] || break
+      say "  $problem"
+      contact=
+    done
+  else
+    contact=
+  fi
 else
-  https_port='' hosts=''
+  # Phones also get alerts through Tailscale or a reverse proxy, without
+  # HTTPS_PORT, so a PUSH_CONTACT set by hand is left as it is.
+  https_port='' hosts='' contact=keep
 fi
 
 say
@@ -246,6 +291,11 @@ if [ -n "$https_port" ]; then
 else
   unset_env HTTPS_PORT
 fi
+case $contact in
+  keep) ;;
+  '') unset_env PUSH_CONTACT ;;
+  *) set_env PUSH_CONTACT "$contact" ;;
+esac
 
 # Any other files the owner added to COMPOSE_FILE stay.
 files=$(get_env COMPOSE_FILE)
@@ -319,6 +369,15 @@ if [ -n "$https_port" ]; then
 from homebase import config
 from homebase.system import certificates
 print("  " + certificates.active(config.HTTPS_DIR)["fingerprint"])' < /dev/null || say "  (see docker compose logs)"
+  if [ -n "$contact" ]; then
+    say
+    say "Phone notifications are on. Phones only accept them from an address they trust:"
+    say "  1. Sign in, open Server Status, choose 'Make a certificate phones can trust',"
+    say "     and restart Homebase."
+    say "  2. On each phone, install the certificate as Server Status shows, add Homebase"
+    say "     to the Home Screen, and turn notifications on under Profile."
+    say "  The README's 'iPhone and phone notifications' section has the details."
+  fi
 else
   name=$(address)
   say "  http://${name:-localhost}:8080"
