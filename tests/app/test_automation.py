@@ -59,12 +59,13 @@ def test_new_finding_creates_one_card_waiting_for_review(ctx):
     assert len(result['created']) == 1
     c = card(client, admin, result['created'][0])
     assert c['priority'] == 'high' and c['status'] == 'todo'
-    assert c['owner_name'] == 'admin' and c['creator_name'] == 'local-ai'
+    # The AI owns it until someone accepts it.
+    assert c['owner_name'] == 'local-ai' and c['creator_name'] == 'local-ai'
     assert c['automation_source'] == 'ansible' and c['automation_severity'] == 'critical'
     assert c['automation_reviewed_at'] is None
     # Critical findings get a short default due date.
     assert c['due_date'] == (datetime.now(timezone.utc).date() + timedelta(days=3)).isoformat()
-    # The owner hears about it on the bell.
+    # The report's owner hears about it on the bell.
     items = bell(client, admin)['items']
     assert items[0]['kind'] == 'automation' and items[0]['detail'] == 'critical'
 
@@ -87,18 +88,67 @@ def test_changed_details_and_severity_update_the_card(ctx):
     c = card(client, admin, card_id)
     assert c['description'] == 'disk at 80%' and c['priority'] == 'medium'
     assert c['automation_severity'] == 'medium'
-    assert 'severity critical → medium' in comments(client, admin, card_id)[0]
+    # The kept previous state comes first, then the severity note.
+    assert comments(client, admin, card_id)[0].startswith('Previous state before the')
+    assert any('severity critical → medium' in b for b in comments(client, admin, card_id))
 
 
-def test_title_and_description_changes_are_silent(ctx):
+def test_title_and_description_changes_keep_the_previous_state(ctx):
     client, admin, ai = ctx
     card_id = report(client, ai, [finding()])['created'][0]
     result = report(client, ai, [finding(title='pve2: /var 95% full', description='Scanned 06:00, 95%')])
     assert result['updated'] == [card_id] and result['unchanged'] == []
     c = card(client, admin, card_id)
     assert c['title'] == 'pve2: /var 95% full' and c['description'] == 'Scanned 06:00, 95%'
-    assert comments(client, admin, card_id) == []
+    # The old title and description are kept in a comment before the overwrite.
+    history = comments(client, admin, card_id)[0]
+    assert history.startswith('Previous state before the')
+    assert 'Title: pve2:disk:/var problem' in history
+    assert 'disk at 94%' in history
+    # The AI still owns the card, so the update doesn't ring anyone.
     assert [i['kind'] for i in bell(client, admin)['items']] == ['automation']
+    # A third scan with the same details adds nothing.
+    assert report(client, ai, [finding(title='pve2: /var 95% full', description='Scanned 06:00, 95%')])['unchanged'] == [card_id]
+    assert len(comments(client, admin, card_id)) == 1
+
+
+def test_long_previous_description_is_truncated_to_fit(ctx):
+    client, admin, ai = ctx
+    long_desc = 'x' * 5000
+    card_id = report(client, ai, [finding(description=long_desc)])['created'][0]
+    assert report(client, ai, [finding(description='checked again')])['updated'] == [card_id]
+    history = comments(client, admin, card_id)[0]
+    assert '… (truncated)' in history
+    assert len(history) <= 2000
+    assert history.count('x') < 5000
+
+
+def test_accepting_hands_the_card_over_and_later_updates_ring(ctx):
+    client, admin, ai = ctx
+    card_id = report(client, ai, [finding()])['created'][0]
+    accepted = client.post(f'/api/automation/cards/{card_id}/review', headers=bearer(admin))
+    assert accepted.json['owner_name'] == 'admin'
+    report(client, ai, [finding(description='disk at 97%')])
+    kinds = [i['kind'] for i in bell(client, admin)['items']]
+    assert kinds.count('comment') == 1 and kinds.count('automation') == 1
+
+
+def test_accepting_keeps_an_owner_someone_already_chose(ctx):
+    client, admin, ai = ctx
+    card_id = report(client, ai, [finding()])['created'][0]
+    # Someone unassigns it by hand before accepting: that choice stands.
+    client.put(f'/api/cards/{card_id}', json={'owner': None}, headers=bearer(admin))
+    client.post(f'/api/automation/cards/{card_id}/review', headers=bearer(admin))
+    assert card(client, admin, card_id)['owner_id'] is None
+
+
+def test_unaccepted_card_that_reopens_tells_the_report_owner(ctx):
+    client, admin, ai = ctx
+    card_id = report(client, ai, [finding()])['created'][0]
+    client.put(f'/api/cards/{card_id}', json={'status': 'done'}, headers=bearer(admin))
+    assert report(client, ai, [finding()])['reopened'] == [card_id]
+    assert any(i['kind'] == 'automation' and i['detail'] == 'reopened'
+               for i in bell(client, admin)['items'])
 
 
 def test_same_fingerprint_in_another_source_is_separate(ctx):
@@ -140,6 +190,19 @@ def test_done_card_reopens_into_the_inbox(ctx):
     assert 'Detected again' in comments(client, admin, card_id)[-1]
 
 
+def test_reopened_card_keeps_its_old_state_in_a_comment(ctx):
+    client, admin, ai = ctx
+    card_id = report(client, ai, [finding()])['created'][0]
+    client.post(f'/api/automation/cards/{card_id}/review', headers=bearer(admin))
+    client.put(f'/api/cards/{card_id}', json={'status': 'done'}, headers=bearer(admin))
+    result = report(client, ai, [finding(title='pve2: /var 99% full', description='worse now')])
+    assert result['reopened'] == [card_id]
+    bodies = comments(client, admin, card_id)
+    assert any(b.startswith('Previous state before the') and 'Title: pve2:disk:/var problem' in b
+               for b in bodies)
+    assert 'Detected again' in bodies[-1]
+
+
 def test_reminder_after_a_month_then_a_month_later(app, ctx):
     client, admin, ai = ctx
     card_id = report(client, ai, [finding()])['created'][0]
@@ -150,8 +213,9 @@ def test_reminder_after_a_month_then_a_month_later(app, ctx):
     assert run_at(app, [finding()], now + timedelta(days=62))['reminded'] == [card_id]
     body = comments(client, admin, card_id)[0]
     assert body.startswith('Reminder: this has been open for 31 days')
-    # Reminders are comments on the owner's card, so they ring the bell.
-    assert any(i['kind'] == 'comment' for i in bell(client, admin)['items'])
+    # Nobody has accepted the card yet, so the report's owner is told directly.
+    assert any(i['kind'] == 'automation' and i['detail'] == 'still-open'
+               for i in bell(client, admin)['items'])
     assert run_at(app, [finding()], now + timedelta(days=200), remind_after_days=None)['reminded'] == []
 
 
