@@ -556,6 +556,12 @@ async function boot() {
     Homebase.table.render(shown);
     Homebase.calendar.render(shown);
     Homebase.home.render();
+    // A page opened straight onto Ideas or the Attic drew it before we knew who
+    // is signed in and the categories (wireTabs runs first): draw it again, so
+    // admins get the Trash switch and your own ideas get their buttons.
+    const opened = viewFromHash();
+    if (opened === 'attic') Homebase.attic.show();
+    if (opened === 'ideas') Homebase.ideas.load();
     Homebase.push.handleLaunch();   // opened from a phone notification
   } catch (error) {
     board.innerHTML = '';

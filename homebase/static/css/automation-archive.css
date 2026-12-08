@@ -20,6 +20,8 @@
 .auto-intro p { margin: 0 0 16px; color: var(--text-muted); font-size: 0.9rem; }
 /* A page heading with a switch beside it (Ideas: Mine/All; Attic: Archived/Trash). */
 .intro-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.intro-row { margin-bottom: 16px; }
+.intro-row p { margin-bottom: 0; }   /* the row keeps the space below instead */
 .intro-row .cal-modes { flex: none; margin-top: 2px; }
 /* The heading and its text take all the room the switch leaves. */
 .intro-row > :first-child { flex: 1 1 0; min-width: 0; }
@@ -77,8 +79,12 @@ details.auto-section > summary { cursor: pointer; }
 .auto-missing { background: var(--badge-low-bg); color: var(--low); }
 @media (max-width: 640px) {
   .auto-wrap { padding: 16px 12px 32px; }
-  .intro-row { flex-direction: column; gap: 8px; }
-  .intro-row > :first-child { flex: none; }   /* stacked: just its own height */
+  /* Stacked: heading, then the switch full width right under it, like the
+     calendar's on a phone. */
+  .intro-row { flex-direction: column; gap: 12px; }
+  .intro-row > :first-child { flex: none; }   /* just its own height */
+  .intro-row .cal-modes { width: 100%; margin-top: 0; }
+  .intro-row .cal-mode { flex: 1; padding: 8px 0; }
 }
 
 /* Archive tab (see archive.js); reuses the Automation tab's list styles. */
