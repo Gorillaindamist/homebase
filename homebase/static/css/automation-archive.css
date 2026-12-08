@@ -21,9 +21,7 @@
 /* A page heading with a switch beside it (Ideas: Mine/All; Attic: Archived/Trash). */
 .intro-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .intro-row .cal-modes { flex: none; margin-top: 2px; }
-/* The heading and its text take all the room the switch leaves (basis 0, not
-   their content's width). Sized from their text instead, Safari on a tablet
-   could squeeze the paragraph to one word per line when the tab first opened. */
+/* The heading and its text take all the room the switch leaves. */
 .intro-row > :first-child { flex: 1 1 0; min-width: 0; }
 .auto-section { margin-bottom: 20px; }
 .auto-section-title { font-size: 0.95rem; font-weight: 600; margin: 0 0 8px; }
