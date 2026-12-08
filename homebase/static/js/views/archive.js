@@ -1,4 +1,4 @@
-/* Archive tab: search and restore archived cards; admins can export and purge
+/* Archived, in the Attic (see attic.js): search and restore archived cards; admins can export and purge
    old ones. Loaded when the tab is opened (archived cards aren't part of
    GET /api/cards). */
 window.Homebase = window.Homebase || {};

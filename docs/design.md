@@ -853,7 +853,9 @@ categories.
   epic by title, then fill in its description, color, owner, dates and
   status. Mark it **Done** when finished; done epics are hidden unless **Show
   done** is ticked. **Show cards** filters the board to that epic.
-- Put a card in an epic with the **Epic** field in the card window. Cards
+- **+ Add card** on an epic in the Epics dialog opens a new card already in it,
+  and brings you back to the epic afterwards for the next one. Or put any card
+  in an epic with the **Epic** field in the card window. Cards
   show the epic as a badge with a square mark (categories use a round dot),
   and the Table view has an Epic column.
 - **Archive** moves an epic and its cards to the Attic. All of its cards

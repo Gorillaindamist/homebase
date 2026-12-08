@@ -154,7 +154,7 @@ Homebase.ideas = (function () {
   }
 
   function openEpic(epicId) {
-    if (Homebase.epicFor(epicId)) Homebase.epics.open(epicId);
+    if (Homebase.epicFor(epicId)) Homebase.epics.open(epicId, { edit: false });
     else Homebase.toast('That epic was archived or deleted.', 'error');
   }
 

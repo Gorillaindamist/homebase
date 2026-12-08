@@ -305,7 +305,7 @@ Homebase.modal.openEdit = function (card) {
   } else if (card.status === doneStatus) {
     extraActions.push({
       label: 'Archive',
-      title: 'Hide it from the board; it stays in the Archive tab',
+      title: 'Hide it from the board; it stays in the Attic',
       onClick: async function () {
         await Homebase.api.archiveCard(card.id);
         Homebase.toast('Card archived.');
