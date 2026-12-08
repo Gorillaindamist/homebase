@@ -6,7 +6,8 @@ Homebase.board = (function () {
 
   function cardElement(card) {
     const el = document.createElement('article');
-    el.className = 'card';
+    // The stripe on top takes the category's color (blue without one).
+    el.className = card.category ? 'card card--cat cat-' + Homebase.categoryColor(card.category) : 'card';
     el.dataset.id = card.id;
     el.tabIndex = 0;
     el.setAttribute('role', 'button');

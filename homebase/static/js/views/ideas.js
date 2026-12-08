@@ -46,15 +46,20 @@ Homebase.ideas = (function () {
 
   function tile(idea) {
     const li = el('li', 'idea-tile' + (idea.private ? ' is-private' : ''));
-    const title = el('button', 'idea-title', idea.title);
-    title.type = 'button';
-    if (mine(idea) && idea.status !== 'started') {
-      title.title = 'Edit idea';
-      title.addEventListener('click', function () { edit(idea); });
-    } else {
-      title.disabled = true;
-    }
-    li.append(title);
+    // Like a Kanban card: click (or Enter) anywhere on the tile opens it.
+    li.tabIndex = 0;
+    li.setAttribute('role', 'button');
+    li.setAttribute('aria-label', 'Idea: ' + idea.title + '. Press Enter to open.');
+    li.addEventListener('click', function (event) {
+      if (event.target.closest('button, a')) return;   // its own buttons do their own thing
+      open(idea);
+    });
+    li.addEventListener('keydown', function (event) {
+      if (event.target !== li || (event.key !== 'Enter' && event.key !== ' ')) return;
+      event.preventDefault();
+      open(idea);
+    });
+    li.append(el('h3', 'idea-title', idea.title));
     if (idea.notes) li.append(el('p', 'idea-notes', idea.notes));
 
     const meta = el('div', 'idea-meta');
@@ -94,6 +99,31 @@ Homebase.ideas = (function () {
     }
     if (actions.children.length) li.append(actions);
     return li;
+  }
+
+  // Your own idea opens for editing; a started one opens its card; someone
+  // else's public one opens to read.
+  function open(idea) {
+    if (idea.status === 'started' && idea.card_title) { openCard(idea.card_id); return; }
+    if (mine(idea) && idea.status !== 'started') { edit(idea); return; }
+    show(idea);
+  }
+
+  function show(idea) {
+    const { dialog, close } = Homebase.openDialog({ labelledBy: 'idea-heading' });
+    const heading = el('h2', '', idea.title);
+    heading.id = 'idea-heading';
+    dialog.append(heading);
+    dialog.append(idea.notes ? el('p', 'idea-read-notes', idea.notes) : el('p', '', 'No notes.'));
+    const meta = el('div', 'idea-meta');
+    if (idea.category) meta.append(Homebase.categoryBadge(idea.category));
+    if (idea.size) meta.append(el('span', 'idea-size', SIZES[idea.size]));
+    meta.append(el('span', '', 'by ' + (idea.creator_display || idea.creator_name)));
+    const actions = el('div', 'form-actions');
+    const done = button('Close', 'btn', close);
+    actions.append(done);
+    dialog.append(meta, actions);
+    done.focus();
   }
 
   function openCard(cardId) {
