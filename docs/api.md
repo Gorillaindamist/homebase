@@ -452,7 +452,7 @@ curl -X POST http://localhost:8080/api/automation/report \
 |---|---|
 | `source` | required; scanner name. Fingerprints are unique per source. |
 | `findings` | required list (may be empty, at most 200). Each: `fingerprint` (stable id of the issue, e.g. `host:check`), `title`, `severity` (`critical`, `high`, `medium`, `low`), optional `description`, `due_date`. |
-| `owner` | username or id for new cards; they get a bell notification. |
+| `owner` | username or id of who hears about new cards. A new card is owned by the reporting account (the AI) until someone accepts it, so background updates don't ring anyone; `owner` still gets a bell for a new finding, a card reopening and the reminders. Accepting hands the card to whoever accepted it (unless someone already reassigned it), and from then on its comments ring their bell. |
 | `category` | existing category for new cards. Default: **Security** (created automatically, in red, the first time it's needed). Finding cards with no category get Security on the next report; a category someone picked by hand is kept. |
 | `complete` | default `true`: this is everything the source sees now, so open cards missing from it get one "no longer reported" comment. They are never closed automatically. |
 | `remind_after_days` | default 30; `null` turns reminders off. |
@@ -463,13 +463,18 @@ What happens to each finding:
   **Automation** tab (not on the board yet). Priority comes from severity
   (critical and high → high). Due date defaults to 3 days (critical), 14 (high),
   30 (medium), none (low).
-* **Card still open**: description, title and priority are refreshed. Title
-  and description changes are silent, so timestamps and counts in them don't
-  cause noise. A comment is added only when the severity changes or the issue
-  comes back after going missing, plus a reminder comment every
-  `remind_after_days` while it stays open. Comments ring the owner's bell.
+* **Card still open**: description, title and priority are refreshed. Before a
+  title or description is overwritten, the previous values are kept in a
+  comment ("Previous state before the &lt;date&gt; scan (kept for history):"),
+  so the card holds a running history until it's closed; a long old
+  description is truncated to the comment limit. A comment is also added when
+  the severity changes or the issue comes back after going missing, plus a
+  reminder comment every `remind_after_days` while it stays open. Comments
+  ring the card owner's bell, so they're quiet until someone accepts the card
+  (see `owner` above). A scan that finds the card unchanged adds nothing.
 * **Card in Done**: it reopens into the first column and back into the
-  Automation tab, with a comment.
+  Automation tab, with a comment — and the kept previous state, if its title
+  or description changed.
 * **Dismissed, or in the trash**: left alone (`suppressed`).
 
 The response lists card ids under `created`, `updated`, `reopened`, `reminded`,
@@ -481,7 +486,8 @@ Cards from findings carry extra fields: `automation_source`,
 `automation_fingerprint`, `automation_severity`, `automation_first_seen`,
 `automation_last_seen`, `automation_missing_since`, `automation_reviewed_at`,
 `automation_dismissed_at` (all `null` on ordinary cards).
-`POST /api/automation/cards/<id>/review` accepts a finding onto the board;
+`POST /api/automation/cards/<id>/review` accepts a finding onto the board and
+hands it to whoever accepted it;
 `POST /api/automation/cards/<id>/dismiss` (`{"dismissed": false}` to undo)
 moves it to Done and stops later scans reopening it. The Automation tab uses
 both.

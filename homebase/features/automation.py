@@ -6,13 +6,15 @@ a stable `fingerprint` (e.g. "pve2:disk_usage:/var") that identifies the issue
 across runs, scoped by the report's `source` (e.g. "ansible"). For each one:
 
 - new fingerprint            -> create a card (lands in the Automation tab)
-- card still open            -> refresh title, description and priority. Title and
-                                description changes are silent (scans often carry
-                                timestamps and counts); a comment is added only for a
-                                severity change or the issue coming back, plus a
-                                reminder every `remind_after_days`
+- card still open            -> refresh title, description and priority. Before a
+                                title or description is overwritten, the previous
+                                values are kept in a comment, so the card holds a
+                                running history until it's closed; a comment is
+                                also added for a severity change or the issue
+                                coming back, plus a reminder every `remind_after_days`
 - card in Done, seen again   -> move it back to the first column, back into
-                                the Automation tab, with a comment
+                                the Automation tab, with a comment (and the kept
+                                previous state, if its title or description changed)
 - dismissed, or in the trash -> leave it alone (suppressed)
 
 A `complete` report (the default) is the full picture for its source, so an
@@ -21,6 +23,12 @@ never closed automatically: the person decides whether it's really fixed.
 
 New cards wait in the Automation tab (`reviewed_at` is NULL) until someone
 accepts them onto the board or dismisses them.
+
+Ownership: a new card is owned by the account that reported it (the AI), so
+background updates don't ring anyone's bell. The report's `owner` is still
+told on the bell about what needs a look: a new finding, a card reopening, and
+the reminders. Accepting the card hands it to the person who accepted it;
+from then on its comments ring their bell like any card they own.
 
 All SQL for findings lives here, like cards.py.
 """
@@ -167,6 +175,34 @@ def _comment(conn, card_id: int, actor_id: int, body: str) -> None:
     comment_repo.create_comment(conn, card, actor_id, body)
 
 
+def _previous_state_comment(today: str, card: dict) -> str:
+    """Keep a card's current title and description in a comment before a scan
+    overwrites them, so the card holds a running history until it's closed.
+
+    Comments are capped shorter than card descriptions, so a long old
+    description is truncated to fit.
+    """
+    header = f"Previous state before the {today} scan (kept for history):"
+    title_line = f"Title: {card['title']}"
+    suffix = "… (truncated)"
+    room = comment_repo.COMMENT_MAX_LENGTH - len(header) - len(title_line) - 2
+    desc = card["description"] or ""
+    if len(desc) > room:
+        cut = max(room - len(suffix), 0)
+        desc = desc[:cut] + (suffix if cut else "")
+    return "\n".join([header, title_line, desc])
+
+
+def _tell_recipient(conn, report: dict, card: dict, actor_id: int, detail: str) -> None:
+    """Ring the report's owner about a card the reporting account still owns.
+
+    Once someone has taken the card over, its comments already reach them,
+    so this stays quiet."""
+    if card["owner_id"] == actor_id:
+        comment_repo.notify(conn, report["owner"], actor_id, "automation", card["id"],
+                            detail=detail)
+
+
 def apply_report(conn: sqlite3.Connection, report: dict, actor_id: int,
                  now: Optional[datetime] = None) -> dict:
     """Bring the board in line with one report. Returns what happened, by card id.
@@ -204,7 +240,7 @@ def _apply(conn: sqlite3.Connection, report: dict, actor_id: int, now: datetime)
                 conn, title=finding["title"], description=finding["description"],
                 status=first_column, priority=SEVERITY_PRIORITY[severity],
                 category=category, due_date=due,
-                created_by=actor_id, owner=report["owner"],
+                created_by=actor_id, owner=actor_id,
             )
             conn.execute(
                 """
@@ -214,8 +250,7 @@ def _apply(conn: sqlite3.Connection, report: dict, actor_id: int, now: datetime)
                 """,
                 (card["id"], source, finding["fingerprint"], severity, now_iso, now_iso),
             )
-            comment_repo.notify(conn, card["owner_id"], actor_id, "automation", card["id"],
-                                detail=severity)
+            _tell_recipient(conn, report, card, actor_id, severity)
             result["created"].append(card["id"])
             continue
 
@@ -241,6 +276,12 @@ def _apply(conn: sqlite3.Connection, report: dict, actor_id: int, now: datetime)
             notes.append(f"severity {row['severity']} → {severity}")
             conn.execute("UPDATE automation_findings SET severity = ? WHERE id = ?", (severity, row["id"]))
 
+        # Keep the card's current title/description before overwriting them,
+        # so the card holds a running history until it's closed.
+        history = None
+        if "title" in changes or "description" in changes:
+            history = _previous_state_comment(today, card)
+
         if row["card_status"] == done_column:
             changes["status"] = first_column
             card_repo.update_card(conn, card_id, changes)
@@ -249,9 +290,12 @@ def _apply(conn: sqlite3.Connection, report: dict, actor_id: int, now: datetime)
                 "missing_since = NULL, last_reminded_at = NULL, first_seen = ? WHERE id = ?",
                 (now_iso, row["id"]),
             )
+            if history:
+                _comment(conn, card_id, actor_id, history)
             _comment(conn, card_id, actor_id,
                      f"Detected again on {today} after being marked done, so it's back in the "
                      "Automation tab for review.")
+            _tell_recipient(conn, report, card, actor_id, "reopened")
             result["reopened"].append(card_id)
             continue
 
@@ -260,6 +304,8 @@ def _apply(conn: sqlite3.Connection, report: dict, actor_id: int, now: datetime)
         if row["missing_since"]:
             conn.execute("UPDATE automation_findings SET missing_since = NULL WHERE id = ?", (row["id"],))
             notes.insert(0, "detected again after it went missing")
+        if history:
+            _comment(conn, card_id, actor_id, history)
         if notes:
             _comment(conn, card_id, actor_id, f"Scan on {today}: " + "; ".join(notes) + ".")
         if notes or changes:
@@ -272,6 +318,7 @@ def _apply(conn: sqlite3.Connection, report: dict, actor_id: int, now: datetime)
             _comment(conn, card_id, actor_id,
                      f"Reminder: this has been open for {age} days and the scan on {today} "
                      "still detects it.")
+            _tell_recipient(conn, report, card, actor_id, "still-open")
             conn.execute("UPDATE automation_findings SET last_reminded_at = ? WHERE id = ?",
                          (now_iso, row["id"]))
             result["reminded"].append(card_id)
@@ -303,12 +350,19 @@ def get_finding(conn: sqlite3.Connection, card_id: int) -> Optional[dict]:
 
 
 def mark_reviewed(conn: sqlite3.Connection, card_id: int, user_id: int) -> None:
-    """Accept onto the board."""
-    conn.execute(
-        "UPDATE automation_findings SET reviewed_at = ?, reviewed_by = ? WHERE card_id = ?",
-        (utcnow_iso(), user_id, card_id),
-    )
-    conn.commit()
+    """Accept onto the board. A card still owned by the account that reported
+    it becomes the accepting person's; one someone already reassigned keeps
+    its owner."""
+    now = utcnow_iso()
+    with database.transaction(conn):
+        conn.execute(
+            "UPDATE automation_findings SET reviewed_at = ?, reviewed_by = ? WHERE card_id = ?",
+            (now, user_id, card_id),
+        )
+        conn.execute(
+            "UPDATE cards SET owner_id = ?, updated_at = ? WHERE id = ? AND owner_id = created_by",
+            (user_id, now, card_id),
+        )
 
 
 def set_dismissed(conn: sqlite3.Connection, card_id: int, user_id: int, dismissed: bool) -> None:
