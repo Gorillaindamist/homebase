@@ -2,6 +2,13 @@
 
 Newest first. Dates are when the work was done.
 
+## Unreleased
+
+| Area | Change |
+|---|---|
+| Automation | When a scan changes a card's title or description, the previous values are kept in a comment first ("Previous state before the … scan (kept for history):"), so each card holds a running history until it's closed. A long old description is truncated to the comment limit. A Done card that reopens keeps its old state the same way; a scan that finds the card unchanged still adds nothing. |
+| Automation | A new finding's card is owned by the AI that reported it until you accept it, so background updates don't ring your bell. The report's `owner` still hears about new findings, reopened cards and reminders. Accepting makes the card yours (unless someone already reassigned it), and from then on its updates ring your bell like any card you own. Cards that already exist keep their owner. |
+
 ## 1.2.0 (2026-12-04)
 
 | Area | Change |

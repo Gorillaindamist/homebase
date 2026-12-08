@@ -155,7 +155,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("file", help="findings JSON file, or - for stdin")
     parser.add_argument("--source", default="ansible", help="scanner name; fingerprints are unique per source")
-    parser.add_argument("--owner", default="", help="username to assign new cards to (they get a bell notification)")
+    parser.add_argument("--owner", default="", help="username told about new, reopened and reminded findings (cards become theirs when they accept them)")
     parser.add_argument("--category", default="", help="existing category for new cards (default on the board: Security)")
     parser.add_argument("--min-severity", default="high", choices=SEVERITIES)
     parser.add_argument("--remind-after-days", type=int, default=30, help="0 turns reminders off")
