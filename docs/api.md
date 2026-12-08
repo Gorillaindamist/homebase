@@ -203,6 +203,18 @@ curl -X DELETE http://localhost:8080/api/cards/7 -H "Authorization: Bearer hb_..
 `owner_id`/`owner_name` are `null` when the card has no owner. The owner is
 independent of the creator — any signed-in user can assign or clear it.
 
+## Your settings (Customize)
+
+Each account's own settings for how Homebase looks to it, the same in every
+browser. `GET /api/preferences` returns them all, with defaults for any not
+set (`GET /api/auth/me` includes them too, as `preferences`).
+`PATCH /api/preferences` changes the ones you send; `null` puts one back to
+its default. Unknown settings or bad values answer `400` and change nothing.
+
+| Setting | |
+|---|---|
+| `tab_order` | The main tabs in your order: `home`, `kanban`, `table`, `calendar`, `ideas`, `automation`. The first is where the app opens. Tabs you leave out follow, in the default order. |
+
 ## Users (owner lookup)
 
 ```

@@ -488,3 +488,27 @@
 .trash-list { max-height: 55vh; }
 .activity-undo { margin-left: auto; padding: 2px 10px; font-size: 0.75rem; }
 
+
+/* Customize (see customize.js): one section per kind of setting. */
+.customize-section { margin-top: 4px; }
+.customize-title { font-size: 0.95rem; margin: 0 0 2px; }
+.modal p.customize-hint { font-size: 0.83rem; margin: 0 0 10px; }
+.customize-tabs { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.customize-tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: grab;
+}
+.customize-handle { color: var(--text-muted); font-size: 1rem; line-height: 1; }
+.customize-name { flex: 1; font-weight: 600; font-size: 0.9rem; }
+.customize-name[data-first="true"]::after { content: " · opens here"; font-weight: 400; color: var(--text-muted); font-size: 0.8rem; }
+.customize-tab .btn-small { min-width: 34px; }
+.form-actions .customize-reset { margin-right: auto; }
+@media (pointer: coarse) {
+  .customize-tab .btn-small { min-width: 44px; min-height: 40px; }
+}

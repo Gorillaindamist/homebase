@@ -449,12 +449,26 @@ function wireSearch() {
 
 // 'attic' has no tab: the account menu opens it. Old #archive links land there.
 const VIEWS = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'attic'];
+// The main tabs in their default order (preferences.TABS on the server).
+Homebase.TABS = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation'];
+let firstView = 'home';   // where the app opens: the first tab in your order
 
 function viewFromHash() {
   let name = (location.hash || '').replace(/^#\/?/, '');
   if (name === 'archive') name = 'attic';
-  return VIEWS.indexOf(name) !== -1 ? name : 'home';
+  return VIEWS.indexOf(name) !== -1 ? name : firstView;
 }
+
+// Put the tab bar in your order (Customize); the first tab becomes where the app opens.
+Homebase.applyTabOrder = function (order) {
+  const bar = document.querySelector('.view-tabs');
+  if (!bar || !order || !order.length) return;
+  for (const name of order) {
+    const tab = document.getElementById('tab-' + name);
+    if (tab) bar.appendChild(tab);
+  }
+  firstView = order[0];
+};
 
 // On a phone the tab bar scrolls sideways: bring the chosen tab into sight.
 // Only the bar scrolls (scrollIntoView could move the whole page too).
@@ -515,6 +529,10 @@ async function boot() {
     const identity = await Homebase.api.request('GET', '/api/auth/me');
     Homebase.state.user = identity.user;
     Homebase.csrfToken = identity.csrf_token;
+    Homebase.state.preferences = identity.preferences;
+    Homebase.applyTabOrder(identity.preferences && identity.preferences.tab_order);
+    // Opened without a tab in the address: go to your first tab.
+    if (!location.hash && firstView !== 'home') switchView(firstView);
     const menuButton = document.getElementById('user-menu-button');
     if (menuButton) {
       menuButton.title = identity.user.username + ' (' + identity.user.role + ')';
@@ -533,6 +551,7 @@ async function boot() {
     Homebase.notifications.wire();
     Homebase.push.wire();
     Homebase.profile.wire();
+    Homebase.customize.wire();
     Homebase.archive.wire();
     const [workflows, cards, categories, users, epics] = await Promise.all([
       Homebase.api.getWorkflow(),

@@ -31,6 +31,8 @@ POLICY = {
     ('POST', '/api/auth/logout'): SIGNED_IN,
     ('GET', '/api/auth/me'): SIGNED_IN,
     ('PATCH', '/api/auth/me'): SIGNED_IN,
+    ('GET', '/api/preferences'): SIGNED_IN,
+    ('PATCH', '/api/preferences'): SIGNED_IN,
     # Cards
     ('GET', '/api/workflow'): SIGNED_IN,
     ('GET', '/api/cards'): SIGNED_IN,

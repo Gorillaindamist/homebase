@@ -242,6 +242,14 @@ CREATE TABLE IF NOT EXISTS idea_positions (
     PRIMARY KEY (user_id, idea_id)
 );
 
+-- Each person's own settings (see preferences.py), one JSON value per key.
+CREATE TABLE IF NOT EXISTS user_preferences (
+    user_id  INTEGER NOT NULL REFERENCES users(id),
+    key      TEXT    NOT NULL,
+    value    TEXT    NOT NULL,
+    PRIMARY KEY (user_id, key)
+);
+
 -- The month each person last got the ideas nudge (see ideas.py), so it comes
 -- at most once a month even after old notifications are pruned.
 CREATE TABLE IF NOT EXISTS idea_nudges (

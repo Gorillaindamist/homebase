@@ -303,6 +303,11 @@ Below the header bar, a tab strip switches between the views. On a narrow screen
 * **Automation** — scan findings waiting for review (see [api.md](api.md#automated-findings-scanners)).
 * **Ideas** — a scratch pad for things you might do (see [api.md](api.md#ideas)).
 
+**Customize** in the account menu lets each person put the tabs in their own
+order (saved to their account, so it follows them to every device); the first
+one is where Homebase opens. It's meant to grow: each new kind of personal
+setting is another section of that dialog and another key in `preferences.py`.
+
 The **Attic** isn't a tab: it opens from the account menu. It holds **Archived** cards
 (old Done cards, see [api.md](api.md#archive)) and, for admins, the **Trash**. Old
 `#archive` links open it.
