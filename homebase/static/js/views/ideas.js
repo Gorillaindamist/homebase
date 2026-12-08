@@ -45,7 +45,8 @@ Homebase.ideas = (function () {
   // ------------------------------------------------------------------ tiles
 
   function tile(idea) {
-    const li = el('li', 'idea-tile' + (idea.private ? ' is-private' : ''));
+    const li = el('li', 'idea-tile');
+    Homebase.accentTop(li, idea.category);
     // Like a Kanban card: click (or Enter) anywhere on the tile opens it.
     li.tabIndex = 0;
     li.setAttribute('role', 'button');

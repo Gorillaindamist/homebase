@@ -120,7 +120,6 @@
 .card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-top: 4px solid var(--primary);
   border-radius: var(--radius);
   padding: 12px 14px;
   box-shadow: var(--shadow);
@@ -134,7 +133,6 @@
   .card { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 }
 
-.card--cat { border-top-color: var(--cat-dot); }   /* cat-<color> sets --cat-dot */
 .card:hover { box-shadow: 0 4px 10px rgba(15, 23, 42, 0.12); }
 .card:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 

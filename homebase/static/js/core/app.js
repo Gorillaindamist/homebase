@@ -48,6 +48,14 @@ Homebase.categoryDot = function (color) {
   return dot;
 };
 
+// The accent stripe (css/accent.css): the standard colored bar across the top
+// of a card or tile, in the category's color, or blue without one. Use it on
+// anything new that looks like a card, so they all match.
+Homebase.accentTop = function (element, category) {
+  element.classList.add('accent-top');
+  if (category) element.classList.add('accent-cat', 'cat-' + Homebase.categoryColor(category));
+};
+
 // Category badge for cards: colored dot plus the name, tinted in the category's color.
 Homebase.categoryBadge = function (name) {
   const color = Homebase.categoryColor(name);
