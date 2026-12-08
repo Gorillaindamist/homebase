@@ -443,7 +443,8 @@ Cards should visually look like individual objects and should clearly separate:
 
 Avoid excessive UI complexity.
 
-**Accent stripe.** Anything that looks like a card (Kanban cards, idea tiles)
+**Accent stripe.** Anything that looks like a card (Kanban cards, idea tiles,
+Automation findings, archived and trashed cards)
 has a 4px colored bar across its top: its category's color, or the primary
 blue without a category. It comes from one place, `Homebase.accentTop(element,
 category)` in `app.js` with the styles in `css/accent.css`; use it for any new

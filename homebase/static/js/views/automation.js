@@ -51,6 +51,7 @@ Homebase.automation = (function () {
 
   function item(card, kind) {
     const row = el('li', 'auto-item' + (kind === 'closed' ? ' is-closed' : ''));
+    Homebase.accentTop(row, card.category);
 
     const head = el('div', 'auto-head');
     const sev = el('span', 'badge auto-sev auto-sev-' + card.automation_severity, card.automation_severity);
