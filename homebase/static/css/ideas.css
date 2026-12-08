@@ -55,7 +55,7 @@
   padding: 12px 14px;
   min-width: 0;
 }
-.idea-tile { cursor: pointer; transition: box-shadow 0.15s ease; }
+.idea-tile { cursor: pointer; }
 .idea-tile:hover { box-shadow: 0 4px 10px rgba(15, 23, 42, 0.12); }
 .idea-tile:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
 .idea-title { margin: 0; font-size: 0.95rem; font-weight: 600; overflow-wrap: anywhere; }
@@ -77,6 +77,13 @@
 .ideas-fold > summary { margin-bottom: 10px; }
 .ideas-fold .idea-tile { opacity: 0.85; }
 
+/* Search and the category filter: tiles that don't match fade away. On the
+   canvas they keep their place (nothing else moves); in the lists below and on
+   a phone they're taken out. */
+.idea-tile { transition: box-shadow 0.15s ease, opacity 0.15s ease, visibility 0.15s; }
+.idea-canvas > .idea-tile.is-filtered-out { opacity: 0; visibility: hidden; pointer-events: none; }
+.idea-grid > .idea-tile.is-filtered-out { display: none; }
+
 /* Phones: no canvas, just the tiles as a list in the canvas's reading order. */
 @media (max-width: 860px) {
   .idea-canvas { height: auto !important; min-height: 0; display: grid; gap: 12px; }
@@ -87,6 +94,7 @@
     touch-action: auto;
     user-select: auto;
   }
+  .idea-canvas > .idea-tile.is-filtered-out { display: none; }
 }
 
 @media (max-width: 640px) {

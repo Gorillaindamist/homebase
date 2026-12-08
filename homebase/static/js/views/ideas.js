@@ -59,6 +59,7 @@ Homebase.ideas = (function () {
 
   function tile(idea) {
     const li = el('li', 'idea-tile');
+    li.dataset.id = idea.id;
     Homebase.accentTop(li, idea.category);
     // Like a Kanban card: click (or Enter) anywhere on the tile opens it.
     li.tabIndex = 0;
@@ -378,6 +379,61 @@ Homebase.ideas = (function () {
     fitHeight(canvas);
   }
 
+  // ------------------------------------------------------------------ search and filter
+
+  // The header search box and the Filters panel's category filter work here
+  // too (owner and epic don't apply to ideas). Tiles that don't match vanish;
+  // on the canvas the others stay exactly where they are.
+  function query() {
+    const input = $('card-search');
+    return input ? input.value.trim().toLowerCase() : '';
+  }
+
+  function matches(idea, needle) {
+    if (!Homebase.filters.matchesCategory(idea)) return false;
+    if (!needle) return true;
+    const text = [idea.title, idea.notes, idea.category, idea.creator_name, idea.creator_display,
+      idea.added_by_name, SIZES[idea.size]].join(' ').toLowerCase();
+    return text.indexOf(needle) >= 0;
+  }
+
+  function applyFilter() {
+    if (!$('ideas-open')) return;
+    const needle = query();
+    const category = Homebase.filters.categoryName();
+    const filtering = Boolean(needle || category);
+    const byId = {};
+    for (const idea of items) byId[idea.id] = idea;
+    const shown = { open: 0, parked: 0, started: 0 };
+    const total = { open: 0, parked: 0, started: 0 };
+    for (const li of document.querySelectorAll('#view-ideas .idea-tile')) {
+      const idea = byId[li.dataset.id];
+      if (!idea) continue;
+      const visible = matches(idea, needle);
+      li.classList.toggle('is-filtered-out', !visible);
+      li.setAttribute('aria-hidden', visible ? 'false' : 'true');
+      li.tabIndex = visible ? 0 : -1;
+      total[idea.status] += 1;
+      if (visible) shown[idea.status] += 1;
+    }
+    function count(n, of) { return ' (' + (filtering ? n + ' of ' + of : of) + ')'; }
+    $('ideas-parked-wrap').hidden = !shown.parked;
+    $('ideas-parked-count').textContent = count(shown.parked, total.parked);
+    $('ideas-started-wrap').hidden = !shown.started;
+    $('ideas-started-count').textContent = count(shown.started, total.started);
+    const empty = $('ideas-empty');
+    if (filtering && total.open && !shown.open) {
+      empty.textContent = 'No open ideas match' + (needle ? ' “' + query() + '”' : '') +
+        (category ? ' in “' + category + '”' : '') + '.';
+      empty.hidden = false;
+    } else {
+      empty.hidden = total.open > 0;
+      empty.textContent = items.length
+        ? 'Nothing open right now. Ideas you set aside are under Someday.'
+        : 'No ideas yet. Jot one down above: a title is enough.';
+    }
+  }
+
   // ------------------------------------------------------------------ the page
 
   function section(id, list) {
@@ -393,14 +449,7 @@ Homebase.ideas = (function () {
     renderCanvas(open);
     section('ideas-parked', parked);
     section('ideas-started', started);
-    $('ideas-empty').hidden = open.length > 0;
-    $('ideas-empty').textContent = items.length
-      ? 'Nothing open right now. Ideas you set aside are under Someday.'
-      : 'No ideas yet. Jot one down above: a title is enough.';
-    $('ideas-parked-wrap').hidden = !parked.length;
-    $('ideas-parked-count').textContent = ' (' + parked.length + ')';
-    $('ideas-started-wrap').hidden = !started.length;
-    $('ideas-started-count').textContent = ' (' + started.length + ')';
+    applyFilter();   // also fills the counts and the empty message
     for (const b of document.querySelectorAll('#ideas-scope button')) {
       b.setAttribute('aria-pressed', b.dataset.scope === scope ? 'true' : 'false');
     }
@@ -450,5 +499,5 @@ Homebase.ideas = (function () {
     }
   }
 
-  return { load: function () { wire(); return load(); } };
+  return { load: function () { wire(); return load(); }, applyFilter: applyFilter };
 })();

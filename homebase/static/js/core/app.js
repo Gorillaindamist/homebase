@@ -177,6 +177,8 @@ Homebase.filters = (function () {
   }
   return {
     matches: matches,
+    matchesCategory: matchesCategory,   // Ideas use the category filter only
+    categoryName: categoryName,
     anyActive: anyActive,
     noResultsMessage: noResultsMessage,
     populateCategories: populateCategories,
@@ -284,6 +286,7 @@ function applyAllFilters() {
   Homebase.board.applyFilter(filters.query, filters.ownerId);
   Homebase.table.applyFilter(filters.query, filters.ownerId);
   Homebase.calendar.applyFilter(filters.query, filters.ownerId);
+  if (Homebase.ideas) Homebase.ideas.applyFilter();
 }
 
 Homebase.modal.openEdit = function (card) {

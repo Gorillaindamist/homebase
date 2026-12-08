@@ -301,7 +301,7 @@ Below the header bar, a tab strip switches between the views. On a narrow screen
 * **Table** — every card as a row, in board order (workflow status, then position), with columns for Title, Status, Owner, Epic, Category, Priority, Start Date, Due Date, and Description.
 * **Calendar** — dated cards by month, week or day (see [Calendar View](#calendar-view)).
 * **Automation** — scan findings waiting for review (see [api.md](api.md#automated-findings-scanners)).
-* **Ideas** — a scratch pad for things you might do (see [api.md](api.md#ideas)).
+* **Ideas** — a scratch pad for things you might do (see [api.md](api.md#ideas)). The header search (title, notes, category, who wrote it, size) and the category filter apply here too; owner and epic filters don't. Ideas that don't match vanish, and the rest keep their places on the canvas.
 
 **Customize** in the account menu lets each person put the tabs in their own
 order (saved to their account, so it follows them to every device); the first
