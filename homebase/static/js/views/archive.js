@@ -23,12 +23,13 @@ Homebase.archive = (function () {
   function day(ts) { return ts ? String(ts).slice(0, 10) : ''; }
 
   function isVisible() {
-    const view = $('view-archive');
-    return Boolean(view) && !view.hidden;
+    const view = $('view-attic');
+    return Boolean(view) && !view.hidden && !$('attic-archived').hidden;
   }
 
   function row(card) {
     const li = el('li', 'auto-item');
+    Homebase.accentTop(li, card.category);
     const head = el('div', 'auto-head');
     const title = el('button', 'auto-title', card.title);
     title.type = 'button';

@@ -160,7 +160,7 @@ Are you sure you want to delete this task?
 database. Admins can delete any card; everyone else, AIs included, only
 cards they created. A trashed card disappears from the board, the views,
 epic progress and category counts, but keeps its comments and epic link.
-Admins open **Trash** from the profile menu to **Restore** a card (it
+Admins open the **Attic** from the account menu and pick **Trash** to **Restore** a card (it
 returns to the end of its column) or **Delete forever**. Deleting forever,
 one card or the whole trash, first copies the card and all its comments into
 the activity log (`card.purge`), since it can't be undone in the app.
@@ -301,7 +301,11 @@ Below the header bar, a tab strip switches between the views. On a narrow screen
 * **Table** — every card as a row, in board order (workflow status, then position), with columns for Title, Status, Owner, Epic, Category, Priority, Start Date, Due Date, and Description.
 * **Calendar** — dated cards by month, week or day (see [Calendar View](#calendar-view)).
 * **Automation** — scan findings waiting for review (see [api.md](api.md#automated-findings-scanners)).
-* **Archive** — old Done cards (see [api.md](api.md#archive)).
+* **Ideas** — a scratch pad for things you might do (see [api.md](api.md#ideas)).
+
+The **Attic** isn't a tab: it opens from the account menu. It holds **Archived** cards
+(old Done cards, see [api.md](api.md#archive)) and, for admins, the **Trash**. Old
+`#archive` links open it.
 
 In the Table view:
 
@@ -846,11 +850,11 @@ categories.
 - Put a card in an epic with the **Epic** field in the card window. Cards
   show the epic as a badge with a square mark (categories use a round dot),
   and the Table view has an Epic column.
-- **Archive** moves an epic and its cards to the Archive tab. All of its cards
+- **Archive** moves an epic and its cards to the Attic. All of its cards
   must be in Done first; cards in the trash don't count. **Restore epic** there
   brings back the epic and the cards archived with it. If one of its cards
   returns to the board some other way, the epic comes back too. A purge deletes
-  archived cards, never epics; admins can delete those in the Archive tab.
+  archived cards, never epics; admins can delete those in the Attic.
 - The **epic filter** in the header (All epics / one epic / No epic) works
   with the search box and the other filters, in all three views.
 - New epics get the least-used color. Making someone an epic's owner

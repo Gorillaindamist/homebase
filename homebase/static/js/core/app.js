@@ -263,6 +263,7 @@ Homebase.refresh = async function () {
     Homebase.board.applyFilter(filters.query, filters.ownerId);
   }
   if (Homebase.archive) Homebase.archive.refreshIfVisible();
+  if (Homebase.attic) Homebase.attic.refreshTrashIfVisible();
   Homebase.table.render(shown, filters.query, filters.ownerId);
   Homebase.calendar.render(shown, filters.query, filters.ownerId);
   Homebase.home.render();
@@ -446,10 +447,12 @@ function wireSearch() {
 // and the browser back button land on the view the user was looking at.
 // ---------------------------------------------------------------------------
 
-const VIEWS = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'archive'];
+// 'attic' has no tab: the account menu opens it. Old #archive links land there.
+const VIEWS = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'attic'];
 
 function viewFromHash() {
-  const name = (location.hash || '').replace(/^#\/?/, '');
+  let name = (location.hash || '').replace(/^#\/?/, '');
+  if (name === 'archive') name = 'attic';
   return VIEWS.indexOf(name) !== -1 ? name : 'home';
 }
 
@@ -476,7 +479,7 @@ function switchView(name) {
       if (key === name) revealTab(tab);
     }
   }
-  if (name === 'archive' && Homebase.archive) Homebase.archive.load();
+  if (name === 'attic' && Homebase.attic) Homebase.attic.show();
   if (name === 'ideas' && Homebase.ideas) Homebase.ideas.load();
   if (name === 'home' && Homebase.home) Homebase.home.load();
 }
@@ -522,11 +525,10 @@ async function boot() {
     document.getElementById('categories-button').hidden = !admin;
     document.getElementById('menu-users').hidden = !admin;
     document.getElementById('menu-activity').hidden = !admin;
-    document.getElementById('menu-trash').hidden = !admin;
     document.getElementById('menu-status').hidden = !admin;
     Homebase.users.wire();
     Homebase.activity.wire();
-    Homebase.trash.wire();
+    Homebase.attic.wire();
     Homebase.status.wire();
     Homebase.notifications.wire();
     Homebase.push.wire();

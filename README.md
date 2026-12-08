@@ -35,8 +35,9 @@ step.
   ([docs/api.md](docs/api.md)).
 - **Activity log** of every change (who, browser or which key, old and new
   values), with one-click **Revert**.
-- **Trash and archive:** deleted cards can be restored; old Done cards are
-  archived automatically and can be exported.
+- **The Attic** (in the account menu): archived cards, which Done cards
+  move to automatically and can be exported, and, for admins, the trash, where
+  deleted cards can be restored.
 - **Automation inbox:** `POST /api/automation/report` turns findings from a
   script or AI into cards to review, without duplicates.
 - **Server Status** for admins: size, counts, uptime and a check for new

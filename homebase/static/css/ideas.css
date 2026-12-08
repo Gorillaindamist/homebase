@@ -1,7 +1,5 @@
 /* Ideas tab (see ideas.js): sticky-note tiles. Reuses the Automation tab's
    page frame (.auto-wrap, .auto-intro) and the calendar's Mine/All switch. */
-.ideas-intro { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
-.ideas-intro .cal-modes { flex: none; margin-top: 2px; }
 .ideas-add { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; }
 .ideas-add input[type="text"] {
   flex: 1;
@@ -58,7 +56,6 @@
 .ideas-fold .idea-tile { opacity: 0.85; }
 
 @media (max-width: 640px) {
-  .ideas-intro { flex-direction: column; gap: 8px; }
   .ideas-add { flex-wrap: wrap; }
   .ideas-add input[type="text"] { flex-basis: 100%; }
   .idea-grid { grid-template-columns: 1fr; }
