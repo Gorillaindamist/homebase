@@ -188,9 +188,11 @@ Homebase.epics = (function () {
     const actions = el('div', 'category-actions epic-actions');
     actions.append(
       button('+ Add card', 'btn-primary', function () { addCard(epic); }),
+      // The epic filter set to this epic, on the Kanban board.
       button('Show cards', '', function () {
         Homebase.filters.showEpic(epic.id);
         closeDialog();
+        location.hash = 'kanban';
       }),
       button('Edit', '', function () {
         editingId = editingId === epic.id ? null : epic.id;
