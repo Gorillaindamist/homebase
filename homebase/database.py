@@ -205,6 +205,36 @@ CREATE TABLE IF NOT EXISTS push_preferences (
     PRIMARY KEY (user_id, type)
 );
 
+-- Ideas (see ideas.py): things someone might do, not yet on the board. A
+-- private idea is seen only by the person who wrote it; a public one by
+-- everyone, AI accounts included. Starting one makes a card (card_id).
+-- created_by is whose idea it is; added_by who wrote it down (an AI may add
+-- one for someone).
+CREATE TABLE IF NOT EXISTS ideas (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    title       TEXT    NOT NULL,
+    notes       TEXT    NOT NULL DEFAULT '',
+    category    TEXT,
+    size        TEXT    CHECK (size IN ('afternoon', 'weekend', 'project')),
+    visibility  TEXT    NOT NULL DEFAULT 'private' CHECK (visibility IN ('private', 'public')),
+    status      TEXT    NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'parked', 'started')),
+    card_id     INTEGER REFERENCES cards(id) ON DELETE SET NULL,
+    created_by  INTEGER NOT NULL REFERENCES users(id),
+    added_by    INTEGER REFERENCES users(id),
+    created_at  TEXT    NOT NULL,
+    updated_at  TEXT    NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ideas_creator
+    ON ideas (created_by, status);
+
+-- The month each person last got the ideas nudge (see ideas.py), so it comes
+-- at most once a month even after old notifications are pruned.
+CREATE TABLE IF NOT EXISTS idea_nudges (
+    user_id  INTEGER PRIMARY KEY REFERENCES users(id),
+    month    TEXT    NOT NULL
+);
+
 -- Sliding-window rate limits (see push.py), shared by every worker like login_failures.
 CREATE TABLE IF NOT EXISTS rate_events (
     id   INTEGER PRIMARY KEY AUTOINCREMENT,

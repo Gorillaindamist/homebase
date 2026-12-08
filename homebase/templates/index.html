@@ -38,6 +38,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/controls.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dialogs.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/automation-archive.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/ideas.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/status.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}">
 </head>
@@ -134,6 +135,8 @@
             aria-selected="false" aria-controls="view-table">Table</button>
     <button class="tab" id="tab-calendar" type="button" role="tab"
             aria-selected="false" aria-controls="view-calendar">Calendar</button>
+    <button class="tab" id="tab-ideas" type="button" role="tab"
+            aria-selected="false" aria-controls="view-ideas">Ideas</button>
     <button class="tab" id="tab-automation" type="button" role="tab"
             aria-selected="false" aria-controls="view-automation">Automation
       <span id="automation-count" class="tab-count" hidden></span></button>
@@ -213,6 +216,38 @@
       </div>
     </section>
 
+    <section id="view-ideas" class="view" role="tabpanel" aria-labelledby="tab-ideas" hidden>
+      <div class="auto-wrap">
+        <header class="auto-intro ideas-intro">
+          <div>
+            <h2>Ideas</h2>
+            <p>Things you might want to do, before they're on the board. Start one when you're
+               ready, set it aside with Not now, or let it go.</p>
+          </div>
+          <div id="ideas-scope" class="cal-modes" role="group" aria-label="Whose ideas">
+            <button class="cal-mode" type="button" data-scope="mine" aria-pressed="false">Mine</button>
+            <button class="cal-mode" type="button" data-scope="all" aria-pressed="true">All</button>
+          </div>
+        </header>
+        <form id="ideas-add" class="ideas-add">
+          <input id="ideas-add-title" type="text" maxlength="200" autocomplete="off"
+                 placeholder="Jot down an idea…" aria-label="New idea">
+          <label class="ideas-add-private"><input id="ideas-add-private" type="checkbox" checked> Private</label>
+          <button class="btn btn-primary" type="submit">Add</button>
+        </form>
+        <p id="ideas-empty" class="auto-empty" hidden></p>
+        <ul id="ideas-open" class="idea-grid"></ul>
+        <details id="ideas-parked-wrap" class="auto-section ideas-fold" hidden>
+          <summary class="auto-section-title">Someday<span id="ideas-parked-count"></span></summary>
+          <ul id="ideas-parked" class="idea-grid"></ul>
+        </details>
+        <details id="ideas-started-wrap" class="auto-section ideas-fold" hidden>
+          <summary class="auto-section-title">Started<span id="ideas-started-count"></span></summary>
+          <ul id="ideas-started" class="idea-grid"></ul>
+        </details>
+      </div>
+    </section>
+
     <section id="view-automation" class="view" role="tabpanel" aria-labelledby="tab-automation" hidden>
       <div class="auto-wrap">
         <header class="auto-intro">
@@ -288,6 +323,7 @@
   <script src="{{ url_for('static', filename='js/core/push.js') }}"></script>
   <script src="{{ url_for('static', filename='js/views/automation.js') }}"></script>
   <script src="{{ url_for('static', filename='js/views/archive.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/views/ideas.js') }}"></script>
   <script src="{{ url_for('static', filename='js/views/home.js') }}"></script>
   <script src="{{ url_for('static', filename='js/core/app.js') }}"></script>
 </body>

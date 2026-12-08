@@ -66,6 +66,7 @@ PUSH_TYPES = {
     "reminder": ("My reminders", True, False),
     "due": ("My cards coming due", True, False),
     "automation": ("Automated findings assigned to me", True, False),
+    "ideas": ("Monthly nudge about my ideas", True, False),
     "certificate": ("HTTPS certificate expiring", True, True),
 }
 # A notification's type, from its kind (and detail, for watchers), in SQL.
@@ -342,6 +343,12 @@ def _watch_changes(detail: str, today: str) -> str:
     return ", ".join(words) or "updated"
 
 
+def _ideas_words(detail: str) -> str:
+    count = int(detail) if detail.isdigit() else 0
+    return (f"You have {count} idea{'' if count == 1 else 's'} you haven't touched in a month. "
+            "Start one, park it, or let it go?")
+
+
 def describe(item: dict, today: str) -> str:
     """One notification as a sentence: a Python twin of describe() in notifications.js."""
     kind = item.get("kind")
@@ -355,6 +362,8 @@ def describe(item: dict, today: str) -> str:
                 else f"The HTTPS certificate expires on {expires}.")
     if kind == "reminder":
         return "Reminder: " + detail
+    if kind == "ideas":
+        return _ideas_words(detail)
     if kind == "due":
         return f"{card} {_due_words(detail, today)}"
     if kind == "watch_added":

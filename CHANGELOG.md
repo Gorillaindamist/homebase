@@ -2,6 +2,12 @@
 
 Newest first. Dates are when the work was done.
 
+## Unreleased
+
+| Area | Change |
+|---|---|
+| Ideas | A new **Ideas** tab: a scratch pad for things you might do, before they're on the board. An idea needs only a title; notes, a category and a rough size (an afternoon, a weekend, a project) are optional. Each is **private** (only you) or **public** (everyone, AI accounts included); **Mine / All** switches between your own and everyone's shared ones. **Start it** makes a card in To Do from it; **Not now** sets it aside under Someday. Once a month the bell (and your phone, if you want) nudges you about open ideas you haven't touched in 30 days. API: `/api/ideas`. |
+
 ## 1.2.0 (2026-12-04)
 
 | Area | Change |

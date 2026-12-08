@@ -438,7 +438,7 @@ function wireSearch() {
 // and the browser back button land on the view the user was looking at.
 // ---------------------------------------------------------------------------
 
-const VIEWS = ['home', 'kanban', 'table', 'calendar', 'automation', 'archive'];
+const VIEWS = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'archive'];
 
 function viewFromHash() {
   const name = (location.hash || '').replace(/^#\/?/, '');
@@ -469,6 +469,7 @@ function switchView(name) {
     }
   }
   if (name === 'archive' && Homebase.archive) Homebase.archive.load();
+  if (name === 'ideas' && Homebase.ideas) Homebase.ideas.load();
   if (name === 'home' && Homebase.home) Homebase.home.load();
 }
 

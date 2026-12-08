@@ -27,6 +27,9 @@ step.
 - **Reminders:** private, dated, optionally repeating; snooze them, set them on
   a card, or turn one into a card. The bell tells you when they, and your
   cards, come due.
+- **Ideas:** a scratch pad for things you might do, before they're on the
+  board. Private or shared, set aside for someday, or started as a card in one
+  click, with a once-a-month nudge about the ones you've left alone.
 - **Accounts:** admins and regular users. Give each AI its own regular account.
 - **API keys for AIs and scripts:** a plain REST API with Bearer keys
   ([docs/api.md](docs/api.md)).

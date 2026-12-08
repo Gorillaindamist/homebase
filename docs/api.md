@@ -326,6 +326,44 @@ The bell (`GET /api/notifications`) adds, once each:
 - `due`: a card you own that isn't done and is due tomorrow, today, or up to 7
   days ago (`detail` is the due date). Changing the due date notifies again.
 
+## Ideas
+
+Ideas are things someone might do, before they're committed to the board. An
+idea needs only a title. It has no due date, priority or owner, and changing
+one never rings anyone's bell.
+
+* **Private** (the default) ideas are seen only by the account that wrote them.
+  Anyone else, admins and AI accounts included, gets `404`, as if it didn't exist.
+* **Public** ideas are seen by everyone. Only the account that wrote one can
+  change or start it (`403` for others); an admin may delete it.
+
+```bash
+curl -X POST http://localhost:8080/api/ideas \
+  -H "Authorization: Bearer hb_..." -H 'Content-Type: application/json' \
+  -d '{"title": "Build a smoker", "notes": "offset, 1/4\" steel", "size": "project", "private": false}'
+```
+
+| Endpoint | Does |
+|---|---|
+| `GET /api/ideas` | `?scope=all` (default): your ideas and everyone's public ones. `?scope=mine`: only yours. Most recently changed first. |
+| `POST /api/ideas` | `{"title", "notes"?, "category"?, "size"?, "private"?, "for"?}` → `201` + the idea. `private` defaults to `true`. `for` (a username or id) adds it to someone else's ideas: it becomes theirs, `added_by` records you, and a private one is hidden from you afterwards. |
+| `GET /api/ideas/<id>` | One idea. |
+| `PUT /api/ideas/<id>` | Any of `title`, `notes`, `category`, `size`, `private`, `status` (`open` or `parked`). Your own ideas only. |
+| `POST /api/ideas/<id>/start` | Make a card from it in the first column, owned by you (title, notes as description, category). The idea becomes `started` and links to the card. `201` + `{"idea", "card"}`. A private idea's card is on the shared board. |
+| `DELETE /api/ideas/<id>` | `204`. Its card, if started, stays. |
+
+`size` is `afternoon`, `weekend`, `project` or `null`; `category` must be an
+existing category. Idea objects: `id`, `title`, `notes`, `category`, `size`,
+`private`, `status` (`open`, `parked`, `started`), `card_id`, `card_title` and
+`card_status` (`null` once the card is in the trash, and then it can be started
+again), `created_by`, `creator_name`, `added_by`, `added_by_name`, `created_at`,
+`updated_at`. The Activity
+log records idea changes, but leaves out a private idea's title.
+
+**Monthly nudge:** once a month, from 9:00 in the server's time zone, the bell
+gets one `ideas` notification for each person with open ideas they haven't
+touched in 30 days (`detail` is how many). Parked ideas don't count.
+
 ## Phone notifications
 
 Browsers only: these need a password sign-in and the CSRF token, like the web
@@ -450,6 +488,10 @@ README).
 * **"How far along is X?"** → `GET /api/epics`, read `done_count` of `card_count`.
 * **"Assign X to Y"** → find Y's id in `GET /api/users/active`, then
   `PUT /api/cards/<id>` `{"owner": <id>}` (or pass `owner` at creation).
+* **"Add that to my ideas"** → `POST /api/ideas` with `"for": "<their username>"`,
+  so it lands on their list (private unless they say to share it). You see
+  only your own and everyone's public ideas, so a private one you added for
+  them is theirs alone afterwards.
 * **"Delete X"** → if you created X, `DELETE /api/cards/<id>` (it goes to the
   trash). Otherwise you'll get 403: ask the user, or move it to `done`.
 

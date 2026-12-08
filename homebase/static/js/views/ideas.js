@@ -1,0 +1,272 @@
+/* Ideas tab: things you might do, before they're on the board (see ideas.py).
+   A quick-add box, then open ideas as tiles, with "Someday" (parked) and
+   "Started" folded below. Mine / All switches between your own ideas and
+   yours plus everyone's public ones. Loaded when the tab is opened. */
+window.Homebase = window.Homebase || {};
+
+Homebase.ideas = (function () {
+  const SIZES = { afternoon: 'An afternoon', weekend: 'A weekend', project: 'A project' };
+  const SCOPE_KEY = 'homebase.ideas.scope';
+  let items = [];
+  let scope = 'all';
+  let loading = 0;   // request counter, so a slow old answer can't overwrite a newer one
+
+  try { scope = localStorage.getItem(SCOPE_KEY) === 'mine' ? 'mine' : 'all'; } catch (_e) { /* private mode */ }
+
+  function $(id) { return document.getElementById(id); }
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function button(label, className, onClick) {
+    const b = el('button', className || 'btn btn-small', label);
+    b.type = 'button';
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function me() { return Homebase.state.user || {}; }
+  function mine(idea) { return idea.created_by === me().id; }
+
+  async function act(work, message) {
+    try {
+      await work();
+      if (message) Homebase.toast(message);
+      await load();
+    } catch (error) {
+      Homebase.toast(error.message, 'error');
+    }
+  }
+
+  // ------------------------------------------------------------------ tiles
+
+  function tile(idea) {
+    const li = el('li', 'idea-tile' + (idea.private ? ' is-private' : ''));
+    const title = el('button', 'idea-title', idea.title);
+    title.type = 'button';
+    if (mine(idea) && idea.status !== 'started') {
+      title.title = 'Edit idea';
+      title.addEventListener('click', function () { edit(idea); });
+    } else {
+      title.disabled = true;
+    }
+    li.append(title);
+    if (idea.notes) li.append(el('p', 'idea-notes', idea.notes));
+
+    const meta = el('div', 'idea-meta');
+    if (idea.category) meta.append(Homebase.categoryBadge(idea.category));
+    if (idea.size) meta.append(el('span', 'idea-size', SIZES[idea.size]));
+    meta.append(el('span', 'idea-vis', idea.private ? '🔒 Private' : 'Public'));
+    if (!mine(idea)) meta.append(el('span', '', 'by ' + (idea.creator_display || idea.creator_name)));
+    if (idea.added_by && idea.added_by !== idea.created_by) {
+      meta.append(el('span', '', 'added by ' + (idea.added_by_name || 'someone')));
+    }
+    li.append(meta);
+
+    const actions = el('div', 'idea-actions');
+    if (mine(idea)) {
+      if (idea.status === 'started') {
+        if (idea.card_title) {
+          actions.append(button('Open card', 'btn btn-small', function () { openCard(idea.card_id); }));
+        } else {
+          actions.append(el('span', 'idea-gone', 'Its card was deleted.'),
+            button('Start again', 'btn btn-small', function () { start(idea); }));
+        }
+      } else {
+        actions.append(button('Start it', 'btn btn-small btn-primary', function () { start(idea); }));
+        if (idea.status === 'open') {
+          actions.append(button('Not now', 'btn btn-small', function () {
+            act(function () { return Homebase.api.updateIdea(idea.id, { status: 'parked' }); }, 'Moved to Someday.');
+          }));
+        } else {
+          actions.append(button('Bring back', 'btn btn-small', function () {
+            act(function () { return Homebase.api.updateIdea(idea.id, { status: 'open' }); });
+          }));
+        }
+      }
+    }
+    if (mine(idea) || (!idea.private && me().role === 'admin')) {
+      actions.append(button('Delete', 'btn btn-small idea-delete', function () { drop(idea); }));
+    }
+    if (actions.children.length) li.append(actions);
+    return li;
+  }
+
+  function openCard(cardId) {
+    const card = (Homebase.state.cards || []).find(function (c) { return c.id === cardId; });
+    if (card) { Homebase.modal.openEdit(card); return; }
+    Homebase.api.getCard(cardId).then(Homebase.modal.openEdit, function () {
+      Homebase.toast('That card no longer exists.', 'error');
+    });
+  }
+
+  function start(idea) {
+    Homebase.confirm({
+      title: 'Start this idea',
+      message: '“' + idea.title + '” becomes a card in the first column, owned by you.' +
+        (idea.private ? ' The card is on the shared board, so everyone can see it.' : ''),
+      confirmLabel: 'Start it',
+      onConfirm: async function () {
+        const result = await Homebase.api.startIdea(idea.id);
+        Homebase.toast('Started: it’s on the board now.');
+        await Homebase.refresh();
+        await load();
+        openCard(result.card.id);
+      },
+    });
+  }
+
+  function drop(idea) {
+    Homebase.confirm({
+      title: 'Delete idea',
+      message: 'Delete “' + idea.title + '”? This can’t be undone.' +
+        (idea.card_id ? ' Its card stays on the board.' : ''),
+      confirmLabel: 'Delete',
+      onConfirm: async function () {
+        await Homebase.api.deleteIdea(idea.id);
+        Homebase.toast('Idea deleted.');
+        await load();
+      },
+    });
+  }
+
+  // ------------------------------------------------------------------ edit dialog
+
+  function field(label, input) {
+    const wrap = el('div', 'form-field');
+    const id = 'idea-' + label.toLowerCase().replace(/\W+/g, '-');
+    input.id = id;
+    const text = el('label', '', label);
+    text.htmlFor = id;
+    wrap.append(text, input);
+    return wrap;
+  }
+
+  function select(options, value) {
+    const s = document.createElement('select');
+    for (const [key, label] of options) {
+      const o = el('option', '', label);
+      o.value = key;
+      s.append(o);
+    }
+    s.value = value || '';
+    return s;
+  }
+
+  function edit(idea) {
+    const { dialog, close } = Homebase.openDialog({ labelledBy: 'idea-heading' });
+    const heading = el('h2', '', 'Edit idea');
+    heading.id = 'idea-heading';
+    const form = document.createElement('form');
+
+    const title = document.createElement('input');
+    title.value = idea.title;
+    title.maxLength = 200;
+    title.required = true;
+    const notes = document.createElement('textarea');
+    notes.rows = 5;
+    notes.value = idea.notes || '';
+    notes.placeholder = 'Links, rough plans, what you’d need…';
+    const categories = (Homebase.state.categories || []).map(function (c) { return [c.name, c.name]; });
+    const category = select([['', 'None']].concat(categories), idea.category);
+    const size = select([['', 'Not sure']].concat(Object.entries(SIZES)), idea.size);
+    const visibility = select([['private', '🔒 Private: only me'], ['public', 'Public: everyone, AIs included']],
+      idea.private ? 'private' : 'public');
+
+    const actions = el('div', 'form-actions');
+    const save = el('button', 'btn btn-primary', 'Save');
+    save.type = 'submit';
+    actions.append(button('Cancel', 'btn', close), save);
+    form.append(field('Title', title), field('Notes', notes), field('Category', category),
+      field('Size', size), field('Who can see it', visibility), actions);
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      save.disabled = true;
+      try {
+        await Homebase.api.updateIdea(idea.id, {
+          title: title.value, notes: notes.value, category: category.value || null,
+          size: size.value || null, private: visibility.value === 'private',
+        });
+        close();
+        await load();
+      } catch (error) {
+        Homebase.toast(error.message, 'error');
+        save.disabled = false;
+      }
+    });
+    dialog.append(heading, form);
+    Homebase.focusField(dialog, title);
+  }
+
+  // ------------------------------------------------------------------ the page
+
+  function section(id, list) {
+    const ul = $(id);
+    ul.replaceChildren.apply(ul, list.map(tile));
+  }
+
+  function render() {
+    if (!$('ideas-open')) return;
+    const open = items.filter(function (i) { return i.status === 'open'; });
+    const parked = items.filter(function (i) { return i.status === 'parked'; });
+    const started = items.filter(function (i) { return i.status === 'started'; });
+    section('ideas-open', open);
+    section('ideas-parked', parked);
+    section('ideas-started', started);
+    $('ideas-empty').hidden = open.length > 0;
+    $('ideas-empty').textContent = items.length
+      ? 'Nothing open right now. Ideas you set aside are under Someday.'
+      : 'No ideas yet. Jot one down above: a title is enough.';
+    $('ideas-parked-wrap').hidden = !parked.length;
+    $('ideas-parked-count').textContent = ' (' + parked.length + ')';
+    $('ideas-started-wrap').hidden = !started.length;
+    $('ideas-started-count').textContent = ' (' + started.length + ')';
+    for (const b of document.querySelectorAll('#ideas-scope button')) {
+      b.setAttribute('aria-pressed', b.dataset.scope === scope ? 'true' : 'false');
+    }
+  }
+
+  async function load() {
+    const ticket = ++loading;
+    try {
+      const answer = await Homebase.api.getIdeas(scope);
+      if (ticket !== loading) return;
+      items = answer;
+      render();
+    } catch (error) {
+      if (ticket === loading) Homebase.toast(error.message, 'error');
+    }
+  }
+
+  function wire() {
+    const form = $('ideas-add');
+    if (!form || form.dataset.wired === 'true') return;
+    form.dataset.wired = 'true';
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      const input = $('ideas-add-title');
+      const text = input.value.trim();
+      if (!text) return;
+      try {
+        await Homebase.api.createIdea({ title: text, private: $('ideas-add-private').checked });
+        input.value = '';
+        await load();
+      } catch (error) {
+        Homebase.toast(error.message, 'error');
+      }
+    });
+    for (const b of document.querySelectorAll('#ideas-scope button')) {
+      b.addEventListener('click', function () {
+        scope = b.dataset.scope;
+        try { localStorage.setItem(SCOPE_KEY, scope); } catch (_e) { /* private mode */ }
+        load();
+      });
+    }
+  }
+
+  return { load: function () { wire(); return load(); } };
+})();

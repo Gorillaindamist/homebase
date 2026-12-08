@@ -1,0 +1,234 @@
+"""Ideas: things someone might want to do, before they're committed to the board.
+
+An idea needs only a title; notes, a category and a rough size are optional.
+It has no due date, priority or owner, and changing one never rings anyone.
+
+- private (the default) -> only the person who wrote it sees it
+- public                -> everyone sees it, AI accounts included; only the
+                           person who wrote it can change, start or delete it
+                           (admins may delete a public one)
+
+Anyone may add an idea *for* someone else (`for`: a username or id), e.g. an
+AI asked to "add that to my ideas": it is then that person's idea, and
+`added_by` remembers who wrote it down. A private one added for someone is not
+visible to the one who added it afterwards.
+
+Status: `open`, `parked` ("not now", out of the way) or `started`: starting an
+idea makes a card in the board's first column from it, owned by whoever
+started it, and links the two. Starting a private idea puts that card on the
+shared board.
+
+Once a month (from NUDGE_HOUR local time) each person with open ideas they
+haven't touched for NUDGE_AFTER_DAYS gets one bell notification about them.
+
+All SQL for ideas lives here, like cards.py.
+"""
+
+import sqlite3
+from datetime import datetime, timedelta, timezone
+from typing import Any, Optional
+
+from homebase import database
+from homebase.common.clock import now_local, utcnow_iso
+from homebase.common.errors import ValidationError
+from homebase.common.validation import validate_description, validate_title
+from homebase.features import cards as card_repo
+from homebase.features import comments as comment_repo
+from homebase.features import workflow
+
+SIZES = ("afternoon", "weekend", "project")
+STATUSES = ("open", "parked")          # what PUT may set; "started" comes from start()
+SCOPES = ("all", "mine")
+NUDGE_AFTER_DAYS = 30
+NUDGE_HOUR = 9                         # local time; nobody wants a nudge at midnight
+
+_SELECT = """
+    SELECT ideas.*, creator.username AS creator_name, creator.name AS creator_display,
+           adder.username AS added_by_name,
+           cards.status AS card_status,
+           CASE WHEN cards.deleted_at IS NULL THEN cards.title END AS card_title
+    FROM ideas
+    LEFT JOIN users AS creator ON creator.id = ideas.created_by
+    LEFT JOIN users AS adder ON adder.id = ideas.added_by
+    LEFT JOIN cards ON cards.id = ideas.card_id
+"""
+
+
+def _idea(row) -> dict:
+    idea = dict(row)
+    idea["private"] = idea.pop("visibility") == "private"
+    if idea["card_title"] is None:   # the card was deleted or is in the trash
+        idea["card_status"] = None
+    return idea
+
+
+# ---------------------------------------------------------------------------
+# Reading: what someone may see
+# ---------------------------------------------------------------------------
+
+def list_ideas(conn: sqlite3.Connection, user_id: int, scope: str = "all") -> list[dict]:
+    """`all`: your own ideas and everyone's public ones. `mine`: only yours."""
+    if scope not in SCOPES:
+        raise ValidationError("scope must be one of: " + ", ".join(SCOPES) + ".")
+    where = "ideas.created_by = ?" if scope == "mine" else \
+        "(ideas.created_by = ? OR ideas.visibility = 'public')"
+    rows = conn.execute(
+        f"{_SELECT} WHERE {where} ORDER BY ideas.updated_at DESC, ideas.id DESC", (user_id,)
+    ).fetchall()
+    return [_idea(row) for row in rows]
+
+
+def get_idea(conn: sqlite3.Connection, idea_id: int, user_id: int) -> Optional[dict]:
+    """One idea, or None if it doesn't exist or is someone else's private one
+    (the two look the same, so a private idea's existence doesn't leak)."""
+    row = conn.execute(
+        f"{_SELECT} WHERE ideas.id = ? AND (ideas.created_by = ? OR ideas.visibility = 'public')",
+        (idea_id, user_id),
+    ).fetchone()
+    return _idea(row) if row else None
+
+
+# ---------------------------------------------------------------------------
+# Writing
+# ---------------------------------------------------------------------------
+
+def _size(value: Any) -> Optional[str]:
+    if value in (None, ""):
+        return None
+    if value not in SIZES:
+        raise ValidationError("size must be one of: " + ", ".join(SIZES) + ", or null.")
+    return value
+
+
+def _private(value: Any) -> str:
+    if not isinstance(value, bool):
+        raise ValidationError("private must be true or false.")
+    return "private" if value else "public"
+
+
+def _status(value: Any) -> str:
+    if value not in STATUSES:
+        raise ValidationError("status must be one of: " + ", ".join(STATUSES)
+                              + " (start an idea with POST /api/ideas/<id>/start).")
+    return value
+
+
+def _for(conn: sqlite3.Connection, value: Any, user_id: int) -> int:
+    """Whose idea it is: `for` as an active username or id, else the caller."""
+    if value in (None, ""):
+        return user_id
+    if isinstance(value, bool) or not isinstance(value, (str, int)):
+        raise ValidationError("for must be a username or user id.")
+    column = "id" if isinstance(value, int) else "username"
+    row = conn.execute(f"SELECT id FROM users WHERE {column} = ? AND active = 1",
+                       (value.strip() if isinstance(value, str) else value,)).fetchone()
+    if row is None:
+        raise ValidationError(f"for: {value!r} is not an active user.")
+    return row["id"]
+
+
+def create_idea(conn: sqlite3.Connection, data: dict, user_id: int) -> dict:
+    """Returns the new idea, even when it was added privately for someone else."""
+    owner = _for(conn, data.get("for"), user_id)
+    title = validate_title(data.get("title"))
+    notes = validate_description(data.get("notes", ""))
+    category = card_repo._validate_category(conn, data.get("category"))
+    size = _size(data.get("size"))
+    visibility = _private(data.get("private", True))
+    now = utcnow_iso()
+    cursor = conn.execute(
+        """
+        INSERT INTO ideas (title, notes, category, size, visibility, created_by, added_by,
+                           created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        (title, notes, category, size, visibility, owner, user_id, now, now),
+    )
+    conn.commit()
+    return get_idea(conn, cursor.lastrowid, owner)
+
+
+def update_idea(conn: sqlite3.Connection, idea: dict, data: dict, user_id: int) -> dict:
+    """Change the fields given. The caller has checked `idea` is the user's own."""
+    if idea["status"] == "started" and "status" in data:
+        raise ValidationError("This idea is already started; its card is on the board.")
+    fields = {}
+    if "title" in data:
+        fields["title"] = validate_title(data["title"])
+    if "notes" in data:
+        fields["notes"] = validate_description(data["notes"])
+    if "category" in data:
+        fields["category"] = card_repo._validate_category(conn, data["category"])
+    if "size" in data:
+        fields["size"] = _size(data["size"])
+    if "private" in data:
+        fields["visibility"] = _private(data["private"])
+    if "status" in data:
+        fields["status"] = _status(data["status"])
+    if fields:
+        fields["updated_at"] = utcnow_iso()
+        sets = ", ".join(f"{column} = ?" for column in fields)
+        conn.execute(f"UPDATE ideas SET {sets} WHERE id = ?", (*fields.values(), idea["id"]))
+        conn.commit()
+    return get_idea(conn, idea["id"], user_id)
+
+
+def delete_idea(conn: sqlite3.Connection, idea_id: int) -> None:
+    conn.execute("DELETE FROM ideas WHERE id = ?", (idea_id,))
+    conn.commit()
+
+
+def start_idea(conn: sqlite3.Connection, idea: dict, user_id: int) -> tuple[dict, dict]:
+    """Make a card from the idea in the board's first column. Returns (idea, card)."""
+    if idea["status"] == "started" and idea["card_title"] is not None:
+        raise ValidationError("This idea is already started; its card is on the board.")
+    with database.transaction(conn):
+        card = card_repo.create_card(
+            conn, title=idea["title"], description=idea["notes"],
+            status=workflow.ordered_statuses()[0], category=idea["category"],
+            created_by=user_id, owner=user_id,
+        )
+        conn.execute("UPDATE ideas SET status = 'started', card_id = ?, updated_at = ? WHERE id = ?",
+                     (card["id"], utcnow_iso(), idea["id"]))
+    return get_idea(conn, idea["id"], user_id), card
+
+
+# ---------------------------------------------------------------------------
+# The monthly nudge (run by the background worker, see system/scheduler.py)
+# ---------------------------------------------------------------------------
+
+def _stale_counts(conn: sqlite3.Connection, cutoff: str, month: str) -> list[sqlite3.Row]:
+    """(user, how many) for people with open ideas untouched since `cutoff`
+    who haven't been nudged this month."""
+    return conn.execute(
+        """
+        SELECT ideas.created_by AS user_id, COUNT(*) AS waiting
+        FROM ideas JOIN users ON users.id = ideas.created_by AND users.active = 1
+        WHERE ideas.status = 'open' AND ideas.updated_at < ?
+          AND NOT EXISTS (SELECT 1 FROM idea_nudges n
+                          WHERE n.user_id = ideas.created_by AND n.month = ?)
+        GROUP BY ideas.created_by
+        """,
+        (cutoff, month),
+    ).fetchall()
+
+
+def monthly_nudges(conn: sqlite3.Connection, now: Optional[datetime] = None) -> int:
+    """Nudge everyone who is due this month. Returns how many were nudged."""
+    local = now or now_local()
+    if local.hour < NUDGE_HOUR:
+        return 0
+    month = local.strftime("%Y-%m")
+    cutoff = (local.astimezone(timezone.utc) - timedelta(days=NUDGE_AFTER_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    if not _stale_counts(conn, cutoff, month):
+        return 0   # the usual case, without taking the write lock
+    with database.transaction(conn):
+        due = _stale_counts(conn, cutoff, month)   # again, under the lock
+        for row in due:
+            comment_repo.add_system_notification(conn, row["user_id"], "ideas", detail=str(row["waiting"]))
+            conn.execute(
+                "INSERT INTO idea_nudges (user_id, month) VALUES (?, ?) "
+                "ON CONFLICT (user_id) DO UPDATE SET month = excluded.month",
+                (row["user_id"], month),
+            )
+    return len(due)

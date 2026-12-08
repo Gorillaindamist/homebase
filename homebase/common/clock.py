@@ -11,10 +11,15 @@ def utcnow_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def today_local() -> str:
-    """Today's date (YYYY-MM-DD) in config.TIMEZONE, falling back to UTC."""
+def now_local() -> datetime:
+    """The current time in config.TIMEZONE, falling back to UTC."""
     try:
         zone = ZoneInfo(config.TIMEZONE)
     except (ZoneInfoNotFoundError, ValueError):
         zone = timezone.utc
-    return datetime.now(zone).date().isoformat()
+    return datetime.now(zone)
+
+
+def today_local() -> str:
+    """Today's date (YYYY-MM-DD) in config.TIMEZONE, falling back to UTC."""
+    return now_local().date().isoformat()
