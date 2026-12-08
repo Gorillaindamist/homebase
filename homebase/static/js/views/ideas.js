@@ -93,8 +93,10 @@ Homebase.ideas = (function () {
       if (idea.status === 'started') {
         if (idea.card_title) {
           actions.append(button('Open card', 'btn btn-small', function () { openCard(idea.card_id); }));
+        } else if (idea.epic_title) {
+          actions.append(button('Open epic', 'btn btn-small', function () { openEpic(idea.epic_id); }));
         } else {
-          actions.append(el('span', 'idea-gone', 'Its card was deleted.'),
+          actions.append(el('span', 'idea-gone', 'What it became was deleted.'),
             button('Start again', 'btn btn-small', function () { start(idea); }));
         }
       } else {
@@ -121,6 +123,7 @@ Homebase.ideas = (function () {
   // else's public one opens to read.
   function open(idea) {
     if (idea.status === 'started' && idea.card_title) { openCard(idea.card_id); return; }
+    if (idea.status === 'started' && idea.epic_title) { openEpic(idea.epic_id); return; }
     if (mine(idea) && idea.status !== 'started') { edit(idea); return; }
     show(idea);
   }
@@ -150,27 +153,57 @@ Homebase.ideas = (function () {
     });
   }
 
+  function openEpic(epicId) {
+    if (Homebase.epicFor(epicId)) Homebase.epics.open(epicId);
+    else Homebase.toast('That epic was archived or deleted.', 'error');
+  }
+
+  // Start it: as one card, or as an epic for an idea too big for one card.
   function start(idea) {
-    Homebase.confirm({
-      title: 'Start this idea',
-      message: '“' + idea.title + '” becomes a card in the first column, owned by you.' +
-        (idea.private ? ' The card is on the shared board, so everyone can see it.' : ''),
-      confirmLabel: 'Start it',
-      onConfirm: async function () {
-        const result = await Homebase.api.startIdea(idea.id);
-        Homebase.toast('Started: it’s on the board now.');
-        await Homebase.refresh();
-        await load();
-        openCard(result.card.id);
-      },
-    });
+    const { dialog, close } = Homebase.openDialog({ labelledBy: 'start-heading' });
+    const heading = el('h2', '', 'Start “' + idea.title + '”');
+    heading.id = 'start-heading';
+    const intro = el('p', '', 'What should it become? Either way it’s yours, with the idea’s title and notes.' +
+      (idea.private ? ' It goes on the shared board, so everyone can see it.' : ''));
+
+    function choice(kind, title, text) {
+      const b = el('button', 'idea-start-choice');
+      b.type = 'button';
+      Homebase.accentTop(b, idea.category);
+      b.append(el('strong', '', title), el('span', '', text));
+      b.addEventListener('click', async function () {
+        for (const other of dialog.querySelectorAll('button')) other.disabled = true;
+        try {
+          const result = await Homebase.api.startIdea(idea.id, kind);
+          close();
+          Homebase.toast(kind === 'epic' ? 'Started as an epic: add its cards next.' : 'Started: it’s on the board now.');
+          await Homebase.refresh();
+          await load();
+          if (kind === 'epic') openEpic(result.epic.id);
+          else openCard(result.card.id);
+        } catch (error) {
+          Homebase.toast(error.message, 'error');
+          for (const other of dialog.querySelectorAll('button')) other.disabled = false;
+        }
+      });
+      return b;
+    }
+
+    const choices = el('div', 'idea-start-choices');
+    const asCard = choice('card', 'A card', 'One task, in the first column. For something you can just do.');
+    choices.append(asCard,
+      choice('epic', 'An epic', 'A bigger goal to fill with cards, with a progress bar. For something with several steps.'));
+    const actions = el('div', 'form-actions');
+    actions.append(button('Cancel', 'btn', close));
+    dialog.append(heading, intro, choices, actions);
+    asCard.focus();
   }
 
   function drop(idea) {
     Homebase.confirm({
       title: 'Delete idea',
       message: 'Delete “' + idea.title + '”? This can’t be undone.' +
-        (idea.card_id ? ' Its card stays on the board.' : ''),
+        (idea.card_id ? ' Its card stays on the board.' : idea.epic_id ? ' Its epic stays on the board.' : ''),
       confirmLabel: 'Delete',
       onConfirm: async function () {
         await Homebase.api.deleteIdea(idea.id);

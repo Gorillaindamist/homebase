@@ -207,7 +207,8 @@ CREATE TABLE IF NOT EXISTS push_preferences (
 
 -- Ideas (see ideas.py): things someone might do, not yet on the board. A
 -- private idea is seen only by the person who wrote it; a public one by
--- everyone, AI accounts included. Starting one makes a card (card_id).
+-- everyone, AI accounts included. Starting one makes a card (card_id) or,
+-- for a bigger one, an epic (epic_id).
 -- created_by is whose idea it is; added_by who wrote it down (an AI may add
 -- one for someone).
 CREATE TABLE IF NOT EXISTS ideas (
@@ -219,6 +220,7 @@ CREATE TABLE IF NOT EXISTS ideas (
     visibility  TEXT    NOT NULL DEFAULT 'private' CHECK (visibility IN ('private', 'public')),
     status      TEXT    NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'parked', 'started')),
     card_id     INTEGER REFERENCES cards(id) ON DELETE SET NULL,
+    epic_id     INTEGER REFERENCES epics(id) ON DELETE SET NULL,
     created_by  INTEGER NOT NULL REFERENCES users(id),
     added_by    INTEGER REFERENCES users(id),
     created_at  TEXT    NOT NULL,
@@ -441,6 +443,11 @@ def _migrate(conn: sqlite3.Connection) -> None:
             (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),),
         )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_card_watchers_user ON card_watchers (user_id)")
+
+    # Ideas started as an epic (see ideas.py), added after the ideas table.
+    idea_columns = {row["name"] for row in conn.execute("PRAGMA table_info(ideas)")}
+    if "epic_id" not in idea_columns:
+        conn.execute("ALTER TABLE ideas ADD COLUMN epic_id INTEGER REFERENCES epics(id) ON DELETE SET NULL")
 
     category_columns = {row["name"] for row in conn.execute("PRAGMA table_info(categories)")}
     if "color" not in category_columns:

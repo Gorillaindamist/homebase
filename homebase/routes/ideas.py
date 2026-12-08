@@ -4,6 +4,7 @@ from flask import Blueprint, abort, g, jsonify, request
 
 from homebase.common.requests import json_object
 from homebase.features import activity, ideas
+from homebase.routes.epics import _changes as epic_changes   # the same log entry as POST /api/epics
 
 bp = Blueprint("ideas", __name__)
 
@@ -75,9 +76,17 @@ def delete_idea(idea_id: int):
 
 @bp.post("/ideas/<int:idea_id>/start")
 def start_idea(idea_id: int):
-    """Make a card from the idea; returns {"idea": ..., "card": ...}."""
-    idea, card = ideas.start_idea(g.conn, _own_or_403(idea_id), g.user["id"])
-    _log("idea.start", idea, card_id=card["id"])
-    activity.record("card.create", card_id=card["id"], title=card["title"],
-                    changes=activity.card_changes({}, card))
-    return jsonify(idea=idea, card=card), 201
+    """{"as": "card"} (the default) or {"as": "epic"}: make one from the idea.
+    Returns {"idea": ..., "card": ...} or {"idea": ..., "epic": ...}."""
+    data = request.get_json(silent=True)
+    kind = data.get("as", "card") if isinstance(data, dict) else "card"
+    idea, made = ideas.start_idea(g.conn, _own_or_403(idea_id), g.user["id"], kind)
+    if kind == "epic":
+        _log("idea.start", idea, epic_id=made["id"])
+        activity.record("epic.create", epic_id=made["id"], title=made["title"],
+                        changes=epic_changes({}, made))
+        return jsonify(idea=idea, epic=made), 201
+    _log("idea.start", idea, card_id=made["id"])
+    activity.record("card.create", card_id=made["id"], title=made["title"],
+                    changes=activity.card_changes({}, made))
+    return jsonify(idea=idea, card=made), 201

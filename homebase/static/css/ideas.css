@@ -102,3 +102,26 @@
   .ideas-add input[type="text"] { flex-basis: 100%; }
   .idea-grid { grid-template-columns: 1fr; }
 }
+
+/* Start it: a card or an epic (see start() in ideas.js). */
+.idea-start-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.idea-start-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  font: inherit;
+  padding: 12px 14px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.idea-start-choice span { font-size: 0.83rem; color: var(--text-muted); }
+.idea-start-choice:hover:not(:disabled) { background: var(--hover-bg); border-color: var(--primary); }
+.idea-start-choice:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.idea-start-choice:disabled { opacity: 0.6; cursor: default; }
+@media (max-width: 480px) {
+  .idea-start-choices { grid-template-columns: 1fr; }
+}

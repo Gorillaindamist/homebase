@@ -14,9 +14,12 @@ AI asked to "add that to my ideas": it is then that person's idea, and
 visible to the one who added it afterwards.
 
 Status: `open`, `parked` ("not now", out of the way) or `started`: starting an
-idea makes a card in the board's first column from it, owned by whoever
-started it, and links the two. Starting a private idea puts that card on the
-shared board.
+idea makes, owned by whoever started it and linked to the idea, either
+- a card in the board's first column (title, notes, category), or
+- an epic, for an idea too big for one card (title, notes, and the category's
+  color), to fill with cards.
+Starting a private idea puts that card or epic on the shared board. Once its
+card is in the trash or its epic is deleted, it can be started again.
 
 Layout: each person arranges ideas freely on their own canvas (`position`:
 x as a fraction of the width, y in pixels, z the stacking order). Moving one
@@ -38,10 +41,12 @@ from homebase.common.errors import ValidationError
 from homebase.common.validation import validate_description, validate_title
 from homebase.features import cards as card_repo
 from homebase.features import comments as comment_repo
+from homebase.features import epics as epic_repo
 from homebase.features import workflow
 
 SIZES = ("afternoon", "weekend", "project")
 STATUSES = ("open", "parked")          # what PUT may set; "started" comes from start()
+START_AS = ("card", "epic")
 SCOPES = ("all", "mine")
 MAX_Y = 100_000                        # pixels; far past any real canvas
 NUDGE_AFTER_DAYS = 30
@@ -52,11 +57,13 @@ _SELECT = """
            adder.username AS added_by_name,
            cards.status AS card_status,
            pos.x AS pos_x, pos.y AS pos_y, pos.z AS pos_z,
+           ep.title AS epic_title,
            CASE WHEN cards.deleted_at IS NULL THEN cards.title END AS card_title
     FROM ideas
     LEFT JOIN users AS creator ON creator.id = ideas.created_by
     LEFT JOIN users AS adder ON adder.id = ideas.added_by
     LEFT JOIN cards ON cards.id = ideas.card_id
+    LEFT JOIN epics AS ep ON ep.id = ideas.epic_id
     LEFT JOIN idea_positions AS pos ON pos.idea_id = ideas.id AND pos.user_id = :viewer
 """
 
@@ -205,19 +212,46 @@ def delete_idea(conn: sqlite3.Connection, idea_id: int) -> None:
     conn.commit()
 
 
-def start_idea(conn: sqlite3.Connection, idea: dict, user_id: int) -> tuple[dict, dict]:
-    """Make a card from the idea in the board's first column. Returns (idea, card)."""
-    if idea["status"] == "started" and idea["card_title"] is not None:
-        raise ValidationError("This idea is already started; its card is on the board.")
+def is_live(idea: dict) -> bool:
+    """Started, and its card or epic is still there."""
+    return idea["status"] == "started" and (idea["card_title"] is not None or idea["epic_title"] is not None)
+
+
+def start_idea(conn: sqlite3.Connection, idea: dict, user_id: int, kind: Any = "card") -> tuple[dict, dict]:
+    """Make a card (in the board's first column) or an epic from the idea.
+    Returns (idea, the new card or epic)."""
+    if kind not in START_AS:
+        raise ValidationError("as must be one of: " + ", ".join(START_AS) + ".")
+    if is_live(idea):
+        raise ValidationError("This idea is already started; its " +
+                              ("epic" if idea["epic_title"] is not None else "card") + " is on the board.")
+    if kind == "epic":
+        return _start_as_epic(conn, idea, user_id)
     with database.transaction(conn):
         card = card_repo.create_card(
             conn, title=idea["title"], description=idea["notes"],
             status=workflow.ordered_statuses()[0], category=idea["category"],
             created_by=user_id, owner=user_id,
         )
-        conn.execute("UPDATE ideas SET status = 'started', card_id = ?, updated_at = ? WHERE id = ?",
-                     (card["id"], utcnow_iso(), idea["id"]))
+        conn.execute("UPDATE ideas SET status = 'started', card_id = ?, epic_id = NULL, updated_at = ? "
+                     "WHERE id = ?", (card["id"], utcnow_iso(), idea["id"]))
     return get_idea(conn, idea["id"], user_id), card
+
+
+def _start_as_epic(conn: sqlite3.Connection, idea: dict, user_id: int) -> tuple[dict, dict]:
+    # The epic takes the category's color (categories and epics share a palette).
+    color = None
+    if idea["category"]:
+        row = conn.execute("SELECT color FROM categories WHERE name = ?", (idea["category"],)).fetchone()
+        color = row["color"] if row else None
+    data = {"title": idea["title"], "description": idea["notes"], "owner": user_id}
+    if color:
+        data["color"] = color
+    epic = epic_repo.create_epic(conn, data, user_id)   # commits on its own
+    conn.execute("UPDATE ideas SET status = 'started', epic_id = ?, card_id = NULL, updated_at = ? "
+                 "WHERE id = ?", (epic["id"], utcnow_iso(), idea["id"]))
+    conn.commit()
+    return get_idea(conn, idea["id"], user_id), epic
 
 
 # ---------------------------------------------------------------------------

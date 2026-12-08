@@ -209,7 +209,7 @@ Homebase.api = (function () {
     updateIdea: function (id, data) { return request('PUT', '/api/ideas/' + id, data); },
     deleteIdea: function (id) { return request('DELETE', '/api/ideas/' + id); },
     moveIdea: function (id, x, y) { return request('PUT', '/api/ideas/' + id + '/position', { x: x, y: y }); },
-    startIdea: function (id) { return request('POST', '/api/ideas/' + id + '/start'); },
+    startIdea: function (id, kind) { return request('POST', '/api/ideas/' + id + '/start', { as: kind || 'card' }); },
     // Automated findings (Automation tab).
     reviewFinding: function (cardId) { return request('POST', '/api/automation/cards/' + cardId + '/review'); },
     dismissFinding: function (cardId, dismissed) { return request('POST', '/api/automation/cards/' + cardId + '/dismiss', { dismissed: dismissed }); },

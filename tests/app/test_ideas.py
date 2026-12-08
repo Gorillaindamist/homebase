@@ -130,6 +130,50 @@ def test_starting_an_idea_makes_a_card(ctx):
     assert client.post(f"/api/ideas/{idea['id']}/start", headers=bearer(alice)).status_code == 201
 
 
+def test_a_big_idea_starts_as_an_epic(app, ctx):
+    client, admin, alice, _ai = ctx
+    client.post('/api/categories', json={'name': 'Outdoors', 'color': 'green'}, headers=bearer(admin))
+    idea = new(client, alice, title='Build a cabin', notes='Land, permits, foundation', category='Outdoors')
+    started = client.post(f"/api/ideas/{idea['id']}/start", json={'as': 'epic'}, headers=bearer(alice))
+    assert started.status_code == 201 and 'card' not in started.json
+    epic = started.json['epic']
+    assert epic['title'] == 'Build a cabin' and epic['description'] == 'Land, permits, foundation'
+    assert epic['color'] == 'green' and epic['owner_name'] == 'alice'   # the category's color
+    after = started.json['idea']
+    assert after['status'] == 'started' and after['epic_id'] == epic['id'] and after['card_id'] is None
+    assert after['epic_title'] == 'Build a cabin'
+    bad = client.post(f"/api/ideas/{idea['id']}/start", json={'as': 'card'}, headers=bearer(alice))
+    assert bad.status_code == 400 and 'epic' in bad.json['error']
+    assert [e['action'] for e in activity_log(app, 'epic.create')] == ['epic.create']
+    # Its epic deleted (admins only): the idea can be started again.
+    client.delete(f"/api/epics/{epic['id']}", headers=bearer(admin))
+    again = client.get(f"/api/ideas/{idea['id']}", headers=bearer(alice)).json
+    assert again['epic_id'] is None and again['epic_title'] is None
+    assert client.post(f"/api/ideas/{idea['id']}/start", headers=bearer(alice)).status_code == 201
+
+
+def test_starting_as_something_else_is_refused(ctx):
+    client, _admin, alice, _ai = ctx
+    idea = new(client, alice)
+    bad = client.post(f"/api/ideas/{idea['id']}/start", json={'as': 'project'}, headers=bearer(alice))
+    assert bad.status_code == 400 and 'card, epic' in bad.json['error']
+    assert client.get(f"/api/ideas/{idea['id']}", headers=bearer(alice)).json['status'] == 'open'
+
+
+def test_an_older_ideas_table_gets_the_epic_column(tmp_path):
+    path = tmp_path / 'old.db'
+    database.initialize(path)
+    conn = database.connect(path)
+    conn.execute('DROP TABLE idea_positions')
+    conn.execute('ALTER TABLE ideas DROP COLUMN epic_id')
+    conn.commit()
+    conn.close()
+    database.initialize(path)
+    conn = database.connect(path)
+    assert 'epic_id' in {row['name'] for row in conn.execute('PRAGMA table_info(ideas)')}
+    conn.close()
+
+
 def test_changing_an_idea_rings_nobody(ctx):
     client, admin, alice, _ai = ctx
     idea = new(client, admin, private=False)
