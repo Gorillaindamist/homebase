@@ -296,12 +296,14 @@ The header bar contains a search box, centered, with the filters, the **Epics** 
 
 Below the header bar, a tab strip switches between the views. On a narrow screen it scrolls sideways, and the chosen tab is scrolled into sight.
 
-* **Home** (default) — what concerns you (see [Home tab](#home-tab)).
+These are the default order; each person can change it with **Customize** (below).
+
+* **Home** (the default first tab, where Homebase opens) — what concerns you (see [Home tab](#home-tab)).
 * **Kanban** — the column board with drag-and-drop.
 * **Table** — every card as a row, in board order (workflow status, then position), with columns for Title, Status, Owner, Epic, Category, Priority, Start Date, Due Date, and Description.
 * **Calendar** — dated cards by month, week or day (see [Calendar View](#calendar-view)).
+* **Ideas** — a scratch pad for things you might do, before they're on the board (see [api.md](api.md#ideas)). Each idea is private or public. Open ideas sit on a free canvas: drag them anywhere and they stay there, in a layout each person keeps for themselves; on a phone they're a list in the canvas's reading order. **Start it** turns one into a card or, for a bigger idea, an epic; **Not now** parks it under Someday. The header search (title, notes, category, who wrote it, size) and the category filter apply here too; owner and epic filters don't. Ideas that don't match vanish, and the rest keep their places on the canvas.
 * **Automation** — scan findings waiting for review (see [api.md](api.md#automated-findings-scanners)).
-* **Ideas** — a scratch pad for things you might do (see [api.md](api.md#ideas)). The header search (title, notes, category, who wrote it, size) and the category filter apply here too; owner and epic filters don't. Ideas that don't match vanish, and the rest keep their places on the canvas.
 
 **Customize** in the account menu lets each person put the tabs in their own
 order (saved to their account, so it follows them to every device); the first
@@ -426,7 +428,7 @@ Example layout:
 +-------------------------------------------------------------+
 | Homebase             [ Search cards by title or description ]  + New Card |
 +-------------------------------------------------------------+
-| Kanban | Table
+| Home | Kanban | Table | Calendar | Ideas | Automation
 +-------------------------------------------------------------+
 
 +----------------+----------------+----------------+
@@ -453,7 +455,9 @@ Automation findings, archived and trashed cards)
 has a 4px colored bar across its top: its category's color, or the primary
 blue without a category. It comes from one place, `Homebase.accentTop(element,
 category)` in `app.js` with the styles in `css/accent.css`; use it for any new
-card-like element so they stay consistent.
+card-like element so they stay consistent. The other UI conventions (headings
+with a switch, screen sizes, personal settings) are in
+[CONTRIBUTING.md](../CONTRIBUTING.md#ui-conventions).
 
 ---
 
@@ -557,6 +561,8 @@ POST   /api/auth/login        sign in (throttled, see below)               publi
 POST   /api/auth/logout       sign out
 GET    /api/auth/me           the signed-in user and a fresh CSRF token
 PATCH  /api/auth/me           change your own name and email
+GET    /api/preferences       your own settings (Customize: tab_order)
+PATCH  /api/preferences       change some of them; null resets one
 
 GET    /api/users             all accounts, with API key status            admin
 POST   /api/users             create an account                            admin
@@ -570,6 +576,8 @@ GET    /api/status/certificate  what AIs should trust: the self-signed certifica
 POST   /api/status/certificate/request  a signing request for your own CA  admin
 PUT    /api/status/certificate  install your own ("certificate", optional "key", "ca")  admin
 DELETE /api/status/certificate  back to the self-signed one                admin
+POST   /api/status/certificate/ca  make Homebase's own CA (used after a restart)  admin
+DELETE /api/status/certificate/ca  back to self-signed after a restart     admin
 POST   /api/status/check-update  compare the installed commit with GitHub  admin
 GET    /api/status/update     progress or last result of an update        admin
 POST   /api/status/update     ask the host to install the latest main      admin
@@ -589,7 +597,8 @@ POST   /api/epics/<id>/archive    archive an epic and its cards, if all are in D
 POST   /api/epics/<id>/restore    bring back an epic and the cards archived with it
 GET    /api/archive/purge-preview what a purge would delete (?before=YYYY-MM-DD)  admin
 POST   /api/archive/purge     export, then delete, cards archived before a date   admin
-GET    /api/archive/exports   purge exports; /<name> downloads one                admin
+GET    /api/archive/exports   purge exports                                       admin
+GET    /api/archive/exports/<name>  download one                                  admin
 
 POST   /api/automation/report scan findings (see api.md)
 POST   /api/automation/cards/<id>/review   accept a finding onto the board
@@ -617,11 +626,29 @@ PATCH  /api/reminders/<id>        edit, snooze (remind_on), or tick off ("done")
 POST   /api/reminders/<id>/card   turn it into a card you own
 DELETE /api/reminders/<id>        delete it
 GET    /api/home/activity         others' changes to cards you own or watch (?limit=1-50)
+
+GET    /api/ideas                 your ideas and everyone's public ones (?scope=all|mine)
+POST   /api/ideas                 add one ("title"; optional notes, category, size, private, for)
+GET    /api/ideas/<id>            one idea (someone else's private one answers 404)
+PUT    /api/ideas/<id>            edit your own (title, notes, category, size, private, status)
+PUT    /api/ideas/<id>/position   where it sits on your canvas ({"x": 0-1, "y": px})
+POST   /api/ideas/<id>/start      make a card, or {"as": "epic"} an epic, from your own
+DELETE /api/ideas/<id>            delete your own (admins: also someone's public one)
+
+GET    /api/push/config           whether phone notifications are on here     browser
+POST   /api/push/subscribe        register this browser for notifications    browser
+GET    /api/push/devices          your devices                               browser
+PATCH  /api/push/devices/<id>     rename one, or hide notification text      browser
+DELETE /api/push/devices/<id>     stop notifications to one                  browser
+GET    /api/push/preferences      which kinds reach your phones              browser
+PUT    /api/push/preferences      change them ({type: true/false})           browser
+POST   /api/push/test             a test notification to this browser        browser
 ```
 
 Every `/api/` route except
 `/api/auth/csrf` and `/api/auth/login` needs a signed-in session or an API key.
-"admin" means an administrator signed in with a password. API keys always have
+"admin" means an administrator signed in with a password; "browser" means any
+account signed in with a password (API keys are refused). API keys always have
 regular-user rights, even when their account is an administrator.
 
 Success responses:
@@ -773,7 +800,7 @@ before relying on them. Schema migration runs automatically on startup.
    user database is empty; thereafter, administrators manage accounts in the
    application. Do not put passwords on the command line.
 3. Start the app and sign in. The last active administrator cannot be
-   deactivated or demoted. From **User Mgmt** in the profile menu, an
+   deactivated or demoted. From **User Mgmt** in the account menu, an
    administrator can create accounts, change roles, deactivate accounts, reset
    passwords, and create or reset API keys. It opens on the **Active** tab;
    deactivated accounts are on the **Deactivated** tab, where they can be
@@ -852,7 +879,7 @@ categories.
   7 done", counting cards in the last column), its owner and dates. Add an
   epic by title, then fill in its description, color, owner, dates and
   status. Mark it **Done** when finished; done epics are hidden unless **Show
-  done** is ticked. **Show cards** filters the board to that epic.
+  done** is ticked. **Show cards** opens the Kanban board filtered to that epic.
 - **+ Add card** on an epic in the Epics dialog opens a new card already in it,
   and brings you back to the epic afterwards for the next one. Or put any card
   in an epic with the **Epic** field in the card window. Cards
@@ -864,7 +891,7 @@ categories.
   returns to the board some other way, the epic comes back too. A purge deletes
   archived cards, never epics; admins can delete those in the Attic.
 - The **epic filter** in the header (All epics / one epic / No epic) works
-  with the search box and the other filters, in all three views.
+  with the search box and the other filters, in Kanban, Table and Calendar.
 - New epics get the least-used color. Making someone an epic's owner
   notifies them through the bell. Epic changes are in the activity log
   (`epic.create`, `epic.update`, `epic.archive`, `epic.unarchive`, `epic.delete`; a delete keeps the epic and
@@ -1003,7 +1030,7 @@ or activated; key prefixes only),
   entries or rotate twice.
 - **Never blocks a change:** if a log write fails, the change still goes
   through, and the error is reported on the app log.
-- **Viewing it:** admins open **Activity Log** from the profile menu (under
+- **Viewing it:** admins open **Activity Log** from the account menu (under
   User Mgmt) to see the 500 most recent changes, filter them by user, and
   search them. The API is `GET /api/activity?limit=N` (admin only, newest
   first, up to 1000).
@@ -1012,7 +1039,7 @@ or activated; key prefixes only),
 
 ## Server status
 
-Admins open **Server Status** from the profile menu (`homebase/system/status.py`).
+Admins open **Server Status** from the account menu (`homebase/system/status.py`).
 
 - **Created, all time** comes from SQLite's AUTOINCREMENT counter, so it
   includes cards deleted for good. Created = on the board + archived + trash +

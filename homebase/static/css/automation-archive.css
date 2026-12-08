@@ -87,7 +87,7 @@ details.auto-section > summary { cursor: pointer; }
   .intro-row .cal-mode { flex: 1; padding: 8px 0; }
 }
 
-/* Archive tab (see archive.js); reuses the Automation tab's list styles. */
+/* Archived, in the Attic (see archive.js); reuses the Automation tab's list styles. */
 .archive-search { width: 100%; max-width: 420px; margin-bottom: 8px; }
 .archive-more { margin-top: 12px; }
 .archive-purge { margin-top: 28px; border-top: 1px solid var(--border); padding-top: 16px; }

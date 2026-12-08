@@ -20,7 +20,8 @@ step.
   In Progress and Done.
 - **Cards** with priority, start and due dates, owner, category and epic.
   Search and filter by text, owner, category and epic.
-- **Epics** to group cards toward a bigger goal, with progress bars.
+- **Epics** to group cards toward a bigger goal, with progress bars; add
+  cards straight from the epic.
 - **Comments and @mentions**, with a notification bell.
 - **Watchers:** follow a card, or add other people, to hear about its comments,
   moves, owner and due date changes.
@@ -28,8 +29,9 @@ step.
   a card, or turn one into a card. The bell tells you when they, and your
   cards, come due.
 - **Ideas:** a scratch pad for things you might do, before they're on the
-  board. Private or shared, set aside for someday, or started as a card in one
-  click, with a once-a-month nudge about the ones you've left alone.
+  board. Private or shared, arranged freely on a canvas, set aside for
+  someday, or started as a card or an epic, with a once-a-month nudge about
+  the ones you've left alone.
 - **Customize:** put the tabs in your own order, saved to your account; the
   first one is where Homebase opens.
 - **Accounts:** admins and regular users. Give each AI its own regular account.
@@ -219,7 +221,7 @@ and asks about the rest:
 
 ## Connect an AI
 
-1. As admin, open **User Mgmt** from the profile menu and create a **User**
+1. As admin, open **User Mgmt** from the account menu and create a **User**
    account for the AI, for example `claude`.
 2. Click **Create API key** and copy the key (it's shown once).
 3. Have the AI send it with every request:

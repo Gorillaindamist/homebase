@@ -219,7 +219,7 @@ docker compose logs -f               # follow
 docker exec homebase tail -n 50 /app/data/activity.log
 ```
 
-Admins can also read the activity log in the app: profile menu → **Activity Log**.
+Admins can also read the activity log in the app: account menu → **Activity Log**.
 
 ### Update / redeploy
 

@@ -398,7 +398,7 @@ def move_card(
         if current_status is None:
             conn.rollback()
             return None
-        # Moving an archived card (e.g. from the Archive view) puts it back on the board.
+        # Moving an archived card (e.g. from the Attic) puts it back on the board.
         _unarchive(conn, card_id)
         if clean_status == workflow.STARTED_STATUS and current_status != clean_status:
             conn.execute(

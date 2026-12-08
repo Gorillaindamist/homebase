@@ -217,7 +217,7 @@ Then:
 - `scripts/deploy-verify.sh http://SERVER_IP:8080` from a checkout of the repo (it
   prompts for the admin password, then creates, moves and deletes one card).
 - In the browser: the board loads, a new card survives a refresh, and the
-  change appears under profile menu → **Activity Log**.
+  change appears under account menu → **Activity Log**.
 - Ask each AI to read the board with its key, and check that its first change
   shows in the Activity Log under its own name.
 
@@ -297,7 +297,7 @@ against a newer schema, but don't rely on it.
 |---|---|
 | Status and health | `docker compose ps` |
 | App output (errors, sign-ins) | `docker compose logs --tail 100` |
-| Who changed what | profile menu → **Activity Log**, or `docker exec homebase tail -n 50 /app/data/activity.log` |
+| Who changed what | account menu → **Activity Log**, or `docker exec homebase tail -n 50 /app/data/activity.log` |
 | Restart | `docker compose restart` |
 | API keys on the server | `docker exec homebase flask --app app:create_app list-api-keys` |
 | Reset an AI's key | User Mgmt → **Reset API key**, then update `keys.env` and restart that AI |
