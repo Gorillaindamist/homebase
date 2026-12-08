@@ -145,6 +145,58 @@ def test_private_titles_stay_out_of_the_activity_log(app, ctx):
     assert logged == [None, 'Garden beds']
 
 
+# ---------------------------------------------------------------- the canvas
+
+def move(client, who, idea_id, x, y):
+    return client.put(f'/api/ideas/{idea_id}/position', json={'x': x, 'y': y}, headers=bearer(who))
+
+
+def test_each_person_arranges_their_own_canvas(ctx):
+    client, admin, alice, ai = ctx
+    shared = new(client, alice, private=False)
+    other = new(client, alice, title='Garden beds')
+    assert shared['pos_x'] is None   # not placed yet: the page finds it a spot
+    moved = move(client, alice, shared['id'], 0.25, 300.4)
+    assert moved.status_code == 200 and (moved.json['pos_x'], moved.json['pos_y']) == (0.25, 300)
+    # Someone else moving the public idea doesn't change alice's layout.
+    assert move(client, ai, shared['id'], 0.9, 10).status_code == 200
+    mine = {i['id']: i for i in client.get('/api/ideas', headers=bearer(alice)).json}
+    assert (mine[shared['id']]['pos_x'], mine[shared['id']]['pos_y']) == (0.25, 300)
+    # The last one moved is on top.
+    move(client, alice, other['id'], 0.5, 0)
+    mine = {i['id']: i for i in client.get('/api/ideas', headers=bearer(alice)).json}
+    assert mine[other['id']]['pos_z'] > mine[shared['id']]['pos_z']
+    # Nobody can move a private idea they can't see.
+    assert move(client, admin, other['id'], 0.1, 0).status_code == 404
+
+
+@pytest.mark.parametrize('x, y', [(-0.1, 0), (1.5, 0), ('a', 0), (True, 0), (0.5, -1), (0.5, 10**6), (0.5, None)])
+def test_bad_positions_are_refused(ctx, x, y):
+    client, _admin, alice, _ai = ctx
+    idea = new(client, alice)
+    assert move(client, alice, idea['id'], x, y).status_code == 400
+
+
+def test_moving_an_idea_is_not_touching_it(app, ctx):
+    client, _admin, alice, _ai = ctx
+    new(client, alice, title='Old one')
+    _age(app, 'Old one', 40)
+    idea = client.get('/api/ideas', headers=bearer(alice)).json[0]
+    move(client, alice, idea['id'], 0.3, 120)
+    assert _nudge(app, datetime.now(timezone.utc).replace(hour=ideas.NUDGE_HOUR)) == 1
+
+
+def test_deleting_an_idea_drops_its_positions(app, ctx):
+    client, _admin, alice, ai = ctx
+    idea = new(client, alice, private=False)
+    move(client, alice, idea['id'], 0.3, 120)
+    move(client, ai, idea['id'], 0.6, 20)
+    client.delete(f"/api/ideas/{idea['id']}", headers=bearer(alice))
+    conn = _conn(app)
+    assert conn.execute('SELECT COUNT(*) FROM idea_positions').fetchone()[0] == 0
+    conn.close()
+
+
 # ---------------------------------------------------------------- the monthly nudge
 
 def _conn(app):

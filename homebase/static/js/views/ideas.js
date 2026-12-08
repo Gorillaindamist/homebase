@@ -1,12 +1,25 @@
 /* Ideas tab: things you might do, before they're on the board (see ideas.py).
-   A quick-add box, then open ideas as tiles, with "Someday" (parked) and
-   "Started" folded below. Mine / All switches between your own ideas and
-   yours plus everyone's public ones. Loaded when the tab is opened. */
+   A quick-add box, then open ideas as tiles on a free canvas, with "Someday"
+   (parked) and "Started" folded below. Mine / All switches between your own
+   ideas and yours plus everyone's public ones. Loaded when the tab is opened.
+
+   The canvas: drag a tile anywhere and it stays there (saved per person: x as
+   a fraction of the width a tile can move in, y in pixels). A tile with no
+   saved spot yet is put in the first free slot from the top-left, and that
+   spot is saved. On a phone (PHONE_MAX) there's no canvas: the tiles are a
+   plain list in the canvas's reading order, top to bottom then left to right,
+   so clusters made on a big screen stay together. */
 window.Homebase = window.Homebase || {};
 
 Homebase.ideas = (function () {
   const SIZES = { afternoon: 'An afternoon', weekend: 'A weekend', project: 'A project' };
   const SCOPE_KEY = 'homebase.ideas.scope';
+  const TILE_W = 240;      // px; matches --idea-tile-w in ideas.css
+  const GAP = 16;          // px between auto-placed tiles
+  const ROW = 40;          // px: auto-placement tries spots this far apart going down
+  const BAND = 60;         // px: tiles this close in height read as one row on a phone
+  const DRAG_START = 5;    // px the pointer must move before a press becomes a drag
+  const PHONE_MAX = '(max-width: 860px)';
   let items = [];
   let scope = 'all';
   let loading = 0;   // request counter, so a slow old answer can't overwrite a newer one
@@ -53,6 +66,7 @@ Homebase.ideas = (function () {
     li.setAttribute('aria-label', 'Idea: ' + idea.title + '. Press Enter to open.');
     li.addEventListener('click', function (event) {
       if (event.target.closest('button, a')) return;   // its own buttons do their own thing
+      if (li.dataset.dragged) return;                   // the end of a drag, not a click
       open(idea);
     });
     li.addEventListener('keydown', function (event) {
@@ -233,6 +247,137 @@ Homebase.ideas = (function () {
     Homebase.focusField(dialog, title);
   }
 
+  // ------------------------------------------------------------------ the canvas
+
+  function phone() { return window.matchMedia(PHONE_MAX).matches; }
+
+  // How far a tile can move sideways: the canvas width less a tile.
+  function room(canvas) { return Math.max(canvas.clientWidth - TILE_W, 0); }
+
+  // Placed tiles in reading order (top to bottom, then left to right), then
+  // the unplaced ones. This is the DOM order: the phone list and Tab follow it.
+  function readingOrder(list) {
+    return list.slice().sort(function (a, b) {
+      const placedA = a.pos_x !== null, placedB = b.pos_x !== null;
+      if (placedA !== placedB) return placedA ? -1 : 1;
+      if (!placedA) return 0;
+      const bandA = Math.floor(a.pos_y / BAND), bandB = Math.floor(b.pos_y / BAND);
+      return bandA - bandB || a.pos_x - b.pos_x || a.pos_y - b.pos_y;
+    });
+  }
+
+  function put(li, idea) {
+    li.style.left = 'calc(' + idea.pos_x + ' * (100% - ' + TILE_W + 'px))';
+    li.style.top = idea.pos_y + 'px';
+    li.style.zIndex = String(idea.pos_z || 0);
+  }
+
+  function rect(li) {
+    return { x: li.offsetLeft, y: li.offsetTop, w: li.offsetWidth, h: li.offsetHeight };
+  }
+
+  function overlaps(a, b) {
+    return a.x < b.x + b.w + GAP && b.x < a.x + a.w + GAP && a.y < b.y + b.h + GAP && b.y < a.y + a.h + GAP;
+  }
+
+  // Give unplaced tiles the first free spot from the top-left, and save it.
+  function placeNew(canvas, tiles) {
+    const width = room(canvas);
+    const taken = tiles.filter(function (t) { return t.idea.pos_x !== null; }).map(function (t) { return rect(t.li); });
+    const columns = Math.max(1, Math.floor((canvas.clientWidth + GAP) / (TILE_W + GAP)));
+    for (const t of tiles) {
+      if (t.idea.pos_x !== null) continue;
+      const h = t.li.offsetHeight;
+      let spot = null;
+      for (let y = 0; !spot; y += ROW) {
+        for (let col = 0; col < columns && !spot; col++) {
+          const candidate = { x: Math.min(col * (TILE_W + GAP), width), y: y, w: TILE_W, h: h };
+          if (!taken.some(function (r) { return overlaps(candidate, r); })) spot = candidate;
+        }
+      }
+      taken.push(spot);
+      t.idea.pos_x = width ? spot.x / width : 0;
+      t.idea.pos_y = spot.y;
+      put(t.li, t.idea);
+      save(t.idea, false);
+    }
+  }
+
+  function fitHeight(canvas) {
+    let bottom = 0;
+    for (const li of canvas.children) bottom = Math.max(bottom, li.offsetTop + li.offsetHeight);
+    canvas.style.height = Math.max(bottom + 40, 320) + 'px';
+  }
+
+  async function save(idea, onTop) {
+    try {
+      const saved = await Homebase.api.moveIdea(idea.id, idea.pos_x, idea.pos_y);
+      idea.pos_z = saved.pos_z;
+      if (onTop) render();
+    } catch (error) {
+      Homebase.toast(error.message, 'error');
+    }
+  }
+
+  // Press, move at least DRAG_START px, and the tile follows the pointer;
+  // a press that doesn't move stays a click.
+  function draggable(li, idea, canvas) {
+    li.addEventListener('pointerdown', function (down) {
+      if (down.button !== 0 || phone() || down.target.closest('button, a')) return;
+      const startX = down.clientX, startY = down.clientY;
+      const left = li.offsetLeft, top = li.offsetTop;
+      let dragging = false;
+
+      function move(event) {
+        const dx = event.clientX - startX, dy = event.clientY - startY;
+        if (!dragging) {
+          if (Math.abs(dx) < DRAG_START && Math.abs(dy) < DRAG_START) return;
+          dragging = true;
+          li.setPointerCapture(down.pointerId);
+          li.classList.add('is-dragging');
+        }
+        const x = Math.min(Math.max(left + dx, 0), room(canvas));
+        const y = Math.max(top + dy, 0);
+        li.style.left = x + 'px';
+        li.style.top = y + 'px';
+        if (y + li.offsetHeight + 40 > canvas.offsetHeight) canvas.style.height = (y + li.offsetHeight + 40) + 'px';
+      }
+      function up() {
+        li.removeEventListener('pointermove', move);
+        li.removeEventListener('pointerup', up);
+        li.removeEventListener('pointercancel', up);
+        if (!dragging) return;
+        li.classList.remove('is-dragging');
+        li.dataset.dragged = 'true';                  // swallow the click that follows
+        setTimeout(function () { delete li.dataset.dragged; }, 0);
+        const width = room(canvas);
+        idea.pos_x = width ? Math.min(li.offsetLeft / width, 1) : 0;
+        idea.pos_y = li.offsetTop;
+        idea.pos_z = Number.MAX_SAFE_INTEGER;          // on top until the server says where
+        put(li, idea);
+        save(idea, true);
+      }
+      li.addEventListener('pointermove', move);
+      li.addEventListener('pointerup', up);
+      li.addEventListener('pointercancel', up);
+    });
+  }
+
+  function renderCanvas(open) {
+    const canvas = $('ideas-open');
+    const tiles = readingOrder(open).map(function (idea) {
+      const li = tile(idea);
+      if (idea.pos_x !== null) put(li, idea);
+      draggable(li, idea, canvas);
+      return { li: li, idea: idea };
+    });
+    canvas.replaceChildren.apply(canvas, tiles.map(function (t) { return t.li; }));
+    canvas.hidden = !open.length;
+    if (phone() || !canvas.clientWidth) { canvas.style.height = ''; return; }
+    placeNew(canvas, tiles);
+    fitHeight(canvas);
+  }
+
   // ------------------------------------------------------------------ the page
 
   function section(id, list) {
@@ -245,7 +390,7 @@ Homebase.ideas = (function () {
     const open = items.filter(function (i) { return i.status === 'open'; });
     const parked = items.filter(function (i) { return i.status === 'parked'; });
     const started = items.filter(function (i) { return i.status === 'started'; });
-    section('ideas-open', open);
+    renderCanvas(open);
     section('ideas-parked', parked);
     section('ideas-started', started);
     $('ideas-empty').hidden = open.length > 0;
@@ -289,6 +434,12 @@ Homebase.ideas = (function () {
       } catch (error) {
         Homebase.toast(error.message, 'error');
       }
+    });
+    // Back from a phone-sized window (or a resize): the canvas needs its sizes again.
+    let resized = null;
+    window.addEventListener('resize', function () {
+      clearTimeout(resized);
+      resized = setTimeout(function () { if (!$('view-ideas').hidden) render(); }, 150);
     });
     for (const b of document.querySelectorAll('#ideas-scope button')) {
       b.addEventListener('click', function () {

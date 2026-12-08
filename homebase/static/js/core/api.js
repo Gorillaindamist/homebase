@@ -206,6 +206,7 @@ Homebase.api = (function () {
     createIdea: function (data) { return request('POST', '/api/ideas', data); },
     updateIdea: function (id, data) { return request('PUT', '/api/ideas/' + id, data); },
     deleteIdea: function (id) { return request('DELETE', '/api/ideas/' + id); },
+    moveIdea: function (id, x, y) { return request('PUT', '/api/ideas/' + id + '/position', { x: x, y: y }); },
     startIdea: function (id) { return request('POST', '/api/ideas/' + id + '/start'); },
     // Automated findings (Automation tab).
     reviewFinding: function (cardId) { return request('POST', '/api/automation/cards/' + cardId + '/review'); },

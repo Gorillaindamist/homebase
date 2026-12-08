@@ -55,6 +55,13 @@ def update_idea(idea_id: int):
     return jsonify(idea)
 
 
+@bp.put("/ideas/<int:idea_id>/position")
+def move_idea(idea_id: int):
+    """{"x": 0-1, "y": pixels}: where it sits on your canvas. Any idea you can
+    see; only your own layout changes. Not in the Activity log (it's layout)."""
+    return jsonify(ideas.move_idea(g.conn, _visible_or_404(idea_id), json_object(), g.user["id"]))
+
+
 @bp.delete("/ideas/<int:idea_id>")
 def delete_idea(idea_id: int):
     """Your own ideas; admins may also delete someone's public one."""

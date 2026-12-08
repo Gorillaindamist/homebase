@@ -228,6 +228,20 @@ CREATE TABLE IF NOT EXISTS ideas (
 CREATE INDEX IF NOT EXISTS idx_ideas_creator
     ON ideas (created_by, status);
 
+-- Where each person put each idea on their Ideas canvas (see ideas.py).
+-- Per person, so arranging a public idea doesn't move it for anyone else.
+-- x is a fraction (0-1) of the canvas width the tile can move in, so the
+-- layout keeps its shape on any screen; y is in pixels from the top; z is the
+-- stacking order (the last one moved is on top).
+CREATE TABLE IF NOT EXISTS idea_positions (
+    user_id  INTEGER NOT NULL REFERENCES users(id),
+    idea_id  INTEGER NOT NULL REFERENCES ideas(id) ON DELETE CASCADE,
+    x        REAL    NOT NULL,
+    y        INTEGER NOT NULL,
+    z        INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, idea_id)
+);
+
 -- The month each person last got the ideas nudge (see ideas.py), so it comes
 -- at most once a month even after old notifications are pruned.
 CREATE TABLE IF NOT EXISTS idea_nudges (

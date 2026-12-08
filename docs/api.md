@@ -350,6 +350,7 @@ curl -X POST http://localhost:8080/api/ideas \
 | `GET /api/ideas/<id>` | One idea. |
 | `PUT /api/ideas/<id>` | Any of `title`, `notes`, `category`, `size`, `private`, `status` (`open` or `parked`). Your own ideas only. |
 | `POST /api/ideas/<id>/start` | Make a card from it in the first column, owned by you (title, notes as description, category). The idea becomes `started` and links to the card. `201` + `{"idea", "card"}`. A private idea's card is on the shared board. |
+| `PUT /api/ideas/<id>/position` | `{"x": 0-1, "y": pixels}`: where the idea sits on **your** Ideas canvas, on top of the others. Any idea you can see; each person has their own layout, so this never moves it for anyone else. Not logged, rings nobody, and doesn't count as touching it for the nudge. |
 | `DELETE /api/ideas/<id>` | `204`. Its card, if started, stays. |
 
 `size` is `afternoon`, `weekend`, `project` or `null`; `category` must be an
@@ -357,7 +358,9 @@ existing category. Idea objects: `id`, `title`, `notes`, `category`, `size`,
 `private`, `status` (`open`, `parked`, `started`), `card_id`, `card_title` and
 `card_status` (`null` once the card is in the trash, and then it can be started
 again), `created_by`, `creator_name`, `added_by`, `added_by_name`, `created_at`,
-`updated_at`. The Activity
+`updated_at`, and your canvas position `pos_x` (a fraction of the width a tile
+can move in), `pos_y` (pixels from the top) and `pos_z` (stacking order), all
+`null` until it's placed: the page then puts it in the first free spot. The Activity
 log records idea changes, but leaves out a private idea's title.
 
 **Monthly nudge:** once a month, from 9:00 in the server's time zone, the bell

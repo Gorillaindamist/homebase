@@ -18,6 +18,10 @@ idea makes a card in the board's first column from it, owned by whoever
 started it, and links the two. Starting a private idea puts that card on the
 shared board.
 
+Layout: each person arranges ideas freely on their own canvas (`position`:
+x as a fraction of the width, y in pixels, z the stacking order). Moving one
+is per person, rings nobody and doesn't count as touching it for the nudge.
+
 Once a month (from NUDGE_HOUR local time) each person with open ideas they
 haven't touched for NUDGE_AFTER_DAYS gets one bell notification about them.
 
@@ -39,6 +43,7 @@ from homebase.features import workflow
 SIZES = ("afternoon", "weekend", "project")
 STATUSES = ("open", "parked")          # what PUT may set; "started" comes from start()
 SCOPES = ("all", "mine")
+MAX_Y = 100_000                        # pixels; far past any real canvas
 NUDGE_AFTER_DAYS = 30
 NUDGE_HOUR = 9                         # local time; nobody wants a nudge at midnight
 
@@ -46,11 +51,13 @@ _SELECT = """
     SELECT ideas.*, creator.username AS creator_name, creator.name AS creator_display,
            adder.username AS added_by_name,
            cards.status AS card_status,
+           pos.x AS pos_x, pos.y AS pos_y, pos.z AS pos_z,
            CASE WHEN cards.deleted_at IS NULL THEN cards.title END AS card_title
     FROM ideas
     LEFT JOIN users AS creator ON creator.id = ideas.created_by
     LEFT JOIN users AS adder ON adder.id = ideas.added_by
     LEFT JOIN cards ON cards.id = ideas.card_id
+    LEFT JOIN idea_positions AS pos ON pos.idea_id = ideas.id AND pos.user_id = :viewer
 """
 
 
@@ -70,10 +77,10 @@ def list_ideas(conn: sqlite3.Connection, user_id: int, scope: str = "all") -> li
     """`all`: your own ideas and everyone's public ones. `mine`: only yours."""
     if scope not in SCOPES:
         raise ValidationError("scope must be one of: " + ", ".join(SCOPES) + ".")
-    where = "ideas.created_by = ?" if scope == "mine" else \
-        "(ideas.created_by = ? OR ideas.visibility = 'public')"
+    where = "ideas.created_by = :viewer" if scope == "mine" else \
+        "(ideas.created_by = :viewer OR ideas.visibility = 'public')"
     rows = conn.execute(
-        f"{_SELECT} WHERE {where} ORDER BY ideas.updated_at DESC, ideas.id DESC", (user_id,)
+        f"{_SELECT} WHERE {where} ORDER BY ideas.updated_at DESC, ideas.id DESC", {"viewer": user_id}
     ).fetchall()
     return [_idea(row) for row in rows]
 
@@ -82,8 +89,8 @@ def get_idea(conn: sqlite3.Connection, idea_id: int, user_id: int) -> Optional[d
     """One idea, or None if it doesn't exist or is someone else's private one
     (the two look the same, so a private idea's existence doesn't leak)."""
     row = conn.execute(
-        f"{_SELECT} WHERE ideas.id = ? AND (ideas.created_by = ? OR ideas.visibility = 'public')",
-        (idea_id, user_id),
+        f"{_SELECT} WHERE ideas.id = :idea AND (ideas.created_by = :viewer OR ideas.visibility = 'public')",
+        {"idea": idea_id, "viewer": user_id},
     ).fetchone()
     return _idea(row) if row else None
 
@@ -170,6 +177,26 @@ def update_idea(conn: sqlite3.Connection, idea: dict, data: dict, user_id: int) 
         sets = ", ".join(f"{column} = ?" for column in fields)
         conn.execute(f"UPDATE ideas SET {sets} WHERE id = ?", (*fields.values(), idea["id"]))
         conn.commit()
+    return get_idea(conn, idea["id"], user_id)
+
+
+def move_idea(conn: sqlite3.Connection, idea: dict, data: dict, user_id: int) -> dict:
+    """Put an idea at (x, y) on this person's canvas, on top of the others."""
+    x, y = data.get("x"), data.get("y")
+    if isinstance(x, bool) or not isinstance(x, (int, float)) or not 0 <= x <= 1:
+        raise ValidationError("x must be a number from 0 to 1 (a fraction of the canvas width).")
+    if isinstance(y, bool) or not isinstance(y, (int, float)) or not 0 <= y <= MAX_Y:
+        raise ValidationError(f"y must be a number of pixels from 0 to {MAX_Y}.")
+    with database.transaction(conn):
+        top = conn.execute("SELECT COALESCE(MAX(z), 0) FROM idea_positions WHERE user_id = ?",
+                           (user_id,)).fetchone()[0]
+        conn.execute(
+            """
+            INSERT INTO idea_positions (user_id, idea_id, x, y, z) VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT (user_id, idea_id) DO UPDATE SET x = excluded.x, y = excluded.y, z = excluded.z
+            """,
+            (user_id, idea["id"], float(x), int(round(y)), top + 1),
+        )
     return get_idea(conn, idea["id"], user_id)
 
 

@@ -14,6 +14,28 @@
 .ideas-add input[type="text"]:focus { outline: 2px solid var(--primary); outline-offset: 1px; border-color: var(--primary); }
 .ideas-add-private { display: flex; align-items: center; gap: 4px; font-size: 0.85rem; color: var(--text-muted); white-space: nowrap; }
 
+/* The free canvas for open ideas (see ideas.js): tiles sit where they were
+   dragged. The page is wider than other list pages so there's room to spread
+   out. A tile is TILE_W (ideas.js) wide. */
+#view-ideas .auto-wrap { max-width: 1600px; }
+.idea-canvas { position: relative; list-style: none; margin: 0 0 20px; padding: 0; min-height: 320px; }
+.idea-canvas > .idea-tile {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 240px;
+  box-sizing: border-box;
+  cursor: grab;
+  touch-action: none;          /* a finger drags the tile instead of scrolling */
+  user-select: none;
+}
+.idea-canvas > .idea-tile.is-dragging {
+  cursor: grabbing;
+  z-index: 100000 !important;  /* above every saved stacking order while moving */
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.28);
+  opacity: 0.95;
+}
+
 .idea-grid {
   list-style: none;
   margin: 0 0 20px;
@@ -54,6 +76,18 @@
 .ideas-fold { margin-top: 8px; }
 .ideas-fold > summary { margin-bottom: 10px; }
 .ideas-fold .idea-tile { opacity: 0.85; }
+
+/* Phones: no canvas, just the tiles as a list in the canvas's reading order. */
+@media (max-width: 860px) {
+  .idea-canvas { height: auto !important; min-height: 0; display: grid; gap: 12px; }
+  .idea-canvas > .idea-tile {
+    position: static;
+    width: auto;
+    cursor: pointer;
+    touch-action: auto;
+    user-select: auto;
+  }
+}
 
 @media (max-width: 640px) {
   .ideas-add { flex-wrap: wrap; }

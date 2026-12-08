@@ -85,6 +85,7 @@ POLICY = {
     ('PUT', '/api/ideas/<int:idea_id>'): SIGNED_IN,
     ('DELETE', '/api/ideas/<int:idea_id>'): SIGNED_IN,
     ('POST', '/api/ideas/<int:idea_id>/start'): SIGNED_IN,
+    ('PUT', '/api/ideas/<int:idea_id>/position'): SIGNED_IN,
     # Reminders and Home
     ('GET', '/api/reminders'): SIGNED_IN,
     ('POST', '/api/reminders'): SIGNED_IN,
