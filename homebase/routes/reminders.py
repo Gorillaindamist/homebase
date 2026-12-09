@@ -12,9 +12,8 @@ from flask import Blueprint, abort, g, jsonify, request
 from homebase.common.errors import ValidationError
 from homebase.common.requests import json_object
 from homebase.features import activity
-from homebase.features import cards as card_repo
 from homebase.features import reminders as reminder_repo
-from homebase.features import workflow
+from homebase.routes import cards as card_routes
 
 logger = logging.getLogger("homebase")
 
@@ -63,21 +62,23 @@ def update_reminder(reminder_id: int):
 
 @bp.post("/reminders/<int:reminder_id>/card")
 def reminder_to_card(reminder_id: int):
-    """Turn a reminder into a card you own, due on the reminder's date.
+    """Turn a reminder into a card, due on the reminder's date and yours by default.
 
+    The body may give any POST /api/cards field (what the person set in the
+    New card dialog); the reminder fills in title, description and due_date.
     The reminder is then done (a repeating one moves to its next date) and
     links to the new card. Returns {"card", "reminder"}.
     """
     reminder = reminder_repo.get(g.conn, g.user["id"], reminder_id)
     if reminder is None:
         abort(404, description="Reminder not found.")
-    card = card_repo.create_card(
-        g.conn, title=reminder["title"], description=reminder["note"], status=workflow.DEFAULT_STATUS,
-        due_date=reminder["remind_on"], created_by=g.user["id"], owner=g.user["id"],
-    )
+    data = request.get_json(silent=True)
+    if data is not None and not isinstance(data, dict):
+        raise ValidationError("The body must be a JSON object of card fields.")
+    card = card_routes.create_from({"title": reminder["title"], "description": reminder["note"],
+                                    "due_date": reminder["remind_on"], **(data or {})},
+                                   reminder_id=reminder_id)
     logger.info("Card created from reminder %s: id=%s", reminder_id, card["id"])
-    activity.record("card.create", card_id=card["id"], title=card["title"], reminder_id=reminder_id,
-                    changes=activity.card_changes({}, card))
     reminder = reminder_repo.update(g.conn, g.user["id"], reminder_id, {"card_id": card["id"], "done": True})
     return jsonify(card=card, reminder=reminder), 201
 

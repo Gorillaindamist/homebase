@@ -72,7 +72,11 @@ def list_cards():
 
 @bp.post("/cards")
 def create_card():
-    data = json_object()
+    return jsonify(create_from(json_object())), 201
+
+
+def create_from(data: dict, **logged) -> dict:
+    """Create a card from API fields, notify and log it. `logged` goes in the Activity entry."""
     card = card_repo.create_card(
         g.conn,
         title=data.get("title"),
@@ -90,9 +94,9 @@ def create_card():
     )
     logger.info("Card created: id=%s title=%r", card["id"], card["title"])
     _notify_changes({}, card)
-    activity.record("card.create", card_id=card["id"], title=card["title"],
+    activity.record("card.create", card_id=card["id"], title=card["title"], **logged,
                     changes=activity.card_changes({}, card))
-    return jsonify(card), 201
+    return card
 
 
 @bp.get("/cards/<int:card_id>")

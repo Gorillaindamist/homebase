@@ -132,11 +132,19 @@ Homebase.reminders = (function () {
       const makeCard = el('button', 'rem-action', 'Make card');
       makeCard.type = 'button';
       makeCard.title = 'Turn this into a card you own, due on this date';
+      // Nothing is made until Create card: Cancel leaves the reminder as it was.
       makeCard.addEventListener('click', function () {
-        makeCard.disabled = true;
-        save(Homebase.api.reminderToCard(reminder.id), 'Card created.')
-          .then(function (result) { return Homebase.refresh().then(function () { openCard(result.card.id); }); })
-          .catch(function () { makeCard.disabled = false; });
+        Homebase.modal.open({
+          title: 'New card from reminder',
+          saveLabel: 'Create card',
+          value: { title: reminder.title, description: reminder.note, due_date: reminder.remind_on },
+          onSubmit: function (fields) { return Homebase.api.reminderToCard(reminder.id, fields); },
+          onSaved: function () {
+            Homebase.toast('Card created.');
+            changed();
+            Homebase.refresh();
+          },
+        });
       });
       actions.append(makeCard);
     }

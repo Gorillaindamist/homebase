@@ -968,8 +968,9 @@ optionally a **repeat** (daily, weekly, monthly, yearly) and a **card**.
   the 31st.
 * **Snooze** (Tomorrow, Next week, or a date) moves it without changing its
   schedule, from Home or from its bell notice.
-* **Make card** turns a reminder into a card you own, due on its date, with the
-  note as the description.
+* **Make card** opens a New card dialog filled in from the reminder (yours, due
+  on its date, the note as the description). Nothing is made until **Create
+  card**; Cancel leaves the reminder as it was.
 * Home lists reminders finished in the last week, with **Undo**.
 
 The bell notifies once when a reminder comes due (`notified_at` records it, so
