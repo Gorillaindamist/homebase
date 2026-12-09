@@ -24,6 +24,7 @@ from homebase.routes.cards import bp as cards_bp
 from homebase.routes.categories import bp as categories_bp
 from homebase.routes.comments import bp as comments_bp
 from homebase.routes.epics import bp as epics_bp
+from homebase.routes.ideas import bp as ideas_bp
 from homebase.routes.push import bp as push_bp
 from homebase.routes.reminders import bp as reminders_bp
 from homebase.routes.status import bp as status_bp
@@ -128,6 +129,7 @@ def create_app(database_path: Path | None = None, scheduler: bool = False) -> Fl
     app.register_blueprint(status_bp, url_prefix="/api")
     app.register_blueprint(watchers_bp, url_prefix="/api")
     app.register_blueprint(push_bp, url_prefix="/api")
+    app.register_blueprint(ideas_bp, url_prefix="/api")
     cli.register_cli(app)
 
     @app.get("/")

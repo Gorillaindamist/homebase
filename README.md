@@ -20,20 +20,28 @@ step.
   In Progress and Done.
 - **Cards** with priority, start and due dates, owner, category and epic.
   Search and filter by text, owner, category and epic.
-- **Epics** to group cards toward a bigger goal, with progress bars.
+- **Epics** to group cards toward a bigger goal, with progress bars; add
+  cards straight from the epic.
 - **Comments and @mentions**, with a notification bell.
 - **Watchers:** follow a card, or add other people, to hear about its comments,
   moves, owner and due date changes.
 - **Reminders:** private, dated, optionally repeating; snooze them, set them on
   a card, or turn one into a card. The bell tells you when they, and your
   cards, come due.
+- **Ideas:** a scratch pad for things you might do, before they're on the
+  board. Private or shared, arranged freely on a canvas, set aside for
+  someday, or started as a card or an epic, with a once-a-month nudge about
+  the ones you've left alone.
+- **Customize:** put the tabs in your own order, saved to your account; the
+  first one is where Homebase opens.
 - **Accounts:** admins and regular users. Give each AI its own regular account.
 - **API keys for AIs and scripts:** a plain REST API with Bearer keys
   ([docs/api.md](docs/api.md)).
 - **Activity log** of every change (who, browser or which key, old and new
   values), with one-click **Revert**.
-- **Trash and archive:** deleted cards can be restored; old Done cards are
-  archived automatically and can be exported.
+- **The Attic** (in the account menu): archived cards, which Done cards
+  move to automatically and can be exported, and, for admins, the trash, where
+  deleted cards can be restored.
 - **Automation inbox:** `POST /api/automation/report` turns findings from a
   script or AI into cards to review, without duplicates.
 - **Server Status** for admins: size, counts, uptime and a check for new
@@ -213,7 +221,7 @@ and asks about the rest:
 
 ## Connect an AI
 
-1. As admin, open **User Mgmt** from the profile menu and create a **User**
+1. As admin, open **User Mgmt** from the account menu and create a **User**
    account for the AI, for example `claude`.
 2. Click **Create API key** and copy the key (it's shown once).
 3. Have the AI send it with every request:

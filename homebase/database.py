@@ -205,6 +205,60 @@ CREATE TABLE IF NOT EXISTS push_preferences (
     PRIMARY KEY (user_id, type)
 );
 
+-- Ideas (see ideas.py): things someone might do, not yet on the board. A
+-- private idea is seen only by the person who wrote it; a public one by
+-- everyone, AI accounts included. Starting one makes a card (card_id) or,
+-- for a bigger one, an epic (epic_id).
+-- created_by is whose idea it is; added_by who wrote it down (an AI may add
+-- one for someone).
+CREATE TABLE IF NOT EXISTS ideas (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    title       TEXT    NOT NULL,
+    notes       TEXT    NOT NULL DEFAULT '',
+    category    TEXT,
+    size        TEXT    CHECK (size IN ('afternoon', 'weekend', 'project')),
+    visibility  TEXT    NOT NULL DEFAULT 'private' CHECK (visibility IN ('private', 'public')),
+    status      TEXT    NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'parked', 'started')),
+    card_id     INTEGER REFERENCES cards(id) ON DELETE SET NULL,
+    epic_id     INTEGER REFERENCES epics(id) ON DELETE SET NULL,
+    created_by  INTEGER NOT NULL REFERENCES users(id),
+    added_by    INTEGER REFERENCES users(id),
+    created_at  TEXT    NOT NULL,
+    updated_at  TEXT    NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_ideas_creator
+    ON ideas (created_by, status);
+
+-- Where each person put each idea on their Ideas canvas (see ideas.py).
+-- Per person, so arranging a public idea doesn't move it for anyone else.
+-- x is a fraction (0-1) of the canvas width the tile can move in, so the
+-- layout keeps its shape on any screen; y is in pixels from the top; z is the
+-- stacking order (the last one moved is on top).
+CREATE TABLE IF NOT EXISTS idea_positions (
+    user_id  INTEGER NOT NULL REFERENCES users(id),
+    idea_id  INTEGER NOT NULL REFERENCES ideas(id) ON DELETE CASCADE,
+    x        REAL    NOT NULL,
+    y        INTEGER NOT NULL,
+    z        INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (user_id, idea_id)
+);
+
+-- Each person's own settings (see preferences.py), one JSON value per key.
+CREATE TABLE IF NOT EXISTS user_preferences (
+    user_id  INTEGER NOT NULL REFERENCES users(id),
+    key      TEXT    NOT NULL,
+    value    TEXT    NOT NULL,
+    PRIMARY KEY (user_id, key)
+);
+
+-- The month each person last got the ideas nudge (see ideas.py), so it comes
+-- at most once a month even after old notifications are pruned.
+CREATE TABLE IF NOT EXISTS idea_nudges (
+    user_id  INTEGER PRIMARY KEY REFERENCES users(id),
+    month    TEXT    NOT NULL
+);
+
 -- Sliding-window rate limits (see push.py), shared by every worker like login_failures.
 CREATE TABLE IF NOT EXISTS rate_events (
     id   INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -389,6 +443,11 @@ def _migrate(conn: sqlite3.Connection) -> None:
             (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),),
         )
     conn.execute("CREATE INDEX IF NOT EXISTS idx_card_watchers_user ON card_watchers (user_id)")
+
+    # Ideas started as an epic (see ideas.py), added after the ideas table.
+    idea_columns = {row["name"] for row in conn.execute("PRAGMA table_info(ideas)")}
+    if "epic_id" not in idea_columns:
+        conn.execute("ALTER TABLE ideas ADD COLUMN epic_id INTEGER REFERENCES epics(id) ON DELETE SET NULL")
 
     category_columns = {row["name"] for row in conn.execute("PRAGMA table_info(categories)")}
     if "color" not in category_columns:

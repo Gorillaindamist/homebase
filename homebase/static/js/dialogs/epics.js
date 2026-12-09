@@ -167,6 +167,7 @@ Homebase.epics = (function () {
 
   function epicRow(epic) {
     const item = el('li', 'epic-item' + (epic.status === 'done' ? ' is-done' : ''));
+    item.dataset.epicId = epic.id;
     const head = el('div', 'epic-head');
     const mark = el('span', 'epic-mark cat-' + epic.color);
     mark.setAttribute('aria-hidden', 'true');
@@ -186,9 +187,12 @@ Homebase.epics = (function () {
 
     const actions = el('div', 'category-actions epic-actions');
     actions.append(
+      button('+ Add card', 'btn-primary', function () { addCard(epic); }),
+      // The epic filter set to this epic, on the Kanban board.
       button('Show cards', '', function () {
         Homebase.filters.showEpic(epic.id);
         closeDialog();
+        location.hash = 'kanban';
       }),
       button('Edit', '', function () {
         editingId = editingId === epic.id ? null : epic.id;
@@ -203,7 +207,7 @@ Homebase.epics = (function () {
         Homebase.confirm({
           title: 'Archive epic',
           message: 'Archive “' + epic.title + '”' + (epic.card_count ? ' and its cards' : '') +
-            '? You can restore it from the Archive tab.',
+            '? You can restore it from the Attic.',
           confirmLabel: 'Archive',
           onConfirm: async function () {
             await Homebase.api.archiveEpic(epic.id);
@@ -251,8 +255,26 @@ Homebase.epics = (function () {
     for (const epic of shown) listEl.appendChild(epicRow(epic));
   }
 
-  // focusId (optional): open with that epic's edit form expanded.
-  async function open(focusId) {
+  // A new card already in this epic (the usual new-card dialog, which takes
+  // this dialog's place); saving brings you back here for the next one.
+  function addCard(epic) {
+    Homebase.modal.open({
+      title: 'New card in “' + epic.title + '”',
+      saveLabel: 'Create card',
+      value: { epic_id: epic.id, epic_title: epic.title },
+      onSubmit: function (data) { return Homebase.api.createCard(data); },
+      onSaved: async function () {
+        Homebase.toast('Card added to “' + epic.title + '”.');
+        await Homebase.refresh();
+        open(epic.id, { edit: false });
+      },
+    });
+  }
+
+  // focusId (optional): open with that epic's edit form expanded, or with
+  // { edit: false } just scrolled into view (back from + Add card).
+  async function open(focusId, options) {
+    const editIt = !options || options.edit !== false;
     const { dialog, close } = Homebase.openDialog({
       label: 'Epics',
       wide: true,
@@ -301,7 +323,7 @@ Homebase.epics = (function () {
       try {
         const epic = await Homebase.api.createEpic({ title: title });
         input.value = '';
-        Homebase.toast('Epic created. Pick it in a card’s Epic field to add cards.');
+        Homebase.toast('Epic created. Use + Add card to fill it.');
         editingId = epic.id;     // open its details right away
         await Homebase.refresh();
       } catch (err) {
@@ -312,13 +334,21 @@ Homebase.epics = (function () {
     });
 
     if (focusId) {
-      editingId = focusId;
+      if (editIt) editingId = focusId;
       const epic = Homebase.epicFor(focusId);
       if (epic && epic.status === 'done') showDone = doneBox.checked = true;
     }
     render();
     if (!focusId) Homebase.focusField(dialog, input);
     try { await reload(); render(); } catch (err) { error.textContent = err.message; }
+    if (focusId && !editIt && listEl) {
+      const row = listEl.querySelector('[data-epic-id="' + focusId + '"]');
+      if (row) {
+        row.scrollIntoView({ block: 'nearest' });
+        const again = row.querySelector('.epic-actions button');
+        if (again) again.focus();   // + Add card, ready for the next one
+      }
+    }
   }
 
   return {

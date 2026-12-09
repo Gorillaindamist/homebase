@@ -77,6 +77,13 @@ Homebase.notifications = (function () {
           : 'Restart the app in Server Status to renew it, then give AIs and scripts the new file.');
       return line;
     }
+    if (item.kind === 'ideas') {
+      // Twin of _ideas_words in push.py.
+      const count = parseInt(item.detail, 10) || 0;
+      line.append(el('strong', '', 'You have ' + count + (count === 1 ? ' idea' : ' ideas') +
+        ' you haven’t touched in a month. '), 'Start one, park it, or let it go?');
+      return line;
+    }
     if (item.kind === 'reminder') {
       line.append(el('strong', '', 'Reminder: '), item.detail || '');
       if (item.reminder_repeat) line.append(' ↻');
@@ -177,6 +184,7 @@ Homebase.notifications = (function () {
     }
     if (item.kind === 'certificate') { Homebase.status.open(); return; }
     if (item.kind === 'automation') { location.hash = 'automation'; return; }
+    if (item.kind === 'ideas') { location.hash = 'ideas'; return; }
     const card = (Homebase.state.cards || []).find(function (c) { return c.id === item.card_id; });
     if (card) { Homebase.modal.openEdit(card); return; }
     // Not on the board: it may be archived.

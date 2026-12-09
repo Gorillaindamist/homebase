@@ -31,6 +31,8 @@ POLICY = {
     ('POST', '/api/auth/logout'): SIGNED_IN,
     ('GET', '/api/auth/me'): SIGNED_IN,
     ('PATCH', '/api/auth/me'): SIGNED_IN,
+    ('GET', '/api/preferences'): SIGNED_IN,
+    ('PATCH', '/api/preferences'): SIGNED_IN,
     # Cards
     ('GET', '/api/workflow'): SIGNED_IN,
     ('GET', '/api/cards'): SIGNED_IN,
@@ -78,6 +80,14 @@ POLICY = {
     ('POST', '/api/automation/report'): SIGNED_IN,
     ('POST', '/api/automation/cards/<int:card_id>/review'): SIGNED_IN,
     ('POST', '/api/automation/cards/<int:card_id>/dismiss'): SIGNED_IN,
+    # Ideas (each route also checks whose idea it is: see test_ideas.py)
+    ('GET', '/api/ideas'): SIGNED_IN,
+    ('POST', '/api/ideas'): SIGNED_IN,
+    ('GET', '/api/ideas/<int:idea_id>'): SIGNED_IN,
+    ('PUT', '/api/ideas/<int:idea_id>'): SIGNED_IN,
+    ('DELETE', '/api/ideas/<int:idea_id>'): SIGNED_IN,
+    ('POST', '/api/ideas/<int:idea_id>/start'): SIGNED_IN,
+    ('PUT', '/api/ideas/<int:idea_id>/position'): SIGNED_IN,
     # Reminders and Home
     ('GET', '/api/reminders'): SIGNED_IN,
     ('POST', '/api/reminders'): SIGNED_IN,

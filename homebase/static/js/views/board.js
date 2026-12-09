@@ -7,6 +7,7 @@ Homebase.board = (function () {
   function cardElement(card) {
     const el = document.createElement('article');
     el.className = 'card';
+    Homebase.accentTop(el, card.category);
     el.dataset.id = card.id;
     el.tabIndex = 0;
     el.setAttribute('role', 'button');

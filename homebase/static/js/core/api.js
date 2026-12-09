@@ -201,6 +201,15 @@ Homebase.api = (function () {
     purgePreview: function (before) { return request('GET', '/api/archive/purge-preview?before=' + encodeURIComponent(before)); },
     purgeArchive: function (before) { return request('POST', '/api/archive/purge', { before: before }); },
     getExports: function () { return request('GET', '/api/archive/exports'); },
+    // Your own settings (Customize).
+    updatePreferences: function (data) { return request('PATCH', '/api/preferences', data); },
+    // Ideas (Ideas tab). scope: 'all' (yours and everyone's public ones) or 'mine'.
+    getIdeas: function (scope) { return request('GET', '/api/ideas?scope=' + encodeURIComponent(scope || 'all')); },
+    createIdea: function (data) { return request('POST', '/api/ideas', data); },
+    updateIdea: function (id, data) { return request('PUT', '/api/ideas/' + id, data); },
+    deleteIdea: function (id) { return request('DELETE', '/api/ideas/' + id); },
+    moveIdea: function (id, x, y) { return request('PUT', '/api/ideas/' + id + '/position', { x: x, y: y }); },
+    startIdea: function (id, kind) { return request('POST', '/api/ideas/' + id + '/start', { as: kind || 'card' }); },
     // Automated findings (Automation tab).
     reviewFinding: function (cardId) { return request('POST', '/api/automation/cards/' + cardId + '/review'); },
     dismissFinding: function (cardId, dismissed) { return request('POST', '/api/automation/cards/' + cardId + '/dismiss', { dismissed: dismissed }); },

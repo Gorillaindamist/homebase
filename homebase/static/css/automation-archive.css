@@ -18,6 +18,13 @@
 .auto-wrap { max-width: 960px; margin: 0 auto; padding: 20px 24px 40px; }
 .auto-intro h2 { margin: 0 0 4px; font-size: 1.15rem; }
 .auto-intro p { margin: 0 0 16px; color: var(--text-muted); font-size: 0.9rem; }
+/* A page heading with a switch beside it (Ideas: Mine/All; Attic: Archived/Trash). */
+.intro-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.intro-row { margin-bottom: 16px; }
+.intro-row p { margin-bottom: 0; }   /* the row keeps the space below instead */
+.intro-row .cal-modes { flex: none; margin-top: 2px; }
+/* The heading and its text take all the room the switch leaves. */
+.intro-row > :first-child { flex: 1 1 0; min-width: 0; }
 .auto-section { margin-bottom: 20px; }
 .auto-section-title { font-size: 0.95rem; font-weight: 600; margin: 0 0 8px; }
 details.auto-section > summary { cursor: pointer; }
@@ -72,9 +79,15 @@ details.auto-section > summary { cursor: pointer; }
 .auto-missing { background: var(--badge-low-bg); color: var(--low); }
 @media (max-width: 640px) {
   .auto-wrap { padding: 16px 12px 32px; }
+  /* Stacked: heading, then the switch full width right under it, like the
+     calendar's on a phone. */
+  .intro-row { flex-direction: column; gap: 12px; }
+  .intro-row > :first-child { flex: none; }   /* just its own height */
+  .intro-row .cal-modes { width: 100%; margin-top: 0; }
+  .intro-row .cal-mode { flex: 1; padding: 8px 0; }
 }
 
-/* Archive tab (see archive.js); reuses the Automation tab's list styles. */
+/* Archived, in the Attic (see archive.js); reuses the Automation tab's list styles. */
 .archive-search { width: 100%; max-width: 420px; margin-bottom: 8px; }
 .archive-more { margin-top: 12px; }
 .archive-purge { margin-top: 28px; border-top: 1px solid var(--border); padding-top: 16px; }
@@ -92,3 +105,12 @@ details.auto-section > summary { cursor: pointer; }
 .archive-exports { margin: 0; padding-left: 18px; font-size: 0.85rem; }
 .archive-exports a { color: var(--primary); }
 
+
+/* The Attic (see attic.js): Archived and Trash on one page. */
+.attic-explain { margin-bottom: 12px; }
+.attic-trash-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.attic-trash-head .btn { flex: none; }
+#attic-modes[hidden], #attic-modes .cal-mode[hidden] { display: none; }
+@media (max-width: 640px) {
+  .attic-trash-head { flex-direction: column; }
+}

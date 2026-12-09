@@ -1,0 +1,9 @@
+/* The accent stripe: the standard colored bar across the top of anything that
+   looks like a card (Kanban cards, idea tiles, and whatever comes next).
+   Add it with Homebase.accentTop(element, category) in app.js: the stripe
+   takes the category's color, or the primary blue without one.
+
+   Loaded last, so the stripe wins over an element's own `border` shorthand
+   without needing extra specificity. */
+.accent-top { border-top: 4px solid var(--primary); }
+.accent-top.accent-cat { border-top-color: var(--cat-dot); }   /* cat-<color> sets --cat-dot */

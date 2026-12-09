@@ -55,6 +55,41 @@ The browser always gets fresh CSS and JS (`Cache-Control: no-store`).
 **Don't move `update.sh`, `backup.sh`, the compose files or `app.py`.** Existing
 installs point to them from systemd units, crontabs, `.env` and commands.
 
+## UI conventions
+
+Keep new screens consistent with these, so the app feels like one thing:
+
+- **Anything that looks like a card** (Kanban cards, idea tiles, Automation
+  findings, archived and trashed cards) gets the accent stripe:
+  `Homebase.accentTop(element, category)` from `core/app.js`, styled in
+  `css/accent.css`. It's the category's color, or blue without one. Don't
+  hand-roll a `border-top`.
+- **A page with a switch beside its heading** (Ideas: Mine / All; Attic:
+  Archived / Trash) uses `<header class="auto-intro intro-row">` and the
+  `.cal-modes` / `.cal-mode` buttons. The switch drops under the heading,
+  full width, on phones. Rules meant for one page's copy of a shared class
+  must be scoped to that page (the calendar's are under `.calendar-toolbar`):
+  an unscoped tablet rule once crushed the Ideas and Attic headings.
+- **Screen sizes:** 860px and narrower is the phone/tablet layout (stacked
+  columns, no Ideas canvas, the bell as a sheet); 640px and narrower stacks
+  page headings. Check a change at a tablet width (641-860px) as well as a
+  phone and a desktop.
+- **Views drawn from the URL at startup** (`wireTabs` in `app.js`) run before
+  the signed-in account and the categories have loaded. A view that depends on
+  them must be drawn again once they have: see the end of `boot()`.
+- **Personal settings** (Customize in the account menu) are one key each in
+  `features/preferences.py` `SETTINGS` and one section of
+  `dialogs/customize.js`. No database change is needed.
+- **A new main tab** goes in `templates/index.html`, `VIEWS` and
+  `Homebase.TABS` in `app.js`, and `preferences.TABS`; a test checks the last
+  matches the page.
+- **The account menu** is called that in the docs (not "profile menu").
+- **Private data** (private ideas, reminders) never goes in the Activity log by
+  title or text.
+
+A new API endpoint also needs a line in `tests/app/test_access.py` `POLICY`
+(who may call it); the suite fails until it has one.
+
 The guidelines below were written for whoever (human or AI) builds features
 here. They still apply.
 

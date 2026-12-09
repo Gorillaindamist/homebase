@@ -219,7 +219,7 @@ docker compose logs -f               # follow
 docker exec homebase tail -n 50 /app/data/activity.log
 ```
 
-Admins can also read the activity log in the app: profile menu → **Activity Log**.
+Admins can also read the activity log in the app: account menu → **Activity Log**.
 
 ### Update / redeploy
 
@@ -470,7 +470,7 @@ It counts backups, not days: updates and `setup.sh` make one too. Lowering it de
 the extra ones at the next backup. Other files in `backups/` are never pruned.
 
 `backup.sh` saves the database only. Purge exports (the record of archived
-cards deleted from the Archive tab) are in `archive-exports/` on the same
+cards deleted from the Attic) are in `archive-exports/` on the same
 volume; copy them off the server too if you want to keep them long term:
 `docker cp homebase:/app/data/archive-exports backups/`.
 The activity log is on the same volume

@@ -213,8 +213,10 @@ textarea {
   .cal-weekday { font-size: 0.6rem; }
   /* The switch gets its own row; Week stacks its days into one list. */
   .calendar-toolbar { flex-wrap: wrap; }
-  .cal-modes { order: 5; width: 100%; }
-  .cal-mode { flex: 1; padding: 8px 0; }
+  /* Only the calendar's: Ideas and the Attic reuse .cal-modes beside their
+     heading, and a full-width switch there crushed the heading's text. */
+  .calendar-toolbar .cal-modes { order: 5; width: 100%; }
+  .calendar-toolbar .cal-mode { flex: 1; padding: 8px 0; }
   .cal-week { grid-template-columns: 1fr; }
   .cal-week-day { min-height: 0; }
 }

@@ -305,6 +305,23 @@
   cursor: pointer;
 }
 
+/* Month view on a bigger screen: the grid fills the window instead of
+   leaving the bottom empty. The weeks share the height (each at least the
+   96px above), so 5- and 6-week months both reach the bottom. Week and Day
+   (grid hidden) and phones keep their natural height. */
+@media (min-width: 861px) {
+  .calendar-card:has(> .calendar-grid:not([hidden])) {
+    display: flex;
+    flex-direction: column;
+    min-height: calc(100vh - 170px);   /* the window less the header, tabs and padding, like the board's columns */
+  }
+  .calendar-card:has(> .calendar-grid:not([hidden])) > .calendar-grid {
+    flex: 1;
+    grid-template-rows: auto;           /* the weekday names */
+    grid-auto-rows: minmax(96px, 1fr);  /* the weeks */
+  }
+}
+
 .cal-day:hover { background: var(--hover-bg); border-color: var(--border-hover); }
 .cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
 

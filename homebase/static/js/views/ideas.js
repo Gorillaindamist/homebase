@@ -1,0 +1,536 @@
+/* Ideas tab: things you might do, before they're on the board (see ideas.py).
+   A quick-add box, then open ideas as tiles on a free canvas, with "Someday"
+   (parked) and "Started" folded below. Mine / All switches between your own
+   ideas and yours plus everyone's public ones. Loaded when the tab is opened.
+
+   The canvas: drag a tile anywhere and it stays there (saved per person: x as
+   a fraction of the width a tile can move in, y in pixels). A tile with no
+   saved spot yet is put in the first free slot from the top-left, and that
+   spot is saved. On a phone (PHONE_MAX) there's no canvas: the tiles are a
+   plain list in the canvas's reading order, top to bottom then left to right,
+   so clusters made on a big screen stay together. */
+window.Homebase = window.Homebase || {};
+
+Homebase.ideas = (function () {
+  const SIZES = { afternoon: 'An afternoon', weekend: 'A weekend', project: 'A project' };
+  const SCOPE_KEY = 'homebase.ideas.scope';
+  const TILE_W = 240;      // px; matches --idea-tile-w in ideas.css
+  const GAP = 16;          // px between auto-placed tiles
+  const ROW = 40;          // px: auto-placement tries spots this far apart going down
+  const BAND = 60;         // px: tiles this close in height read as one row on a phone
+  const DRAG_START = 5;    // px the pointer must move before a press becomes a drag
+  const PHONE_MAX = '(max-width: 860px)';
+  let items = [];
+  let scope = 'all';
+  let loading = 0;   // request counter, so a slow old answer can't overwrite a newer one
+
+  try { scope = localStorage.getItem(SCOPE_KEY) === 'mine' ? 'mine' : 'all'; } catch (_e) { /* private mode */ }
+
+  function $(id) { return document.getElementById(id); }
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function button(label, className, onClick) {
+    const b = el('button', className || 'btn btn-small', label);
+    b.type = 'button';
+    b.addEventListener('click', onClick);
+    return b;
+  }
+
+  function me() { return Homebase.state.user || {}; }
+  function mine(idea) { return idea.created_by === me().id; }
+
+  async function act(work, message) {
+    try {
+      await work();
+      if (message) Homebase.toast(message);
+      await load();
+    } catch (error) {
+      Homebase.toast(error.message, 'error');
+    }
+  }
+
+  // ------------------------------------------------------------------ tiles
+
+  function tile(idea) {
+    const li = el('li', 'idea-tile');
+    li.dataset.id = idea.id;
+    Homebase.accentTop(li, idea.category);
+    // Like a Kanban card: click (or Enter) anywhere on the tile opens it.
+    li.tabIndex = 0;
+    li.setAttribute('role', 'button');
+    li.setAttribute('aria-label', 'Idea: ' + idea.title + '. Press Enter to open.');
+    li.addEventListener('click', function (event) {
+      if (event.target.closest('button, a')) return;   // its own buttons do their own thing
+      if (li.dataset.dragged) return;                   // the end of a drag, not a click
+      open(idea);
+    });
+    li.addEventListener('keydown', function (event) {
+      if (event.target !== li || (event.key !== 'Enter' && event.key !== ' ')) return;
+      event.preventDefault();
+      open(idea);
+    });
+    li.append(el('h3', 'idea-title', idea.title));
+    if (idea.notes) li.append(el('p', 'idea-notes', idea.notes));
+
+    const meta = el('div', 'idea-meta');
+    if (idea.category) meta.append(Homebase.categoryBadge(idea.category));
+    if (idea.size) meta.append(el('span', 'idea-size', SIZES[idea.size]));
+    meta.append(el('span', 'idea-vis', idea.private ? '🔒 Private' : 'Public'));
+    if (!mine(idea)) meta.append(el('span', '', 'by ' + (idea.creator_display || idea.creator_name)));
+    if (idea.added_by && idea.added_by !== idea.created_by) {
+      meta.append(el('span', '', 'added by ' + (idea.added_by_name || 'someone')));
+    }
+    li.append(meta);
+
+    const actions = el('div', 'idea-actions');
+    if (mine(idea)) {
+      if (idea.status === 'started') {
+        if (idea.card_title) {
+          actions.append(button('Open card', 'btn btn-small', function () { openCard(idea.card_id); }));
+        } else if (idea.epic_title) {
+          actions.append(button('Open epic', 'btn btn-small', function () { openEpic(idea.epic_id); }));
+        } else {
+          actions.append(el('span', 'idea-gone', 'What it became was deleted.'),
+            button('Start again', 'btn btn-small', function () { start(idea); }));
+        }
+      } else {
+        actions.append(button('Start it', 'btn btn-small btn-primary', function () { start(idea); }));
+        if (idea.status === 'open') {
+          actions.append(button('Not now', 'btn btn-small', function () {
+            act(function () { return Homebase.api.updateIdea(idea.id, { status: 'parked' }); }, 'Moved to Someday.');
+          }));
+        } else {
+          actions.append(button('Bring back', 'btn btn-small', function () {
+            act(function () { return Homebase.api.updateIdea(idea.id, { status: 'open' }); });
+          }));
+        }
+      }
+    }
+    if (mine(idea) || (!idea.private && me().role === 'admin')) {
+      actions.append(button('Delete', 'btn btn-small idea-delete', function () { drop(idea); }));
+    }
+    if (actions.children.length) li.append(actions);
+    return li;
+  }
+
+  // Your own idea opens for editing; a started one opens its card; someone
+  // else's public one opens to read.
+  function open(idea) {
+    if (idea.status === 'started' && idea.card_title) { openCard(idea.card_id); return; }
+    if (idea.status === 'started' && idea.epic_title) { openEpic(idea.epic_id); return; }
+    if (mine(idea) && idea.status !== 'started') { edit(idea); return; }
+    show(idea);
+  }
+
+  function show(idea) {
+    const { dialog, close } = Homebase.openDialog({ labelledBy: 'idea-heading' });
+    const heading = el('h2', '', idea.title);
+    heading.id = 'idea-heading';
+    dialog.append(heading);
+    dialog.append(idea.notes ? el('p', 'idea-read-notes', idea.notes) : el('p', '', 'No notes.'));
+    const meta = el('div', 'idea-meta');
+    if (idea.category) meta.append(Homebase.categoryBadge(idea.category));
+    if (idea.size) meta.append(el('span', 'idea-size', SIZES[idea.size]));
+    meta.append(el('span', '', 'by ' + (idea.creator_display || idea.creator_name)));
+    const actions = el('div', 'form-actions');
+    const done = button('Close', 'btn', close);
+    actions.append(done);
+    dialog.append(meta, actions);
+    done.focus();
+  }
+
+  function openCard(cardId) {
+    const card = (Homebase.state.cards || []).find(function (c) { return c.id === cardId; });
+    if (card) { Homebase.modal.openEdit(card); return; }
+    Homebase.api.getCard(cardId).then(Homebase.modal.openEdit, function () {
+      Homebase.toast('That card no longer exists.', 'error');
+    });
+  }
+
+  function openEpic(epicId) {
+    if (Homebase.epicFor(epicId)) Homebase.epics.open(epicId, { edit: false });
+    else Homebase.toast('That epic was archived or deleted.', 'error');
+  }
+
+  // Start it: as one card, or as an epic for an idea too big for one card.
+  function start(idea) {
+    const { dialog, close } = Homebase.openDialog({ labelledBy: 'start-heading' });
+    const heading = el('h2', '', 'Start “' + idea.title + '”');
+    heading.id = 'start-heading';
+    const intro = el('p', '', 'What should it become? Either way it’s yours, with the idea’s title and notes.' +
+      (idea.private ? ' It goes on the shared board, so everyone can see it.' : ''));
+
+    function choice(kind, title, text) {
+      const b = el('button', 'idea-start-choice');
+      b.type = 'button';
+      Homebase.accentTop(b, idea.category);
+      b.append(el('strong', '', title), el('span', '', text));
+      b.addEventListener('click', async function () {
+        for (const other of dialog.querySelectorAll('button')) other.disabled = true;
+        try {
+          const result = await Homebase.api.startIdea(idea.id, kind);
+          close();
+          Homebase.toast(kind === 'epic' ? 'Started as an epic: add its cards next.' : 'Started: it’s on the board now.');
+          await Homebase.refresh();
+          await load();
+          if (kind === 'epic') openEpic(result.epic.id);
+          else openCard(result.card.id);
+        } catch (error) {
+          Homebase.toast(error.message, 'error');
+          for (const other of dialog.querySelectorAll('button')) other.disabled = false;
+        }
+      });
+      return b;
+    }
+
+    const choices = el('div', 'idea-start-choices');
+    const asCard = choice('card', 'A card', 'One task, in the first column. For something you can just do.');
+    choices.append(asCard,
+      choice('epic', 'An epic', 'A bigger goal to fill with cards, with a progress bar. For something with several steps.'));
+    const actions = el('div', 'form-actions');
+    actions.append(button('Cancel', 'btn', close));
+    dialog.append(heading, intro, choices, actions);
+    asCard.focus();
+  }
+
+  function drop(idea) {
+    Homebase.confirm({
+      title: 'Delete idea',
+      message: 'Delete “' + idea.title + '”? This can’t be undone.' +
+        (idea.card_id ? ' Its card stays on the board.' : idea.epic_id ? ' Its epic stays on the board.' : ''),
+      confirmLabel: 'Delete',
+      onConfirm: async function () {
+        await Homebase.api.deleteIdea(idea.id);
+        Homebase.toast('Idea deleted.');
+        await load();
+      },
+    });
+  }
+
+  // ------------------------------------------------------------------ edit dialog
+
+  function field(label, input) {
+    const wrap = el('div', 'form-field');
+    const id = 'idea-' + label.toLowerCase().replace(/\W+/g, '-');
+    input.id = id;
+    const text = el('label', '', label);
+    text.htmlFor = id;
+    wrap.append(text, input);
+    return wrap;
+  }
+
+  function select(options, value) {
+    const s = document.createElement('select');
+    for (const [key, label] of options) {
+      const o = el('option', '', label);
+      o.value = key;
+      s.append(o);
+    }
+    s.value = value || '';
+    return s;
+  }
+
+  function edit(idea) {
+    const { dialog, close } = Homebase.openDialog({ labelledBy: 'idea-heading' });
+    const heading = el('h2', '', 'Edit idea');
+    heading.id = 'idea-heading';
+    const form = document.createElement('form');
+
+    const title = document.createElement('input');
+    title.value = idea.title;
+    title.maxLength = 200;
+    title.required = true;
+    const notes = document.createElement('textarea');
+    notes.rows = 5;
+    notes.value = idea.notes || '';
+    notes.placeholder = 'Links, rough plans, what you’d need…';
+    const categories = (Homebase.state.categories || []).map(function (c) { return [c.name, c.name]; });
+    const category = select([['', 'None']].concat(categories), idea.category);
+    const size = select([['', 'Not sure']].concat(Object.entries(SIZES)), idea.size);
+    const visibility = select([['private', '🔒 Private: only me'], ['public', 'Public: everyone, AIs included']],
+      idea.private ? 'private' : 'public');
+
+    const actions = el('div', 'form-actions');
+    const save = el('button', 'btn btn-primary', 'Save');
+    save.type = 'submit';
+    actions.append(button('Cancel', 'btn', close), save);
+    form.append(field('Title', title), field('Notes', notes), field('Category', category),
+      field('Size', size), field('Who can see it', visibility), actions);
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      save.disabled = true;
+      try {
+        await Homebase.api.updateIdea(idea.id, {
+          title: title.value, notes: notes.value, category: category.value || null,
+          size: size.value || null, private: visibility.value === 'private',
+        });
+        close();
+        await load();
+      } catch (error) {
+        Homebase.toast(error.message, 'error');
+        save.disabled = false;
+      }
+    });
+    dialog.append(heading, form);
+    Homebase.focusField(dialog, title);
+  }
+
+  // ------------------------------------------------------------------ the canvas
+
+  function phone() { return window.matchMedia(PHONE_MAX).matches; }
+
+  // How far a tile can move sideways: the canvas width less a tile.
+  function room(canvas) { return Math.max(canvas.clientWidth - TILE_W, 0); }
+
+  // Placed tiles in reading order (top to bottom, then left to right), then
+  // the unplaced ones. This is the DOM order: the phone list and Tab follow it.
+  function readingOrder(list) {
+    return list.slice().sort(function (a, b) {
+      const placedA = a.pos_x !== null, placedB = b.pos_x !== null;
+      if (placedA !== placedB) return placedA ? -1 : 1;
+      if (!placedA) return 0;
+      const bandA = Math.floor(a.pos_y / BAND), bandB = Math.floor(b.pos_y / BAND);
+      return bandA - bandB || a.pos_x - b.pos_x || a.pos_y - b.pos_y;
+    });
+  }
+
+  function put(li, idea) {
+    li.style.left = 'calc(' + idea.pos_x + ' * (100% - ' + TILE_W + 'px))';
+    li.style.top = idea.pos_y + 'px';
+    li.style.zIndex = String(idea.pos_z || 0);
+  }
+
+  function rect(li) {
+    return { x: li.offsetLeft, y: li.offsetTop, w: li.offsetWidth, h: li.offsetHeight };
+  }
+
+  function overlaps(a, b) {
+    return a.x < b.x + b.w + GAP && b.x < a.x + a.w + GAP && a.y < b.y + b.h + GAP && b.y < a.y + a.h + GAP;
+  }
+
+  // Give unplaced tiles the first free spot from the top-left, and save it.
+  function placeNew(canvas, tiles) {
+    const width = room(canvas);
+    const taken = tiles.filter(function (t) { return t.idea.pos_x !== null; }).map(function (t) { return rect(t.li); });
+    const columns = Math.max(1, Math.floor((canvas.clientWidth + GAP) / (TILE_W + GAP)));
+    for (const t of tiles) {
+      if (t.idea.pos_x !== null) continue;
+      const h = t.li.offsetHeight;
+      let spot = null;
+      for (let y = 0; !spot; y += ROW) {
+        for (let col = 0; col < columns && !spot; col++) {
+          const candidate = { x: Math.min(col * (TILE_W + GAP), width), y: y, w: TILE_W, h: h };
+          if (!taken.some(function (r) { return overlaps(candidate, r); })) spot = candidate;
+        }
+      }
+      taken.push(spot);
+      t.idea.pos_x = width ? spot.x / width : 0;
+      t.idea.pos_y = spot.y;
+      put(t.li, t.idea);
+      save(t.idea, false);
+    }
+  }
+
+  function fitHeight(canvas) {
+    let bottom = 0;
+    for (const li of canvas.children) bottom = Math.max(bottom, li.offsetTop + li.offsetHeight);
+    canvas.style.height = Math.max(bottom + 40, 320) + 'px';
+  }
+
+  async function save(idea, onTop) {
+    try {
+      const saved = await Homebase.api.moveIdea(idea.id, idea.pos_x, idea.pos_y);
+      idea.pos_z = saved.pos_z;
+      if (onTop) render();
+    } catch (error) {
+      Homebase.toast(error.message, 'error');
+    }
+  }
+
+  // Press, move at least DRAG_START px, and the tile follows the pointer;
+  // a press that doesn't move stays a click.
+  function draggable(li, idea, canvas) {
+    li.addEventListener('pointerdown', function (down) {
+      if (down.button !== 0 || phone() || down.target.closest('button, a')) return;
+      const startX = down.clientX, startY = down.clientY;
+      const left = li.offsetLeft, top = li.offsetTop;
+      let dragging = false;
+
+      function move(event) {
+        const dx = event.clientX - startX, dy = event.clientY - startY;
+        if (!dragging) {
+          if (Math.abs(dx) < DRAG_START && Math.abs(dy) < DRAG_START) return;
+          dragging = true;
+          li.setPointerCapture(down.pointerId);
+          li.classList.add('is-dragging');
+        }
+        const x = Math.min(Math.max(left + dx, 0), room(canvas));
+        const y = Math.max(top + dy, 0);
+        li.style.left = x + 'px';
+        li.style.top = y + 'px';
+        if (y + li.offsetHeight + 40 > canvas.offsetHeight) canvas.style.height = (y + li.offsetHeight + 40) + 'px';
+      }
+      function up() {
+        li.removeEventListener('pointermove', move);
+        li.removeEventListener('pointerup', up);
+        li.removeEventListener('pointercancel', up);
+        if (!dragging) return;
+        li.classList.remove('is-dragging');
+        li.dataset.dragged = 'true';                  // swallow the click that follows
+        setTimeout(function () { delete li.dataset.dragged; }, 0);
+        const width = room(canvas);
+        idea.pos_x = width ? Math.min(li.offsetLeft / width, 1) : 0;
+        idea.pos_y = li.offsetTop;
+        idea.pos_z = Number.MAX_SAFE_INTEGER;          // on top until the server says where
+        put(li, idea);
+        save(idea, true);
+      }
+      li.addEventListener('pointermove', move);
+      li.addEventListener('pointerup', up);
+      li.addEventListener('pointercancel', up);
+    });
+  }
+
+  function renderCanvas(open) {
+    const canvas = $('ideas-open');
+    const tiles = readingOrder(open).map(function (idea) {
+      const li = tile(idea);
+      if (idea.pos_x !== null) put(li, idea);
+      draggable(li, idea, canvas);
+      return { li: li, idea: idea };
+    });
+    canvas.replaceChildren.apply(canvas, tiles.map(function (t) { return t.li; }));
+    canvas.hidden = !open.length;
+    if (phone() || !canvas.clientWidth) { canvas.style.height = ''; return; }
+    placeNew(canvas, tiles);
+    fitHeight(canvas);
+  }
+
+  // ------------------------------------------------------------------ search and filter
+
+  // The header search box and the Filters panel's category filter work here
+  // too (owner and epic don't apply to ideas). Tiles that don't match vanish;
+  // on the canvas the others stay exactly where they are.
+  function query() {
+    const input = $('card-search');
+    return input ? input.value.trim().toLowerCase() : '';
+  }
+
+  function matches(idea, needle) {
+    if (!Homebase.filters.matchesCategory(idea)) return false;
+    if (!needle) return true;
+    const text = [idea.title, idea.notes, idea.category, idea.creator_name, idea.creator_display,
+      idea.added_by_name, SIZES[idea.size]].join(' ').toLowerCase();
+    return text.indexOf(needle) >= 0;
+  }
+
+  function applyFilter() {
+    if (!$('ideas-open')) return;
+    const needle = query();
+    const category = Homebase.filters.categoryName();
+    const filtering = Boolean(needle || category);
+    const byId = {};
+    for (const idea of items) byId[idea.id] = idea;
+    const shown = { open: 0, parked: 0, started: 0 };
+    const total = { open: 0, parked: 0, started: 0 };
+    for (const li of document.querySelectorAll('#view-ideas .idea-tile')) {
+      const idea = byId[li.dataset.id];
+      if (!idea) continue;
+      const visible = matches(idea, needle);
+      li.classList.toggle('is-filtered-out', !visible);
+      li.setAttribute('aria-hidden', visible ? 'false' : 'true');
+      li.tabIndex = visible ? 0 : -1;
+      total[idea.status] += 1;
+      if (visible) shown[idea.status] += 1;
+    }
+    function count(n, of) { return ' (' + (filtering ? n + ' of ' + of : of) + ')'; }
+    $('ideas-parked-wrap').hidden = !shown.parked;
+    $('ideas-parked-count').textContent = count(shown.parked, total.parked);
+    $('ideas-started-wrap').hidden = !shown.started;
+    $('ideas-started-count').textContent = count(shown.started, total.started);
+    const empty = $('ideas-empty');
+    if (filtering && total.open && !shown.open) {
+      empty.textContent = 'No open ideas match' + (needle ? ' “' + query() + '”' : '') +
+        (category ? ' in “' + category + '”' : '') + '.';
+      empty.hidden = false;
+    } else {
+      empty.hidden = total.open > 0;
+      empty.textContent = items.length
+        ? 'Nothing open right now. Ideas you set aside are under Someday.'
+        : 'No ideas yet. Jot one down above: a title is enough.';
+    }
+  }
+
+  // ------------------------------------------------------------------ the page
+
+  function section(id, list) {
+    const ul = $(id);
+    ul.replaceChildren.apply(ul, list.map(tile));
+  }
+
+  function render() {
+    if (!$('ideas-open')) return;
+    const open = items.filter(function (i) { return i.status === 'open'; });
+    const parked = items.filter(function (i) { return i.status === 'parked'; });
+    const started = items.filter(function (i) { return i.status === 'started'; });
+    renderCanvas(open);
+    section('ideas-parked', parked);
+    section('ideas-started', started);
+    applyFilter();   // also fills the counts and the empty message
+    for (const b of document.querySelectorAll('#ideas-scope button')) {
+      b.setAttribute('aria-pressed', b.dataset.scope === scope ? 'true' : 'false');
+    }
+  }
+
+  async function load() {
+    const ticket = ++loading;
+    try {
+      const answer = await Homebase.api.getIdeas(scope);
+      if (ticket !== loading) return;
+      items = answer;
+      render();
+    } catch (error) {
+      if (ticket === loading) Homebase.toast(error.message, 'error');
+    }
+  }
+
+  function wire() {
+    const form = $('ideas-add');
+    if (!form || form.dataset.wired === 'true') return;
+    form.dataset.wired = 'true';
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      const input = $('ideas-add-title');
+      const text = input.value.trim();
+      if (!text) return;
+      try {
+        await Homebase.api.createIdea({ title: text, private: $('ideas-add-private').checked });
+        input.value = '';
+        await load();
+      } catch (error) {
+        Homebase.toast(error.message, 'error');
+      }
+    });
+    // Back from a phone-sized window (or a resize): the canvas needs its sizes again.
+    let resized = null;
+    window.addEventListener('resize', function () {
+      clearTimeout(resized);
+      resized = setTimeout(function () { if (!$('view-ideas').hidden) render(); }, 150);
+    });
+    for (const b of document.querySelectorAll('#ideas-scope button')) {
+      b.addEventListener('click', function () {
+        scope = b.dataset.scope;
+        try { localStorage.setItem(SCOPE_KEY, scope); } catch (_e) { /* private mode */ }
+        load();
+      });
+    }
+  }
+
+  return { load: function () { wire(); return load(); }, applyFilter: applyFilter };
+})();

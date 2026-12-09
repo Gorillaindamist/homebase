@@ -1,0 +1,127 @@
+/* Ideas tab (see ideas.js): sticky-note tiles. Reuses the Automation tab's
+   page frame (.auto-wrap, .auto-intro) and the calendar's Mine/All switch. */
+.ideas-add { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; }
+.ideas-add input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  font: inherit;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--input-bg);
+  color: var(--text);
+}
+.ideas-add input[type="text"]:focus { outline: 2px solid var(--primary); outline-offset: 1px; border-color: var(--primary); }
+.ideas-add-private { display: flex; align-items: center; gap: 4px; font-size: 0.85rem; color: var(--text-muted); white-space: nowrap; }
+
+/* The free canvas for open ideas (see ideas.js): tiles sit where they were
+   dragged. The page is wider than other list pages so there's room to spread
+   out. A tile is TILE_W (ideas.js) wide. */
+#view-ideas .auto-wrap { max-width: 1600px; }
+.idea-canvas { position: relative; list-style: none; margin: 0 0 20px; padding: 0; min-height: 320px; }
+.idea-canvas > .idea-tile {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 240px;
+  box-sizing: border-box;
+  cursor: grab;
+  touch-action: none;          /* a finger drags the tile instead of scrolling */
+  user-select: none;
+}
+.idea-canvas > .idea-tile.is-dragging {
+  cursor: grabbing;
+  z-index: 100000 !important;  /* above every saved stacking order while moving */
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.28);
+  opacity: 0.95;
+}
+
+.idea-grid {
+  list-style: none;
+  margin: 0 0 20px;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px;
+}
+.idea-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  padding: 12px 14px;
+  min-width: 0;
+}
+.idea-tile { cursor: pointer; }
+.idea-tile:hover { box-shadow: 0 4px 10px rgba(15, 23, 42, 0.12); }
+.idea-tile:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.idea-title { margin: 0; font-size: 0.95rem; font-weight: 600; overflow-wrap: anywhere; }
+.idea-read-notes { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+.idea-notes {
+  margin: 0;
+  white-space: pre-wrap;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  max-height: 6em;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+.idea-meta { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 0.78rem; color: var(--text-muted); }
+.idea-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; align-items: center; }
+.idea-delete { margin-left: auto; }
+.idea-gone { font-size: 0.8rem; color: var(--text-muted); }
+.ideas-fold { margin-top: 8px; }
+.ideas-fold > summary { margin-bottom: 10px; }
+.ideas-fold .idea-tile { opacity: 0.85; }
+
+/* Search and the category filter: tiles that don't match fade away. On the
+   canvas they keep their place (nothing else moves); in the lists below and on
+   a phone they're taken out. */
+.idea-tile { transition: box-shadow 0.15s ease, opacity 0.15s ease, visibility 0.15s; }
+.idea-canvas > .idea-tile.is-filtered-out { opacity: 0; visibility: hidden; pointer-events: none; }
+.idea-grid > .idea-tile.is-filtered-out { display: none; }
+
+/* Phones: no canvas, just the tiles as a list in the canvas's reading order. */
+@media (max-width: 860px) {
+  .idea-canvas { height: auto !important; min-height: 0; display: grid; gap: 12px; }
+  .idea-canvas > .idea-tile {
+    position: static;
+    width: auto;
+    cursor: pointer;
+    touch-action: auto;
+    user-select: auto;
+  }
+  .idea-canvas > .idea-tile.is-filtered-out { display: none; }
+}
+
+@media (max-width: 640px) {
+  .ideas-add { flex-wrap: wrap; }
+  .ideas-add input[type="text"] { flex-basis: 100%; }
+  .idea-grid { grid-template-columns: 1fr; }
+}
+
+/* Start it: a card or an epic (see start() in ideas.js). */
+.idea-start-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.idea-start-choice {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  text-align: left;
+  font: inherit;
+  padding: 12px 14px;
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.idea-start-choice span { font-size: 0.83rem; color: var(--text-muted); }
+.idea-start-choice:hover:not(:disabled) { background: var(--hover-bg); border-color: var(--primary); }
+.idea-start-choice:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.idea-start-choice:disabled { opacity: 0.6; cursor: default; }
+@media (max-width: 480px) {
+  .idea-start-choices { grid-template-columns: 1fr; }
+}

@@ -24,7 +24,7 @@ import threading
 from pathlib import Path
 
 from homebase import config, database
-from homebase.features import push, push_keys
+from homebase.features import ideas, push, push_keys
 from homebase.features import reminders as reminder_repo
 
 TICK_SECONDS = 10
@@ -102,6 +102,10 @@ class Scheduler:
             result["due"] = sum(reminder_repo.due_notices(conn, uid) for uid in users)
         except sqlite3.Error:
             logger.exception("Background worker: could not add due reminders")
+        try:
+            result["ideas"] = ideas.monthly_nudges(conn)
+        except sqlite3.Error:
+            logger.exception("Background worker: could not add the ideas nudge")
         try:
             result["queued"] = push.queue(conn)
             push.housekeeping(conn)

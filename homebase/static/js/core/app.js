@@ -48,6 +48,14 @@ Homebase.categoryDot = function (color) {
   return dot;
 };
 
+// The accent stripe (css/accent.css): the standard colored bar across the top
+// of a card or tile, in the category's color, or blue without one. Use it on
+// anything new that looks like a card, so they all match.
+Homebase.accentTop = function (element, category) {
+  element.classList.add('accent-top');
+  if (category) element.classList.add('accent-cat', 'cat-' + Homebase.categoryColor(category));
+};
+
 // Category badge for cards: colored dot plus the name, tinted in the category's color.
 Homebase.categoryBadge = function (name) {
   const color = Homebase.categoryColor(name);
@@ -169,6 +177,8 @@ Homebase.filters = (function () {
   }
   return {
     matches: matches,
+    matchesCategory: matchesCategory,   // Ideas use the category filter only
+    categoryName: categoryName,
     anyActive: anyActive,
     noResultsMessage: noResultsMessage,
     populateCategories: populateCategories,
@@ -255,6 +265,7 @@ Homebase.refresh = async function () {
     Homebase.board.applyFilter(filters.query, filters.ownerId);
   }
   if (Homebase.archive) Homebase.archive.refreshIfVisible();
+  if (Homebase.attic) Homebase.attic.refreshTrashIfVisible();
   Homebase.table.render(shown, filters.query, filters.ownerId);
   Homebase.calendar.render(shown, filters.query, filters.ownerId);
   Homebase.home.render();
@@ -275,6 +286,7 @@ function applyAllFilters() {
   Homebase.board.applyFilter(filters.query, filters.ownerId);
   Homebase.table.applyFilter(filters.query, filters.ownerId);
   Homebase.calendar.applyFilter(filters.query, filters.ownerId);
+  if (Homebase.ideas) Homebase.ideas.applyFilter();
 }
 
 Homebase.modal.openEdit = function (card) {
@@ -293,7 +305,7 @@ Homebase.modal.openEdit = function (card) {
   } else if (card.status === doneStatus) {
     extraActions.push({
       label: 'Archive',
-      title: 'Hide it from the board; it stays in the Archive tab',
+      title: 'Hide it from the board; it stays in the Attic',
       onClick: async function () {
         await Homebase.api.archiveCard(card.id);
         Homebase.toast('Card archived.');
@@ -438,12 +450,28 @@ function wireSearch() {
 // and the browser back button land on the view the user was looking at.
 // ---------------------------------------------------------------------------
 
-const VIEWS = ['home', 'kanban', 'table', 'calendar', 'automation', 'archive'];
+// 'attic' has no tab: the account menu opens it. Old #archive links land there.
+const VIEWS = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'attic'];
+// The main tabs in their default order (preferences.TABS on the server).
+Homebase.TABS = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation'];
+let firstView = 'home';   // where the app opens: the first tab in your order
 
 function viewFromHash() {
-  const name = (location.hash || '').replace(/^#\/?/, '');
-  return VIEWS.indexOf(name) !== -1 ? name : 'home';
+  let name = (location.hash || '').replace(/^#\/?/, '');
+  if (name === 'archive') name = 'attic';
+  return VIEWS.indexOf(name) !== -1 ? name : firstView;
 }
+
+// Put the tab bar in your order (Customize); the first tab becomes where the app opens.
+Homebase.applyTabOrder = function (order) {
+  const bar = document.querySelector('.view-tabs');
+  if (!bar || !order || !order.length) return;
+  for (const name of order) {
+    const tab = document.getElementById('tab-' + name);
+    if (tab) bar.appendChild(tab);
+  }
+  firstView = order[0];
+};
 
 // On a phone the tab bar scrolls sideways: bring the chosen tab into sight.
 // Only the bar scrolls (scrollIntoView could move the whole page too).
@@ -468,7 +496,8 @@ function switchView(name) {
       if (key === name) revealTab(tab);
     }
   }
-  if (name === 'archive' && Homebase.archive) Homebase.archive.load();
+  if (name === 'attic' && Homebase.attic) Homebase.attic.show();
+  if (name === 'ideas' && Homebase.ideas) Homebase.ideas.load();
   if (name === 'home' && Homebase.home) Homebase.home.load();
 }
 
@@ -503,6 +532,10 @@ async function boot() {
     const identity = await Homebase.api.request('GET', '/api/auth/me');
     Homebase.state.user = identity.user;
     Homebase.csrfToken = identity.csrf_token;
+    Homebase.state.preferences = identity.preferences;
+    Homebase.applyTabOrder(identity.preferences && identity.preferences.tab_order);
+    // Opened without a tab in the address: go to your first tab.
+    if (!location.hash && firstView !== 'home') switchView(firstView);
     const menuButton = document.getElementById('user-menu-button');
     if (menuButton) {
       menuButton.title = identity.user.username + ' (' + identity.user.role + ')';
@@ -513,15 +546,15 @@ async function boot() {
     document.getElementById('categories-button').hidden = !admin;
     document.getElementById('menu-users').hidden = !admin;
     document.getElementById('menu-activity').hidden = !admin;
-    document.getElementById('menu-trash').hidden = !admin;
     document.getElementById('menu-status').hidden = !admin;
     Homebase.users.wire();
     Homebase.activity.wire();
-    Homebase.trash.wire();
+    Homebase.attic.wire();
     Homebase.status.wire();
     Homebase.notifications.wire();
     Homebase.push.wire();
     Homebase.profile.wire();
+    Homebase.customize.wire();
     Homebase.archive.wire();
     const [workflows, cards, categories, users, epics] = await Promise.all([
       Homebase.api.getWorkflow(),
@@ -545,6 +578,12 @@ async function boot() {
     Homebase.table.render(shown);
     Homebase.calendar.render(shown);
     Homebase.home.render();
+    // A page opened straight onto Ideas or the Attic drew it before we knew who
+    // is signed in and the categories (wireTabs runs first): draw it again, so
+    // admins get the Trash switch and your own ideas get their buttons.
+    const opened = viewFromHash();
+    if (opened === 'attic') Homebase.attic.show();
+    if (opened === 'ideas') Homebase.ideas.load();
     Homebase.push.handleLaunch();   // opened from a phone notification
   } catch (error) {
     board.innerHTML = '';
