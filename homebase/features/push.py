@@ -529,18 +529,23 @@ def record(conn: sqlite3.Connection, job: dict, result: push_endpoints.SendResul
     with database.transaction(conn):
         if status is not None and 200 <= status < 300:
             conn.execute("UPDATE push_deliveries SET status = 'sent', attempts = attempts + 1, last_http_status = ?,"
-                         " last_error = NULL, updated_at = ? WHERE id = ?", (status, stamp, job["id"]))
-            conn.execute("UPDATE push_subscriptions SET last_success_at = ? WHERE id = ?",
-                         (stamp, job["subscription_id"]))
+                         " last_error = NULL, updated_at = ? WHERE id = ? AND status = 'sending'",
+                         (status, stamp, job["id"]))
+            conn.execute("UPDATE push_subscriptions SET last_success_at = ? WHERE id = ? AND user_id = ?",
+                         (stamp, job["subscription_id"], job["user_id"]))
             return "sent"
         if status in (404, 410):
-            # The browser unsubscribed or the subscription expired: forget the device.
+            # The browser unsubscribed or the subscription expired: forget the device,
+            # unless it moved to someone else meanwhile (their own sends will find out).
             gone = _device_info(conn, job["subscription_id"])
-            conn.execute("DELETE FROM push_subscriptions WHERE id = ?", (job["subscription_id"],))
+            if not conn.execute("DELETE FROM push_subscriptions WHERE id = ? AND user_id = ?",
+                                (job["subscription_id"], job["user_id"])).rowcount:
+                gone = None
         else:
             new_status = _record_failure(conn, job, result, now, stamp)
     if status in (404, 410):
-        log_device("push.device_remove", gone, GONE_REASON.format(status=status), user="system", via="push-worker")
+        if gone:
+            log_device("push.device_remove", gone, GONE_REASON.format(status=status), user="system", via="push-worker")
         return "gone"
     if new_status == "failed":
         logger.warning("Push to device %s failed for good: %s %s", job["subscription_id"], status, result.error)
@@ -561,9 +566,10 @@ def _record_failure(conn, job: dict, result: push_endpoints.SendResult, now: dat
         new_status, next_at = "failed", stamp
     conn.execute(
         """UPDATE push_deliveries SET status = ?, attempts = ?, next_attempt_at = ?, last_http_status = ?,
-                  last_error = ?, updated_at = ? WHERE id = ?""",
+                  last_error = ?, updated_at = ? WHERE id = ? AND status = 'sending'""",
         (new_status, attempts, next_at, status, (result.error or "")[:300] or None, stamp, job["id"]))
-    conn.execute("UPDATE push_subscriptions SET last_failure_at = ? WHERE id = ?", (stamp, job["subscription_id"]))
+    conn.execute("UPDATE push_subscriptions SET last_failure_at = ? WHERE id = ? AND user_id = ?",
+                 (stamp, job["subscription_id"], job["user_id"]))
     return new_status
 
 
@@ -585,6 +591,15 @@ def send_pending(conn: sqlite3.Connection, vapid=None, push_dir=None) -> dict:
             outcome = record(conn, job, push_endpoints.SendResult(None, error="refused: notification hidden"))
             counts[outcome] = counts.get(outcome, 0) + 1
             continue
+        # Re-read the device: since claim() it may have moved to someone else (that drops
+        # this delivery), been removed, or re-subscribed with new keys.
+        device = conn.execute(
+            """SELECT s.user_id, s.endpoint, s.p256dh, s.auth, s.hide_content FROM push_deliveries d
+               JOIN push_subscriptions s ON s.id = d.subscription_id WHERE d.id = ? AND d.status = 'sending'""",
+            (job["id"],)).fetchone()
+        if device is None or device["user_id"] != job["user_id"]:
+            continue
+        job.update(device)
         if job["user_id"] not in badges:
             badges[job["user_id"]] = unread_count(conn, job["user_id"])
         age = (_now() - _parse(job["notified_at"])).total_seconds()
