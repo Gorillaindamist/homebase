@@ -8,8 +8,9 @@ How a bell notification reaches a phone:
    notification was made, then sets push_queued_at. Old notifications never go
    to a new device, and the migration marks everything from before as queued.
 3. `claim` marks a batch "sending" and commits; `deliver` encrypts and posts
-   each with no transaction open (push_endpoints.py); `record` stores the
-   outcome in its own short transaction.
+   each with no transaction open (push_endpoints.py), after re-reading the
+   device: one that moved to someone else since `claim` gets nothing; `record`
+   stores the outcome in its own short transaction.
 4. 404/410 means the browser dropped the subscription: the device is deleted.
    429, 5xx and network trouble retry with exponential backoff (honoring
    Retry-After) up to MAX_ATTEMPTS; other answers fail. Nothing is sent after

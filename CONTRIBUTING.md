@@ -83,6 +83,16 @@ Keep new screens consistent with these, so the app feels like one thing:
 - **A new main tab** goes in `templates/index.html`, `VIEWS` and
   `Homebase.TABS` in `app.js`, and `preferences.TABS`; a test checks the last
   matches the page.
+- **Button placement:** what finishes or moves things on goes right, the main
+  action (Save, Start it, Create card) last; what removes or resets (Delete,
+  Reset) goes left, away from it (`.form-actions` in `css/controls.css`). Rows
+  in a list keep their Delete at the end.
+- **Inputs on phones:** iPhone Safari zooms into any text box under 16px when
+  it's tapped. Give touch screens 16px (`@media (pointer: coarse)`, see the end
+  of `css/home.css`). A date input that may be empty draws as a blank square on
+  iPhone: put it, invisible, over a button or icon (`.rem-picker`,
+  `.rem-snooze-date`), and give it a starting date, since iPhone fills an empty
+  one with today and reports that as a change.
 - **The account menu** is called that in the docs (not "profile menu").
 - **Private data** (private ideas, reminders) never goes in the Activity log by
   title or text.
