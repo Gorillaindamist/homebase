@@ -100,6 +100,12 @@ def _next_position(conn: sqlite3.Connection, status: str) -> int:
     return len(_column_ids(conn, status))
 
 
+def _renumber(conn: sqlite3.Connection, status: str) -> None:
+    """Number a column's cards 0..n again after one left it (no commit)."""
+    for index, cid in enumerate(_column_ids(conn, status)):
+        conn.execute("UPDATE cards SET position = ? WHERE id = ?", (index, cid))
+
+
 # ---------------------------------------------------------------------------
 # Validation
 # ---------------------------------------------------------------------------
@@ -161,13 +167,9 @@ def _validate_status(status: Any) -> str:
 # CRUD
 # ---------------------------------------------------------------------------
 #
-# Every write runs in a single BEGIN IMMEDIATE transaction. IMMEDIATE takes
-# the database write lock up front, so reads that decide positions (column
-# length, current order) cannot be invalidated by another gunicorn worker
-# before this transaction commits.
-
-def _begin(conn: sqlite3.Connection) -> None:
-    conn.execute("BEGIN IMMEDIATE")
+# Every write runs in one database.transaction(). It takes the write lock up
+# front, so reads that decide positions (column length, current order) cannot
+# be invalidated by another gunicorn worker before it commits.
 
 
 def _current_status(conn: sqlite3.Connection, card_id: int) -> Optional[str]:
@@ -392,11 +394,9 @@ def move_card(
     if isinstance(position, bool) or not isinstance(position, int) or position < 0:
         raise ValidationError("position must be a non-negative integer.")
 
-    try:
-        _begin(conn)
+    with database.transaction(conn):
         current_status = _current_status(conn, card_id)
         if current_status is None:
-            conn.rollback()
             return None
         # Moving an archived card (e.g. from the Attic) puts it back on the board.
         _unarchive(conn, card_id)
@@ -406,10 +406,6 @@ def move_card(
                 (today_local(), card_id),
             )
         _place(conn, card_id, current_status, clean_status or current_status, position)
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
 
     return get_card(conn, card_id)
 
@@ -420,22 +416,15 @@ def trash_card(conn: sqlite3.Connection, card_id: int, user_id: Optional[int]) -
     The row, its comments and its epic link stay, so restore_card can bring
     it back; purge_card removes it for good.
     """
-    try:
-        _begin(conn)
+    with database.transaction(conn):
         status = _current_status(conn, card_id)
         if status is None:
-            conn.rollback()
             return False
         conn.execute(
             "UPDATE cards SET deleted_at = ?, deleted_by = ? WHERE id = ?",
             (utcnow_iso(), user_id, card_id),
         )
-        for index, cid in enumerate(_column_ids(conn, status)):
-            conn.execute("UPDATE cards SET position = ? WHERE id = ?", (index, cid))
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
+        _renumber(conn, status)
     return True
 
 
@@ -460,23 +449,17 @@ def list_trash(conn: sqlite3.Connection) -> list[dict]:
 
 def restore_card(conn: sqlite3.Connection, card_id: int) -> Optional[dict]:
     """Take a card out of the trash, at the end of its column. None if not in the trash."""
-    try:
-        _begin(conn)
+    with database.transaction(conn):
         row = conn.execute(
             "SELECT status FROM cards WHERE id = ? AND deleted_at IS NOT NULL", (card_id,)
         ).fetchone()
         if row is None:
-            conn.rollback()
             return None
         conn.execute(
             "UPDATE cards SET deleted_at = NULL, deleted_by = NULL, position = ?, updated_at = ? WHERE id = ?",
             (_next_position(conn, row["status"]), utcnow_iso(), card_id),
         )
         _unarchive_epic_of(conn, card_id)
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
     return get_card(conn, card_id)
 
 

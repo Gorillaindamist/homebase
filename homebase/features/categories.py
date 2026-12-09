@@ -112,15 +112,17 @@ def update_category(
         raise ValidationError("Provide name and/or color.")
     clean_name = None if name is _UNSET else _validate_name(name)
     clean_color = None if color is _UNSET else _validate_color(color)
-    category = get_category(conn, category_id)
-    if category is None:
-        return None
-    if clean_name is None:
-        clean_name = category["name"]
-    existing = _find_by_name(conn, clean_name)
-    if existing is not None and existing != category["name"]:
-        raise ValidationError(f"A category named {existing!r} already exists.")
-    try:
+    with database.transaction(conn):
+        # Read under the write lock, so a rename at the same moment can't leave
+        # cards on a name that no longer exists.
+        category = get_category(conn, category_id)
+        if category is None:
+            return None
+        if clean_name is None:
+            clean_name = category["name"]
+        existing = _find_by_name(conn, clean_name)
+        if existing is not None and existing != category["name"]:
+            raise ValidationError(f"A category named {existing!r} already exists.")
         conn.execute("UPDATE categories SET name = ?, color = ? WHERE id = ?",
                      (clean_name, clean_color or category["color"], category_id))
         # Cards and ideas store the category name, so follow a rename in the
@@ -128,10 +130,6 @@ def update_category(
         if clean_name != category["name"]:
             conn.execute("UPDATE cards SET category = ? WHERE category = ?", (clean_name, category["name"]))
             conn.execute("UPDATE ideas SET category = ? WHERE category = ?", (clean_name, category["name"]))
-        conn.commit()
-    except sqlite3.Error:
-        conn.rollback()
-        raise
     return get_category(conn, category_id)
 
 
@@ -140,15 +138,11 @@ def delete_category(conn: sqlite3.Connection, category_id: int) -> bool:
 
     Returns False if the category does not exist.
     """
-    category = get_category(conn, category_id)
-    if category is None:
-        return False
-    try:
+    with database.transaction(conn):
+        category = get_category(conn, category_id)
+        if category is None:
+            return False
         conn.execute("UPDATE cards SET category = NULL WHERE category = ?", (category["name"],))
         conn.execute("UPDATE ideas SET category = NULL WHERE category = ?", (category["name"],))
         conn.execute("DELETE FROM categories WHERE id = ?", (category_id,))
-        conn.commit()
-    except sqlite3.Error:
-        conn.rollback()
-        raise
     return True

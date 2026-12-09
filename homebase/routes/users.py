@@ -6,6 +6,7 @@ import sqlite3
 from flask import Blueprint, abort, g, jsonify
 from werkzeug.security import generate_password_hash
 
+from homebase import database
 from homebase.common.clock import utcnow_iso
 from homebase.common.errors import ValidationError
 from homebase.common.requests import json_object
@@ -52,11 +53,9 @@ def reset_user_api_key(user_id):
     only; just its hash is stored.
     """
     token = 'hb_' + secrets.token_urlsafe(32)
-    try:
-        g.conn.execute('BEGIN IMMEDIATE')
+    with database.transaction(g.conn):
         user = g.conn.execute('SELECT * FROM users WHERE id = ?', (user_id,)).fetchone()
         if not user:
-            g.conn.rollback()
             abort(404, description='User not found.')
         if not user['active']:
             # It would start working by itself when the account is activated.
@@ -68,10 +67,6 @@ def reset_user_api_key(user_id):
             'INSERT INTO api_keys (user_id, name, prefix, token_hash, created_at) VALUES (?, ?, ?, ?, ?)',
             (user_id, user['username'], token[:10], hash_token(token), utcnow_iso()),
         )
-        g.conn.commit()
-    except Exception:
-        g.conn.rollback()
-        raise
     activity.record('apikey.reset', target_user=user['username'],
                     new_prefix=token[:10], revoked_prefixes=old_prefixes)
     return jsonify(token=token, name=user['username'], prefix=token[:10],
@@ -132,11 +127,9 @@ def update_user(user_id):
     if 'email' in data:
         validate_email(data['email'])
     password_hash = generate_password_hash(data['password']) if 'password' in data else None
-    try:
-        g.conn.execute('BEGIN IMMEDIATE')
+    with database.transaction(g.conn):
         user = g.conn.execute('SELECT * FROM users WHERE id = ?', (user_id,)).fetchone()
         if not user:
-            g.conn.rollback()
             abort(404, description='User not found.')
         role = data.get('role', user['role'])
         active = data.get('active', bool(user['active']))
@@ -160,10 +153,6 @@ def update_user(user_id):
         removed_devices = push.delete_all_for_user(g.conn, user_id) if changed else []
         g.conn.execute('UPDATE users SET role = ?, active = ?, password_hash = ?, name = ?, email = ?, session_version = session_version + ? WHERE id = ?',
                        (role, int(active), password_hash or user['password_hash'], name, email, int(changed), user_id))
-        g.conn.commit()
-    except Exception:
-        g.conn.rollback()
-        raise
     updated = public_user(g.conn.execute('SELECT * FROM users WHERE id = ?', (user_id,)).fetchone())
     record_user_change('user.update', dict(user), updated, password_changed=password_hash is not None)
     if removed_prefixes:
