@@ -187,9 +187,9 @@
   color: var(--text);
   cursor: pointer;
 }
-.rem-picker:focus-within { outline: 2px solid var(--primary); outline-offset: 1px; }
+.rem-picker:focus-within, .rem-snooze-date:focus-within { outline: 2px solid var(--primary); outline-offset: 1px; }
 /* The real date input covers the icon but is invisible, so only the icon shows. */
-.rem-picker input[type="date"] {
+.rem-picker input[type="date"], .rem-snooze-date input[type="date"] {
   position: absolute;
   inset: 0;
   width: 100%;
@@ -201,7 +201,9 @@
   cursor: pointer;
   color-scheme: light dark;
 }
-.rem-picker input[type="date"]::-webkit-calendar-picker-indicator {
+.rem-snooze-date { position: relative; }
+.rem-picker input[type="date"]::-webkit-calendar-picker-indicator,
+.rem-snooze-date input[type="date"]::-webkit-calendar-picker-indicator {
   position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; cursor: pointer;
 }
 .rem-preview { font-size: 0.8rem; color: var(--text-muted); white-space: nowrap; }
@@ -281,5 +283,6 @@
 /* iPhone/iPad Safari zooms the page into any text box under 16px when it's tapped,
    and doesn't zoom back out. Touch screens get 16px; mouse users keep the compact size. */
 @media (pointer: coarse) {
-  .home-add input, .home-add select, .rem-picker input[type="date"] { font-size: 16px; }
+  .home-add input, .home-add select, .rem-picker input[type="date"],
+  .rem-snooze-date input[type="date"] { font-size: 16px; }
 }

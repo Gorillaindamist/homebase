@@ -68,10 +68,9 @@ Homebase.reminders = (function () {
       if (picker.showPicker) { try { picker.showPicker(); } catch (_err) { /* already open */ } }
     });
     picker.addEventListener('change', function () { if (picker.value) pick(picker.value); });
-    // The same calendar icon as the add form: an empty date box draws blank on iPhone.
-    const pickerWrap = el('span', 'rem-picker');
-    pickerWrap.title = 'Pick a date';
-    pickerWrap.innerHTML = CALENDAR_ICON;
+    // A button like the others, with the date input invisible on top: an empty
+    // date box draws as a blank square on iPhone.
+    const pickerWrap = el('span', 'btn btn-small rem-snooze-date', 'Calendar');
     pickerWrap.append(picker);
     menu.append(pickerWrap);
     box.append(summary, menu);
