@@ -164,6 +164,37 @@ def test_a_big_idea_starts_as_an_epic(app, ctx):
     assert client.post(f"/api/ideas/{idea['id']}/start", headers=bearer(alice)).status_code == 201
 
 
+def test_two_starts_from_the_same_read_make_one_card(app, ctx):
+    client, _admin, alice, _ai = ctx
+    idea = new(client, alice)
+    user_id = idea['created_by']
+    conn = database.connect(app.config['DATABASE_PATH'])
+    try:
+        stale = ideas.get_idea(conn, idea['id'], user_id)   # both requests read it before either started it
+        with app.app_context():
+            ideas.start_idea(conn, stale, user_id)
+            with pytest.raises(ideas.ValidationError, match='already started'):
+                ideas.start_idea(conn, stale, user_id, 'epic')
+        assert conn.execute('SELECT COUNT(*) FROM cards').fetchone()[0] == 1
+        assert conn.execute('SELECT COUNT(*) FROM epics').fetchone()[0] == 0
+    finally:
+        conn.close()
+
+
+def test_a_failed_epic_start_leaves_no_epic(app, ctx, monkeypatch):
+    client, _admin, alice, _ai = ctx
+    idea = new(client, alice)
+
+    def broken():
+        raise RuntimeError('crash after the epic was made')
+    monkeypatch.setattr(ideas, 'utcnow_iso', broken)   # the idea's UPDATE, after create_epic
+    app.config['PROPAGATE_EXCEPTIONS'] = False
+    assert client.post(f"/api/ideas/{idea['id']}/start", json={'as': 'epic'}, headers=bearer(alice)).status_code == 500
+    monkeypatch.undo()
+    assert client.get('/api/epics', headers=bearer(alice)).json == []
+    assert client.get(f"/api/ideas/{idea['id']}", headers=bearer(alice)).json['status'] == 'open'
+
+
 def test_starting_as_something_else_is_refused(ctx):
     client, _admin, alice, _ai = ctx
     idea = new(client, alice)

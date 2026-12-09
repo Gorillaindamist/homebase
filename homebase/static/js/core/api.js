@@ -181,7 +181,8 @@ Homebase.api = (function () {
     createReminder: function (data) { return request('POST', '/api/reminders', data); },
     updateReminder: function (id, data) { return request('PATCH', '/api/reminders/' + id, data); },
     deleteReminder: function (id) { return request('DELETE', '/api/reminders/' + id); },
-    reminderToCard: function (id) { return request('POST', '/api/reminders/' + id + '/card'); },
+    // fields: what the New card dialog holds; the reminder fills in any left out.
+    reminderToCard: function (id, fields) { return request('POST', '/api/reminders/' + id + '/card', fields || {}); },
     // Card watchers: addWatcher(cardId) watches it yourself.
     getWatchers: function (cardId) { return request('GET', '/api/cards/' + cardId + '/watchers'); },
     addWatcher: function (cardId, userId) {

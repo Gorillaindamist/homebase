@@ -112,5 +112,5 @@ details.auto-section > summary { cursor: pointer; }
 .attic-trash-head .btn { flex: none; }
 #attic-modes[hidden], #attic-modes .cal-mode[hidden] { display: none; }
 @media (max-width: 640px) {
-  .attic-trash-head { flex-direction: column; }
+  .attic-trash-head { flex-direction: column; margin-bottom: 12px; }
 }

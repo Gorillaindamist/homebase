@@ -62,10 +62,23 @@ Homebase.reminders = (function () {
     const picker = document.createElement('input');
     picker.type = 'date';
     picker.min = dates().today();
+    // iPhone fills an empty date box with today as its picker opens, and reports
+    // that as a change: start with a date, and act only when the person picks another.
+    const start = dates().addDays(dates().today(), 1);
+    picker.value = start;
     picker.setAttribute('aria-label', 'Snooze until');
-    picker.addEventListener('click', function (event) { event.stopPropagation(); });
-    picker.addEventListener('change', function () { if (picker.value) pick(picker.value); });
-    menu.append(picker);
+    picker.addEventListener('click', function (event) {
+      event.stopPropagation();
+      if (picker.showPicker) { try { picker.showPicker(); } catch (_err) { /* already open */ } }
+    });
+    picker.addEventListener('change', function () {
+      if (picker.value && picker.value !== start) pick(picker.value);
+    });
+    // A button like the others, with the date input invisible on top: an empty
+    // date box draws as a blank square on iPhone.
+    const pickerWrap = el('span', 'btn btn-small rem-snooze-date', 'Calendar');
+    pickerWrap.append(picker);
+    menu.append(pickerWrap);
     box.append(summary, menu);
     return box;
   }
@@ -119,11 +132,19 @@ Homebase.reminders = (function () {
       const makeCard = el('button', 'rem-action', 'Make card');
       makeCard.type = 'button';
       makeCard.title = 'Turn this into a card you own, due on this date';
+      // Nothing is made until Create card: Cancel leaves the reminder as it was.
       makeCard.addEventListener('click', function () {
-        makeCard.disabled = true;
-        save(Homebase.api.reminderToCard(reminder.id), 'Card created.')
-          .then(function (result) { return Homebase.refresh().then(function () { openCard(result.card.id); }); })
-          .catch(function () { makeCard.disabled = false; });
+        Homebase.modal.open({
+          title: 'New card from reminder',
+          saveLabel: 'Create card',
+          value: { title: reminder.title, description: reminder.note, due_date: reminder.remind_on },
+          onSubmit: function (fields) { return Homebase.api.reminderToCard(reminder.id, fields); },
+          onSaved: function () {
+            Homebase.toast('Card created.');
+            changed();
+            Homebase.refresh();
+          },
+        });
       });
       actions.append(makeCard);
     }

@@ -319,7 +319,7 @@ Homebase.status = (function () {
     restart.type = 'button';
     restart.hidden = true;
     let instance = null;     // which run of the app this dialog was opened on
-    footer.append(update, check, restart, close);
+    footer.append(check, restart, close, update);
     dialog.append(el('h2', '', 'Server status'), message, body, result, footer);
     close.focus();
 

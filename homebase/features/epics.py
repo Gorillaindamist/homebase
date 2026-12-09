@@ -99,15 +99,15 @@ def create_epic(conn: sqlite3.Connection, data: dict, created_by: int) -> dict:
     due = validate_date(data.get("due_date"), "due_date")
     _check_dates(start, due)
     now = utcnow_iso()
-    cursor = conn.execute(
-        """
-        INSERT INTO epics (title, description, color, status, owner_id, start_date, due_date,
-                           created_by, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        (title, description, color, status, owner, start, due, created_by, now, now),
-    )
-    conn.commit()
+    with database.transaction(conn):
+        cursor = conn.execute(
+            """
+            INSERT INTO epics (title, description, color, status, owner_id, start_date, due_date,
+                               created_by, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (title, description, color, status, owner, start, due, created_by, now, now),
+        )
     return get_epic(conn, cursor.lastrowid)
 
 

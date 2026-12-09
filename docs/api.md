@@ -315,7 +315,7 @@ curl -X POST http://localhost:8080/api/reminders \
 | `GET /api/reminders` | Your open reminders, soonest first. `?done=1` includes finished ones; `?card_id=` only those on one card. |
 | `POST /api/reminders` | `{"title", "remind_on": "YYYY-MM-DD", "note"?, "repeat"?, "card_id"?}` → `201` + the reminder. With `card_id`, `title` may be left out and the card's title is used. |
 | `PATCH /api/reminders/<id>` | Any of `title`, `note`, `remind_on`, `repeat`, `card_id`, `done` (true/false). A new date notifies again. |
-| `POST /api/reminders/<id>/card` | Turn it into a card you own (title, note as description, due on its date), then mark it done and link it to the card. `201` + `{"card", "reminder"}`. |
+| `POST /api/reminders/<id>/card` | Turn it into a card: any `POST /api/cards` field in the body, the rest from the reminder (title, note as description, due on its date; yours). Then mark it done and link it to the card. A refused card changes nothing. `201` + `{"card", "reminder"}`. |
 | `DELETE /api/reminders/<id>` | `204`. |
 | `GET /api/home/activity?limit=` | Changes other people made to cards you own or watch, newest first (1-50, default 20): `ts`, `user`, `action`, `card_id`, `title`, `fields` changed, and `status` for moves. Never comment text or old values. |
 

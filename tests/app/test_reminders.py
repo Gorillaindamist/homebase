@@ -279,3 +279,28 @@ def test_turn_a_reminder_into_a_card(app, people):
     repeating = add(client, p['alice'], title='Pay water bill', repeat='monthly').json
     after = client.post(f"/api/reminders/{repeating['id']}/card", headers=alice).json['reminder']
     assert after['done_at'] is None and after['remind_on'] == '2027-01-04'
+
+
+def test_the_new_card_dialog_decides_what_the_card_says(app, people):
+    client, p = people
+    alice = bearer(p['alice']['key'])
+    reminder = add(client, p['alice'], title='Fix the shed door', note='hinge is loose', remind_on=day(5)).json
+    made = client.post(f"/api/reminders/{reminder['id']}/card", headers=alice, json={
+        'title': 'Rehang the shed door', 'description': '', 'status': 'in_progress',
+        'owner': p['bob']['id'], 'due_date': day(9), 'priority': 'high'})
+    assert made.status_code == 201, made.json
+    card = made.json['card']
+    assert (card['title'], card['description'], card['status'], card['owner_id'], card['due_date'], card['priority']) == \
+        ('Rehang the shed door', '', 'in_progress', p['bob']['id'], day(9), 'high')
+    assert made.json['reminder']['card_id'] == card['id']
+
+
+@pytest.mark.parametrize('body', [{'title': ''}, {'status': 'nope'}, ['not', 'an', 'object']])
+def test_a_refused_card_leaves_the_reminder_alone(app, people, body):
+    client, p = people
+    alice = bearer(p['alice']['key'])
+    reminder = add(client, p['alice'], title='Fix the shed door', remind_on=day(5)).json
+    assert client.post(f"/api/reminders/{reminder['id']}/card", headers=alice, json=body).status_code == 400
+    assert client.get('/api/cards', headers=alice).json == []
+    after = client.get('/api/reminders', headers=alice).json[0]
+    assert after['done_at'] is None and after['card_id'] is None

@@ -37,7 +37,7 @@ from typing import Any, Optional
 
 from homebase import database
 from homebase.common.clock import now_local, utcnow_iso
-from homebase.common.errors import ValidationError
+from homebase.common.errors import ConflictError, ValidationError
 from homebase.common.validation import validate_description, validate_title
 from homebase.features import cards as card_repo
 from homebase.features import comments as comment_repo
@@ -222,23 +222,29 @@ def start_idea(conn: sqlite3.Connection, idea: dict, user_id: int, kind: Any = "
     Returns (idea, the new card or epic)."""
     if kind not in START_AS:
         raise ValidationError("as must be one of: " + ", ".join(START_AS) + ".")
-    if is_live(idea):
-        raise ValidationError("This idea is already started; its " +
-                              ("epic" if idea["epic_title"] is not None else "card") + " is on the board.")
-    if kind == "epic":
-        return _start_as_epic(conn, idea, user_id)
     with database.transaction(conn):
-        card = card_repo.create_card(
-            conn, title=idea["title"], description=idea["notes"],
-            status=workflow.ordered_statuses()[0], category=idea["category"],
-            created_by=user_id, owner=user_id,
-        )
-        conn.execute("UPDATE ideas SET status = 'started', card_id = ?, epic_id = NULL, updated_at = ? "
-                     "WHERE id = ?", (card["id"], utcnow_iso(), idea["id"]))
-    return get_idea(conn, idea["id"], user_id), card
+        # Checked again under the write lock, so two requests can't both start it.
+        idea = get_idea(conn, idea["id"], user_id)
+        if idea is None:
+            raise ConflictError("This idea was just deleted.")
+        if is_live(idea):
+            raise ValidationError("This idea is already started; its " +
+                                  ("epic" if idea["epic_title"] is not None else "card") + " is on the board.")
+        if kind == "epic":
+            made = _start_as_epic(conn, idea, user_id)
+        else:
+            made = card_repo.create_card(
+                conn, title=idea["title"], description=idea["notes"],
+                status=workflow.ordered_statuses()[0], category=idea["category"],
+                created_by=user_id, owner=user_id,
+            )
+            conn.execute("UPDATE ideas SET status = 'started', card_id = ?, epic_id = NULL, updated_at = ? "
+                         "WHERE id = ?", (made["id"], utcnow_iso(), idea["id"]))
+    return get_idea(conn, idea["id"], user_id), made
 
 
-def _start_as_epic(conn: sqlite3.Connection, idea: dict, user_id: int) -> tuple[dict, dict]:
+def _start_as_epic(conn: sqlite3.Connection, idea: dict, user_id: int) -> dict:
+    """Inside start_idea()'s transaction. Returns the new epic."""
     # The epic takes the category's color (categories and epics share a palette).
     color = None
     if idea["category"]:
@@ -247,11 +253,10 @@ def _start_as_epic(conn: sqlite3.Connection, idea: dict, user_id: int) -> tuple[
     data = {"title": idea["title"], "description": idea["notes"], "owner": user_id}
     if color:
         data["color"] = color
-    epic = epic_repo.create_epic(conn, data, user_id)   # commits on its own
+    epic = epic_repo.create_epic(conn, data, user_id)
     conn.execute("UPDATE ideas SET status = 'started', epic_id = ?, card_id = NULL, updated_at = ? "
                  "WHERE id = ?", (epic["id"], utcnow_iso(), idea["id"]))
-    conn.commit()
-    return get_idea(conn, idea["id"], user_id), epic
+    return epic
 
 
 # ---------------------------------------------------------------------------

@@ -302,7 +302,7 @@ These are the default order; each person can change it with **Customize** (below
 * **Kanban** — the column board with drag-and-drop.
 * **Table** — every card as a row, in board order (workflow status, then position), with columns for Title, Status, Owner, Epic, Category, Priority, Start Date, Due Date, and Description.
 * **Calendar** — dated cards by month, week or day (see [Calendar View](#calendar-view)).
-* **Ideas** — a scratch pad for things you might do, before they're on the board (see [api.md](api.md#ideas)). Each idea is private or public. Open ideas sit on a free canvas: drag them anywhere and they stay there, in a layout each person keeps for themselves; on a phone they're a list in the canvas's reading order. **Start it** turns one into a card or, for a bigger idea, an epic; **Not now** parks it under Someday. The header search (title, notes, category, who wrote it, size) and the category filter apply here too; owner and epic filters don't. Ideas that don't match vanish, and the rest keep their places on the canvas.
+* **Ideas** — a scratch pad for things you might do, before they're on the board (see [api.md](api.md#ideas)). Each idea is private or public. Open ideas sit on a free canvas: drag them anywhere and they stay there, in a layout each person keeps for themselves; on a phone they're a list in the canvas's reading order. **Start it** turns one into a card or, for a bigger idea, an epic; **Not now** parks it under Someday. Both sit on the right of the tile and **Delete** on the left. Your own open idea opens for editing, with **Start it** beside Save (it saves your edits first). The header search (title, notes, category, who wrote it, size) and the category filter apply here too; owner and epic filters don't. Ideas that don't match vanish, and the rest keep their places on the canvas.
 * **Automation** — scan findings waiting for review (see [api.md](api.md#automated-findings-scanners)).
 
 **Customize** in the account menu lets each person put the tabs in their own
@@ -966,10 +966,11 @@ optionally a **repeat** (daily, weekly, monthly, yearly) and a **card**.
   next date. Repeats count from the date the schedule started, so a monthly
   reminder on the 31st falls on the last day of shorter months and returns to
   the 31st.
-* **Snooze** (Tomorrow, Next week, or a date) moves it without changing its
+* **Snooze** (Tomorrow, Next week, or **Calendar** for a date) moves it without changing its
   schedule, from Home or from its bell notice.
-* **Make card** turns a reminder into a card you own, due on its date, with the
-  note as the description.
+* **Make card** opens a New card dialog filled in from the reminder (yours, due
+  on its date, the note as the description). Nothing is made until **Create
+  card**; Cancel leaves the reminder as it was.
 * Home lists reminders finished in the last week, with **Undo**.
 
 The bell notifies once when a reminder comes due (`notified_at` records it, so

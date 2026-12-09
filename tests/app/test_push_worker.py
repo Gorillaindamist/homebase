@@ -179,6 +179,24 @@ def test_a_gone_subscription_is_removed(app, people, push_on, conn, status):
     assert [row['endpoint'] for row in conn.execute('SELECT endpoint FROM push_subscriptions')] == [other.endpoint]
 
 
+def test_a_device_that_moves_mid_batch_gets_nothing_of_the_previous_owners(app, people, push_on, conn,
+                                                                          monkeypatch):
+    phone = Phone('shared')
+    subscribe(people['alice'], phone)
+    comment(people, card_for(people['alice'], title='Secret surprise party'))
+    real = push.claim
+
+    def claim_then_bob_signs_in(connection):
+        jobs = real(connection)
+        subscribe(people['bob'], phone)   # bob takes the browser after the worker claimed alice's alert
+        return jobs
+    monkeypatch.setattr(push, 'claim', claim_then_bob_signs_in)
+    tick(conn, app)
+    assert push_on.sent == []
+    [device] = conn.execute('SELECT user_id, last_success_at FROM push_subscriptions').fetchall()
+    assert device['user_id'] == people['ids']['bob'] and device['last_success_at'] is None
+
+
 def test_nothing_is_sent_after_the_ttl(app, people, push_on, conn):
     phone = Phone('alice')
     subscribe(people['alice'], phone)
