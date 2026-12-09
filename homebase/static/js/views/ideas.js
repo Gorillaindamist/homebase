@@ -100,7 +100,6 @@ Homebase.ideas = (function () {
             button('Start again', 'btn btn-small', function () { start(idea); }));
         }
       } else {
-        actions.append(button('Start it', 'btn btn-small btn-primary', function () { start(idea); }));
         if (idea.status === 'open') {
           actions.append(button('Not now', 'btn btn-small', function () {
             act(function () { return Homebase.api.updateIdea(idea.id, { status: 'parked' }); }, 'Moved to Someday.');
@@ -110,10 +109,12 @@ Homebase.ideas = (function () {
             act(function () { return Homebase.api.updateIdea(idea.id, { status: 'open' }); });
           }));
         }
+        actions.append(button('Start it', 'btn btn-small btn-primary', function () { start(idea); }));
       }
     }
     if (mine(idea) || (!idea.private && me().role === 'admin')) {
-      actions.append(button('Delete', 'btn btn-small idea-delete', function () { drop(idea); }));
+      // Left, away from the buttons that move the idea on (those sit right, like Save).
+      actions.prepend(button('Delete', 'btn btn-small idea-delete', function () { drop(idea); }));
     }
     if (actions.children.length) li.append(actions);
     return li;
@@ -259,17 +260,34 @@ Homebase.ideas = (function () {
     const actions = el('div', 'form-actions');
     const save = el('button', 'btn btn-primary', 'Save');
     save.type = 'submit';
-    actions.append(button('Cancel', 'btn', close), save);
+    // Saves what you changed here, then asks card or epic.
+    const startIt = button('Start it', 'btn', async function () {
+      if (!form.reportValidity()) return;
+      startIt.disabled = save.disabled = true;
+      try {
+        const saved = await persist();
+        close();
+        start(saved);
+        load();
+      } catch (error) {
+        Homebase.toast(error.message, 'error');
+        startIt.disabled = save.disabled = false;
+      }
+    });
+    actions.append(button('Cancel', 'btn', close), startIt, save);
+    function persist() {
+      return Homebase.api.updateIdea(idea.id, {
+        title: title.value, notes: notes.value, category: category.value || null,
+        size: size.value || null, private: visibility.value === 'private',
+      });
+    }
     form.append(field('Title', title), field('Notes', notes), field('Category', category),
       field('Size', size), field('Who can see it', visibility), actions);
     form.addEventListener('submit', async function (event) {
       event.preventDefault();
       save.disabled = true;
       try {
-        await Homebase.api.updateIdea(idea.id, {
-          title: title.value, notes: notes.value, category: category.value || null,
-          size: size.value || null, private: visibility.value === 'private',
-        });
+        await persist();
         close();
         await load();
       } catch (error) {
