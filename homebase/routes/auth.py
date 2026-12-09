@@ -6,7 +6,13 @@ from werkzeug.security import check_password_hash
 from homebase.common.errors import ValidationError
 from homebase.common.requests import json_object
 from homebase.features import preferences, push
-from homebase.features.auth import client_ip, csrf_token, login_retry_after, record_login_failure
+from homebase.features.auth import (
+    csrf_token,
+    login_retry_after,
+    record_login_failure,
+    remember_device,
+    throttle_key,
+)
 from homebase.features.users import public_user, record_user_change, validate_email, validate_name
 
 bp = Blueprint('auth', __name__)
@@ -23,7 +29,8 @@ def login():
     username, password = data.get('username'), data.get('password')
     if not isinstance(username, str) or not isinstance(password, str) or len(username) > 50 or len(password) > 256:
         abort(401, description='Invalid username or password.')
-    ip = client_ip()
+    user = g.conn.execute('SELECT * FROM users WHERE username = ?', (username,)).fetchone()
+    ip = throttle_key(user)   # the client address, or this browser if it signed in here before
     # Checked before the password, and the same answer whether or not the
     # password would have been right, so a throttled client learns nothing.
     retry_after = login_retry_after(g.conn, ip, username)
@@ -31,7 +38,6 @@ def login():
         minutes = max(1, -(-retry_after // 60))
         response = jsonify(error=f'Too many failed sign-in attempts. Try again in {minutes} minute{"s" if minutes != 1 else ""}.')
         return response, 429, {'Retry-After': str(retry_after)}
-    user = g.conn.execute('SELECT * FROM users WHERE username = ?', (username,)).fetchone()
     if not user or not user['active'] or not check_password_hash(user['password_hash'], password):
         record_login_failure(g.conn, ip, username)
         abort(401, description='Invalid username or password.')
@@ -42,7 +48,9 @@ def login():
     session['user_id'] = user['id']
     session['version'] = user['session_version']
     session.permanent = True
-    return jsonify(user=public_user(user), csrf_token=csrf_token())
+    response = jsonify(user=public_user(user), csrf_token=csrf_token())
+    remember_device(response, user)
+    return response
 
 
 @bp.post('/auth/logout')

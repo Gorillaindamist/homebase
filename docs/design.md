@@ -825,7 +825,11 @@ The default host is `0.0.0.0`, which listens on all network interfaces. Set
 The development server is not intended
 for production. Sign-ins are throttled per client IP: 5 failures for one
 username, or 20 in total, within 15 minutes return HTTP 429 until the window
-passes. There is no self-service account recovery; apply access restrictions
+passes. A browser that has signed in to an account before gets a signed
+`known_device` cookie (a year, ended by a password, role or active change), and
+its failures for that account count on their own instead of with its IP, so
+others at the same address (rootless Docker, a proxy) can't lock it out. The
+cookie never signs anyone in. There is no self-service account recovery; apply access restrictions
 at a trusted proxy before exposing the service to untrusted networks. Losing all administrator credentials
 requires an offline database recovery procedure; protect backups accordingly.
 

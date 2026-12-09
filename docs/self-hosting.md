@@ -392,7 +392,9 @@ in User Mgmt, put the new key in `keys.env` and restart the AI.
 <a id="rootless-docker-and-the-login-throttle"></a>
 **Rootless Docker and the login throttle.** With rootless Docker's default
 port driver, every client appears to come from the same internal address. The
-login throttle then treats all clients as one, so a few wrong passwords lock
-everyone out for 15 minutes. Use rootful Docker, switch rootless Docker to
-`--port-driver=slirp4netns`, or use an HTTPS proxy once the app has
-`ProxyFix`. Built-in HTTPS doesn't change this.
+login throttle then treats all clients as one. Browsers that have signed in
+before keep their own count, so your usual devices are never locked out, but a
+first sign-in on a new or cleared browser can be blocked for up to 15 minutes
+after a few wrong passwords anywhere. To give every client its own count, use
+rootful Docker or switch rootless Docker to `--port-driver=slirp4netns` (check
+it after Docker upgrades). Built-in HTTPS doesn't change this.
