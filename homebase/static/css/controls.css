@@ -156,6 +156,11 @@ textarea {
   border-color: var(--primary);
 }
 
+/* Button placement (dialogs, idea tiles):
+   - Right: what finishes or moves things on. The main action (Save, Start it)
+     is last, furthest right; the others (Cancel, Not now) come before it.
+   - Left: what removes or resets (Delete, Reset), pushed away with margin-right: auto
+     so it is never next to the main action. */
 .form-actions { display: flex; gap: 10px; justify-content: flex-end; align-items: center; margin-top: 16px; }
 .form-actions .btn-danger { margin-right: auto; }
 

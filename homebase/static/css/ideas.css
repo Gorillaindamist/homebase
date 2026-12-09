@@ -70,6 +70,7 @@
   overflow-wrap: anywhere;
 }
 .idea-meta { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 0.78rem; color: var(--text-muted); }
+/* Same placement as .form-actions (controls.css): Delete left, Start it right. */
 .idea-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; align-items: center; justify-content: flex-end; }
 .idea-delete { margin-right: auto; }
 .idea-gone { font-size: 0.8rem; color: var(--text-muted); }
