@@ -162,7 +162,8 @@ textarea {
    - Left: what removes or resets (Delete, Reset), pushed away with margin-right: auto
      so it is never next to the main action. */
 .form-actions { display: flex; gap: 10px; justify-content: flex-end; align-items: center; margin-top: 16px; }
-.form-actions .btn-danger { margin-right: auto; }
+/* Not when it is the last button: then it is the main action (a confirm dialog's Delete). */
+.form-actions .btn-danger:not(:last-child) { margin-right: auto; }
 
 /* Toasts */
 #toast-root {
