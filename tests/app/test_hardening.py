@@ -5,7 +5,7 @@ import threading
 
 import pytest
 
-from helpers import log_in
+from helpers import add_user, admin_session, log_in
 from homebase import database
 from homebase.features import cards as card_repo
 
@@ -68,6 +68,54 @@ def test_successful_login_clears_failures(app):
     for _ in range(4):
         assert attempt(client, password='wrong-password').status_code == 401
     assert attempt(client).status_code == 200
+
+
+def test_a_known_device_is_not_locked_out_by_others_at_the_same_address(app):
+    """Behind rootless Docker everyone shares one address; a browser that signed
+    in before keeps its own count, for the per-account and the per-address limit."""
+    mine = client_from(app)
+    log_in(mine)
+    stranger = client_from(app)
+    for _ in range(5):
+        attempt(stranger, password='wrong-password')
+    for index in range(15):
+        attempt(stranger, username=f'user{index}', password='wrong-password')
+    assert attempt(stranger).status_code == 429
+    assert attempt(mine).status_code == 200
+    # A browser with no known-device cookie still shares the address's count.
+    assert attempt(client_from(app)).status_code == 429
+
+
+def test_a_known_device_still_has_its_own_limit(app):
+    mine = client_from(app)
+    log_in(mine)
+    for _ in range(5):
+        assert attempt(mine, password='wrong-password').status_code == 401
+    assert attempt(mine).status_code == 429
+
+
+def test_a_known_device_counts_only_for_its_account_and_password(app):
+    """A cookie for another account, a forged one, or one from before a password
+    change falls back to the shared address count."""
+    admin = admin_session(app)
+    bob = add_user(app, admin, 'bob')
+    mine = client_from(app)
+    log_in(mine, 'bob')
+    stranger = client_from(app)
+    for _ in range(5):
+        attempt(stranger, password='wrong-password')
+    assert attempt(mine).status_code == 429               # known for bob, not for admin
+
+    forged = client_from(app)
+    forged.set_cookie('known_device', mine.get_cookie('known_device').value + 'x')
+    for _ in range(5):
+        attempt(stranger, username='bob', password='wrong-password')
+    assert attempt(forged, username='bob', password='a-secure-password').status_code == 429
+    assert attempt(mine, username='bob', password='a-secure-password').status_code == 200
+
+    app.test_client(use_cookies=False).patch(f"/api/users/{bob['id']}", json={'password': 'a-newer-password'},
+                                             headers=admin)
+    assert attempt(mine, username='bob', password='a-newer-password').status_code == 429
 
 
 def test_throttle_expires_after_window(app):

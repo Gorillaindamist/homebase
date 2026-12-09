@@ -4,6 +4,7 @@ from datetime import date, timedelta
 import pytest
 
 from helpers import add_user, admin_session, bearer
+from homebase.features import comments as comment_repo
 from homebase.features import reminders as reminder_repo
 
 TODAY = '2026-12-04'
@@ -81,6 +82,13 @@ def test_reminders_are_private(app, people):
                             headers=headers).status_code == 404
         assert client.delete(f"/api/reminders/{reminder['id']}", headers=headers).status_code == 404
     assert len(client.get('/api/reminders', headers=bearer(p['alice']['key'])).json) == 1
+    # Admins read the Activity log, so it never holds a reminder's title.
+    alice = bearer(p['alice']['key'])
+    client.patch(f"/api/reminders/{reminder['id']}", json={'title': 'Call the doctor'}, headers=alice)
+    client.delete(f"/api/reminders/{reminder['id']}", headers=alice)
+    log = client.get('/api/activity', headers=p['admin']['key']).json
+    entries = [e for e in log if e['action'].startswith('reminder.')]
+    assert len(entries) == 3 and not any('title' in e for e in entries)
 
 
 def test_bell_notifies_due_reminders_once(app, people):
@@ -129,6 +137,22 @@ def test_bell_notifies_owned_cards_coming_due(app, people):
     edited = client.put(f"/api/cards/{soon['id']}", json={'due_date': day(0)}, headers=bearer(p['bob']['key']))
     assert edited.status_code == 200, edited.json
     assert (soon['id'], day(0)) in due_items(client, p['alice'])   # a new due date re-arms it
+
+
+def test_a_due_notice_survives_pruning(app, people, monkeypatch):
+    """The notice is how the bell knows a card was announced; pruning it used to announce it again."""
+    client, p = people
+    monkeypatch.setattr(comment_repo, 'today_local', lambda: TODAY)
+    monkeypatch.setattr(comment_repo, 'NOTIFICATIONS_KEPT', 3)
+    card_by(client, p['admin'], owner=p['alice']['id'], due_date=day(0))
+
+    def due_ids():
+        return [i['id'] for i in bell(client, p['alice'])['items'] if i['kind'] == 'due']
+    first = due_ids()
+    assert len(first) == 1
+    for i in range(5):   # more than NOTIFICATIONS_KEPT newer ones
+        card_by(client, p['admin'], owner=p['alice']['id'], title=f'assigned {i}')
+    assert due_ids() == first   # the same notice, not a second one
 
 
 def test_home_activity_shows_others_changes_to_my_cards(app, people):

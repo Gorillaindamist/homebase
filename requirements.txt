@@ -5,3 +5,7 @@ gunicorn>=23,<25
 python-dotenv>=1.1,<2.0
 # Phone notifications (Web Push encryption and VAPID signing; see features/push.py).
 pywebpush>=2.0,<3.0
+# Used directly by features/push_endpoints.py (sending each push). pywebpush
+# brings them in today, but the code shouldn't rely on that.
+urllib3>=2.0,<3.0
+certifi>=2024.2.2

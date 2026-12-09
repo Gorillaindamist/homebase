@@ -7,7 +7,7 @@ no background job:
 - a personal reminder notifies once on its date (notified_at records that, so
   pruning old notifications never brings it back);
 - a card you own that isn't done notifies once when its due date is tomorrow,
-  today or up to DUE_LOOKBACK_DAYS past. Moving the due date re-arms it.
+  today or up to comments.DUE_LOOKBACK_DAYS past. Moving the due date re-arms it.
 
 A repeating reminder never finishes: marking it done moves remind_on to the next
 date on its schedule, counted from repeat_from, after both its current date and
@@ -29,8 +29,6 @@ from homebase.features import workflow
 
 NOTE_MAX_LENGTH = 2000
 REPEATS = ("daily", "weekly", "monthly", "yearly")
-# Cards overdue for longer than this don't notify: their notice was given then.
-DUE_LOOKBACK_DAYS = 7
 
 _SELECT = """
     SELECT r.id, r.title, r.note, r.remind_on, r.done_at, r.created_at, r.repeat, r.repeat_from,
@@ -219,7 +217,7 @@ def _due_reminders(conn: sqlite3.Connection, user_id: int, today: str) -> list[d
 def _due_cards(conn: sqlite3.Connection, user_id: int, today: str) -> list[dict]:
     """Owned, open cards due soon whose current due date hasn't notified yet."""
     day = date.fromisoformat(today)
-    earliest = (day - timedelta(days=DUE_LOOKBACK_DAYS)).isoformat()
+    earliest = (day - timedelta(days=comment_repo.DUE_LOOKBACK_DAYS)).isoformat()
     latest = (day + timedelta(days=1)).isoformat()
     rows = conn.execute(
         """

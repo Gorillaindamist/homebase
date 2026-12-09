@@ -41,7 +41,7 @@ def list_reminders():
 def create_reminder():
     """{"title", "remind_on": "YYYY-MM-DD", "note"?, "repeat"?, "card_id"?}"""
     reminder = reminder_repo.create(g.conn, g.user["id"], json_object())
-    activity.record("reminder.create", reminder_id=reminder["id"], title=reminder["title"])
+    activity.record("reminder.create", reminder_id=reminder["id"])   # no title: reminders are private
     return jsonify(reminder), 201
 
 
@@ -55,7 +55,7 @@ def update_reminder(reminder_id: int):
     reminder = reminder_repo.update(g.conn, g.user["id"], reminder_id, data)
     if reminder is None:
         abort(404, description="Reminder not found.")
-    activity.record("reminder.update", reminder_id=reminder_id, title=reminder["title"],
+    activity.record("reminder.update", reminder_id=reminder_id,
                     fields=sorted(key for key in data
                                   if key in ("title", "note", "remind_on", "repeat", "card_id", "done")))
     return jsonify(reminder)
@@ -87,7 +87,7 @@ def delete_reminder(reminder_id: int):
     reminder = reminder_repo.delete(g.conn, g.user["id"], reminder_id)
     if reminder is None:
         abort(404, description="Reminder not found.")
-    activity.record("reminder.delete", reminder_id=reminder_id, title=reminder["title"])
+    activity.record("reminder.delete", reminder_id=reminder_id)
     return "", 204
 
 

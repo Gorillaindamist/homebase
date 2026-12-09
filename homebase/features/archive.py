@@ -46,58 +46,44 @@ EXPORT_NAME_RE = re.compile(r"^purge-\d{8}-\d{6}\.(json|csv)$")
 _last_auto_run: Optional[float] = None
 
 
-def _renumber(conn: sqlite3.Connection, status: str) -> None:
-    for index, cid in enumerate(card_repo._column_ids(conn, status)):
-        conn.execute("UPDATE cards SET position = ? WHERE id = ?", (index, cid))
-
-
 # ---------------------------------------------------------------------------
 # Archive and restore
 # ---------------------------------------------------------------------------
 
 def archive_card(conn: sqlite3.Connection, card_id: int, user_id: Optional[int]) -> Optional[dict]:
     """Archive one Done card. None if the card doesn't exist."""
-    card = card_repo.get_card(conn, card_id)
-    if card is None:
-        return None
-    if card["archived_at"]:
-        raise ValidationError("That card is already archived.")
-    if card["status"] != workflow.done_status():
-        raise ValidationError(f"Only cards in {workflow.label_for(workflow.done_status())} can be archived.")
-    try:
-        conn.execute("BEGIN IMMEDIATE")
+    with database.transaction(conn):
+        # Checked under the write lock, so a move at the same moment can't
+        # get a card from another column archived.
+        card = card_repo.get_card(conn, card_id)
+        if card is None:
+            return None
+        if card["archived_at"]:
+            raise ValidationError("That card is already archived.")
+        if card["status"] != workflow.done_status():
+            raise ValidationError(f"Only cards in {workflow.label_for(workflow.done_status())} can be archived.")
         conn.execute(
-            "UPDATE cards SET archived_at = ?, archived_by = ? WHERE id = ? AND archived_at IS NULL",
+            "UPDATE cards SET archived_at = ?, archived_by = ? WHERE id = ?",
             (utcnow_iso(), user_id, card_id),
         )
-        _renumber(conn, card["status"])
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
+        card_repo._renumber(conn, card["status"])
     return card_repo.get_card(conn, card_id)
 
 
 def restore_card(conn: sqlite3.Connection, card_id: int) -> Optional[dict]:
     """Put an archived card back at the end of its column. None if it isn't archived."""
-    try:
-        conn.execute("BEGIN IMMEDIATE")
+    with database.transaction(conn):
         row = conn.execute(
             "SELECT status FROM cards WHERE id = ? AND archived_at IS NOT NULL AND deleted_at IS NULL",
             (card_id,),
         ).fetchone()
         if row is None:
-            conn.rollback()
             return None
         conn.execute(
             "UPDATE cards SET archived_at = NULL, archived_by = NULL, position = ?, updated_at = ? WHERE id = ?",
             (card_repo._next_position(conn, row["status"]), utcnow_iso(), card_id),
         )
         card_repo._unarchive_epic_of(conn, card_id)
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
     return card_repo.get_card(conn, card_id)
 
 
@@ -129,7 +115,7 @@ def archive_epic(conn: sqlite3.Connection, epic_id: int, user_id: Optional[int])
             "WHERE epic_id = ? AND archived_at IS NULL AND deleted_at IS NULL",
             (stamp, user_id, epic_id),
         )
-        _renumber(conn, workflow.done_status())
+        card_repo._renumber(conn, workflow.done_status())
     return epic_repo.get_epic(conn, epic_id), ids
 
 
@@ -162,8 +148,7 @@ def auto_archive(conn: sqlite3.Connection, days: int, now: Optional[datetime] = 
     now = now or datetime.now(timezone.utc)
     cutoff = (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
     stamp = now.strftime("%Y-%m-%dT%H:%M:%SZ")
-    try:
-        conn.execute("BEGIN IMMEDIATE")
+    with database.transaction(conn):
         ids = [row["id"] for row in conn.execute(
             """
             SELECT id FROM cards
@@ -176,11 +161,7 @@ def auto_archive(conn: sqlite3.Connection, days: int, now: Optional[datetime] = 
             marks = ",".join("?" * len(ids))
             conn.execute(f"UPDATE cards SET archived_at = ?, archived_by = NULL WHERE id IN ({marks})",
                          (stamp, *ids))
-            _renumber(conn, workflow.done_status())
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
+            card_repo._renumber(conn, workflow.done_status())
     return ids
 
 
@@ -318,14 +299,9 @@ def export_and_purge(conn: sqlite3.Connection, before: Any, export_dir: Path,
     _write(csv_path, _csv(records))
 
     marks = ",".join("?" * len(ids))
-    try:
-        conn.execute("BEGIN IMMEDIATE")
+    with database.transaction(conn):
         # Comments, notifications and finding rows go with the cards (ON DELETE CASCADE).
         conn.execute(f"DELETE FROM cards WHERE id IN ({marks}) AND archived_at IS NOT NULL", ids)
-        conn.commit()
-    except Exception:
-        conn.rollback()
-        raise
     return {"before": clean, "purged": len(ids), "card_ids": ids,
             "files": [json_path.name, csv_path.name]}
 

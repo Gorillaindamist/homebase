@@ -109,6 +109,18 @@ def test_edit_park_and_make_public(ctx):
     assert bad.status_code == 400 and '/start' in bad.json['error']
 
 
+def test_ideas_follow_a_category_rename_and_delete(ctx):
+    client, admin, alice, _ai = ctx
+    category = client.post('/api/categories', json={'name': 'Garden'}, headers=bearer(admin)).json
+    idea = new(client, alice, category='Garden')
+    client.put(f"/api/categories/{category['id']}", json={'name': 'Yard'}, headers=bearer(admin))
+    assert client.get(f"/api/ideas/{idea['id']}", headers=bearer(alice)).json['category'] == 'Yard'
+    client.delete(f"/api/categories/{category['id']}", headers=bearer(admin))
+    assert client.get(f"/api/ideas/{idea['id']}", headers=bearer(alice)).json['category'] is None
+    # It can still be started (a stale name made this a 400).
+    assert client.post(f"/api/ideas/{idea['id']}/start", headers=bearer(alice)).status_code == 201
+
+
 def test_starting_an_idea_makes_a_card(ctx):
     client, admin, alice, _ai = ctx
     client.post('/api/categories', json={'name': 'Outdoors', 'color': 'green'}, headers=bearer(admin))

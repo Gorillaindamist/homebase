@@ -302,7 +302,7 @@ comment's excerpt) or changes such as `moved:Done;assigned:alice;due:2027-01-10`
 
 Reminders are private: each one belongs to the account that made it, and an
 API key works on its own account's reminders. Another account's reminder
-answers `404`.
+answers `404`. The Activity log records reminder changes without their title.
 
 ```bash
 curl -X POST http://localhost:8080/api/reminders \
