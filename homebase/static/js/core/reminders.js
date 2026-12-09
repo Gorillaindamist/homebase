@@ -63,9 +63,17 @@ Homebase.reminders = (function () {
     picker.type = 'date';
     picker.min = dates().today();
     picker.setAttribute('aria-label', 'Snooze until');
-    picker.addEventListener('click', function (event) { event.stopPropagation(); });
+    picker.addEventListener('click', function (event) {
+      event.stopPropagation();
+      if (picker.showPicker) { try { picker.showPicker(); } catch (_err) { /* already open */ } }
+    });
     picker.addEventListener('change', function () { if (picker.value) pick(picker.value); });
-    menu.append(picker);
+    // The same calendar icon as the add form: an empty date box draws blank on iPhone.
+    const pickerWrap = el('span', 'rem-picker');
+    pickerWrap.title = 'Pick a date';
+    pickerWrap.innerHTML = CALENDAR_ICON;
+    pickerWrap.append(picker);
+    menu.append(pickerWrap);
     box.append(summary, menu);
     return box;
   }

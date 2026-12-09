@@ -162,7 +162,7 @@
   border-radius: 8px;
   box-shadow: 0 6px 20px rgba(15, 23, 42, 0.18);
 }
-.rem-snooze-menu input[type="date"], .home-add select {
+.home-add select {
   font: inherit;
   font-size: 0.85rem;
   padding: 5px 8px;
@@ -281,5 +281,5 @@
 /* iPhone/iPad Safari zooms the page into any text box under 16px when it's tapped,
    and doesn't zoom back out. Touch screens get 16px; mouse users keep the compact size. */
 @media (pointer: coarse) {
-  .home-add input, .home-add select, .rem-snooze-menu input[type="date"] { font-size: 16px; }
+  .home-add input, .home-add select, .rem-picker input[type="date"] { font-size: 16px; }
 }
