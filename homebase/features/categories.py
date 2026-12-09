@@ -123,13 +123,11 @@ def update_category(
     try:
         conn.execute("UPDATE categories SET name = ?, color = ? WHERE id = ?",
                      (clean_name, clean_color or category["color"], category_id))
-        # Cards store the category name, so follow the rename in the same
-        # transaction; no card is left pointing at the old name.
-        conn.execute(
-            "UPDATE cards SET category = ?, updated_at = ? WHERE category = ?",
-            (clean_name, utcnow_iso(), category["name"]),
-        )
-        conn.execute("UPDATE ideas SET category = ? WHERE category = ?", (clean_name, category["name"]))
+        # Cards and ideas store the category name, so follow a rename in the
+        # same transaction. updated_at stays: it times auto-archive (archive.py).
+        if clean_name != category["name"]:
+            conn.execute("UPDATE cards SET category = ? WHERE category = ?", (clean_name, category["name"]))
+            conn.execute("UPDATE ideas SET category = ? WHERE category = ?", (clean_name, category["name"]))
         conn.commit()
     except sqlite3.Error:
         conn.rollback()
@@ -146,10 +144,7 @@ def delete_category(conn: sqlite3.Connection, category_id: int) -> bool:
     if category is None:
         return False
     try:
-        conn.execute(
-            "UPDATE cards SET category = NULL, updated_at = ? WHERE category = ?",
-            (utcnow_iso(), category["name"]),
-        )
+        conn.execute("UPDATE cards SET category = NULL WHERE category = ?", (category["name"],))
         conn.execute("UPDATE ideas SET category = NULL WHERE category = ?", (category["name"],))
         conn.execute("DELETE FROM categories WHERE id = ?", (category_id,))
         conn.commit()

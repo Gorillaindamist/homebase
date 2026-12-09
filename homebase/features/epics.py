@@ -161,8 +161,8 @@ def delete_epic(conn: sqlite3.Connection, epic_id: int) -> Optional[list[int]]:
             conn.rollback()
             return None
         card_ids = [r["id"] for r in conn.execute("SELECT id FROM cards WHERE epic_id = ?", (epic_id,))]
-        conn.execute("UPDATE cards SET epic_id = NULL, updated_at = ? WHERE epic_id = ?",
-                     (utcnow_iso(), epic_id))
+        # updated_at stays, so auto-archive's clock (archive.py) isn't reset.
+        conn.execute("UPDATE cards SET epic_id = NULL WHERE epic_id = ?", (epic_id,))
         conn.execute("DELETE FROM epics WHERE id = ?", (epic_id,))
         conn.commit()
     except Exception:

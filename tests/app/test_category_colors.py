@@ -39,6 +39,28 @@ def test_explicit_color_and_validation(app, admin):
     assert names == ['Work']  # nothing half-created
 
 
+def test_category_and_epic_changes_keep_cards_updated_at(app, admin):
+    """updated_at times auto-archive, so a recolor, rename or delete must not reset it."""
+    client = app.test_client(use_cookies=False)
+    cat = create(client, admin, {'name': 'Work', 'color': 'blue'}).json
+    epic = client.post('/api/epics', json={'title': 'Q1'}, headers=bearer(admin)).json
+    card = client.post('/api/cards', json={'title': 'x', 'category': 'Work', 'epic': epic['id'], 'status': 'done'},
+                       headers=bearer(admin)).json
+    old = '2026-01-01T00:00:00Z'
+    with sqlite3.connect(app.config['DATABASE_PATH']) as conn:
+        conn.execute('UPDATE cards SET updated_at = ? WHERE id = ?', (old, card['id']))
+
+    url = f"/api/categories/{cat['id']}"
+    client.put(url, json={'color': 'red'}, headers=bearer(admin))
+    client.put(url, json={'name': 'Career'}, headers=bearer(admin))
+    assert client.get(f"/api/cards/{card['id']}", headers=bearer(admin)).json['category'] == 'Career'
+    client.delete(url, headers=bearer(admin))
+    client.delete(f"/api/epics/{epic['id']}", headers=bearer(admin))
+
+    after = client.get(f"/api/cards/{card['id']}", headers=bearer(admin)).json
+    assert (after['category'], after['epic_id'], after['updated_at']) == (None, None, old)
+
+
 def test_recolor_rename_and_both(app, admin):
     client = app.test_client(use_cookies=False)
     cat = create(client, admin, {'name': 'Work', 'color': 'blue'}).json

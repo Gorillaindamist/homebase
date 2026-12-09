@@ -15,16 +15,21 @@ All SQL for comments and notifications lives here, like cards.py.
 
 import re
 import sqlite3
+from datetime import date, timedelta
 from typing import Optional
 
 from homebase import database
-from homebase.common.clock import utcnow_iso
+from homebase.common.clock import today_local, utcnow_iso
 from homebase.common.errors import ValidationError
 from homebase.features import watchers
 
 COMMENT_MAX_LENGTH = 2000
 # Each user keeps at most this many notifications; older ones are pruned.
 NOTIFICATIONS_KEPT = 200
+# Cards overdue for longer than this don't get a due notice (see reminders.py).
+# Until then their notice is kept past NOTIFICATIONS_KEPT: it is how
+# reminders.py knows the card was already announced.
+DUE_LOOKBACK_DAYS = 7
 
 # "@name" where name follows the username rules (letters, digits, . _ -),
 # not preceded by a word character (so emails like a@b.com don't match).
@@ -107,12 +112,13 @@ def _notify(conn: sqlite3.Connection, user_id, actor_id, kind: str, card_id,
         """,
         (user_id, actor_id, kind, card_id, comment_id, epic_id, detail, utcnow_iso(), reminder_id),
     )
+    still_due = (date.fromisoformat(today_local()) - timedelta(days=DUE_LOOKBACK_DAYS)).isoformat()
     conn.execute(
         """
-        DELETE FROM notifications WHERE user_id = ? AND id NOT IN (
+        DELETE FROM notifications WHERE user_id = ? AND NOT (kind = 'due' AND detail >= ?) AND id NOT IN (
             SELECT id FROM notifications WHERE user_id = ? ORDER BY id DESC LIMIT ?)
         """,
-        (user_id, user_id, NOTIFICATIONS_KEPT),
+        (user_id, still_due, user_id, NOTIFICATIONS_KEPT),
     )
     return True
 
