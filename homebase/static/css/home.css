@@ -201,7 +201,7 @@
   cursor: pointer;
   color-scheme: light dark;
 }
-.rem-snooze-date { position: relative; }
+.rem-snooze-date { position: relative; text-align: center; }   /* a span, so not centered like the <button>s */
 .rem-picker input[type="date"]::-webkit-calendar-picker-indicator,
 .rem-snooze-date input[type="date"]::-webkit-calendar-picker-indicator {
   position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; cursor: pointer;
