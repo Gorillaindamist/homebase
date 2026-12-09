@@ -62,12 +62,18 @@ Homebase.reminders = (function () {
     const picker = document.createElement('input');
     picker.type = 'date';
     picker.min = dates().today();
+    // iPhone fills an empty date box with today as its picker opens, and reports
+    // that as a change: start with a date, and act only when the person picks another.
+    const start = dates().addDays(dates().today(), 1);
+    picker.value = start;
     picker.setAttribute('aria-label', 'Snooze until');
     picker.addEventListener('click', function (event) {
       event.stopPropagation();
       if (picker.showPicker) { try { picker.showPicker(); } catch (_err) { /* already open */ } }
     });
-    picker.addEventListener('change', function () { if (picker.value) pick(picker.value); });
+    picker.addEventListener('change', function () {
+      if (picker.value && picker.value !== start) pick(picker.value);
+    });
     // A button like the others, with the date input invisible on top: an empty
     // date box draws as a blank square on iPhone.
     const pickerWrap = el('span', 'btn btn-small rem-snooze-date', 'Calendar');
