@@ -2,9 +2,9 @@
 
 Categories are user-defined card labels: they are created, renamed, and
 deleted from the application itself (see routes/categories.py) and stored
-in their own table, so the list persists across restarts. Cards reference
-a category by its stored name; renaming and deleting a category keeps the
-cards in sync inside the same transaction.
+in their own table, so the list persists across restarts. Cards and ideas
+reference a category by its stored name; renaming and deleting a category
+keeps them in sync inside the same transaction.
 
 All SQL for categories lives here, like cards.py.
 """
@@ -129,6 +129,7 @@ def update_category(
             "UPDATE cards SET category = ?, updated_at = ? WHERE category = ?",
             (clean_name, utcnow_iso(), category["name"]),
         )
+        conn.execute("UPDATE ideas SET category = ? WHERE category = ?", (clean_name, category["name"]))
         conn.commit()
     except sqlite3.Error:
         conn.rollback()
@@ -149,6 +150,7 @@ def delete_category(conn: sqlite3.Connection, category_id: int) -> bool:
             "UPDATE cards SET category = NULL, updated_at = ? WHERE category = ?",
             (utcnow_iso(), category["name"]),
         )
+        conn.execute("UPDATE ideas SET category = NULL WHERE category = ?", (category["name"],))
         conn.execute("DELETE FROM categories WHERE id = ?", (category_id,))
         conn.commit()
     except sqlite3.Error:

@@ -81,6 +81,13 @@ def test_reminders_are_private(app, people):
                             headers=headers).status_code == 404
         assert client.delete(f"/api/reminders/{reminder['id']}", headers=headers).status_code == 404
     assert len(client.get('/api/reminders', headers=bearer(p['alice']['key'])).json) == 1
+    # Admins read the Activity log, so it never holds a reminder's title.
+    alice = bearer(p['alice']['key'])
+    client.patch(f"/api/reminders/{reminder['id']}", json={'title': 'Call the doctor'}, headers=alice)
+    client.delete(f"/api/reminders/{reminder['id']}", headers=alice)
+    log = client.get('/api/activity', headers=p['admin']['key']).json
+    entries = [e for e in log if e['action'].startswith('reminder.')]
+    assert len(entries) == 3 and not any('title' in e for e in entries)
 
 
 def test_bell_notifies_due_reminders_once(app, people):
