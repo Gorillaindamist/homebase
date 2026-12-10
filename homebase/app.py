@@ -35,7 +35,7 @@ from homebase.system import scheduler as background
 
 
 # The Home Screen app's manifest. The same for every install: no names in it.
-ICON = '/static/Bold_Blue_HB_App_Icon_{0}x{0}.png?v=2'
+ICON = '/static/Bold_Blue_HB_App_Icon_{0}x{0}.png?v=3'
 MANIFEST = {
     "id": "/",
     "name": "Homebase",
@@ -44,7 +44,7 @@ MANIFEST = {
     "scope": "/",
     "display": "standalone",
     "background_color": "#ffffff",
-    "theme_color": "#2563eb",
+    "theme_color": "#6352ad",
     "icons": [
         {"src": ICON.format(192), "sizes": "192x192", "type": "image/png", "purpose": "any"},
         {"src": ICON.format(512), "sizes": "512x512", "type": "image/png", "purpose": "any"},

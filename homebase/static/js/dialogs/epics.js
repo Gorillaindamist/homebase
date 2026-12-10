@@ -273,6 +273,7 @@ Homebase.epics = (function () {
 
   // focusId (optional): open with that epic's edit form expanded, or with
   // { edit: false } just scrolled into view (back from + Add card).
+  // { title }: start the new epic's title (New card → Epic).
   async function open(focusId, options) {
     const editIt = !options || options.edit !== false;
     const { dialog, close } = Homebase.openDialog({
@@ -300,6 +301,7 @@ Homebase.epics = (function () {
     input.placeholder = 'New epic, e.g. "Garage remodel"';
     input.setAttribute('aria-label', 'New epic title');
     input.required = true;
+    if (options && options.title) input.value = options.title;
     const add = el('button', 'btn btn-primary btn-small', 'Add epic');
     add.type = 'submit';
     form.append(input, add);

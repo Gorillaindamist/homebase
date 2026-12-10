@@ -142,6 +142,7 @@ Homebase.automation = (function () {
     badge.textContent = count > 99 ? '99+' : String(count);
     const tab = document.getElementById('tab-automation');
     if (tab) tab.setAttribute('aria-label', count > 0 ? 'Automation, ' + count + ' to review' : 'Automation');
+    if (Homebase.shell) Homebase.shell.syncCounts();
   }
 
   function render(cards) {
@@ -165,5 +166,8 @@ Homebase.automation = (function () {
     );
   }
 
-  return { render: render, onBoard: onBoard };
+  // Findings waiting in Needs review, most severe first (Home's Automation inbox).
+  function inbox(cards) { return (cards || []).filter(needsReview).sort(bySeverity); }
+
+  return { render: render, onBoard: onBoard, inbox: inbox };
 })();

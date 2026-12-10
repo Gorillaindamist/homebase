@@ -561,7 +561,7 @@ POST   /api/auth/login        sign in (throttled, see below)               publi
 POST   /api/auth/logout       sign out
 GET    /api/auth/me           the signed-in user and a fresh CSRF token
 PATCH  /api/auth/me           change your own name and email
-GET    /api/preferences       your own settings (Customize: tab_order)
+GET    /api/preferences       your own settings (tab_order, home_layout)
 PATCH  /api/preferences       change some of them; null resets one
 
 GET    /api/users             all accounts, with API key status            admin

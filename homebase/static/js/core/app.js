@@ -372,6 +372,7 @@ function wireNewCardButton() {
     Homebase.modal.open({
       title: 'New card',
       saveLabel: 'Create card',
+      onEpic: function (title) { Homebase.epics.open(null, { title: title }); },
       onSubmit: function (data) { return Homebase.api.createCard(data); },
       onSaved: async function () {
         Homebase.toast('Card created.');
@@ -450,8 +451,8 @@ function wireSearch() {
 // and the browser back button land on the view the user was looking at.
 // ---------------------------------------------------------------------------
 
-// 'attic' has no tab: the account menu opens it. Old #archive links land there.
-const VIEWS = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'attic'];
+// 'attic' and 'settings' have no tab: the sidebar and More open them. Old #archive links land in the Attic.
+const VIEWS = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'attic', 'settings'];
 // The main tabs in their default order (preferences.TABS on the server).
 Homebase.TABS = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation'];
 let firstView = 'home';   // where the app opens: the first tab in your order
@@ -462,7 +463,7 @@ function viewFromHash() {
   return VIEWS.indexOf(name) !== -1 ? name : firstView;
 }
 
-// Put the tab bar in your order (Customize); the first tab becomes where the app opens.
+// Put the tab bar in your order (Edit bottom bar, in More on phones); the first tab becomes where the app opens.
 Homebase.applyTabOrder = function (order) {
   const bar = document.querySelector('.view-tabs');
   if (!bar || !order || !order.length) return;
@@ -471,6 +472,7 @@ Homebase.applyTabOrder = function (order) {
     if (tab) bar.appendChild(tab);
   }
   firstView = order[0];
+  Homebase.shell.fillNav(order);   // the phone bottom bar follows the same order
 };
 
 // On a phone the tab bar scrolls sideways: bring the chosen tab into sight.
@@ -496,6 +498,7 @@ function switchView(name) {
       if (key === name) revealTab(tab);
     }
   }
+  Homebase.shell.markActive(name);
   if (name === 'attic' && Homebase.attic) Homebase.attic.show();
   if (name === 'ideas' && Homebase.ideas) Homebase.ideas.load();
   if (name === 'home' && Homebase.home) Homebase.home.load();
@@ -520,6 +523,8 @@ function wireTabs() {
 
 async function boot() {
   const board = document.getElementById('board');
+  Homebase.shell.wire();
+  Homebase.search.wire();
   wireTabs();
   wireCategoriesButton();
   wireNewCardButton();
@@ -539,8 +544,11 @@ async function boot() {
     const menuButton = document.getElementById('user-menu-button');
     if (menuButton) {
       menuButton.title = identity.user.username + ' (' + identity.user.role + ')';
+      const displayName = identity.user.name || identity.user.username;
       const menuLabel = document.getElementById('user-menu-label');
-      if (menuLabel) menuLabel.textContent = identity.user.name || identity.user.username;
+      if (menuLabel) menuLabel.textContent = 'Account: ' + displayName;
+      const avatar = document.getElementById('user-avatar');
+      if (avatar) avatar.textContent = displayName.charAt(0).toUpperCase();
     }
     const admin = identity.user.role === 'admin';
     document.getElementById('categories-button').hidden = !admin;
@@ -554,7 +562,6 @@ async function boot() {
     Homebase.notifications.wire();
     Homebase.push.wire();
     Homebase.profile.wire();
-    Homebase.customize.wire();
     Homebase.archive.wire();
     const [workflows, cards, categories, users, epics] = await Promise.all([
       Homebase.api.getWorkflow(),

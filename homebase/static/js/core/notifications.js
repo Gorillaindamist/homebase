@@ -26,6 +26,7 @@ Homebase.notifications = (function () {
     badge.hidden = unread <= 0;
     badge.textContent = unread > 9 ? '9+' : String(unread);
     button().setAttribute('aria-label', unread > 0 ? 'Notifications, ' + unread + ' unread' : 'Notifications');
+    if (Homebase.shell) Homebase.shell.syncCounts();
     // The Home Screen app's icon shows the same count.
     if (Homebase.push) Homebase.push.setBadge(unread);
   }
@@ -204,7 +205,7 @@ Homebase.notifications = (function () {
   // Phones: the list is its own pop-up over the page (the shared dialog frame:
   // a backdrop, the page behind locked, closed by a tap outside, Escape or ×),
   // instead of a drop-down attached to the header.
-  function phone() { return window.matchMedia('(max-width: 860px)').matches; }
+  function phone() { return window.matchMedia('(max-width: 700px)').matches; }
 
   function openSheet() {
     const frame = Homebase.openDialog({

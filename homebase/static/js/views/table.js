@@ -115,6 +115,13 @@ Homebase.table = (function () {
     }
 
     row.append(titleCell, statusCell, ownerCell, epicCell, categoryCell, priorityCell, startCell, dueCell, descCell);
+    // Names for the phone layout, where each row is a small card (views.css).
+    [[statusCell, 'status'], [ownerCell, 'owner', 'Owner'], [epicCell, 'epic'], [categoryCell, 'category'],
+      [priorityCell, 'priority'], [startCell, 'start', 'Start'], [dueCell, 'due', 'Due'], [descCell, 'desc']]
+      .forEach(function (pair) {
+        pair[0].classList.add('cell-' + pair[1]);
+        if (pair[2]) pair[0].dataset.label = pair[2];
+      });
 
     row.addEventListener('click', function () { Homebase.modal.openEdit(card); });
     row.addEventListener('keydown', function (event) {

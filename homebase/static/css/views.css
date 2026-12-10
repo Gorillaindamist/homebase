@@ -63,7 +63,7 @@
   flex: 0 0 auto;
 }
 .column-toggle:hover { background: var(--surface); border-color: var(--border); }
-.column-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.column-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .column-toggle svg { transition: transform 0.15s ease; }
 .column-header h2 { flex: 1 1 auto; }
 
@@ -134,7 +134,7 @@
 }
 
 .card:hover { box-shadow: 0 4px 10px rgba(15, 23, 42, 0.12); }
-.card:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
 /* Search filtering: non-matching cards stay in the DOM (so drag-and-drop
    positions are still computed over the full column order) but are hidden. */
@@ -171,7 +171,7 @@
 .badge-low { background: var(--badge-low-bg); color: var(--low); }
 .badge-medium { background: var(--badge-medium-bg); color: var(--medium); }
 .badge-high { background: var(--badge-high-bg); color: var(--high); }
-.badge-owner { background: var(--today-bg); color: var(--primary); text-transform: none; }
+.badge-owner { background: var(--today-bg); color: var(--accent); text-transform: none; }
 
 .due { color: var(--text-muted); }
 .due.overdue { color: var(--danger); font-weight: 600; }
@@ -233,7 +233,7 @@
 
 .card-table tbody tr { cursor: pointer; }
 .card-table tbody tr:hover { background: var(--hover-bg); }
-.card-table tbody tr:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.card-table tbody tr:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .card-table tbody tr:last-child td { border-bottom: none; }
 
 .cell-title { font-weight: 600; }
@@ -323,7 +323,7 @@
 }
 
 .cal-day:hover { background: var(--hover-bg); border-color: var(--border-hover); }
-.cal-day:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.cal-day:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* Neighboring-month days are decorative: dimmed, not clickable. */
 .cal-day--out { opacity: 0.45; cursor: default; }
@@ -368,7 +368,7 @@
 }
 
 .cal-bar:hover { background: var(--hover-bg); }
-.cal-bar:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.cal-bar:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .cal-bar-low { border-left-color: var(--low); }
 .cal-bar-medium { border-left-color: var(--medium); }
 .cal-bar-high { border-left-color: var(--high); }
@@ -395,7 +395,7 @@
 .cal-mode + .cal-mode { border-left: 1px solid var(--border); }
 .cal-mode:hover { background: var(--hover-bg); }
 .cal-mode[aria-pressed="true"] { background: var(--primary); color: #fff; }
-.cal-mode:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.cal-mode:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* In the month grid the day number opens that day. */
 button.cal-daynum {
@@ -409,7 +409,7 @@ button.cal-daynum {
 }
 button.cal-daynum:hover { background: var(--hover-bg); color: var(--text); }
 .cal-day--today button.cal-daynum:hover { background: var(--primary); color: #fff; }
-button.cal-daynum:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+button.cal-daynum:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* Week: seven columns listing every card planned each day. */
 .cal-week {
@@ -442,7 +442,7 @@ button.cal-daynum:focus-visible { outline: 2px solid var(--primary); outline-off
   text-align: left;
 }
 .cal-week-head:hover { background: var(--hover-bg); color: var(--text); }
-.cal-week-head:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.cal-week-head:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .cal-week-weekday {
   font-size: 0.72rem;
   font-weight: 600;
@@ -450,7 +450,7 @@ button.cal-daynum:focus-visible { outline: 2px solid var(--primary); outline-off
   letter-spacing: 0.05em;
 }
 .cal-week-num { font-size: 1rem; font-weight: 600; color: var(--text); }
-.cal-week-day--today .cal-week-num { color: var(--primary); }
+.cal-week-day--today .cal-week-num { color: var(--accent); }
 .cal-week-list, .cal-dayview-list { display: flex; flex-direction: column; gap: 6px; }
 .cal-week-list { flex: 1; }
 .cal-none { margin: 4px; font-size: 0.75rem; color: var(--text-muted); }
@@ -474,7 +474,7 @@ button.cal-daynum:focus-visible { outline: 2px solid var(--primary); outline-off
   box-shadow: var(--shadow);
 }
 .cal-item:hover { background: var(--hover-bg); }
-.cal-item:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.cal-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .cal-item-low { border-left-color: var(--low); }
 .cal-item-medium { border-left-color: var(--medium); }
 .cal-item-high { border-left-color: var(--high); }
@@ -505,7 +505,7 @@ button.cal-daynum:focus-visible { outline: 2px solid var(--primary); outline-off
   cursor: pointer;
 }
 .cal-add:hover { background: var(--hover-bg); color: var(--text); border-color: var(--border-hover); }
-.cal-add:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.cal-add:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* Day: one roomier list. */
 .cal-dayview { display: flex; flex-direction: column; gap: 10px; max-width: 760px; margin: 0 auto; }
@@ -519,3 +519,102 @@ button.cal-daynum:focus-visible { outline: 2px solid var(--primary); outline-off
 .sortable-ghost { opacity: 0.4; }
 .sortable-drag { cursor: grabbing; }
 
+
+/* Table on phones: each row is a small card (ticket 06). Empty cells (—) are left
+   out; the column headings give way to labels on the cells that need one. */
+@media (max-width: 700px) {
+  .table-card { background: none; border: 0; box-shadow: none; overflow: visible; }
+  .card-table { min-width: 0; }
+  .card-table, .card-table tbody { display: block; }
+  .card-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .card-table tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px 8px;
+    margin-bottom: 10px;
+    padding: 12px 14px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+  }
+  .card-table tbody tr:hover { background: var(--surface); }
+  .card-table td { display: block; padding: 0; border: 0; font-size: 0.82rem; }
+  .card-table td.cell-muted { display: none; }
+  .card-table td.cell-title { flex: 1 0 100%; font-size: 0.95rem; }
+  .card-table td.cell-owner, .card-table td.cell-start, .card-table td.cell-due { color: var(--text-muted); }
+  .card-table td[data-label]::before { content: attr(data-label) " "; color: var(--text-muted); }
+  .card-table td.cell-desc {
+    flex: 1 0 100%;
+    order: 1;
+    color: var(--text-muted);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    max-width: none;
+    white-space: normal;
+  }
+  .card-table td.cell-desc.cell-muted { display: none; }
+}
+
+/* Calendar Agenda mode (ticket 08): the days with something planned, as a list. */
+.cal-agenda { display: flex; flex-direction: column; gap: 14px; max-width: 760px; margin: 0 auto; }
+.cal-agenda-day { display: flex; flex-direction: column; gap: 6px; }
+.cal-agenda-head { justify-content: flex-start; text-align: left; font-size: 0.85rem; font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em; }
+.cal-agenda-day--today .cal-agenda-head { color: var(--accent); }
+.cal-agenda-day--overdue .cal-agenda-head { color: var(--danger); margin: 0; }
+.cal-agenda .cal-item { padding: 10px 12px; gap: 6px; }
+.cal-agenda-more { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 4px; }
+
+/* Kanban on phones (ticket 10): one column at a time in a sideways strip that
+   snaps, with status chips above to jump between them (board.js). */
+.board-strip { display: none; }
+@media (max-width: 700px) {
+  .board-strip {
+    display: flex;
+    gap: 6px;
+    padding: 12px 14px 0;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .board-strip::-webkit-scrollbar { display: none; }
+  .board-strip button {
+    flex: none;
+    min-height: 36px;
+    padding: 6px 14px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface);
+    color: var(--text-muted);
+    font: inherit;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .board-strip button[aria-current="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .board-strip button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  #board.board {
+    flex-direction: row;
+    flex-wrap: nowrap;
+    align-items: flex-start;
+    justify-content: flex-start;
+    gap: 12px;
+    min-height: 0;
+    padding: 12px 14px 16px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scroll-padding: 0 14px;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+  }
+  #board.board::-webkit-scrollbar { display: none; }
+  #board .column, #board .column.column--collapsed {
+    flex: 0 0 calc(100% - 22px);
+    width: auto;
+    max-width: none;
+    min-height: 0;
+    scroll-snap-align: start;
+  }
+  #board .column-toggle { display: none; }
+}

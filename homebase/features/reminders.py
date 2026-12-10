@@ -12,7 +12,8 @@ no background job:
 A repeating reminder never finishes: marking it done moves remind_on to the next
 date on its schedule, counted from repeat_from, after both its current date and
 today. Snoozing (a new remind_on) keeps the schedule; setting repeat restarts it
-from the reminder's date.
+from the reminder's date. last_done_at records the latest tick (so it shows as done
+recently) and last_done_on the date it was for: un-done puts it back on that date.
 """
 
 import calendar
@@ -32,7 +33,7 @@ REPEATS = ("daily", "weekly", "monthly", "yearly")
 
 _SELECT = """
     SELECT r.id, r.title, r.note, r.remind_on, r.done_at, r.created_at, r.repeat, r.repeat_from,
-           r.card_id, k.title AS card_title
+           r.card_id, k.title AS card_title, r.last_done_at, r.last_done_on
     FROM reminders r
     LEFT JOIN cards k ON k.id = r.card_id AND k.deleted_at IS NULL
 """
@@ -149,7 +150,8 @@ def create(conn: sqlite3.Connection, user_id: int, data: dict) -> dict:
 def update(conn: sqlite3.Connection, user_id: int, reminder_id: int, data: dict) -> Optional[dict]:
     """Change title, note, remind_on, repeat, card_id and/or done. None if it isn't the user's.
 
-    Done on a repeating reminder moves it to its next date instead.
+    Done on a repeating reminder moves it to its next date instead; not done
+    then undoes that last tick.
     """
     sets: dict[str, Any] = {}
     if "title" in data:
@@ -174,6 +176,7 @@ def update(conn: sqlite3.Connection, user_id: int, reminder_id: int, data: dict)
         repeat = sets.get("repeat", before["repeat"])
         if "repeat" in sets and sets["repeat"] != before["repeat"]:
             sets["repeat_from"] = remind_on if repeat else None   # a new schedule starts here
+            sets["last_done_at"] = sets["last_done_on"] = None   # its last tick was on the old schedule
         if data.get("done") and repeat:
             # Repeating: on to the next date after both this one and today.
             after = max(remind_on, today_local())
@@ -181,6 +184,14 @@ def update(conn: sqlite3.Connection, user_id: int, reminder_id: int, data: dict)
                                                 or remind_on, after)
             sets["notified_at"] = None
             sets["done_at"] = None
+            sets["last_done_at"] = utcnow_iso()
+            sets["last_done_on"] = remind_on
+        elif data.get("done") is False and repeat and before["last_done_on"]:
+            # Undo the last tick: back to the date it was ticked for, already notified if due.
+            sets["remind_on"] = before["last_done_on"]
+            sets["notified_at"] = utcnow_iso() if before["last_done_on"] <= today_local() else None
+            sets["last_done_at"] = None
+            sets["last_done_on"] = None
         elif "done" in data and bool(before["done_at"]) != data["done"]:
             sets["done_at"] = utcnow_iso() if data["done"] else None   # keep when it was first marked done
         if sets:

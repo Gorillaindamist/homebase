@@ -2,6 +2,26 @@
 
 Newest first. Dates are when the work was done.
 
+## Unreleased: UI refresh (2026-12-08)
+
+| Area | Change |
+|---|---|
+| Look | A new colour scheme (violet, light and dark) and rounder panels throughout. The installed app's status bar and the app icon (white HB on violet; tab, Home Screen and notifications) follow it. |
+| Layout | The tab bar and header are replaced by a **sidebar** (Home, Kanban, Table, Calendar, Ideas, Automation) and a **top bar** with search, **Filters**, **Epics**, **Categories**, **New card**, the bell and your **avatar**. The sidebar shows names; **Collapse** at its bottom folds it to icons (remembered on that browser). |
+| Filters | Owner, category and epic are behind one **Filters** button: a dropdown on wider screens, a panel from the bottom on phones. Mix and match; the button counts the filters that are on; **Clear filters** resets them. |
+| Phones | Below 700px: no sidebar, and a **bottom bar** with three views you pick (**More → Edit bottom bar**; the first is where Homebase opens), **+** (New card, Reminder, Idea) and **More** (search and filters, the other views, Epics, Attic and, for admins, Categories). Notifications are the header's bell; Settings is in the avatar menu. |
+| Search | Typing in the search box lists the matching cards underneath (arrow keys and Enter work too). Picking one goes to Kanban, highlights the card and opens it (expanding its column if it was minimized). The views still filter as you type. |
+| Settings | A **Settings** page (`#settings`) holds Profile and, for admins, User Mgmt, Activity Log and Server Status. The Customize dialog is gone: the bottom bar is picked from More, and Home is arranged with its cog. The avatar's menu is now Settings, Attic, the theme switch (**Dark mode**) and Logout. |
+| Home | Redesigned: four number tiles (open cards, due/overdue, automation findings, unread), then **Needs your attention** (reminders and cards coming due, grouped Overdue / Today / Coming up), **Watching**, **Active epics** with progress bars, **My open cards** (first six, then Show all), the **Automation inbox**, **Ideas** and **Recent activity**, which merges notifications with other people's changes to your cards. Four columns on wide monitors (1800px and up), three on desktop, two on tablets, one on phones. The cog at the top right lets you drag the widgets where you want them, in place (or use their arrows); the layout is saved to your account, once for each screen size; **Reset** goes back to the default layout and, on wider screens, the default sidebar order. While arranging you can also drag the sidebar's views into a new order (or Alt+↑/↓), which also orders the phone's bottom bar. **+ Reminder** and **+ Idea** add one from anywhere. Every action is kept: tick, snooze and Make card on reminders, Done recently, marking notifications read, and minimized sections stay minimized. |
+| Dialogs | On phones every dialog (cards, the notification inbox, settings) fills the screen with a × to close. **Back** (button or swipe) now closes the dialog instead of leaving the page underneath. On a card with unsaved edits, Back, Escape, a click outside and × all ask before discarding them. |
+| Kanban | On phones the columns are a sideways strip, one at a time, with status chips above to jump between them. Dragging there reorders within a column; to move a card to another column, change its **Status**. |
+| Table | On phones each row is a small card (no sideways scrolling); empty fields are left out. |
+| New card | The New card dialog starts with a **Card / Epic** switch: Epic opens the Epics dialog with the title you'd typed. |
+| Calendar | A fourth mode, **Agenda**: four weeks from the day shown, listing the days that have something planned; a card spanning several days is listed once, with its range. When the four weeks include today, open cards that went overdue before them are listed first, under **Overdue**. The calendar still remembers the mode you used last. |
+| Sign-in | The sign-in page follows dark mode (your choice in the app, else the device's). |
+| Reminders | Ticking a **repeating** reminder now shows under **Done recently** too (the date it was done for, and its next date), so you can see it was done. **Undo** puts it back on that date. Only the latest tick is kept; changing how it repeats clears it. |
+| Docs | `CONTRIBUTING.md` UI conventions: the two screen widths (1100px, 700px), the shell, and dialogs and Back. |
+
 ## 1.3.0 (2026-12-08)
 
 | Area | Change |

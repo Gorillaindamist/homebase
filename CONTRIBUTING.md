@@ -70,16 +70,36 @@ Keep new screens consistent with these, so the app feels like one thing:
   full width, on phones. Rules meant for one page's copy of a shared class
   must be scoped to that page (the calendar's are under `.calendar-toolbar`):
   an unscoped tablet rule once crushed the Ideas and Attic headings.
-- **Screen sizes:** 860px and narrower is the phone/tablet layout (stacked
-  columns, no Ideas canvas, the bell as a sheet); 640px and narrower stacks
-  page headings. Check a change at a tablet width (641-860px) as well as a
-  phone and a desktop.
+- **Screen sizes:** new rules use two widths. **1100px** and narrower is a
+  tablet (narrower sidebar, Home in two columns, New card shrinks to +); **700px** and narrower is a
+  phone (no sidebar; the bottom bar with More and Create; dialogs fill the
+  screen; Kanban one column at a time; the Table as cards; Home in one column).
+  Older rules at 860px and 640px (stacked Kanban columns between 700 and 860px,
+  the Ideas canvas, page headings) move to these as they're touched. Check a
+  change at a phone, a tablet and a desktop width.
+- **The shell** (`css/shell.css`, `js/core/shell.js`): the sidebar holds only
+  the main tabs (keep their `tab-<name>` ids and `.tab-label`) and its Collapse
+  toggle (`html.sidebar-collapsed`, localStorage `homebase.sidebar`, applied by
+  the `<head>` script). Settings and Attic are in the avatar menu; Epics and
+  Categories in the top bar. On phones the bottom bar shows each person's first
+  three tabs (picked with **Edit bottom bar** in More; saved as `tab_order`) and
+  More lists the rest, Epics, Attic and (admins) Categories. Icons are inline SVG from
+  the sprite at the top of `index.html`: `<svg class="icon"><use
+  href="#i-name"></use></svg>`.
+- **Dialogs and Back:** every dialog from `Homebase.openDialog` owns one history
+  entry, so Back closes it instead of changing the view (it fills the screen on
+  a phone). A dialog with edits closing would lose passes `unsaved` (see
+  `dialogs/card-modal.js`): Back, Escape, a click outside and × then ask first.
 - **Views drawn from the URL at startup** (`wireTabs` in `app.js`) run before
   the signed-in account and the categories have loaded. A view that depends on
   them must be drawn again once they have: see the end of `boot()`.
-- **Personal settings** (Customize in the account menu) are one key each in
-  `features/preferences.py` `SETTINGS` and one section of
-  `dialogs/customize.js`. No database change is needed.
+- **Personal settings** are one key each in `features/preferences.py`
+  `SETTINGS`, edited where they apply: `tab_order` from Edit bottom bar
+  (`shell.js`) or by dragging the sidebar while arranging Home, `home_layout`
+  from the cog on Home (`home.js`). No database
+  change is needed. Send only what this page changed (a page can be open for
+  days while another device saves): `home_layout` merges per column count on
+  the server, and `tab_order` goes only if the order was moved.
 - **A new main tab** goes in `templates/index.html`, `VIEWS` and
   `Homebase.TABS` in `app.js`, and `preferences.TABS`; a test checks the last
   matches the page.
@@ -93,7 +113,9 @@ Keep new screens consistent with these, so the app feels like one thing:
   iPhone: put it, invisible, over a button or icon (`.rem-picker`,
   `.rem-snooze-date`), and give it a starting date, since iPhone fills an empty
   one with today and reports that as a change.
-- **The account menu** is called that in the docs (not "profile menu").
+- **The account menu** (the avatar) holds only Settings, the theme switch and
+  Logout; account and admin settings are on the **Settings** page (`#settings`).
+  It is called the account menu in the docs (not "profile menu").
 - **Private data** (private ideas, reminders) never goes in the Activity log by
   title or text.
 

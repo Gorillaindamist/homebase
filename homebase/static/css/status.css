@@ -43,7 +43,7 @@ span.status-note { font-size: 0.8rem; color: var(--text-muted); }
 #own-certificate .form-field { margin-top: 10px; }
 .modal p.status-result { margin: 0 0 10px; font-size: 0.88rem; color: var(--text); }
 .modal p.status-result:empty { display: none; }
-.status-result a { color: var(--primary); }
+.status-result a { color: var(--accent); }
 
 /* Profile → Phone notifications (profile.js) */
 .push-section { margin-top: 16px; border-top: 1px solid var(--border); padding-top: 12px; }

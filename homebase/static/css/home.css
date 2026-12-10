@@ -1,28 +1,134 @@
-/* Home tab: the signed-in user's reminders, cards, notifications and activity (see home.js). */
-.home-wrap { max-width: 1100px; margin: 0 auto; padding: 20px 24px 40px; }
-.home-intro h2 { margin: 0 0 2px; font-size: 1.25rem; }
-.home-intro p { margin: 0 0 18px; color: var(--text-muted); font-size: 0.9rem; }
+/* Home tab (see home.js): number tiles, then columns of panels. Four columns on
+   wide monitors (≥1800px), three on desktop, two below 1100px, one on phones (≤700px); home.js picks which panels
+   go in each column. */
+.home-wrap { max-width: 2400px; margin: 0 auto; padding: 26px 30px 40px; }
+.home-intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+.home-intro h2 { margin: 0 0 4px; font-size: 1.9rem; letter-spacing: -0.04em; line-height: 1.15; }
+.home-intro p { margin: 0; color: var(--text-muted); font-size: 0.95rem; }
+.home-side { display: flex; flex-direction: column; align-items: flex-end; gap: 8px; flex: none; }
+.home-arrange {
+  display: grid; place-items: center;
+  width: 36px; height: 36px;
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.home-arrange:hover { color: var(--accent); border-color: var(--border-hover); }
+.home-arrange:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.home-arrange .icon { width: 18px; height: 18px; }
+.home-quick { display: flex; gap: 8px; flex: none; }
+.home-quick .btn { font-size: 0.85rem; color: var(--text-muted); }
+.home-quick .btn:hover { color: var(--text); }
 
-.home-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 20px; align-items: start; }
-.home-col { display: grid; gap: 20px; min-width: 0; }
-@media (max-width: 800px) {
-  .home-grid { grid-template-columns: minmax(0, 1fr); }
-  .home-wrap { padding: 16px 12px 32px; }
+.home-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+.home-tile {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
+  min-width: 0;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+}
+button.home-tile { cursor: pointer; }
+button.home-tile:hover { border-color: var(--border-hover); }
+button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.home-tile:last-child { background: var(--panel2); }
+.home-tile b { font-size: 1.85rem; letter-spacing: -0.04em; line-height: 1.1; }
+.home-tile b.is-bad { color: var(--high); }
+.home-tile b.is-warn { color: var(--medium); }
+.home-tile small { color: var(--text-muted); font-size: 0.78rem; }
+.home-eyebrow { font-size: 0.68rem; font-weight: 750; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted); }
+
+.home-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
+.home-col { display: grid; gap: 14px; min-width: 0; }
+/* Wide monitors (27" and up): a fourth column, so the page fills the screen. */
+@media (min-width: 1800px) {
+  .home-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+@media (max-width: 1100px) {
+  .home-wrap { padding: 22px 20px 36px; }
+  .home-intro h2 { font-size: 1.75rem; }
+  .home-tiles { gap: 9px; }
+  .home-tile { padding: 11px 12px; }
+  .home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 700px) {
+  .home-wrap { padding: 18px 14px 28px; }
+  .home-intro { margin-bottom: 14px; align-items: flex-start; }
+  .home-intro h2 { font-size: 1.6rem; }
+  .home-quick { display: none; }   /* the bottom bar's + does this */
+  .home-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 12px; }
+  .home-tile b { font-size: 1.6rem; }
+  .home-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .home-col { gap: 12px; }
 }
 
 .home-section {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  padding: 14px 16px;
+  border-radius: 15px;
+  padding: 16px 17px;
+  min-width: 0;
 }
-.home-section-title { margin: 0 0 10px; font-size: 0.95rem; }
+.home-section.home-epics { background: var(--panel2); }
+.home-section-title { display: flex; align-items: center; gap: 10px; }
+.home-head-link {
+  flex: none;
+  margin-left: auto;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.home-head-link:hover { text-decoration: underline; }
+.home-head-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.home-more { display: block; margin: 10px 0 0; }
+.home-add-wrap { margin-top: 12px; }
+.home-add-wrap > summary { display: inline-block; list-style: none; margin: 0 0 8px; }
+.home-add-wrap > summary::-webkit-details-marker { display: none; }
+.home-section.is-collapsed .home-head-link { display: none; }
+.home-section-title .home-head-link { display: inline; }
+
+.home-source {
+  flex: none;
+  display: grid; place-items: center;
+  width: 30px; height: 30px;
+  border-radius: 8px;
+  background: var(--panel2);
+  color: var(--accent);
+  font-size: 0.68rem;
+  font-weight: 800;
+}
+.home-item.is-unread { background: var(--today-bg); border-radius: 8px; padding-left: 8px; padding-right: 8px; }
+
+.home-epic { padding: 10px 0; }
+.home-epic + .home-epic { border-top: 1px solid var(--border); }
+.home-epic-link { display: block; width: 100%; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.home-epic-link:hover strong { color: var(--accent); }
+.home-epic-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
+.home-epic-line { display: flex; justify-content: space-between; gap: 12px; font-size: 0.85rem; }
+.home-epic-line span { color: var(--text-muted); font-size: 0.78rem; white-space: nowrap; }
+.home-progress { display: block; height: 6px; margin-top: 8px; border-radius: 6px; background: var(--surface); overflow: hidden; }
+.home-progress i { display: block; height: 100%; border-radius: 6px; background: var(--accent); }
+.home-section-title { margin: 0 0 10px; font-size: 1rem; }
 .home-toggle {
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 100%;
+  flex: 1;
+  min-width: 0;
   min-height: 32px;
   padding: 0;
   font: inherit;
@@ -33,8 +139,8 @@
   border: none;
   cursor: pointer;
 }
-.home-toggle:hover { color: var(--primary); }
-.home-toggle:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; border-radius: 4px; }
+.home-toggle:hover { color: var(--accent); }
+.home-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 /* A small chevron: points down when open, right when minimized. */
 .home-chevron {
   flex: none;
@@ -60,8 +166,9 @@
   line-height: 20px;
   text-align: center;
 }
-.home-group { margin: 12px 0 6px; font-size: 0.8rem; font-weight: 600; color: var(--text-muted);
-  text-transform: uppercase; letter-spacing: 0.04em; }
+.home-group { margin: 12px 0 4px; font-size: 0.68rem; font-weight: 750; color: var(--text-muted);
+  text-transform: uppercase; letter-spacing: 0.09em; }
+.home-group.is-overdue { color: var(--high); }
 .home-empty { margin: 0 0 4px; color: var(--text-muted); font-size: 0.875rem; }
 
 .home-list { list-style: none; margin: 0 0 10px; padding: 0; }
@@ -69,9 +176,10 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 8px 4px;
+  min-height: 48px;
+  padding: 9px 0;
   border-bottom: 1px solid var(--border);
-  font-size: 0.9rem;
+  font-size: 0.88rem;
 }
 .home-item:last-child { border-bottom: none; }
 .home-item.is-overdue { box-shadow: inset 3px 0 0 var(--danger); padding-left: 10px; }
@@ -94,9 +202,9 @@
   cursor: pointer;
 }
 .home-link { font-weight: 600; }
-.home-link:hover { color: var(--primary); text-decoration: underline; }
+.home-link:hover { color: var(--accent); text-decoration: underline; }
 .home-notif { flex: 1; min-width: 0; display: flex; justify-content: space-between; gap: 10px; }
-.home-notif:hover .notif-text { color: var(--primary); }
+.home-notif:hover .notif-text { color: var(--accent); }
 .home-activity { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .home-activity .home-link { display: inline; }
 .home-remove { flex: none; width: 24px; height: 24px; border-radius: 6px; color: var(--text-muted);
@@ -119,6 +227,8 @@
 
 /* Reminder rows, the add form and the snooze menu (see core/reminders.js). */
 .rem-row { flex-wrap: wrap; }
+/* In a narrow panel the title keeps a readable width; the actions wrap below it. */
+.rem-row .home-item-body { flex: 1 1 150px; }
 .rem-repeat {
   display: inline-block;
   padding: 0 6px;
@@ -144,7 +254,7 @@
   white-space: nowrap;
 }
 .rem-action::-webkit-details-marker { display: none; }
-.rem-action:hover, .rem-snooze[open] > .rem-action { color: var(--primary); border-color: var(--border); background: var(--hover-bg); }
+.rem-action:hover, .rem-snooze[open] > .rem-action { color: var(--accent); border-color: var(--border); background: var(--hover-bg); }
 .rem-action:disabled { opacity: 0.6; cursor: default; }
 .rem-snooze { position: relative; }
 .rem-snooze-menu {
@@ -187,7 +297,7 @@
   color: var(--text);
   cursor: pointer;
 }
-.rem-picker:focus-within, .rem-snooze-date:focus-within { outline: 2px solid var(--primary); outline-offset: 1px; }
+.rem-picker:focus-within, .rem-snooze-date:focus-within { outline: 2px solid var(--accent); outline-offset: 1px; }
 /* The real date input covers the icon but is invisible, so only the icon shows. */
 .rem-picker input[type="date"], .rem-snooze-date input[type="date"] {
   position: absolute;
@@ -285,4 +395,49 @@
 @media (pointer: coarse) {
   .home-add input, .home-add select, .rem-picker input[type="date"],
   .rem-snooze-date input[type="date"] { font-size: 16px; }
+}
+
+/* Arranging (the cog on Home): the widgets shrink to their headings so they're
+   easy to drag, with a dashed outline and move arrows; columns show as drop areas. */
+.home-arrange[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
+.home-arrange-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+  margin: 0 0 14px; padding: 10px 14px;
+  border: 1px solid var(--accent); border-radius: var(--radius);
+  background: var(--panel2);
+}
+.home-arrange-bar p { margin: 0; color: var(--text); }
+.home-arrange-actions { display: flex; gap: 8px; }
+.is-arranging .home-col {
+  min-height: 120px; align-content: start;
+  padding: 6px; border: 2px dashed var(--border); border-radius: var(--radius);
+}
+.is-arranging .home-section {
+  position: relative; cursor: grab;
+  outline: 2px dashed var(--accent); outline-offset: -2px;
+  /* one finger drags the widget; two still pinch, or the page could stay zoomed in */
+  touch-action: pinch-zoom; user-select: none;
+}
+.is-arranging .home-section > :not(.home-section-title):not(.home-move) { display: none; }
+.is-arranging .home-section-title { pointer-events: none; padding-right: 140px; }
+.is-arranging .home-head-link { display: none; }
+/* The sidebar's views while arranging (home.js): drag them into a new order. */
+.view-tabs.is-arranging .tab { cursor: grab; outline: 2px dashed var(--accent); outline-offset: -2px; }
+.is-arranging .sortable-chosen { cursor: grabbing; }
+.is-arranging .sortable-ghost { opacity: 0.4; }
+.home-move { display: none; }
+.is-arranging .home-section > .home-move { display: flex; gap: 4px; position: absolute; top: 8px; right: 8px; z-index: 1; }
+.home-move-btn {
+  width: 30px; height: 30px; padding: 0;
+  border: 1px solid var(--border); border-radius: 8px;
+  background: var(--surface); color: var(--text); cursor: pointer;
+}
+.home-move-btn:hover { border-color: var(--accent); color: var(--accent); }
+.home-move-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* One column: left and right do nothing. */
+@media (max-width: 700px) {
+  .home-move-btn[data-move="left"], .home-move-btn[data-move="right"] { display: none; }
+}
+@media (max-width: 700px) {
+  .is-arranging .home-section-title { padding-right: 80px; }
 }

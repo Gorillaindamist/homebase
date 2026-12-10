@@ -162,10 +162,17 @@ Homebase.reminders = (function () {
   }
 
   /* A finished reminder, with Undo. */
+  // A repeating reminder shows its last tick here (it is still on the list too,
+  // at its next date); Undo puts it back on the date it was ticked for.
   function doneRow(reminder) {
     const item = el('li', 'home-item rem-done');
     const body = el('div', 'home-item-body');
     body.append(el('span', 'home-item-title', reminder.title));
+    if (!reminder.done_at && reminder.repeat) {
+      const next = el('span', 'home-note', '↻ Next: ' + dates().label(reminder.remind_on));
+      next.title = 'Repeats ' + reminder.repeat;
+      body.append(next);
+    }
     const undo = el('button', 'rem-action', 'Undo');
     undo.type = 'button';
     undo.addEventListener('click', function () {
@@ -173,7 +180,8 @@ Homebase.reminders = (function () {
       save(Homebase.api.updateReminder(reminder.id, { done: false }), 'Back on your list.')
         .catch(function () { undo.disabled = false; });
     });
-    item.append(el('span', 'rem-tick', '✓'), body, el('span', 'home-date', dates().label(reminder.remind_on)), undo);
+    const date = reminder.done_at ? reminder.remind_on : reminder.last_done_on;
+    item.append(el('span', 'rem-tick', '✓'), body, el('span', 'home-date', dates().label(date)), undo);
     return item;
   }
 

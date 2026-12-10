@@ -202,7 +202,8 @@ Homebase.api = (function () {
     purgePreview: function (before) { return request('GET', '/api/archive/purge-preview?before=' + encodeURIComponent(before)); },
     purgeArchive: function (before) { return request('POST', '/api/archive/purge', { before: before }); },
     getExports: function () { return request('GET', '/api/archive/exports'); },
-    // Your own settings (Customize).
+    // Your own settings (Home's cog, Edit bottom bar).
+    getPreferences: function () { return request('GET', '/api/preferences'); },
     updatePreferences: function (data) { return request('PATCH', '/api/preferences', data); },
     // Ideas (Ideas tab). scope: 'all' (yours and everyone's public ones) or 'mine'.
     getIdeas: function (scope) { return request('GET', '/api/ideas?scope=' + encodeURIComponent(scope || 'all')); },

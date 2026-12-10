@@ -71,7 +71,7 @@ def me():
 
 @bp.get('/preferences')
 def get_preferences():
-    """Your own settings (Customize in the account menu); see preferences.py."""
+    """Your own settings (Home's cog, Edit bottom bar); see preferences.py."""
     return jsonify(preferences.get_preferences(g.conn, g.user['id']))
 
 

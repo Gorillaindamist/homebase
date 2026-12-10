@@ -203,7 +203,7 @@ curl -X DELETE http://localhost:8080/api/cards/7 -H "Authorization: Bearer hb_..
 `owner_id`/`owner_name` are `null` when the card has no owner. The owner is
 independent of the creator — any signed-in user can assign or clear it.
 
-## Your settings (Customize)
+## Your settings
 
 Each account's own settings for how Homebase looks to it, the same in every
 browser. `GET /api/preferences` returns them all, with defaults for any not
@@ -214,6 +214,7 @@ its default. Unknown settings or bad values answer `400` and change nothing.
 | Setting | |
 |---|---|
 | `tab_order` | The main tabs in your order: `home`, `kanban`, `table`, `calendar`, `ideas`, `automation`. The first is where the app opens. Tabs you leave out follow, in the default order. |
+| `home_layout` | Where Home's widgets go, one arrangement per column count (`"1"` to `"4"`), each a list of that many columns of widget names: `{"3": [["attention"], ["cards"], ["epics"]]}`. Only the column counts you send change; `null` for one (`{"3": null}`) puts just that one back to the default. |
 
 ## Users (owner lookup)
 

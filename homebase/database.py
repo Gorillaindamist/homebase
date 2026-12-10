@@ -140,6 +140,8 @@ CREATE TABLE IF NOT EXISTS automation_findings (
 -- gets one notification when remind_on arrives; notified_at records that.
 -- A repeating one (repeat set) moves to its next date instead of finishing;
 -- repeat_from is the date its schedule counts from. card_id links it to a card.
+-- last_done_at / last_done_on: when a repeating one was last ticked, and the
+-- date it was ticked for (Undo puts it back there).
 CREATE TABLE IF NOT EXISTS reminders (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id      INTEGER NOT NULL REFERENCES users(id),
@@ -151,7 +153,9 @@ CREATE TABLE IF NOT EXISTS reminders (
     created_at   TEXT    NOT NULL,
     repeat       TEXT    CHECK (repeat IN ('daily', 'weekly', 'monthly', 'yearly')),
     repeat_from  TEXT,
-    card_id      INTEGER REFERENCES cards(id) ON DELETE SET NULL
+    card_id      INTEGER REFERENCES cards(id) ON DELETE SET NULL,
+    last_done_at TEXT,
+    last_done_on TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_reminders_user
@@ -425,6 +429,9 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE reminders ADD COLUMN repeat_from TEXT")
     if "card_id" not in reminder_columns:
         conn.execute("ALTER TABLE reminders ADD COLUMN card_id INTEGER REFERENCES cards(id) ON DELETE SET NULL")
+    for column in ("last_done_at", "last_done_on"):
+        if column not in reminder_columns:
+            conn.execute(f"ALTER TABLE reminders ADD COLUMN {column} TEXT")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_reminders_card ON reminders (card_id)")
 
     # Card watchers (see watchers.py). Created here rather than in SCHEMA so the
