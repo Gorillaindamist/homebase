@@ -733,7 +733,7 @@ The POST response omits `card_count` (it is 0 by definition). Category names fol
 
 The same API can be driven by machines (scripts, AI agents) with an API key
 instead of a browser session — no CSRF token required. Create, list, and
-revoke keys with `flask --app app:create_app create-api-key|list-api-keys|revoke-api-key`,
+revoke keys with `flask --app app:create_app create-api-key|list-api-keys|revoke-api-key` (revoke takes the key's prefix, since names can repeat),
 or, as an admin, with **Create API key** / **Reset API key** in User Mgmt (the
 new key is shown once). Each AI has its own regular-user account and key, so
 its changes are attributed to it. A key never has administrator rights, so

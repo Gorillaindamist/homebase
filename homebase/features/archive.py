@@ -192,23 +192,10 @@ def list_archive(conn: sqlite3.Connection, query: str = "", limit: int = 50, off
         params += [like, like, like, like]
     total = conn.execute(f"SELECT COUNT(*) FROM cards WHERE {where}", params).fetchone()[0]
     rows = conn.execute(
-        f"""
-        SELECT cards.*, creator.username AS creator_name, owner.username AS owner_name,
-               epic.title AS epic_title,
-               (SELECT COUNT(*) FROM card_comments cc WHERE cc.card_id = cards.id) AS comment_count,
-               {card_repo._AUTOMATION_COLUMNS}
-        FROM cards
-        LEFT JOIN users AS creator ON creator.id = cards.created_by
-        LEFT JOIN users AS owner ON owner.id = cards.owner_id
-        LEFT JOIN epics AS epic ON epic.id = cards.epic_id
-        LEFT JOIN automation_findings AS af ON af.card_id = cards.id
-        WHERE {where}
-        ORDER BY cards.archived_at DESC, cards.id DESC
-        LIMIT ? OFFSET ?
-        """,
+        card_repo.CARD_SELECT + f" WHERE {where} ORDER BY cards.archived_at DESC, cards.id DESC LIMIT ? OFFSET ?",
         (*params, limit, offset),
     ).fetchall()
-    return {"total": total, "items": [dict(row) for row in rows]}
+    return {"total": total, "items": [card_repo._card(row) for row in rows]}
 
 
 # ---------------------------------------------------------------------------

@@ -71,8 +71,8 @@ def test_invalid_and_revoked_keys_rejected(app):
 
     conn = database.connect(app.config['DATABASE_PATH'])
     try:
-        assert revoke_api_key(conn, 'default') is True
-        assert revoke_api_key(conn, 'default') is False
+        assert revoke_api_key(conn, token[:10]) == 1
+        assert revoke_api_key(conn, token[:10]) == 0
     finally:
         conn.close()
     assert client.get('/api/cards', headers=bearer(token)).status_code == 401
@@ -174,12 +174,25 @@ def test_cli_key_management(app):
     assert 'ci' in result.output and 'admin' in result.output
     assert token not in result.output
 
-    result = app.test_cli_runner().invoke(args=['revoke-api-key', 'ci'])
+    # Pasted as list-api-keys shows it, with the trailing ellipsis.
+    result = app.test_cli_runner().invoke(args=['revoke-api-key', token[:10] + '…'])
     assert result.exit_code == 0, result.output
     assert app.test_client().get('/api/cards', headers={'Authorization': f'Bearer {token}'}).status_code == 401
 
-    result = app.test_cli_runner().invoke(args=['revoke-api-key', 'ci'])
+    result = app.test_cli_runner().invoke(args=['revoke-api-key', token[:10]])
     assert result.exit_code != 0
+
+
+def test_cli_revoke_takes_one_key_even_when_names_repeat(app):
+    """Key names can repeat (the CLI's default is "default"); revoking one must leave the other."""
+    tokens = []
+    for _ in range(2):
+        result = app.test_cli_runner().invoke(args=['create-api-key', 'admin'])
+        tokens.append([line for line in result.output.splitlines() if line.startswith('hb_')][0])
+    result = app.test_cli_runner().invoke(args=['revoke-api-key', tokens[0][:10]])
+    assert result.exit_code == 0, result.output
+    assert app.test_client().get('/api/cards', headers={'Authorization': f'Bearer {tokens[0]}'}).status_code == 401
+    assert app.test_client().get('/api/cards', headers={'Authorization': f'Bearer {tokens[1]}'}).status_code == 200
 
 
 def test_keys_from_before_the_rename_still_work(app):

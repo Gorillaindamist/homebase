@@ -61,7 +61,7 @@ def mentioned_users(conn: sqlite3.Connection, body: str) -> list[sqlite3.Row]:
     return found
 
 
-def _comment_row(conn: sqlite3.Connection, comment_id: int) -> Optional[dict]:
+def get_comment(conn: sqlite3.Connection, comment_id: int) -> Optional[dict]:
     row = conn.execute(
         """
         SELECT c.id, c.card_id, c.user_id, u.username, u.name, c.body, c.created_at
@@ -84,10 +84,6 @@ def list_comments(conn: sqlite3.Connection, card_id: int) -> list[dict]:
         (card_id,),
     ).fetchall()
     return [dict(row) for row in rows]
-
-
-def get_comment(conn: sqlite3.Connection, comment_id: int) -> Optional[dict]:
-    return _comment_row(conn, comment_id)
 
 
 def _validate_body(body) -> str:
@@ -174,7 +170,7 @@ def create_comment(conn: sqlite3.Connection, card: dict, author_id: int, body) -
         for watcher in watchers.ids_for(conn, card["id"]):
             if watcher not in notified:
                 _notify(conn, watcher, author_id, "watch", card["id"], comment_id, detail="commented")
-    return _comment_row(conn, comment_id), [u["username"] for u in mentioned]
+    return get_comment(conn, comment_id), [u["username"] for u in mentioned]
 
 
 def notify_watchers(conn: sqlite3.Connection, card_id: int, actor_id, detail: str, skip=()) -> int:
@@ -217,15 +213,21 @@ def list_notifications(conn: sqlite3.Connection, user_id: int, limit: int) -> di
         """,
         (user_id, limit),
     ).fetchall()
-    # Notifications about cards in the trash stay hidden until the card is restored.
-    unread = conn.execute(
+    return {"unread": unread_count(conn, user_id), "items": [dict(row) for row in rows]}
+
+
+def unread_count(conn: sqlite3.Connection, user_id: int) -> int:
+    """The bell's number, and the phone badge's (push.py).
+
+    Notifications about cards in the trash stay hidden until the card is restored.
+    """
+    return conn.execute(
         """
         SELECT COUNT(*) FROM notifications n LEFT JOIN cards k ON k.id = n.card_id
         WHERE n.user_id = ? AND n.read_at IS NULL AND (k.id IS NULL OR k.deleted_at IS NULL)
         """,
         (user_id,),
     ).fetchone()[0]
-    return {"unread": unread, "items": [dict(row) for row in rows]}
 
 
 def mark_read(conn: sqlite3.Connection, user_id: int, ids=None) -> int:

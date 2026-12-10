@@ -15,6 +15,7 @@ from typing import Any, Optional
 from homebase import config, database
 from homebase.common.clock import utcnow_iso
 from homebase.common.errors import ValidationError
+from homebase.common.validation import least_used_color, validate_color
 
 
 def list_categories(conn: sqlite3.Connection) -> list[dict]:
@@ -49,21 +50,8 @@ def _validate_name(name: Any) -> str:
     return name
 
 
-def _validate_color(color: Any) -> str:
-    if color not in config.CATEGORY_COLORS:
-        raise ValidationError(
-            "color must be one of: " + ", ".join(config.CATEGORY_COLORS) + "."
-        )
-    return color
-
-
 def _least_used_color(conn: sqlite3.Connection) -> str:
-    """The palette color used by the fewest categories (earliest on a tie)."""
-    counts = {color: 0 for color in config.CATEGORY_COLORS}
-    for row in conn.execute("SELECT color FROM categories"):
-        if row["color"] in counts:
-            counts[row["color"]] += 1
-    return min(config.CATEGORY_COLORS, key=lambda color: counts[color])
+    return least_used_color(row["color"] for row in conn.execute("SELECT color FROM categories"))
 
 
 def _find_by_name(conn: sqlite3.Connection, name: str) -> Optional[str]:
@@ -81,7 +69,7 @@ def create_category(conn: sqlite3.Connection, name: Any, color: Any = None) -> d
     stay distinct without anyone choosing.
     """
     clean_name = _validate_name(name)
-    clean_color = _least_used_color(conn) if color is None else _validate_color(color)
+    clean_color = _least_used_color(conn) if color is None else validate_color(color)
     existing = _find_by_name(conn, clean_name)
     if existing is not None:
         raise ValidationError(f"A category named {existing!r} already exists.")
@@ -111,7 +99,7 @@ def update_category(
     if name is _UNSET and color is _UNSET:
         raise ValidationError("Provide name and/or color.")
     clean_name = None if name is _UNSET else _validate_name(name)
-    clean_color = None if color is _UNSET else _validate_color(color)
+    clean_color = None if color is _UNSET else validate_color(color)
     with database.transaction(conn):
         # Read under the write lock, so a rename at the same moment can't leave
         # cards on a name that no longer exists.

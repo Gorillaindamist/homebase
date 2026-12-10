@@ -72,14 +72,18 @@ def register_cli(app):
                        f"created={key['created_at']}  last_used={last_used}")
 
     @app.cli.command('revoke-api-key')
-    @click.argument('name')
-    def revoke_api_key_cli(name):
-        """Revoke an API key by name."""
+    @click.argument('prefix')
+    def revoke_api_key_cli(prefix):
+        """Revoke one API key by its prefix (as list-api-keys shows it, e.g. hb_AbC1234)."""
+        prefix = prefix.rstrip('…')
         conn = database.connect(app.config['DATABASE_PATH'])
         try:
-            revoked = revoke_api_key(conn, name)
+            matches = revoke_api_key(conn, prefix)
         finally:
             conn.close()
-        if not revoked:
-            raise click.ClickException(f"No API key named {name!r}.")
-        click.echo(f"API key {name!r} revoked.")
+        if matches == 0:
+            raise click.ClickException(f"No API key with prefix {prefix!r}. See list-api-keys.")
+        if matches > 1:
+            raise click.ClickException(f"{matches} keys have prefix {prefix!r}; none was revoked. "
+                                       "Reset that account's key in Users instead.")
+        click.echo(f"API key {prefix} revoked.")

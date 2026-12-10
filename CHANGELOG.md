@@ -2,6 +2,15 @@
 
 Newest first. Dates are when the work was done.
 
+## Unreleased: audit fixes (2026-12-10)
+
+| Area | Change |
+|---|---|
+| Automation | A scan report may now be up to 1.2 MB (200 findings with long descriptions). Before, anything over 64 KB was refused and the whole run was lost. Other requests keep the 64 KB limit. |
+| Sign-in | A wrong username takes as long to refuse as a wrong password, so failed sign-ins no longer show which accounts exist. |
+| Epics | A new epic shows at the top of the Epics dialog, with its details open, instead of in its sorted place further down. It stays there while the dialog is open (also when you come back from **+ Add card**); next time it's in the usual order. On phones, tapping one of an epic's fields no longer zooms the page in (they use 16px text on touch screens, like the reminder boxes on Home). |
+| API keys | `revoke-api-key` takes the key's prefix (as `list-api-keys` shows it, e.g. `hb_AbC1234`) instead of its name. Names can repeat, and revoking by name removed every key with that name. |
+
 ## Unreleased: UI refresh (2026-12-08)
 
 | Area | Change |

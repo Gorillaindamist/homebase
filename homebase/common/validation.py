@@ -41,6 +41,22 @@ def validate_date(value: Any, field: str) -> Optional[str]:
         raise ValidationError(f"{field} must be a valid YYYY-MM-DD date.") from exc
 
 
+def validate_color(color: Any) -> str:
+    """A palette color (categories and epics share one)."""
+    if color not in config.CATEGORY_COLORS:
+        raise ValidationError("color must be one of: " + ", ".join(config.CATEGORY_COLORS) + ".")
+    return color
+
+
+def least_used_color(in_use) -> str:
+    """The palette color least used in `in_use` (earliest on a tie), so new ones stay distinct."""
+    counts = {color: 0 for color in config.CATEGORY_COLORS}
+    for color in in_use:
+        if color in counts:
+            counts[color] += 1
+    return min(config.CATEGORY_COLORS, key=lambda color: counts[color])
+
+
 def validate_owner(conn: sqlite3.Connection, owner: Any) -> Optional[int]:
     """Resolve an owner against the users table.
 

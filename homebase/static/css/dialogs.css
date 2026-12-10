@@ -480,6 +480,10 @@
   background: var(--surface);
   color: var(--text);
 }
+/* Under 16px, iPhone Safari zooms into a box when it's tapped (see home.css). */
+@media (pointer: coarse) {
+  .epic-field input, .epic-field select, .epic-field textarea { font-size: 16px; }
+}
 .epic-palette { display: flex; flex-wrap: wrap; gap: 6px; }
 .epic-edit-actions { display: flex; justify-content: flex-end; gap: 8px; }
 

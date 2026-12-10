@@ -7,6 +7,7 @@ Homebase.epics = (function () {
   let closeDialog = null;   // likewise
   let showDone = false;
   let editingId = null;     // epic whose edit form is expanded
+  let newId = null;         // epic just added here: listed first, so nobody scrolls to find it
 
   function el(tag, className, text) {
     const node = document.createElement(tag);
@@ -252,6 +253,8 @@ Homebase.epics = (function () {
         all.length ? 'No open epics. Tick "Show done" to see finished ones.' : 'No epics yet. Add one above.'));
       return;
     }
+    // The rest keep the server's order (open by due date, undated last).
+    shown.sort(function (a, b) { return (b.id === newId) - (a.id === newId); });
     for (const epic of shown) listEl.appendChild(epicRow(epic));
   }
 
@@ -276,6 +279,8 @@ Homebase.epics = (function () {
   // { title }: start the new epic's title (New card → Epic).
   async function open(focusId, options) {
     const editIt = !options || options.edit !== false;
+    // Back from + Add card keeps a new epic on top; opening afresh puts it in its place.
+    if (!focusId) newId = null;
     const { dialog, close } = Homebase.openDialog({
       label: 'Epics',
       wide: true,
@@ -327,6 +332,7 @@ Homebase.epics = (function () {
         input.value = '';
         Homebase.toast('Epic created. Use + Add card to fill it.');
         editingId = epic.id;     // open its details right away
+        newId = epic.id;
         await Homebase.refresh();
       } catch (err) {
         error.textContent = err.message;

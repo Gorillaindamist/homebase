@@ -96,6 +96,26 @@ def test_passwords_are_stored_with_scrypt(app):
     assert len(hashes) == 2 and all(h.startswith('scrypt:') for h in hashes)
 
 
+def test_unknown_and_inactive_usernames_cost_a_password_check_too(app, monkeypatch):
+    """Otherwise answering faster would tell which usernames exist."""
+    import homebase.routes.auth as auth_routes
+    checks = []
+    real = auth_routes.check_password_hash
+    monkeypatch.setattr(auth_routes, 'check_password_hash',
+                        lambda stored, password: checks.append(stored) or real(stored, password))
+    admin = app.test_client()
+    token = log_in(admin)
+    created = write(admin, 'POST', '/api/users', token,
+                    {'username': 'gone', 'password': 'a-secure-password', 'role': 'user'})
+    assert write(admin, 'PATCH', f"/api/users/{created.json['id']}", token, {'active': False}).status_code == 200
+    for username in ('nobody-here', 'gone', 'admin'):
+        client = app.test_client()
+        csrf = client.get('/api/auth/csrf').json['csrf_token']
+        checks.clear()
+        response = write(client, 'POST', '/api/auth/login', csrf, {'username': username, 'password': 'wrong-password'})
+        assert response.status_code == 401 and len(checks) == 1, username
+
+
 def test_no_default_secret(tmp_path, monkeypatch):
     monkeypatch.setattr(config, 'SECRET_KEY', '')
     with pytest.raises(RuntimeError):

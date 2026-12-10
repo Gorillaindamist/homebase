@@ -41,6 +41,20 @@ def age(app, card_id, days, field='updated_at'):
     conn.close()
 
 
+def test_board_archive_and_trash_return_the_same_card_fields(ctx):
+    client, admin, ai = ctx
+    on_board, archived, trashed = make(client, ai, 'On board'), make(client, ai, 'Archived'), make(client, ai, 'Trashed')
+    assert client.post(f'/api/cards/{archived}/archive', headers=bearer(ai)).status_code == 200
+    assert client.delete(f'/api/cards/{trashed}', headers=bearer(ai)).status_code == 204
+    board = next(c for c in client.get('/api/cards', headers=bearer(ai)).json if c['id'] == on_board)
+    one = client.get(f'/api/cards/{on_board}', headers=bearer(ai)).json
+    attic = client.get('/api/archive', headers=bearer(ai)).json['items'][0]
+    trash = client.get('/api/trash', headers=bearer(admin)).json[0]
+    assert attic['id'] == archived and trash['id'] == trashed
+    assert set(board) == set(one) == set(attic) == set(trash)
+    assert attic['watcher_ids'] == trash['watcher_ids'] == [board['created_by']]   # a list, like the board's
+
+
 def test_archive_hides_card_but_keeps_it(ctx):
     client, admin, ai = ctx
     card_id = make(client, admin)

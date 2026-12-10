@@ -53,6 +53,14 @@ def bell(client, key):
     return client.get('/api/notifications', headers=bearer(key)).json
 
 
+def test_a_large_report_fits_but_other_requests_keep_the_small_limit(ctx):
+    client, admin, ai = ctx
+    big = [finding(f'host:{i}', description='x' * 2000) for i in range(50)]   # about 100 KB
+    assert len(report(client, ai, big)['created']) == 50
+    response = client.post('/api/cards', json={'title': 't', 'description': 'x' * 70_000}, headers=bearer(ai))
+    assert response.status_code == 413
+
+
 def test_new_finding_creates_one_card_waiting_for_review(ctx):
     client, admin, ai = ctx
     result = report(client, ai, [finding()])

@@ -12,11 +12,13 @@ All SQL for epics lives here, mirroring cards.py and categories.py.
 import sqlite3
 from typing import Any, Optional
 
-from homebase import config, database
+from homebase import database
 from homebase.common.clock import utcnow_iso
 from homebase.common.errors import ValidationError
 from homebase.common.validation import (
     check_expected,
+    least_used_color,
+    validate_color,
     validate_date,
     validate_description,
     validate_owner,
@@ -63,12 +65,6 @@ def get_epic(conn: sqlite3.Connection, epic_id: int) -> Optional[dict]:
     return dict(row) if row else None
 
 
-def _validate_color(color: Any) -> str:
-    if color not in config.CATEGORY_COLORS:
-        raise ValidationError("color must be one of: " + ", ".join(config.CATEGORY_COLORS) + ".")
-    return color
-
-
 def _validate_status(status: Any) -> str:
     if status not in STATUSES:
         raise ValidationError("status must be open or done.")
@@ -81,17 +77,14 @@ def _check_dates(start: Optional[str], due: Optional[str]) -> None:
 
 
 def _least_used_color(conn: sqlite3.Connection) -> str:
-    counts = {color: 0 for color in config.CATEGORY_COLORS}
-    for row in conn.execute("SELECT color FROM epics WHERE status = 'open' AND archived_at IS NULL"):
-        if row["color"] in counts:
-            counts[row["color"]] += 1
-    return min(config.CATEGORY_COLORS, key=lambda color: counts[color])
+    return least_used_color(row["color"] for row in conn.execute(
+        "SELECT color FROM epics WHERE status = 'open' AND archived_at IS NULL"))
 
 
 def create_epic(conn: sqlite3.Connection, data: dict, created_by: int) -> dict:
     title = validate_title(data.get("title"))
     description = validate_description(data.get("description", ""))
-    color = _least_used_color(conn) if data.get("color") is None else _validate_color(data["color"])
+    color = _least_used_color(conn) if data.get("color") is None else validate_color(data["color"])
     status = _validate_status(data.get("status", "open"))
     # Like cards: the owner defaults to the creator; an explicit null leaves it unowned.
     owner = validate_owner(conn, data["owner"]) if "owner" in data else created_by
@@ -136,7 +129,7 @@ def update_epic(conn: sqlite3.Connection, epic_id: int, data: dict) -> Optional[
         check_expected("epic", epic, expected, _COLUMNS)
         title = validate_title(data["title"]) if "title" in data else epic["title"]
         description = validate_description(data["description"]) if "description" in data else epic["description"]
-        color = _validate_color(data["color"]) if "color" in data else epic["color"]
+        color = validate_color(data["color"]) if "color" in data else epic["color"]
         status = _validate_status(data["status"]) if "status" in data else epic["status"]
         owner = validate_owner(conn, data["owner"]) if "owner" in data else epic["owner_id"]
         start = validate_date(data["start_date"], "start_date") if "start_date" in data else epic["start_date"]

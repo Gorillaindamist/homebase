@@ -1,7 +1,10 @@
 """Sign-in API and your own profile (mounted at /api by app.py)."""
 
+import secrets
+from functools import cache
+
 from flask import Blueprint, abort, g, jsonify, session
-from werkzeug.security import check_password_hash
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from homebase.common.errors import ValidationError
 from homebase.common.requests import json_object
@@ -16,6 +19,13 @@ from homebase.features.auth import (
 from homebase.features.users import public_user, record_user_change, validate_email, validate_name
 
 bp = Blueprint('auth', __name__)
+
+
+@cache
+def _dummy_hash():
+    """Checked when there is no such account, so a wrong username takes as
+    long to refuse as a wrong password and doesn't show which names exist."""
+    return generate_password_hash(secrets.token_hex(16))
 
 
 @bp.get('/auth/csrf')
@@ -38,7 +48,8 @@ def login():
         minutes = max(1, -(-retry_after // 60))
         response = jsonify(error=f'Too many failed sign-in attempts. Try again in {minutes} minute{"s" if minutes != 1 else ""}.')
         return response, 429, {'Retry-After': str(retry_after)}
-    if not user or not user['active'] or not check_password_hash(user['password_hash'], password):
+    stored = user['password_hash'] if user and user['active'] else _dummy_hash()
+    if not check_password_hash(stored, password) or not user or not user['active']:
         record_login_failure(g.conn, ip, username)
         abort(401, description='Invalid username or password.')
     # A successful sign-in clears this client's failures for the account.

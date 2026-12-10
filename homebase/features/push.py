@@ -37,6 +37,7 @@ from homebase import config, database
 from homebase.common.clock import today_local, utcnow_iso
 from homebase.common.errors import ValidationError
 from homebase.features import activity, push_endpoints, push_keys
+from homebase.features import comments as comment_repo
 
 logger = logging.getLogger("homebase")
 
@@ -401,13 +402,6 @@ def _notification(conn: sqlite3.Connection, notification_id: int) -> dict | None
     return dict(row) if row else None
 
 
-def unread_count(conn: sqlite3.Connection, user_id: int) -> int:
-    return conn.execute(
-        """SELECT COUNT(*) FROM notifications n LEFT JOIN cards k ON k.id = n.card_id
-           WHERE n.user_id = ? AND n.read_at IS NULL AND (k.id IS NULL OR k.deleted_at IS NULL)""",
-        (user_id,)).fetchone()[0]
-
-
 def payload(item: dict, hide_content: bool, badge: int) -> dict:
     if item.get("card_id"):
         tag = f"card-{item['card_id']}"
@@ -602,7 +596,7 @@ def send_pending(conn: sqlite3.Connection, vapid=None, push_dir=None) -> dict:
             continue
         job.update(device)
         if job["user_id"] not in badges:
-            badges[job["user_id"]] = unread_count(conn, job["user_id"])
+            badges[job["user_id"]] = comment_repo.unread_count(conn, job["user_id"])
         age = (_now() - _parse(job["notified_at"])).total_seconds()
         message = payload(item, bool(job["hide_content"]), badges[job["user_id"]])
         urgency = "high" if item["kind"] in URGENT_KINDS else "normal"
@@ -615,7 +609,7 @@ def send_pending(conn: sqlite3.Connection, vapid=None, push_dir=None) -> dict:
 def send_test(conn: sqlite3.Connection, device, push_dir=None) -> push_endpoints.SendResult:
     """A test alert to one device, right now (from the request; no transaction open)."""
     message = {"title": "", "body": "Test notification: this device will get your alerts.",
-               "tag": "test", "url": "/", "badge": unread_count(conn, device["user_id"])}
+               "tag": "test", "url": "/", "badge": comment_repo.unread_count(conn, device["user_id"])}
     result = deliver(push_keys.load(push_dir), device, message, 300, "high")
     stamp = utcnow_iso()
     gone = None

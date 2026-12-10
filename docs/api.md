@@ -22,7 +22,7 @@ Management commands:
 
 ```bash
 flask --app app:create_app list-api-keys      # keys, prefixes, last used
-flask --app app:create_app revoke-api-key old-script
+flask --app app:create_app revoke-api-key hb_AbC1234   # the prefix list-api-keys shows
 ```
 
 ### From the web UI
@@ -452,7 +452,7 @@ curl -X POST http://localhost:8080/api/automation/report \
 | Field | |
 |---|---|
 | `source` | required; scanner name. Fingerprints are unique per source. |
-| `findings` | required list (may be empty, at most 200). Each: `fingerprint` (stable id of the issue, e.g. `host:check`), `title`, `severity` (`critical`, `high`, `medium`, `low`), optional `description`, `due_date`. |
+| `findings` | required list (may be empty, at most 200; the whole report at most 1.2 MB, while other requests are limited to 64 KB). Each: `fingerprint` (stable id of the issue, e.g. `host:check`), `title`, `severity` (`critical`, `high`, `medium`, `low`), optional `description`, `due_date`. |
 | `owner` | username or id of who hears about new cards. A new card is owned by the reporting account (the AI) until someone accepts it, so background updates don't ring anyone; `owner` still gets a bell for a new finding, a card reopening and the reminders. Accepting hands the card to whoever accepted it (unless someone already reassigned it), and from then on its comments ring their bell. |
 | `category` | existing category for new cards. Default: **Security** (created automatically, in red, the first time it's needed). Finding cards with no category get Security on the next report; a category someone picked by hand is kept. |
 | `complete` | default `true`: this is everything the source sees now, so open cards missing from it get one "no longer reported" comment. They are never closed automatically. |

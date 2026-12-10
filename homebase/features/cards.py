@@ -45,23 +45,29 @@ def _card(row) -> dict:
     return card
 
 
+# Every list of cards (board, one card, Attic, trash) starts here, so they all
+# return the same fields. Callers add WHERE, ORDER BY and LIMIT.
+CARD_SELECT = f"""
+    SELECT cards.*, creator.username AS creator_name, owner.username AS owner_name,
+           deleter.username AS deleted_by_name,
+           epic.title AS epic_title, epic.archived_at AS epic_archived_at,
+           (SELECT COUNT(*) FROM card_comments cc WHERE cc.card_id = cards.id) AS comment_count,
+           {_WATCHER_IDS},
+           {_AUTOMATION_COLUMNS}
+    FROM cards
+    LEFT JOIN users AS creator ON creator.id = cards.created_by
+    LEFT JOIN users AS owner ON owner.id = cards.owner_id
+    LEFT JOIN users AS deleter ON deleter.id = cards.deleted_by
+    LEFT JOIN epics AS epic ON epic.id = cards.epic_id
+    LEFT JOIN automation_findings AS af ON af.card_id = cards.id
+"""
+
+
 def list_cards(conn: sqlite3.Connection) -> list[dict]:
     """Cards on the board: not in the trash and not archived."""
     rows = conn.execute(
-        f"""
-        SELECT cards.*, creator.username AS creator_name, owner.username AS owner_name,
-               epic.title AS epic_title,
-               (SELECT COUNT(*) FROM card_comments cc WHERE cc.card_id = cards.id) AS comment_count,
-               {_WATCHER_IDS},
-               {_AUTOMATION_COLUMNS}
-        FROM cards
-        LEFT JOIN users AS creator ON creator.id = cards.created_by
-        LEFT JOIN users AS owner ON owner.id = cards.owner_id
-        LEFT JOIN epics AS epic ON epic.id = cards.epic_id
-        LEFT JOIN automation_findings AS af ON af.card_id = cards.id
-        WHERE cards.deleted_at IS NULL AND cards.archived_at IS NULL
-        ORDER BY cards.position, cards.id
-        """
+        CARD_SELECT + " WHERE cards.deleted_at IS NULL AND cards.archived_at IS NULL"
+        " ORDER BY cards.position, cards.id"
     ).fetchall()
     return [_card(row) for row in rows]
 
@@ -69,19 +75,7 @@ def list_cards(conn: sqlite3.Connection) -> list[dict]:
 def get_card(conn: sqlite3.Connection, card_id: int, include_deleted: bool = False) -> Optional[dict]:
     """One card; cards in the trash count as missing unless include_deleted."""
     row = conn.execute(
-        f"""
-        SELECT cards.*, creator.username AS creator_name, owner.username AS owner_name,
-               epic.title AS epic_title, epic.archived_at AS epic_archived_at,
-               (SELECT COUNT(*) FROM card_comments cc WHERE cc.card_id = cards.id) AS comment_count,
-               {_WATCHER_IDS},
-               {_AUTOMATION_COLUMNS}
-        FROM cards
-        LEFT JOIN users AS creator ON creator.id = cards.created_by
-        LEFT JOIN users AS owner ON owner.id = cards.owner_id
-        LEFT JOIN epics AS epic ON epic.id = cards.epic_id
-        LEFT JOIN automation_findings AS af ON af.card_id = cards.id
-        WHERE cards.id = ? AND (? OR cards.deleted_at IS NULL)
-        """,
+        CARD_SELECT + " WHERE cards.id = ? AND (? OR cards.deleted_at IS NULL)",
         (card_id, int(include_deleted)),
     ).fetchone()
     return _card(row) if row else None
@@ -431,20 +425,9 @@ def trash_card(conn: sqlite3.Connection, card_id: int, user_id: Optional[int]) -
 def list_trash(conn: sqlite3.Connection) -> list[dict]:
     """Cards in the trash, most recently deleted first."""
     rows = conn.execute(
-        """
-        SELECT cards.*, creator.username AS creator_name, owner.username AS owner_name,
-               deleter.username AS deleted_by_name, epic.title AS epic_title,
-               (SELECT COUNT(*) FROM card_comments cc WHERE cc.card_id = cards.id) AS comment_count
-        FROM cards
-        LEFT JOIN users AS creator ON creator.id = cards.created_by
-        LEFT JOIN users AS owner ON owner.id = cards.owner_id
-        LEFT JOIN users AS deleter ON deleter.id = cards.deleted_by
-        LEFT JOIN epics AS epic ON epic.id = cards.epic_id
-        WHERE cards.deleted_at IS NOT NULL
-        ORDER BY cards.deleted_at DESC, cards.id DESC
-        """
+        CARD_SELECT + " WHERE cards.deleted_at IS NOT NULL ORDER BY cards.deleted_at DESC, cards.id DESC"
     ).fetchall()
-    return [dict(row) for row in rows]
+    return [_card(row) for row in rows]
 
 
 def restore_card(conn: sqlite3.Connection, card_id: int) -> Optional[dict]:
