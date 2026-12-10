@@ -451,7 +451,7 @@ function wireSearch() {
 // and the browser back button land on the view the user was looking at.
 // ---------------------------------------------------------------------------
 
-// 'attic' and 'settings' have no tab: the sidebar and More open them. Old #archive links land in the Attic.
+// 'attic' and 'settings' have no tab: the avatar menu opens them (and More, for Attic). Old #archive links land in the Attic.
 const VIEWS = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'attic', 'settings'];
 // The main tabs in their default order (preferences.TABS on the server).
 Homebase.TABS = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation'];
