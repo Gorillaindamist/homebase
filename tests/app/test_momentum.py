@@ -8,6 +8,7 @@ import pytest
 from helpers import add_user, admin_session, bearer, key_for
 from homebase import database
 from homebase.app import create_app
+from homebase.features.achievements import log_completions
 from homebase.features.momentum import momentum
 
 ZONE = ZoneInfo('America/New_York')
@@ -98,9 +99,11 @@ def test_no_change_percent_without_last_week(ctx):
 
 
 def test_upgrade_estimates_cards_already_done(tmp_path, monkeypatch):
+    """A 1.3.0 database: no completion columns, no accomplishments log."""
     path = tmp_path / 'old.db'
     database.initialize(path)
     conn = sqlite3.connect(path)
+    conn.execute('DROP TABLE accomplishments')
     conn.execute('DROP INDEX idx_cards_completed')
     conn.execute('ALTER TABLE cards DROP COLUMN completed_at')
     conn.execute('ALTER TABLE cards DROP COLUMN completed_by')
@@ -114,4 +117,9 @@ def test_upgrade_estimates_cards_already_done(tmp_path, monkeypatch):
     conn = sqlite3.connect(path)
     assert conn.execute('SELECT title, completed_at, completed_by FROM cards ORDER BY title').fetchall() == [
         ('a', '2026-12-01T10:00:00Z', None), ('b', None, None)]
+    conn.close()
+    conn = database.connect(path)   # the log is filled from what's already Done the first time it's read
+    log_completions(conn)
+    assert [tuple(r) for r in conn.execute('SELECT kind, ref_id, at FROM accomplishments')] == [
+        ('card', 1, '2026-12-01T10:00:00Z')]
     conn.close()
