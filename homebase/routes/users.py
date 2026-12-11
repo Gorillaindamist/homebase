@@ -1,6 +1,5 @@
 """Account management API (mounted at /api by app.py). Administrators only, except /users/active."""
 
-import secrets
 import sqlite3
 
 from flask import Blueprint, abort, g, jsonify
@@ -11,7 +10,7 @@ from homebase.common.clock import utcnow_iso
 from homebase.common.errors import ValidationError
 from homebase.common.requests import json_object
 from homebase.features import activity, push
-from homebase.features.api_keys import hash_token
+from homebase.features.api_keys import add_key
 from homebase.features.auth import admin_required
 from homebase.features.users import (
     public_user,
@@ -52,7 +51,6 @@ def reset_user_api_key(user_id):
     The old keys stop working immediately. The new token is in this response
     only; just its hash is stored.
     """
-    token = 'hb_' + secrets.token_urlsafe(32)
     with database.transaction(g.conn):
         user = g.conn.execute('SELECT * FROM users WHERE id = ?', (user_id,)).fetchone()
         if not user:
@@ -63,10 +61,7 @@ def reset_user_api_key(user_id):
         old_prefixes = [r['prefix'] for r in g.conn.execute(
             'SELECT prefix FROM api_keys WHERE user_id = ? ORDER BY id', (user_id,))]
         g.conn.execute('DELETE FROM api_keys WHERE user_id = ?', (user_id,))
-        g.conn.execute(
-            'INSERT INTO api_keys (user_id, name, prefix, token_hash, created_at) VALUES (?, ?, ?, ?, ?)',
-            (user_id, user['username'], token[:10], hash_token(token), utcnow_iso()),
-        )
+        token = add_key(g.conn, user_id, user['username'])
     activity.record('apikey.reset', target_user=user['username'],
                     new_prefix=token[:10], revoked_prefixes=old_prefixes)
     return jsonify(token=token, name=user['username'], prefix=token[:10],

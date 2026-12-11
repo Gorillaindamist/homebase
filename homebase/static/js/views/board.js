@@ -153,7 +153,8 @@ Homebase.board = (function () {
     header.append(toggle, h2, count);
     columnEl.appendChild(header);
 
-    setCollapsed(columnEl, isCollapsed(workflowEntry.status));
+    // Phones show one column at a time, so none is minimized there.
+    setCollapsed(columnEl, !PHONE.matches && isCollapsed(workflowEntry.status));
     toggle.addEventListener('click', function (event) {
       event.stopPropagation();
       const collapsed = !columnEl.classList.contains('column--collapsed');
@@ -338,6 +339,67 @@ Homebase.board = (function () {
       });
   }
 
+  // Phones and narrow tablets (≤860px, where the board used to stack): the columns are a sideways strip, one at a time, with a row
+  // of status chips above to jump between them (views.css). Dragging only
+  // reorders within a column there: with one column on screen there is nowhere
+  // to drop, so a card moves to another column with its Status field.
+  const PHONE = window.matchMedia('(max-width: 860px)');
+  PHONE.addEventListener('change', function () { Homebase.refresh().catch(function () {}); });
+
+  function strip(board, workflows) {
+    let nav = document.getElementById('board-strip');
+    if (!nav) {
+      nav = document.createElement('nav');
+      nav.id = 'board-strip';
+      nav.className = 'board-strip';
+      nav.setAttribute('aria-label', 'Columns');
+      board.parentNode.insertBefore(nav, board);
+      board.addEventListener('scroll', function () {
+        // Once per frame while it scrolls, so the chip follows the swipe instead of waiting for it to stop.
+        if (board.stripFrame) return;
+        board.stripFrame = requestAnimationFrame(function () { board.stripFrame = 0; markColumn(board); });
+      }, { passive: true });
+      // A finger on the board takes over from a chip's slide.
+      board.addEventListener('touchstart', function () { board.stripTarget = null; }, { passive: true });
+    }
+    nav.innerHTML = '';
+    workflows.forEach(function (entry, i) {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.textContent = entry.label;
+      chip.addEventListener('click', function () {
+        const column = board.children[i];
+        // Lit at once, not when the slide gets there (and not the columns it passes).
+        board.stripTarget = i;
+        markColumn(board);
+        if (column) board.scrollTo({ left: column.offsetLeft - board.offsetLeft - 14, behavior: 'smooth' });
+      });
+      nav.appendChild(chip);
+    });
+    markColumn(board);
+  }
+
+  // The chip of the column most in view.
+  function markColumn(board) {
+    const nav = document.getElementById('board-strip');
+    if (!nav) return;
+    const middle = board.scrollLeft + board.clientWidth / 2;
+    let current = 0;
+    // Drawn while hidden (another view showing), nothing has a size yet: the first column.
+    if (board.clientWidth) {
+      Array.from(board.children).forEach(function (column, i) {
+        if (column.offsetLeft - board.offsetLeft <= middle) current = i;
+      });
+    }
+    if (board.stripTarget != null) {
+      if (board.stripTarget === current) board.stripTarget = null;
+      else current = board.stripTarget;
+    }
+    Array.from(nav.children).forEach(function (chip, i) {
+      chip.setAttribute('aria-current', i === current ? 'true' : 'false');
+    });
+  }
+
   function destroySortables() {
     sortables.forEach((s) => s.destroy());
     sortables = [];
@@ -355,10 +417,12 @@ Homebase.board = (function () {
       board.appendChild(columnElement(workflowEntry, columnCards));
     }
 
+    strip(board, workflows);
+
     for (const listEl of board.querySelectorAll('.card-list')) {
       sortables.push(
         Sortable.create(listEl, {
-          group: { name: 'homebase', pull: true, put: true },
+          group: { name: 'homebase', pull: !PHONE.matches, put: !PHONE.matches },
           draggable: '.card',
           animation: 150,
           ghostClass: 'sortable-ghost',

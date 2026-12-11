@@ -14,12 +14,12 @@ import fcntl
 import json
 import os
 import time
-from datetime import datetime, timezone
 from pathlib import Path
 
 from flask import current_app, g
 
 from homebase import config
+from homebase.common.clock import parse_iso
 from homebase.features import activity
 
 PICKUP_SECONDS = 120          # the host normally reacts within a second
@@ -52,7 +52,7 @@ def _host_status() -> dict:
 
 def _age(stamp: str) -> float:
     try:
-        then = datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        then = parse_iso(stamp)
     except ValueError:
         return float("inf")
     return time.time() - then.timestamp()

@@ -10,20 +10,25 @@ def hash_token(token):
     return hashlib.sha256(token.encode('utf-8')).hexdigest()
 
 
-def create_api_key(conn, user_id, name):
-    """Create an API key for a user. Returns (plaintext_token, key_row).
+def add_key(conn, user_id, name):
+    """Store a new key for a user (no commit). Returns the plaintext token.
 
     The plaintext token is shown exactly once; only its SHA-256 hash is
     stored, so a leaked database does not leak usable credentials.
     """
     token = 'hb_' + secrets.token_urlsafe(32)
-    token_hash = hash_token(token)
     conn.execute(
         'INSERT INTO api_keys (user_id, name, prefix, token_hash, created_at) VALUES (?, ?, ?, ?, ?)',
-        (user_id, name, token[:10], token_hash, utcnow_iso()),
+        (user_id, name, token[:10], hash_token(token), utcnow_iso()),
     )
+    return token
+
+
+def create_api_key(conn, user_id, name):
+    """Create and commit an API key for a user. Returns (plaintext_token, key_row)."""
+    token = add_key(conn, user_id, name)
     conn.commit()
-    row = conn.execute('SELECT * FROM api_keys WHERE token_hash = ?', (token_hash,)).fetchone()
+    row = conn.execute('SELECT * FROM api_keys WHERE token_hash = ?', (hash_token(token),)).fetchone()
     return token, dict(row)
 
 
@@ -39,8 +44,13 @@ def list_api_keys(conn):
     return [dict(row) for row in rows]
 
 
-def revoke_api_key(conn, name):
-    """Delete an API key by name. Returns False if no such key exists."""
-    cursor = conn.execute('DELETE FROM api_keys WHERE name = ?', (name,))
-    conn.commit()
-    return cursor.rowcount > 0
+def revoke_api_key(conn, prefix):
+    """Delete the API key with this prefix (list-api-keys shows it; names can repeat).
+
+    Returns how many keys matched; nothing is deleted unless exactly one did.
+    """
+    matches = conn.execute('SELECT COUNT(*) FROM api_keys WHERE prefix = ?', (prefix,)).fetchone()[0]
+    if matches == 1:
+        conn.execute('DELETE FROM api_keys WHERE prefix = ?', (prefix,))
+        conn.commit()
+    return matches

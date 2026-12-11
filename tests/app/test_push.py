@@ -44,7 +44,7 @@ def test_pages_link_the_manifest_and_apple_icon(app):
     client = app.test_client()
     login = client.get('/login').data.decode()
     assert 'rel="manifest"' in login and 'apple-touch-icon' in login and 'apple-mobile-web-app-capable' in login
-    assert client.get('/static/Bold_Blue_HB_App_Icon_180x180.png?v=2').status_code == 200
+    assert client.get('/static/Bold_Blue_HB_App_Icon_180x180.png?v=3').status_code == 200
 
 
 def test_a_tapped_notification_survives_signing_in(app):

@@ -4,7 +4,10 @@ window.Homebase = window.Homebase || {};
 Homebase.modal = (function () {
   function open(options) {
     const value = options.value || {};
-    const { dialog, close } = Homebase.openDialog({ labelledBy: 'modal-heading' });
+    const { dialog, close } = Homebase.openDialog({
+      labelledBy: 'modal-heading',
+      unsaved: function () { return JSON.stringify(readForm()) !== JSON.stringify(opened); },
+    });
 
     const heading = document.createElement('h2');
     heading.id = 'modal-heading';
@@ -150,7 +153,31 @@ Homebase.modal = (function () {
         });
     });
 
-    dialog.append(heading, form);
+    dialog.append(heading);
+    // New card only: switch to making an epic instead, keeping what's typed as its title.
+    if (options.onEpic) {
+      const kind = document.createElement('div');
+      kind.className = 'cal-modes card-kind';
+      kind.setAttribute('role', 'group');
+      kind.setAttribute('aria-label', 'Create a card or an epic');
+      [['Card', true], ['Epic', false]].forEach(function (pair) {
+        const choice = document.createElement('button');
+        choice.type = 'button';
+        choice.className = 'cal-mode';
+        choice.textContent = pair[0];
+        choice.setAttribute('aria-pressed', String(pair[1]));
+        if (!pair[1]) {
+          choice.addEventListener('click', function () {
+            const title = form.elements.title.value.trim();
+            close();
+            options.onEpic(title);
+          });
+        }
+        kind.append(choice);
+      });
+      dialog.append(kind);
+    }
+    dialog.append(form);
     // Existing cards get watchers, your reminders for them, then comments, under the form.
     if (editing && Homebase.watchers) Homebase.watchers.mount(dialog, value);
     if (editing && Homebase.reminders) Homebase.reminders.mountOnCard(dialog, value);

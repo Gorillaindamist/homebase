@@ -1,4 +1,4 @@
-"""Each person's own settings (Customize): the tab order."""
+"""Each person's own settings (Home's cog, Edit bottom bar, Profile): the tab order, where Home's widgets go, and the avatar."""
 import re
 from pathlib import Path
 
@@ -7,7 +7,9 @@ import pytest
 from helpers import add_user, admin_session, bearer
 from homebase.features import preferences
 
+NO_AVATAR = {'avatar_text': None, 'avatar_color': None}
 DEFAULT = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation']
+WIDGETS = ['momentum', 'attention', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching']
 
 
 @pytest.fixture
@@ -27,7 +29,7 @@ def test_the_tabs_match_the_page():
 
 def test_default_order_until_changed(ctx):
     client, _admin, alice = ctx
-    assert prefs(client, alice) == {'tab_order': DEFAULT}
+    assert prefs(client, alice) == {'tab_order': DEFAULT, 'home_layout': {}, **NO_AVATAR}
 
 
 def test_each_person_has_their_own_order(ctx):
@@ -59,9 +61,64 @@ def test_null_resets_to_the_default(ctx):
     ({'tab_order': 'kanban'}, 'list'),
     ({'tab_order': ['kanban', 'attic']}, 'unknown tab'),
     ({'tab_order': ['kanban', 'kanban']}, 'twice'),
+    ({'home_layout': ['cards']}, 'object'),
+    ({'home_layout': {'5': [[], [], [], [], []]}}, 'column count'),
+    ({'home_layout': {'2': [['cards']]}}, 'list of 2 columns'),
+    ({'home_layout': {'1': [['cards', 'kanban']]}}, 'unknown widget'),
+    ({'home_layout': {'2': [['cards'], ['cards']]}}, 'twice'),
+    ({'avatar_text': ''}, 'avatar_text'),
+    ({'avatar_text': 'ABCD'}, 'avatar_text'),
+    ({'avatar_text': 'S J'}, 'avatar_text'),
+    ({'avatar_text': 'S_'}, 'avatar_text'),
+    ({'avatar_text': 5}, 'avatar_text'),
+    ({'avatar_color': 'red'}, 'avatar_color'),
+    ({'avatar_color': '#fff'}, 'avatar_color'),
 ])
 def test_bad_settings_change_nothing(ctx, body, message):
     client, _admin, alice = ctx
     response = client.patch('/api/preferences', json=body, headers=bearer(alice))
     assert response.status_code == 400 and message in response.json['error']
-    assert prefs(client, alice)['tab_order'] == DEFAULT
+    assert prefs(client, alice) == {'tab_order': DEFAULT, 'home_layout': {}, **NO_AVATAR}
+
+
+def test_home_layout_follows_the_person(ctx):
+    client, admin, alice = ctx
+    layout = {'3': [['activity', 'cards'], ['attention'], []], '1': [['ideas', 'attention']]}
+    saved = client.patch('/api/preferences', json={'home_layout': layout}, headers=bearer(alice))
+    assert saved.status_code == 200 and saved.json['home_layout'] == layout
+    assert saved.json['tab_order'] == DEFAULT
+    assert prefs(client, admin)['home_layout'] == {}
+    assert client.patch('/api/preferences', json={'home_layout': None}, headers=bearer(alice)).json['home_layout'] == {}
+
+
+def test_home_layout_saves_one_column_count_at_a_time(ctx):
+    """A page open since before another device saved its layout must not erase it."""
+    client, _admin, alice = ctx
+    phone = {'1': [['ideas', 'attention']]}
+    desk = {'3': [['activity'], ['attention'], ['cards']]}
+    client.patch('/api/preferences', json={'home_layout': phone}, headers=bearer(alice))
+    assert client.patch('/api/preferences', json={'home_layout': desk}, headers=bearer(alice)).json['home_layout'] \
+        == {**phone, **desk}
+    # null for one count puts just that one back to the default
+    assert client.patch('/api/preferences', json={'home_layout': {'3': None}}, headers=bearer(alice)).json['home_layout'] \
+        == phone
+    assert prefs(client, alice)['home_layout'] == phone
+    assert client.patch('/api/preferences', json={'home_layout': {}}, headers=bearer(alice)).json['home_layout'] == phone
+
+
+def test_the_widgets_match_home():
+    script = (Path(preferences.__file__).parents[1] / 'static' / 'js' / 'views' / 'home.js').read_text()
+    assert re.search(r"WIDGETS = \[([^\]]*)\]", script).group(1).replace("'", '').replace(' ', '').split(',') \
+        == list(preferences.WIDGETS)
+
+
+def test_avatar_letters_and_colour_are_each_persons_own(ctx):
+    client, admin, alice = ctx
+    saved = client.patch('/api/preferences', json={'avatar_text': ' sj ', 'avatar_color': '#EF5350'},
+                         headers=bearer(alice))
+    assert saved.status_code == 200
+    assert (saved.json['avatar_text'], saved.json['avatar_color']) == ('SJ', '#ef5350')
+    assert prefs(client, admin)['avatar_text'] is None
+    # null goes back to the first letter of the name and the theme's colour
+    reset = client.patch('/api/preferences', json={'avatar_text': None, 'avatar_color': None}, headers=bearer(alice))
+    assert (reset.json['avatar_text'], reset.json['avatar_color']) == (None, None)

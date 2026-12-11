@@ -29,12 +29,13 @@ from pathlib import Path
 from typing import Any, Optional
 
 from homebase import config, database
-from homebase.common.clock import utcnow_iso
+from homebase.common.clock import iso, utcnow_iso
 from homebase.common.errors import ValidationError
 from homebase.features import cards as card_repo
 from homebase.features import comments as comment_repo
 from homebase.features import epics as epic_repo
 from homebase.features import workflow
+from homebase.features.achievements import log_completions
 
 AUTO_ARCHIVE_EVERY_SECONDS = 300
 LIST_MAX = 200
@@ -146,8 +147,8 @@ def auto_archive(conn: sqlite3.Connection, days: int, now: Optional[datetime] = 
     if days <= 0:
         return []
     now = now or datetime.now(timezone.utc)
-    cutoff = (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    stamp = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    cutoff = iso(now - timedelta(days=days))
+    stamp = iso(now)
     with database.transaction(conn):
         ids = [row["id"] for row in conn.execute(
             """
@@ -192,23 +193,10 @@ def list_archive(conn: sqlite3.Connection, query: str = "", limit: int = 50, off
         params += [like, like, like, like]
     total = conn.execute(f"SELECT COUNT(*) FROM cards WHERE {where}", params).fetchone()[0]
     rows = conn.execute(
-        f"""
-        SELECT cards.*, creator.username AS creator_name, owner.username AS owner_name,
-               epic.title AS epic_title,
-               (SELECT COUNT(*) FROM card_comments cc WHERE cc.card_id = cards.id) AS comment_count,
-               {card_repo._AUTOMATION_COLUMNS}
-        FROM cards
-        LEFT JOIN users AS creator ON creator.id = cards.created_by
-        LEFT JOIN users AS owner ON owner.id = cards.owner_id
-        LEFT JOIN epics AS epic ON epic.id = cards.epic_id
-        LEFT JOIN automation_findings AS af ON af.card_id = cards.id
-        WHERE {where}
-        ORDER BY cards.archived_at DESC, cards.id DESC
-        LIMIT ? OFFSET ?
-        """,
+        card_repo.CARD_SELECT + f" WHERE {where} ORDER BY cards.archived_at DESC, cards.id DESC LIMIT ? OFFSET ?",
         (*params, limit, offset),
     ).fetchall()
-    return {"total": total, "items": [dict(row) for row in rows]}
+    return {"total": total, "items": [card_repo._card(row) for row in rows]}
 
 
 # ---------------------------------------------------------------------------
@@ -301,6 +289,7 @@ def export_and_purge(conn: sqlite3.Connection, before: Any, export_dir: Path,
     marks = ",".join("?" * len(ids))
     with database.transaction(conn):
         # Comments, notifications and finding rows go with the cards (ON DELETE CASCADE).
+        log_completions(conn)
         conn.execute(f"DELETE FROM cards WHERE id IN ({marks}) AND archived_at IS NOT NULL", ids)
     return {"before": clean, "purged": len(ids), "card_ids": ids,
             "files": [json_path.name, csv_path.name]}
@@ -314,6 +303,5 @@ def list_exports(export_dir: Path) -> list[dict]:
         if EXPORT_NAME_RE.match(path.name):
             stat = path.stat()
             out.append({"name": path.name, "bytes": stat.st_size,
-                        "created_at": datetime.fromtimestamp(stat.st_mtime, timezone.utc)
-                        .strftime("%Y-%m-%dT%H:%M:%SZ")})
+                        "created_at": iso(datetime.fromtimestamp(stat.st_mtime, timezone.utc))})
     return out

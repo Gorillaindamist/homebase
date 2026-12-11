@@ -38,7 +38,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from homebase import database
-from homebase.common.clock import utcnow_iso
+from homebase.common.clock import iso, parse_iso, utcnow_iso
 from homebase.common.errors import ValidationError
 from homebase.common.validation import validate_date, validate_description, validate_owner, validate_title
 from homebase.features import cards as card_repo
@@ -165,9 +165,8 @@ def _finding_rows(conn: sqlite3.Connection, source: str) -> dict[str, dict]:
     return {row["fingerprint"]: dict(row) for row in rows}
 
 
-def _days_since(iso: str, now: datetime) -> int:
-    then = datetime.strptime(iso, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-    return (now - then).days
+def _days_since(stamp: str, now: datetime) -> int:
+    return (now - parse_iso(stamp)).days
 
 
 def _comment(conn, card_id: int, actor_id: int, body: str) -> None:
@@ -218,7 +217,7 @@ def apply_report(conn: sqlite3.Connection, report: dict, actor_id: int,
 
 def _apply(conn: sqlite3.Connection, report: dict, actor_id: int, now: datetime) -> dict:
     """The work of apply_report, inside its transaction: nothing here may commit."""
-    now_iso = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    now_iso = iso(now)
     today = now.date().isoformat()
     source = report["source"]
     existing = _finding_rows(conn, source)

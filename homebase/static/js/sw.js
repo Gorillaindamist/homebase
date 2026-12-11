@@ -6,7 +6,7 @@
 self.addEventListener('install', function () { self.skipWaiting(); });
 self.addEventListener('activate', function (event) { event.waitUntil(self.clients.claim()); });
 
-const ICON = '/static/Bold_Blue_HB_App_Icon_192x192.png?v=2';
+const ICON = '/static/Bold_Blue_HB_App_Icon_192x192.png?v=3';
 
 function setBadge(count) {
   const nav = self.navigator;

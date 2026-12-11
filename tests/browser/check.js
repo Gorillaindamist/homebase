@@ -1,0 +1,671 @@
+// Browser checks against a local Homebase started by serve.sh (:8091). See docs/testing.md.
+// node tests/browser/check.js [group…]
+const { chromium } = require('playwright-core');
+const BASE = 'http://127.0.0.1:8091';
+const results = [];
+function ok(name, cond, detail) { results.push([cond ? 'PASS' : 'FAIL', name, cond ? '' : (detail || '')]); }
+
+async function login(browser, viewport, opts) {
+  const ctx = await browser.newContext(Object.assign({ viewport }, opts || {}));
+  const page = await ctx.newPage();
+  page.errors = [];
+  page.on('pageerror', e => page.errors.push(e.message));
+  await page.goto(BASE + '/login');
+  await page.fill('#username', 'admin');
+  await page.fill('#password', 'password-12345');
+  await Promise.all([page.waitForURL(u => !String(u).includes('/login')), page.press('#password', 'Enter')]);
+  await page.waitForSelector('#board .card', { state: 'attached' });
+  return page;
+}
+const visible = (page, sel) => page.$eval(sel, e => !!(e.offsetWidth || e.offsetHeight) && getComputedStyle(e).visibility !== 'hidden').catch(() => false);
+const named = page => page.$eval('#tab-kanban .tab-label', e => e.offsetWidth > 2);   // labels fold to 1px, not hidden
+const hash = page => page.evaluate(() => location.hash);
+const shown = (page, view) => page.$eval('#view-' + view, e => !e.hidden);
+
+const checks = {
+  async desktop(browser) {
+    const page = await login(browser, { width: 1440, height: 900 });
+    for (const v of ['kanban', 'table', 'calendar', 'ideas', 'automation', 'home']) {
+      await page.click('#tab-' + v);
+      await page.waitForTimeout(150);
+      ok(`desktop: sidebar tab ${v} opens its view`, await shown(page, v) && (await hash(page)) === '#' + v);
+    }
+    ok('desktop: active tab marked', await page.$eval('#tab-home', e => e.classList.contains('is-active') && e.getAttribute('aria-selected') === 'true'));
+    ok('desktop: no Attic or Settings in sidebar', !(await page.$('.sidebar #menu-attic, #side-settings')));
+    await page.click('#user-menu-button'); await page.click('#menu-attic'); await page.waitForTimeout(200);
+    ok('desktop: avatar → Attic', await shown(page, 'attic'));
+    await page.click('#user-menu-button'); await page.click('#menu-settings'); await page.waitForTimeout(150);
+    ok('desktop: avatar → Settings', await shown(page, 'settings'));
+    ok('desktop: admin sees admin settings', await visible(page, '#menu-status'));
+    ok('desktop: no Epics in sidebar', !(await page.$('#side-epics')));
+    ok('desktop: sidebar shows names', await named(page) && !(await page.$('#nav-workspace')));
+    await page.click('#sidebar-toggle');
+    ok('desktop: toggle folds sidebar to icons', !(await named(page)) && (await page.$eval('#sidebar-toggle', e => e.getAttribute('aria-expanded'))) === 'false');
+    await page.reload(); await page.waitForTimeout(500);
+    ok('desktop: folded sidebar kept after reload', !(await named(page)));
+    await page.click('#sidebar-toggle');
+    ok('desktop: toggle shows names again', await named(page));
+    ok('desktop: selects hidden until Filters', !(await visible(page, '#owner-filter')));
+    await page.click('#filters-button');
+    ok('desktop: Filters shows owner, category, epic', await visible(page, '#owner-filter') && await visible(page, '#category-filter') && await visible(page, '#epic-filter'));
+    await page.selectOption('#owner-filter', { index: 1 }); await page.selectOption('#epic-filter', { index: 1 });
+    ok('desktop: Filters counts two', (await page.$eval('#filters-count', e => !e.hidden && e.textContent)) === '2');
+    await page.click('#filters-clear');
+    ok('desktop: Clear filters', (await page.$eval('#filters-count', e => e.hidden)));
+    await page.keyboard.press('Escape');
+    ok('desktop: Escape closes Filters', !(await visible(page, '#owner-filter')));
+    ok('desktop: Epics and Categories in top bar', await visible(page, '#epics-button') && await visible(page, '#categories-button'));
+    await page.click('#epics-button'); await page.waitForTimeout(200);
+    ok('desktop: top bar Epics opens dialog', await page.$('#modal-root .modal') !== null);
+    await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+    await page.click('#user-menu-button');
+    ok('desktop: avatar menu has Settings, Attic, Hall, Themes, Logout only',
+      (await page.$$eval('#user-menu .user-menu-item', els => els.map(e => e.id).join())) === 'menu-settings,menu-attic,menu-hall,menu-themes,menu-logout');
+    await page.click('#menu-themes'); await page.waitForTimeout(150);
+    ok('desktop: Themes shows six themes',
+      (await page.$$eval('.theme-card', els => els.map(e => e.dataset.themeChoice).join())) === 'light,dark,slate,forest,ember,obsidian');
+    ok('desktop: each theme has four swatches', (await page.$$eval('.theme-swatches span', els => els.length)) === 24);
+    ok('desktop: one theme is ticked', (await page.$$eval('.theme-card[aria-pressed="true"]', els => els.length)) === 1);
+    await page.click('.theme-card[data-theme-choice="forest"]');
+    ok('desktop: a dark palette is dark plus its palette',
+      await page.evaluate(() => document.documentElement.dataset.theme === 'dark' && document.documentElement.dataset.palette === 'forest'));
+    ok('desktop: theme saved', (await page.evaluate(() => localStorage.getItem('homebase.theme'))) === 'forest');
+    ok('desktop: palette colours applied', (await page.evaluate(() => getComputedStyle(document.body).backgroundColor)) === 'rgb(17, 28, 24)');
+    ok('desktop: picked theme ticked', await page.$eval('.theme-card[data-theme-choice="forest"]', e => e.getAttribute('aria-pressed') === 'true'));
+    await page.reload(); await page.waitForSelector('#board .card', { state: 'attached' });
+    ok('desktop: theme kept after reload', (await page.evaluate(() => document.documentElement.dataset.palette)) === 'forest');
+    await page.click('#user-menu-button'); await page.click('#menu-themes'); await page.waitForTimeout(150);
+    await page.click('.theme-card[data-theme-choice="light"]');
+    ok('desktop: light clears theme and palette',
+      await page.evaluate(() => !document.documentElement.dataset.theme && !document.documentElement.dataset.palette));
+    await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+    ok('desktop: Escape closes Themes', !(await page.$('.theme-grid')));
+    await page.click('#user-menu-button'); await page.click('#menu-settings'); await page.waitForTimeout(150);
+    ok('desktop: avatar → Settings', await shown(page, 'settings'));
+    ok('desktop: automation count in sidebar', (await page.$eval('#automation-count', e => !e.hidden && e.textContent)) === '3');
+    await page.goto(BASE + '/#archive'); await page.waitForTimeout(300);
+    ok('desktop: #archive opens the Attic', await shown(page, 'attic'));
+    await page.click('#user-menu-button'); await page.click('#menu-settings'); await page.waitForTimeout(200);
+    ok('desktop: no Customize in Settings', !(await page.$('#menu-customize')));
+    await page.fill('#card-search', 'boot drives'); await page.click('#tab-kanban'); await page.waitForTimeout(400);
+    const vis = await page.$$eval('#board .card', els => els.filter(e => e.offsetParent).length);
+    ok('desktop: search narrows the board', vis === 1, 'visible cards ' + vis);
+    await page.fill('#card-search', '');
+    await page.click('#new-card-button'); await page.waitForTimeout(200);
+    ok('desktop: New card opens the card dialog', (await page.$eval('#modal-root', e => e.textContent)).includes('New card'));
+    ok('desktop: New card offers Card | Epic', await visible(page, '.card-kind'));
+    await page.fill('#modal-root input[name="title"]', 'Garage remodel');
+    await page.click('.card-kind .cal-mode:nth-child(2)'); await page.waitForTimeout(300);
+    ok('desktop: Epic switches to the Epics dialog with the title',
+      (await page.$eval('#modal-root', e => e.textContent)).includes('Epics') && !(await page.$('.card-kind'))
+      && (await page.$eval('input[aria-label="New epic title"]', e => e.value === 'Garage remodel' && document.activeElement === e)));
+    await page.keyboard.press('Escape');
+    ok('desktop: no page errors', page.errors.length === 0, page.errors.join('; '));
+    await page.context().close();
+  },
+
+  async phone(browser) {
+    const page = await login(browser, { width: 390, height: 844 }, { hasTouch: true, isMobile: true });
+    ok('phone: sidebar hidden', !(await visible(page, '.sidebar')));
+    ok('phone: bottom bar shown', await visible(page, '.mobile-bar'));
+    const slots = await page.$$eval('#mobile-tabs [data-view]', els => els.map(e => e.dataset.view).join());
+    ok('phone: bottom bar = first two tabs', slots === 'home,kanban', slots);
+    await page.click('#mobile-tabs [data-view="kanban"]'); await page.waitForTimeout(200);
+    ok('phone: bar opens Kanban', await shown(page, 'kanban'));
+    ok('phone: bar marks Kanban active', await page.$eval('#mobile-tabs [data-view="kanban"]', e => e.classList.contains('is-active')));
+    await page.click('#mobile-more');
+    ok('phone: More opens', await visible(page, '#more-menu'));
+    ok('phone: More lists the rest', (await page.$$eval('#more-menu [data-view]', els => els.map(e => e.dataset.view).join())) === 'calendar,ideas,automation,epics,attic,hall');
+    ok('phone: admin sees Categories in More', await visible(page, '#more-menu [data-action="categories"]'));
+    ok('phone: automation count in More', (await page.$eval('#more-menu .js-automation-count', e => !e.hidden && e.textContent)) === '3');
+    await page.click('#more-menu [data-view="calendar"]'); await page.waitForTimeout(200);
+    ok('phone: More → Calendar', await shown(page, 'calendar'));
+    ok('phone: More closes after a choice', !(await visible(page, '#more-menu')));
+    // The dialog's × sat on top of the Add button in Epics and Categories.
+    for (const [view, sel] of [['epics', '[data-view="epics"]'], ['categories', '[data-action="categories"]']]) {
+      await page.click('#mobile-more'); await page.click('#more-menu ' + sel); await page.waitForTimeout(300);
+      const gap = await page.evaluate(() => {
+        const x = document.querySelector('#modal-root .sheet-close').getBoundingClientRect();
+        const add = document.querySelector('#modal-root .category-add-form button').getBoundingClientRect();
+        return add.top - x.bottom;
+      });
+      ok('phone: ' + view + ' add row below the ×', gap >= 0, gap);
+      await page.click('#modal-root .sheet-close'); await page.waitForTimeout(300);
+    }
+    await page.click('#mobile-more'); await page.keyboard.press('Escape');
+    ok('phone: Escape closes More', !(await visible(page, '#more-menu')));
+    await page.click('#mobile-more'); await page.click('#more-menu [data-action="search"]');
+    ok('phone: Search row appears', await visible(page, '#card-search'));
+    await page.click('#mobile-create');
+    ok('phone: Create menu opens', await visible(page, '#create-menu'));
+    await page.click('#create-menu [data-create="reminder"]'); await page.waitForTimeout(200);
+    ok('phone: Create → Reminder dialog', (await page.$eval('#modal-root', e => e.textContent)).includes('New reminder'));
+    await page.fill('#modal-root input[type="text"]', 'Smoke test reminder');
+    await page.click('#modal-root button[type="submit"]'); await page.waitForTimeout(500);
+    ok('phone: reminder saved and dialog closed', !(await page.$('#modal-root .modal')));
+    await page.click('#mobile-create'); await page.click('#create-menu [data-create="idea"]'); await page.waitForTimeout(200);
+    await page.fill('#modal-root input[type="text"]', 'Smoke test idea');
+    await page.click('#modal-root button[type="submit"]'); await page.waitForTimeout(500);
+    ok('phone: idea saved and dialog closed', !(await page.$('#modal-root .modal')));
+    await page.click('#mobile-create'); await page.click('#create-menu [data-create="card"]'); await page.waitForTimeout(200);
+    ok('phone: Create → New card', (await page.$eval('#modal-root', e => e.textContent)).includes('New card'));
+    await page.keyboard.press('Escape');
+    await page.click('#notif-button'); await page.waitForTimeout(400);
+    ok('phone: header bell opens notifications', (await page.$eval('#modal-root', e => e.textContent)).includes('Notifications'));
+    await page.keyboard.press('Escape');
+    ok('phone: no page errors', page.errors.length === 0, page.errors.join('; '));
+    await page.context().close();
+  },
+
+  async sheets(browser) {
+    const page = await login(browser, { width: 390, height: 844 }, { hasTouch: true, isMobile: true });
+    await page.click('#mobile-tabs [data-view="kanban"]'); await page.waitForTimeout(200);
+    await page.click('#board .card'); await page.waitForTimeout(300);
+    const box = await page.$eval('#modal-root .modal', e => { const r = e.getBoundingClientRect(); return [r.width, r.height]; });
+    ok('sheets: card fills the phone screen', box[0] === 390 && box[1] === 844, box.join('x'));
+    ok('sheets: × shown', await visible(page, '#modal-root .sheet-close'));
+    await page.goBack(); await page.waitForTimeout(300);
+    ok('sheets: Back closes the card', !(await page.$('#modal-root .modal')));
+    ok('sheets: Back keeps the view', (await hash(page)) === '#kanban' && await shown(page, 'kanban'), await hash(page));
+    await page.click('#board .card'); await page.waitForTimeout(300);
+    await page.fill('#modal-root input[name="title"]', 'Edited but not saved');
+    await page.goBack(); await page.waitForTimeout(300);
+    ok('sheets: Back on unsaved edits asks first', (await page.$eval('#confirm-root', e => e.textContent)).includes('Discard'));
+    ok('sheets: card still open while asking', !!(await page.$('#modal-root .modal')));
+    await page.click('#confirm-root .btn:not(.btn-danger)'); await page.waitForTimeout(200);
+    ok('sheets: Cancel keeps the edits', (await page.$eval('#modal-root input[name="title"]', e => e.value)) === 'Edited but not saved');
+    await page.goBack(); await page.waitForTimeout(300);
+    await page.click('#confirm-root .btn-danger'); await page.waitForTimeout(300);
+    ok('sheets: Discard closes the card', !(await page.$('#modal-root .modal')));
+    ok('sheets: still on Kanban after discard', (await hash(page)) === '#kanban', await hash(page));
+    await page.click('#board .card'); await page.waitForTimeout(300);
+    await page.click('#modal-root .sheet-close'); await page.waitForTimeout(300);
+    ok('sheets: × closes', !(await page.$('#modal-root .modal')));
+    await page.click('#mobile-tabs [data-view="home"]'); await page.waitForTimeout(200);
+    await page.goBack(); await page.waitForTimeout(300);
+    ok('sheets: Back after closing returns to the previous view', (await hash(page)) === '#kanban', await hash(page));
+    await page.click('#notif-button'); await page.waitForTimeout(300);
+    const inbox = await page.$eval('#modal-root .modal', e => e.getBoundingClientRect().height);
+    ok('inbox: full screen on phones', inbox === 844, String(inbox));
+    await page.goBack(); await page.waitForTimeout(300);
+    ok('inbox: Back closes it', !(await page.$('#modal-root .modal')));
+    ok('sheets: no page errors', page.errors.length === 0, page.errors.join('; '));
+    await page.context().close();
+
+    const desk = await login(browser, { width: 1440, height: 900 });
+    await desk.click('#tab-kanban'); await desk.waitForTimeout(200);
+    await desk.click('#board .card'); await desk.waitForTimeout(300);
+    const w = await desk.$eval('#modal-root .modal', e => e.getBoundingClientRect().width);
+    ok('sheets: desktop keeps a centred modal', w <= 760, String(w));
+    ok('sheets: no × on desktop', !(await visible(desk, '#modal-root .sheet-close')));
+    await desk.keyboard.press('Escape'); await desk.waitForTimeout(300);
+    ok('sheets: Escape closes on desktop', !(await desk.$('#modal-root .modal')));
+    ok('sheets: Escape leaves the view alone', (await hash(desk)) === '#kanban');
+    await desk.click('#tab-table'); await desk.waitForTimeout(200);
+    await desk.goBack(); await desk.waitForTimeout(300);
+    ok('sheets: desktop Back still moves between views', (await hash(desk)) === '#kanban', await hash(desk));
+    await desk.context().close();
+  },
+
+  async home(browser) {
+    for (const [w, cols] of [[2560, 4], [1440, 3], [900, 2], [390, 1]]) {
+      const page = await login(browser, { width: w, height: 900 });
+      await page.waitForSelector('.home-grid');
+      ok(`home ${w}: ${cols} column(s)`, (await page.$$('.home-col')).length === cols);
+      ok(`home ${w}: 8 panels`, (await page.$$('.home-section')).length === 8);
+      ok(`home ${w}: 4 tiles`, (await page.$$('.home-tile')).length === 4);
+      if (w === 390) {
+        const order = await page.$$eval('.home-section', els => els.map(e => e.className.match(/home-(\w+)$/)[1]).join());
+        ok('home phone: panel order', order === 'momentum,reminders,automation,cards,epics,activity,ideas,watching', order);
+      }
+      await page.context().close();
+    }
+    {
+      // Open cards tile: Kanban filtered to me, other filters cleared, same count as the tile.
+      const page = await login(browser, { width: 1440, height: 900 });
+      await page.waitForSelector('.home-tile');
+      await page.evaluate(() => { const c = document.getElementById('category-filter'); c.value = c.options[1].value; c.dispatchEvent(new Event('change')); });
+      const count = Number(await page.$eval('.home-tile b', e => e.textContent));
+      await page.click('.home-tile'); await page.waitForTimeout(300);
+      ok('home: Open cards goes to Kanban', await page.evaluate(() => location.hash === '#kanban'));
+      ok('home: Open cards filters to me', await page.evaluate(() => document.getElementById('owner-filter').value === String(Homebase.state.user.id)));
+      ok('home: Open cards clears other filters', await page.$eval('#category-filter', e => e.value === ''));
+      const shown = await page.$$eval('#board .column:not(:last-child) .card:not(.card--hidden)', els => els.length);
+      ok('home: board shows the tile\'s count', shown === count, shown + ' vs ' + count);
+      await page.context().close();
+    }
+    const page = await login(browser, { width: 1440, height: 900 });
+    await page.waitForSelector('.home-grid');
+    ok('home: greeting kept', (await page.$eval('.home-intro h2', e => e.textContent)).startsWith('Hi, '));
+    ok('home: automation tile = 3', (await page.$eval('.home-tile:nth-child(3) b', e => e.textContent)) === '3');
+    ok('home: epics with progress', (await page.$$('.home-progress')).length === 2);
+    ok('home: Momentum counts the three seeded Done cards', /3 cards completed this week/.test(await page.$eval('.home-momentum', e => e.textContent)));
+    ok('home: Momentum has seven days, today marked', (await page.$$('.momentum-day')).length === 7 && (await page.$$('.momentum-day.is-today')).length === 1);
+    const mentions = await page.$$eval('.home-activity-list, .home-section.home-activity .home-item', els => els.filter(e => /jamie/.test(e.textContent) && /Review Homebase release notes/.test(e.textContent)).length);
+    ok('home: mention shown once in Recent activity', mentions === 1, String(mentions));
+    await page.click('.home-section.home-watching .home-toggle');
+    await page.reload(); await page.waitForSelector('.home-grid');
+    ok('home: collapsed panel stays collapsed', await page.$eval('.home-section.home-watching', e => e.classList.contains('is-collapsed')));
+    await page.click('.home-section.home-watching .home-toggle');
+    ok('home: Show all expands open cards', await (async () => {
+      const before = await page.$$eval('.home-section.home-cards .home-item', els => els.length);
+      await page.click('.home-section.home-cards .home-more');
+      const after = await page.$$eval('.home-section.home-cards .home-item', els => els.length);
+      return after > before;
+    })());
+    const remBefore = await page.$$eval('.home-section.home-reminders .rem-row', els => els.length);
+    const oneOff = await page.$$('.home-section.home-reminders .rem-row');
+    for (const row of oneOff) { if (!(await row.$('.rem-repeat'))) { await (await row.$('.home-check')).click(); break; } }
+    await page.waitForTimeout(800);
+    const remAfter = await page.$$eval('.home-section.home-reminders .rem-row:not(.rem-done)', els => els.length);
+    ok('home: ticking a reminder removes it', remAfter === remBefore - 1, `${remBefore} -> ${remAfter}`);
+    ok('home: Done recently lists it', (await page.$eval('.home-section.home-reminders', e => e.textContent)).includes('Done recently'));
+    await page.click('.home-section.home-reminders .home-add-wrap summary');
+    ok('home: Add reminder form opens', await visible(page, '.home-section.home-reminders .rem-form input[type="text"]'));
+    await page.click('.home-epic-link'); await page.waitForTimeout(400);
+    ok('home: epic opens the board filtered', (await hash(page)) === '#kanban' && (await page.$eval('#epic-filter', e => e.value)) !== '');
+    await page.$eval('#epic-filter', e => { e.value = ''; e.dispatchEvent(new Event('change')); }); await page.click('#tab-home'); await page.waitForTimeout(400);
+    await page.click('.home-section.home-automation .home-head-link'); await page.waitForTimeout(200);
+    ok('home: Review all → Automation', (await hash(page)) === '#automation');
+    await page.click('#tab-home'); await page.waitForTimeout(400);
+    await page.click('.home-tile:nth-child(4)'); await page.waitForTimeout(400);
+    ok('home: Unread tile opens notifications', await visible(page, '#notif-pop'));
+    ok('home: no page errors', page.errors.length === 0, page.errors.join('; '));
+    await page.context().close();
+  },
+
+  async calendar(browser) {
+    const page = await login(browser, { width: 390, height: 844 }, { hasTouch: true, isMobile: true });
+    await page.evaluate(() => localStorage.setItem('homebase.calendarMode', 'week'));
+    await page.goto(BASE + '/#calendar'); await page.reload(); await page.waitForTimeout(600);
+    ok('calendar: remembers the last mode (not forced to Agenda)', await page.$eval('#cal-mode-week', e => e.getAttribute('aria-pressed') === 'true'));
+    await page.click('#cal-mode-agenda'); await page.waitForTimeout(300);
+    ok('calendar: Agenda mode shows days', (await page.$$('.cal-agenda-day')).length > 0);
+    const titles = await page.$$eval('.cal-agenda .cal-item-title', els => els.map(e => e.textContent));
+    ok('calendar: each card once in Agenda', titles.length === new Set(titles).size, titles.join('|'));
+    await page.reload(); await page.waitForTimeout(500);
+    ok('calendar: Agenda remembered', await page.$eval('#cal-mode-agenda', e => e.getAttribute('aria-pressed') === 'true'));
+    const label1 = await page.$eval('#cal-month-label', e => e.textContent);
+    await page.click('#cal-next'); await page.waitForTimeout(200);
+    ok('calendar: arrows move four weeks', (await page.$eval('#cal-month-label', e => e.textContent)) !== label1);
+    await page.click('#cal-today'); await page.waitForTimeout(200);
+    ok('calendar: Today returns', (await page.$eval('#cal-month-label', e => e.textContent)) === label1);
+    await page.click('#mobile-more'); await page.click('#more-menu [data-action="search"]');
+    await page.fill('#card-search', 'boot drives'); await page.waitForTimeout(400);
+    ok('calendar: search narrows Agenda', (await page.$$eval('.cal-agenda .cal-item-title', els => els.length)) === 1);
+    await page.fill('#card-search', ''); await page.waitForTimeout(300);
+    await page.click('.cal-agenda .cal-item'); await page.waitForTimeout(300);
+    ok('calendar: tapping a card opens it', !!(await page.$('#modal-root .modal')));
+    await page.goBack(); await page.waitForTimeout(300);
+    await page.click('.cal-agenda-more .cal-add'); await page.waitForTimeout(300);
+    ok('calendar: add card from Agenda', (await page.$eval('#modal-root', e => e.textContent)).includes('New card'));
+    await page.goBack(); await page.waitForTimeout(300);
+    // Overdue from before the four weeks shown: an open card is listed, a Done one never is.
+    const old = await page.evaluate(async () => {
+      const day = new Date(Date.now() - 60 * 864e5).toISOString().slice(0, 10);
+      const flows = Homebase.state.workflows;   // what Agenda itself uses: the last status is Done
+      const doneKey = flows[flows.length - 1].status;
+      const cards = await Homebase.api.getCards();
+      const open = cards.find(c => c.status !== doneKey);
+      const closed = cards.find(c => c.status !== doneKey && c.id !== open.id);
+      const keep = [open, closed].map(c => ({ id: c.id, status: c.status, start_date: c.start_date, due_date: c.due_date }));
+      await Homebase.api.updateCard(open.id, { start_date: null, due_date: day });
+      await Homebase.api.updateCard(closed.id, { start_date: null, due_date: day, status: doneKey });
+      return { keep, open: open.title, closed: closed.title };
+    });
+    await page.reload(); await page.waitForTimeout(600);
+    const overdue = () => page.$$eval('.cal-agenda-day--overdue .cal-item-title', els => els.map(e => e.textContent));
+    ok('calendar: old open card under Overdue', (await overdue()).includes(old.open), (await overdue()).join('|'));
+    ok('calendar: old Done card not under Overdue', !(await overdue()).includes(old.closed));
+    ok('calendar: old Done card nowhere in Agenda', !(await page.$$eval('.cal-agenda .cal-item-title', els => els.map(e => e.textContent))).includes(old.closed));
+    await page.click('#cal-next'); await page.waitForTimeout(200);
+    ok('calendar: no Overdue in the next four weeks', !(await page.$('.cal-agenda-day--overdue')));
+    await page.evaluate(async keep => { for (const c of keep) await Homebase.api.updateCard(c.id, c); }, old.keep);
+    await page.evaluate(() => localStorage.setItem('homebase.calendarMode', 'month'));
+    ok('calendar: no page errors', page.errors.length === 0, page.errors.join('; '));
+    await page.context().close();
+  },
+
+  async kanban(browser) {
+    const page = await login(browser, { width: 390, height: 844 }, { hasTouch: true, isMobile: true });
+    await page.click('#mobile-tabs [data-view="kanban"]'); await page.waitForTimeout(300);
+    ok('kanban phone: status chips', (await page.$$('#board-strip button')).length === 3);
+    ok('kanban phone: first chip current', await page.$eval('#board-strip button', e => e.getAttribute('aria-current') === 'true'));
+    const width = await page.$eval('#board .column', e => e.getBoundingClientRect().width);
+    ok('kanban phone: one column fills the screen', width > 330 && width < 390, String(width));
+    ok('kanban phone: page does not scroll sideways', await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+    await page.click('#board-strip button:nth-child(2)'); await page.waitForTimeout(800);
+    ok('kanban phone: chip jumps to its column', await page.$eval('#board-strip button:nth-child(2)', e => e.getAttribute('aria-current') === 'true'));
+    const lit = await page.evaluate(() => { const b = document.querySelector('#board-strip button:nth-child(3)'); b.click(); return b.getAttribute('aria-current'); });
+    ok('kanban phone: tapped chip lights at once', lit === 'true');
+    await page.waitForTimeout(800);
+    ok('kanban phone: tapped chip stays lit after the slide', await page.$eval('#board-strip button:nth-child(3)', e => e.getAttribute('aria-current') === 'true'));
+    await page.click('#board-strip button:nth-child(2)'); await page.waitForTimeout(800);
+    ok('kanban phone: no drag between columns', await page.evaluate(() => {
+      const s = Sortable.get(document.querySelector('#board .card-list'));
+      const g = s.option('group');
+      return g.checkPull === undefined ? (g.pull === false) : !g.checkPull(s, s, null, null);
+    }));
+    ok('kanban phone: no page errors', page.errors.length === 0, page.errors.join('; '));
+    await page.context().close();
+
+    const desk = await login(browser, { width: 1440, height: 900 });
+    await desk.click('#tab-kanban'); await desk.waitForTimeout(300);
+    ok('kanban desktop: no chips', !(await visible(desk, '#board-strip')));
+    ok('kanban desktop: drag between columns allowed', await desk.evaluate(() => {
+      const s = Sortable.get(document.querySelector('#board .card-list'));
+      const g = s.option('group'); return g.checkPull ? !!g.checkPull(s, s, null, null) : g.pull !== false;
+    }));
+    const title = await desk.$eval('#board .column:nth-child(1) .card .card-title, #board .column:nth-child(1) .card h3', e => e.textContent).catch(() => null);
+    const ipBefore = await desk.$$eval('#board .column:nth-child(2) .card', els => els.length);
+    const src = await desk.$('#board .column:nth-child(1) .card');
+    const dst = await desk.$('#board .column:nth-child(2) .card-list');
+    const a = await src.boundingBox(); const b = await dst.boundingBox();
+    await desk.mouse.move(a.x + 40, a.y + 20); await desk.mouse.down();
+    await desk.mouse.move(a.x + 60, a.y + 40, { steps: 5 });
+    await desk.mouse.move(b.x + 60, b.y + 30, { steps: 20 }); await desk.mouse.up();
+    await desk.waitForTimeout(1200);
+    const inProgress = await desk.$$eval('#board .column:nth-child(2) .card', els => els.length);
+    ok('kanban desktop: card dragged to another column', inProgress === ipBefore + 1, 'in progress now ' + inProgress + (title ? ' (' + title + ')' : ''));
+    ok('kanban desktop: no page errors', desk.errors.length === 0, desk.errors.join('; '));
+    await desk.context().close();
+  },
+
+  async arrange(browser) {
+    const widgets = (page) => page.$$eval('.home-col', cols => cols.map(c =>
+      Array.from(c.querySelectorAll(':scope > .home-section')).map(e => e.dataset.widget)));
+    // Phone: arrows, one column.
+    const page = await login(browser, { width: 390, height: 844 }, { hasTouch: true, isMobile: true });
+    await page.waitForSelector('.home-grid'); await page.waitForTimeout(400);
+    ok('arrange: cog shown on phones', await visible(page, '.home-arrange'));
+    await page.click('.home-arrange'); await page.waitForTimeout(300);
+    ok('arrange: stays on Home, no dialog', !(await page.$('#modal-root .modal')) && await visible(page, '.home-arrange-bar'));
+    ok('arrange: widgets show move arrows', await visible(page, '[data-widget="activity"] .home-move-btn[data-move="up"]'));
+    ok('arrange: no left/right on phones', !(await visible(page, '[data-widget="activity"] .home-move-btn[data-move="left"]')));
+    for (let i = 0; i < 4; i += 1) await page.click('[data-widget="activity"] .home-move-btn[data-move="up"]');
+    await page.click('.home-arrange-bar .btn-primary'); await page.waitForTimeout(500);
+    const phone = (await widgets(page))[0].join();
+    ok('arrange: phone shows the new order', phone.startsWith('momentum,activity,attention'), phone);
+    ok('arrange: arrange mode ends on Done', !(await page.$('.home-arrange-bar')) && !(await page.$('.is-arranging')));
+    await page.reload(); await page.waitForSelector('.home-grid'); await page.waitForTimeout(500);
+    ok('arrange: phone order kept after reload', (await widgets(page))[0].join() === phone);
+    ok('arrange: phone no page errors', page.errors.length === 0, page.errors.join('; '));
+    await page.context().close();
+
+    // Desktop: drag with the mouse.
+    const desk = await login(browser, { width: 1440, height: 900 });
+    await desk.waitForSelector('.home-grid'); await desk.waitForTimeout(500);
+    const before = await widgets(desk);
+    ok('arrange: desktop layout separate from phone', before[0][0] !== 'activity', JSON.stringify(before));
+    await desk.click('.home-arrange'); await desk.waitForTimeout(300);
+    const a = await (await desk.$('[data-widget="watching"] .home-section-title')).boundingBox();
+    const col3 = await (await desk.$$('.home-col'))[2].boundingBox();
+    await desk.mouse.move(a.x + 30, a.y + 10); await desk.mouse.down();
+    await desk.mouse.move(a.x + 50, a.y + 30, { steps: 5 });
+    await desk.mouse.move(col3.x + 60, col3.y + 15, { steps: 25 });
+    await desk.waitForTimeout(200); await desk.mouse.move(col3.x + 70, col3.y + 20, { steps: 3 });
+    await desk.waitForTimeout(200); await desk.mouse.up();
+    await desk.waitForTimeout(300);
+    const moved = await widgets(desk);
+    ok('arrange: drag moved Watching to column 3', moved[2].includes('watching') && !moved[0].includes('watching'), JSON.stringify(moved));
+    await desk.click('[data-widget="cards"] .home-move-btn[data-move="left"]');
+    ok('arrange: left arrow moves to column 1', (await widgets(desk))[0].includes('cards'), JSON.stringify(await widgets(desk)));
+    const arranged = await widgets(desk);
+    const sideOrder = p => p.$$eval('.sidebar .view-tabs .tab', els => els.map(e => e.id.slice(4)).join());
+    const start = (await sideOrder(desk)).split(',');
+    const first = start[0];
+    await desk.focus('#tab-' + first); await desk.keyboard.press('Alt+ArrowDown'); await desk.keyboard.press('Alt+ArrowDown');
+    const expect = start.slice(1, 3).concat(first, start.slice(3)).join();
+    ok('arrange: Alt+↓ moves a sidebar view', (await sideOrder(desk)) === expect, await sideOrder(desk) + ' vs ' + expect);
+    await desk.click('#tab-' + start[1]); await desk.waitForTimeout(200);
+    ok('arrange: clicking a view while arranging stays on Home', await shown(desk, 'home') && await visible(desk, '.home-arrange-bar'));
+    const top = (await sideOrder(desk)).split(',')[0];
+    await desk.dragAndDrop('#tab-automation', '#tab-' + top); await desk.waitForTimeout(300);
+    ok('arrange: drag moves a sidebar view', (await sideOrder(desk)).startsWith('automation,' + (top === 'automation' ? '' : top)), await sideOrder(desk));
+    const sideArranged = await sideOrder(desk);
+    await desk.click('.home-arrange-bar .btn-primary'); await desk.waitForTimeout(500);
+    await desk.goto(BASE + '/#home');   // Home is no longer the first view, so say where
+    await desk.waitForSelector('.home-grid'); await desk.waitForTimeout(500);
+    ok('arrange: sidebar order kept after reload', (await sideOrder(desk)) === sideArranged, await sideOrder(desk));
+    ok('arrange: desktop layout kept after reload', JSON.stringify(await widgets(desk)) === JSON.stringify(arranged), JSON.stringify(await widgets(desk)));
+    ok('arrange: content shows again after Done', await visible(desk, '[data-widget="cards"] .home-card, [data-widget="cards"] li, [data-widget="cards"] button.home-item'));
+    // Cancel drops changes; Escape too.
+    await desk.click('.home-arrange');
+    await desk.click('[data-widget="cards"] .home-move-btn[data-move="right"]');
+    await desk.focus('#tab-table'); await desk.keyboard.press('Alt+ArrowUp');
+    await desk.click('.home-arrange-bar .btn:nth-child(2)'); await desk.waitForTimeout(200);
+    ok('arrange: Cancel puts it back', JSON.stringify(await widgets(desk)) === JSON.stringify(arranged));
+    ok('arrange: Cancel puts the sidebar back', (await sideOrder(desk)) === sideArranged, await sideOrder(desk));
+    await desk.click('.home-arrange'); await desk.keyboard.press('Escape'); await desk.waitForTimeout(200);
+    ok('arrange: Escape leaves arrange mode', !(await desk.$('.is-arranging')));
+    // Reset: back to the default layout for 3 columns.
+    await desk.click('.home-arrange'); await desk.click('.home-arrange-bar .btn:nth-child(1)'); await desk.waitForTimeout(500);
+    ok('arrange: Reset goes back to the default', JSON.stringify(await widgets(desk)) === JSON.stringify(before), JSON.stringify(await widgets(desk)) + ' vs ' + JSON.stringify(before));
+    ok('arrange: Reset puts the sidebar back too', (await sideOrder(desk)) === (await desk.evaluate(() => Homebase.TABS.join())), await sideOrder(desk));
+    // Escape on a card with edits asks first.
+    await desk.goto(BASE + '/#kanban'); await desk.waitForSelector('#board .card');
+    await desk.click('#board .card'); await desk.waitForSelector('#modal-root input[name="title"]');
+    await desk.fill('#modal-root input[name="title"]', 'edited, not saved');
+    await desk.locator('#modal-root .modal').click({ position: { x: 5, y: 5 } }); await desk.keyboard.press('Escape'); await desk.waitForTimeout(200);
+    ok('card: Escape with edits asks first', Boolean(await desk.$('#confirm-root .modal')) && Boolean(await desk.$('#modal-root .modal')));
+    await desk.keyboard.press('Escape'); await desk.waitForTimeout(200);
+    ok('card: Escape on the question keeps the card', !(await desk.$('#confirm-root .modal')) && Boolean(await desk.$('#modal-root .modal')));
+    await desk.mouse.click(3, 3); await desk.waitForTimeout(200);
+    ok('card: click outside with edits asks too', Boolean(await desk.$('#confirm-root .modal')));
+    await desk.click('#confirm-root .btn-primary, #confirm-root .btn-danger'); await desk.waitForTimeout(200);
+    ok('card: Discard closes it', !(await desk.$('#modal-root .modal')));
+    ok('arrange: desktop no page errors', desk.errors.length === 0, desk.errors.join('; '));
+    await desk.context().close();
+
+    // Put the phone order back so other checks see the default.
+    const p2 = await login(browser, { width: 390, height: 844 }, { hasTouch: true, isMobile: true });
+    await p2.waitForSelector('.home-grid');
+    await p2.click('.home-arrange'); await p2.click('.home-arrange-bar .btn:nth-child(1)'); await p2.waitForTimeout(500);
+    ok('arrange: phone reset', (await widgets(p2))[0][0] === 'momentum');
+    await p2.context().close();
+  },
+
+  async search(browser) {
+    const page = await login(browser, { width: 1440, height: 900 });
+    await page.waitForSelector('.home-grid');
+    await page.click('#card-search'); await page.keyboard.type('boot');
+    await page.waitForTimeout(200);
+    const items = await page.$$eval('#search-results .search-title', els => els.map(e => e.textContent));
+    ok('search: dropdown lists matching cards', items.length >= 1 && items[0].includes('boot drives'), items.join('|'));
+    ok('search: combobox expanded', (await page.$eval('#card-search', e => e.getAttribute('aria-expanded'))) === 'true');
+    await page.keyboard.press('ArrowDown');
+    ok('search: arrow highlights', (await page.$$('#search-results [aria-selected="true"]')).length === 1);
+    await page.keyboard.press('Enter'); await page.waitForTimeout(600);
+    ok('search: goes to Kanban', await shown(page, 'kanban'));
+    ok('search: opens the card', (await page.$eval('#modal-root input[name="title"]', e => e.value)).includes('boot drives'));
+    ok('search: clears the search', (await page.$eval('#card-search', e => e.value)) === '');
+    ok('search: card highlighted on board', (await page.$$('#board .card.search-found')).length === 1);
+    await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+    const all = await page.$$eval('#board .card', els => els.filter(e => e.offsetParent).length);
+    ok('search: whole board shows again', all > 3, String(all));
+    await page.click('#card-search'); await page.keyboard.type('zzzz'); await page.waitForTimeout(200);
+    ok('search: no-match message', (await page.$eval('#search-results', e => e.textContent)).includes('No cards match'));
+    await page.click('.home-grid, #board', { force: true }).catch(() => {});
+    await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+    ok('search: dropdown closes', await page.$eval('#search-results', e => e.hidden));
+    // Mouse pick.
+    await page.fill('#card-search', ''); await page.click('#card-search'); await page.keyboard.type('pi-hole');
+    await page.waitForTimeout(200);
+    await page.click('#search-results .search-item'); await page.waitForTimeout(600);
+    ok('search: click opens the card', (await page.$eval('#modal-root input[name="title"]', e => e.value)).toLowerCase().includes('pi-hole'));
+    ok('search: no page errors', page.errors.length === 0, page.errors.join('; '));
+    await page.context().close();
+
+    const phone = await login(browser, { width: 390, height: 844 }, { hasTouch: true, isMobile: true });
+    await phone.waitForSelector('.home-grid');
+    await phone.click('#mobile-more'); await phone.click('[data-action="search"]');
+    await phone.keyboard.type('boot'); await phone.waitForTimeout(200);
+    ok('search phone: dropdown fits the screen', await phone.$eval('#search-results', e => { const r = e.getBoundingClientRect(); return !e.hidden && r.left >= 0 && r.right <= 390; }));
+    await phone.tap('#search-results .search-item'); await phone.waitForTimeout(600);
+    ok('search phone: opens the card on Kanban', await shown(phone, 'kanban') && !!(await phone.$('#modal-root .modal')));
+    ok('search phone: no page errors', phone.errors.length === 0, phone.errors.join('; '));
+    await phone.context().close();
+  },
+
+  // Ticket 12: a page open since before another device saved must not undo that save.
+  async stale(browser) {
+    const desk = await login(browser, { width: 1440, height: 900 });
+    const phone = await login(browser, { width: 390, height: 844 }, { hasTouch: true, isMobile: true });
+    const prefs = () => phone.evaluate(() => Homebase.api.getPreferences());
+    await phone.evaluate(() => Homebase.api.updatePreferences({ home_layout: null, tab_order: null }));
+    // Both pages are open; now the phone arranges Home and picks its bottom bar.
+    await phone.click('.home-arrange'); await phone.click('.home-move-btn[data-move="down"]');
+    await phone.click('.home-arrange-actions .btn-primary'); await phone.waitForTimeout(400);
+    await phone.click('#mobile-more'); await phone.click('[data-action="edit-bar"]'); await phone.waitForTimeout(300);
+    await phone.click('.edit-bar-item[data-tab="table"]'); await phone.click('.edit-bar-item[data-tab="calendar"]');
+    await phone.click('.modal .btn-primary'); await phone.waitForTimeout(400);
+    const bar = (await prefs()).tab_order.join();
+    ok('stale: phone saved layout "1" and its bar', '1' in (await prefs()).home_layout && bar.startsWith('home,kanban,calendar'), bar);
+    // The desktop page, loaded before all that, arranges Home without touching the sidebar.
+    await desk.click('.home-arrange'); await desk.click('.home-move-btn[data-move="down"]');
+    await desk.click('.home-arrange-actions .btn-primary'); await desk.waitForTimeout(400);
+    const after = await prefs();
+    ok('stale: desktop saved layout "3"', '3' in after.home_layout, Object.keys(after.home_layout).join());
+    ok('stale: phone layout survives', '1' in after.home_layout, Object.keys(after.home_layout).join());
+    ok('stale: phone bottom bar survives', after.tab_order.join() === bar, after.tab_order.join());
+    // Reset on the desktop forgets only its own layout.
+    await desk.click('.home-arrange'); await desk.click('.home-arrange-actions .btn:first-child'); await desk.waitForTimeout(400);
+    const reset = await prefs();
+    ok('stale: Reset keeps the phone layout', '1' in reset.home_layout && !('3' in reset.home_layout), Object.keys(reset.home_layout).join());
+    await phone.evaluate(() => Homebase.api.updatePreferences({ home_layout: null, tab_order: null }));
+    ok('stale: no page errors', desk.errors.length + phone.errors.length === 0, desk.errors.concat(phone.errors).join('; '));
+    await desk.context().close(); await phone.context().close();
+  },
+
+  async bar(browser) {
+    const page = await login(browser, { width: 390, height: 844 }, { hasTouch: true, isMobile: true });
+    await page.waitForSelector('.home-grid');
+    await page.click('#mobile-more');
+    ok('bar: Edit bottom bar in More', await visible(page, '[data-action="edit-bar"]'));
+    await page.click('[data-action="edit-bar"]'); await page.waitForTimeout(300);
+    const pressed = () => page.$$eval('.edit-bar-item[aria-pressed="true"]', els => els.map(e => e.dataset.tab).join());
+    const barNow = () => page.$$eval('.mobile-bar .mobile-label', els => els.map(e => e.textContent).join());
+    ok('bar: no Inbox in the bar', !(await barNow()).includes('Inbox'), await barNow());
+    ok('bar: three views, Create, More', (await barNow()) === 'Home,Kanban,Table,More', await barNow());
+    ok('bar: current three picked', (await pressed()) === 'home,kanban,table', await pressed());
+    ok('bar: with three picked, the others are off', await page.$eval('.edit-bar-item[data-tab="calendar"]', e => e.disabled));
+    await page.click('.edit-bar-item[data-tab="home"]');
+    ok('bar: Save off with two picked', await page.$eval('.modal .btn-primary', e => e.disabled));
+    ok('bar: unpicking one turns the others on', !(await page.$eval('.edit-bar-item[data-tab="calendar"]', e => e.disabled)));
+    await page.click('.edit-bar-item[data-tab="calendar"]');
+    ok('bar: the new pick goes last', (await pressed()) === 'kanban,table,calendar', await pressed());
+    await page.click('.edit-bar-item[data-tab="kanban"]');
+    await page.click('.edit-bar-item[data-tab="automation"]');
+    await page.click('.modal .btn-primary'); await page.waitForTimeout(500);
+    ok('bar: bottom bar updated', (await barNow()) === 'Table,Calendar,Automation,More', await barNow());
+    await page.reload(); await page.waitForSelector('#mobile-tabs .mobile-label'); await page.waitForTimeout(300);
+    ok('bar: kept after reload', (await barNow()) === 'Table,Calendar,Automation,More', await barNow());
+    ok('bar: opens on the first one', await shown(page, 'table'));
+    // Put it back to the default order.
+    await page.evaluate(() => Homebase.api.updatePreferences({ tab_order: null }));
+    ok('bar: no page errors', page.errors.length === 0, page.errors.join('; '));
+    await page.context().close();
+  },
+  async hall(browser) {
+    const page = await login(browser, { width: 1440, height: 900 });
+    // A new epic with one open card, finished the way a drag does it (move, then refresh).
+    const ids = await page.evaluate(async () => {
+      const epic = await Homebase.api.request('POST', '/api/epics', { title: 'Rack the new server' });
+      const card = await Homebase.api.request('POST', '/api/cards', { title: 'Mount the rails', epic: epic.id });
+      await Homebase.refresh();
+      return { epic: epic.id, card: card.id };
+    });
+    ok('hall: no celebration while a card is open', !(await page.$('.hall-celebrate')));
+    await page.evaluate(async (ids) => {
+      await Homebase.api.moveCard(ids.card, { status: 'done', position: 0 });
+      await Homebase.refresh();
+    }, ids);
+    await page.waitForTimeout(300);
+    ok('hall: finishing the last card celebrates', await visible(page, '.hall-celebrate'));
+    ok('hall: celebration names the epic and its stats',
+      (await page.$eval('.hall-celebrate', e => e.querySelector('.hall-title').textContent + '|' +
+        Array.from(e.querySelectorAll('.hall-stat strong')).map(s => s.textContent).join())) === 'Rack the new server|1/1,1 day,100%');
+    ok('hall: Victory secured has the focus', await page.evaluate(() => document.activeElement.classList.contains('hall-victory')));
+    await page.click('.hall-victory'); await page.waitForTimeout(200);
+    ok('hall: Victory secured closes it', !(await page.$('.hall-celebrate')));
+    await page.evaluate(() => Homebase.refresh());
+    await page.waitForTimeout(200);
+    ok('hall: celebrates once', !(await page.$('.hall-celebrate')));
+    await page.click('#user-menu-button'); await page.click('#menu-hall'); await page.waitForTimeout(400);
+    ok('hall: avatar → Hall of Accomplishments', await shown(page, 'hall') && (await hash(page)) === '#hall');
+    await page.waitForSelector('.hall-achievement'); await page.waitForTimeout(900);   // the numbers roll up
+    const counters = () => page.evaluate(() => [document.getElementById('hall-epics-count').textContent, document.getElementById('hall-cards-count').textContent].map(Number));
+    const [epicsDone, cardsDone] = await counters();
+    ok('hall: counts the finished epic and your cards', epicsDone >= 1 && cardsDone >= 4, epicsDone + ' / ' + cardsDone);
+    ok('hall: no list of epics', !(await page.$('.hall-item')));
+    ok('hall: gold, silver and bronze medals, each with the trophy',
+      (await page.$$eval('.hall-counter', els => els.map(e => e.className.replace('hall-counter ', '') + ':' + !!e.querySelector('.hall-trophy')).join())) === 'is-gold:true,is-silver:true,is-bronze:true');
+    ok('hall: bronze counts ideas turned into cards', /^\d+$/.test(await page.$eval('#hall-ideas-count', e => e.textContent)));
+    // Reopening the card takes one off each counter.
+    await page.evaluate(async (ids) => { await Homebase.api.moveCard(ids.card, { status: 'todo', position: 0 }); await Homebase.refresh(); }, ids);
+    await page.goto(BASE + '/#home'); await page.goto(BASE + '/#hall'); await page.waitForSelector('.hall-achievement'); await page.waitForTimeout(900);
+    const after = await counters();
+    ok('hall: a reopened card comes off the counters', after[0] === epicsDone - 1 && after[1] === cardsDone - 1, after.join(' / '));
+    await page.evaluate(async (ids) => { await Homebase.api.request('DELETE', '/api/cards/' + ids.card); await Homebase.api.request('DELETE', '/api/epics/' + ids.epic); }, ids);
+    ok('hall: no page errors', page.errors.length === 0, page.errors.join('; '));
+    await page.context().close();
+  },
+  async achievements(browser) {
+    const page = await login(browser, { width: 1440, height: 900 });
+    await page.waitForTimeout(500);
+    await page.goto(BASE + '/#hall'); await page.waitForSelector('.hall-achievement');
+    const count = await page.$eval('#achievements-count', e => e.textContent);
+    ok('achievements: Hall counts what you found', /^\d+ of 14 found$/.test(count), count);
+    ok('achievements: the seeded Done cards found First of many',
+      await page.$$eval('.hall-achievement:not(.is-hidden) strong', els => els.some(e => e.textContent === 'First of many')));
+    ok('achievements: the rest are ???', await page.$$eval('.hall-achievement.is-hidden strong', els => els.length > 0 && els.every(e => e.textContent === '???')));
+    // Starting an idea finds one, announced by a toast.
+    await page.evaluate(async () => {
+      const idea = await Homebase.api.request('POST', '/api/ideas', { title: 'Label the patch panel' });
+      await Homebase.api.request('POST', '/api/ideas/' + idea.id + '/start', {});
+      await Homebase.refresh();
+    });
+    await page.waitForTimeout(600);
+    ok('achievements: a new one is announced', await page.$$eval('.toast', els => els.some(e => /Achievement unlocked: From idea to action/.test(e.textContent))));
+    ok('achievements: and listed', await page.$$eval('.hall-achievement:not(.is-hidden) strong', els => els.some(e => e.textContent === 'From idea to action')));
+    await page.evaluate(() => Homebase.refresh()); await page.waitForTimeout(600);
+    ok('achievements: announced once', (await page.$$eval('.toast', els => els.filter(e => /From idea to action/.test(e.textContent)).length)) <= 1);
+    ok('achievements: no page errors', page.errors.length === 0, page.errors.join('; '));
+    await page.context().close();
+  },
+  async avatar(browser) {
+    const page = await login(browser, { width: 1440, height: 900 });
+    const avatar = () => page.$eval('#user-avatar', e => [e.textContent, e.style.backgroundColor].join('|'));
+    ok('avatar: first letter of the name by default', (await avatar()) === 'S|', await avatar());
+    await page.click('#user-menu-button'); await page.click('#menu-settings'); await page.waitForTimeout(150);
+    await page.click('#menu-profile'); await page.waitForTimeout(200);
+    ok('avatar: Profile shows the default letter as a hint', (await page.$eval('#profile-avatar-text', e => e.placeholder)) === 'S');
+    await page.fill('#profile-avatar-text', 'sj');
+    await page.fill('.avatar-row input[type="color"]', '#ef5350');
+    ok('avatar: preview follows', (await page.$eval('.avatar-row .avatar', e => [e.textContent, e.style.backgroundColor].join('|')))
+      === 'SJ|rgb(239, 83, 80)');
+    await page.click('.modal .btn-primary'); await page.waitForTimeout(400);
+    ok('avatar: saved to the top bar', (await avatar()) === 'SJ|rgb(239, 83, 80)', await avatar());
+    await page.reload(); await page.waitForSelector('#board .card', { state: 'attached' }); await page.waitForTimeout(300);
+    ok('avatar: kept after reload', (await avatar()) === 'SJ|rgb(239, 83, 80)', await avatar());
+    // Put it back.
+    await page.evaluate(() => Homebase.api.updatePreferences({ avatar_text: null, avatar_color: null }));
+    ok('avatar: no page errors', page.errors.length === 0, page.errors.join('; '));
+    await page.context().close();
+  },
+};
+
+(async () => {
+  // CHROMIUM: a Chromium to use; otherwise the one Playwright installed for this playwright-core.
+  const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
+  const only = process.argv.slice(2);
+  for (const [name, fn] of Object.entries(checks)) {
+    if (only.length && !only.includes(name)) continue;
+    try { await fn(browser); } catch (e) { ok(name + ': crashed', false, e.message.split('\n')[0]); }
+  }
+  await browser.close();
+  for (const r of results) console.log(r.join('  '));
+  const failed = results.filter(r => r[0] === 'FAIL').length;
+  console.log(`${results.length - failed} passed, ${failed} failed`);
+  process.exit(failed ? 1 : 0);
+})();

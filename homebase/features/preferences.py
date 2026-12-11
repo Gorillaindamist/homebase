@@ -1,13 +1,24 @@
-"""Each person's own settings for how Homebase looks to them (Customize, in
-the account menu). Stored as one JSON value per (user, key), so a new kind of
+"""Each person's own settings for how Homebase looks to them (Home's cog,
+Edit bottom bar, and the avatar in Settings → Profile). Stored as one JSON value per (user, key), so a new kind of
 setting needs a validator here, not a database change.
 
 - tab_order: the main tabs in the order that person wants them. The first one
   is where the app opens. Tabs missing from a saved order (a tab added in a
   later release, say) come after the saved ones, in the default order.
+- home_layout: where that person put Home's widgets (the cog on Home), one
+  arrangement per column count, since Home shows 4, 3, 2 or 1 columns by
+  screen width: {"3": [["attention", "watching"], ["epics"], ...], "1": [...]}.
+  A column count with no arrangement uses the default. Widgets missing from
+  one (added in a later release, say) are placed by the page. Saving changes
+  only the column counts sent (null forgets one), so a page open since before
+  another device saved doesn't erase that device's layout.
+- avatar_text: what the round avatar in the top bar says, 1 to 3 letters or
+  digits (a letter or initials). Unset: the first letter of the person's name.
+- avatar_color: the avatar's colour, "#rrggbb". Unset: the theme's colour.
 """
 
 import json
+import re
 import sqlite3
 from typing import Any
 
@@ -16,6 +27,11 @@ from homebase.common.errors import ValidationError
 # The main tabs, in the default order. Must match the tab-<name> buttons in
 # templates/index.html (test_preferences.py checks).
 TABS = ("home", "kanban", "table", "calendar", "ideas", "automation")
+
+# Home's widgets, in the default order. Must match the panels in views/home.js.
+WIDGETS = ("momentum", "attention", "automation", "cards", "epics", "activity", "ideas", "watching")
+
+COLUMN_COUNTS = ("1", "2", "3", "4")
 
 
 def _tab_order(value: Any) -> list[str]:
@@ -35,9 +51,44 @@ def _complete(order: list[str]) -> list[str]:
     return kept + [tab for tab in TABS if tab not in kept]
 
 
+def _home_layout(value: Any) -> dict:
+    if not isinstance(value, dict):
+        raise ValidationError('home_layout must be an object like {"3": [["attention"], ["cards"], []]}.')
+    for count, columns in value.items():
+        if count not in COLUMN_COUNTS:
+            raise ValidationError(f"home_layout: {count!r} is not a column count (1 to 4).")
+        if columns is None:   # forget this count's layout
+            continue
+        if (not isinstance(columns, list) or len(columns) != int(count)
+                or not all(isinstance(column, list) for column in columns)):
+            raise ValidationError(f"home_layout[{count!r}] must be a list of {count} columns.")
+        names = [name for column in columns for name in column]
+        unknown = [name for name in names if name not in WIDGETS]
+        if unknown:
+            raise ValidationError(f"home_layout: unknown widget {unknown[0]!r}; the widgets are: {', '.join(WIDGETS)}.")
+        if len(set(names)) != len(names):
+            raise ValidationError(f"home_layout[{count!r}] places a widget twice.")
+    return value
+
+
+def _avatar_text(value: Any) -> str:
+    if not isinstance(value, str) or not re.fullmatch(r"\w{1,3}", value.strip()) or "_" in value:
+        raise ValidationError("avatar_text must be 1 to 3 letters or digits, like \"S\" or \"SJ\".")
+    return value.strip().upper()
+
+
+def _avatar_color(value: Any) -> str:
+    if not isinstance(value, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
+        raise ValidationError("avatar_color must be a colour like \"#6352ad\".")
+    return value.lower()
+
+
 # key: (validator, default)
 SETTINGS = {
     "tab_order": (_tab_order, list(TABS)),
+    "home_layout": (_home_layout, {}),
+    "avatar_text": (_avatar_text, None),
+    "avatar_color": (_avatar_color, None),
 }
 
 
@@ -62,6 +113,9 @@ def update_preferences(conn: sqlite3.Connection, user_id: int, data: dict) -> di
     if unknown:
         raise ValidationError(f"Unknown setting {unknown[0]!r}; the settings are: {', '.join(SETTINGS)}.")
     clean = {key: None if value is None else SETTINGS[key][0](value) for key, value in data.items()}
+    if clean.get("home_layout") is not None:
+        saved = {**get_preferences(conn, user_id)["home_layout"], **clean["home_layout"]}
+        clean["home_layout"] = {count: columns for count, columns in saved.items() if columns is not None}
     for key, value in clean.items():
         if value is None:
             conn.execute("DELETE FROM user_preferences WHERE user_id = ? AND key = ?", (user_id, key))

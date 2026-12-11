@@ -140,6 +140,8 @@ CREATE TABLE IF NOT EXISTS automation_findings (
 -- gets one notification when remind_on arrives; notified_at records that.
 -- A repeating one (repeat set) moves to its next date instead of finishing;
 -- repeat_from is the date its schedule counts from. card_id links it to a card.
+-- last_done_at / last_done_on: when a repeating one was last ticked, and the
+-- date it was ticked for (Undo puts it back there).
 CREATE TABLE IF NOT EXISTS reminders (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
     user_id      INTEGER NOT NULL REFERENCES users(id),
@@ -151,7 +153,9 @@ CREATE TABLE IF NOT EXISTS reminders (
     created_at   TEXT    NOT NULL,
     repeat       TEXT    CHECK (repeat IN ('daily', 'weekly', 'monthly', 'yearly')),
     repeat_from  TEXT,
-    card_id      INTEGER REFERENCES cards(id) ON DELETE SET NULL
+    card_id      INTEGER REFERENCES cards(id) ON DELETE SET NULL,
+    last_done_at TEXT,
+    last_done_on TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_reminders_user
@@ -243,6 +247,30 @@ CREATE TABLE IF NOT EXISTS idea_positions (
     z        INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (user_id, idea_id)
 );
+
+-- Hidden achievements each person has found (see achievements.py). Kept once
+-- found, even if the cards that earned one change later.
+CREATE TABLE IF NOT EXISTS user_achievements (
+    user_id      INTEGER NOT NULL REFERENCES users(id),
+    key          TEXT    NOT NULL,
+    unlocked_at  TEXT    NOT NULL,
+    PRIMARY KEY (user_id, key)
+);
+
+-- What each person got done, kept after the card, epic or idea is deleted, so
+-- the Hall, Momentum and achievements never go down (see achievements.log_completions).
+-- kind: card, epic or idea; ref_id: its id, not a foreign key, so the row outlives it.
+CREATE TABLE IF NOT EXISTS accomplishments (
+    kind       TEXT    NOT NULL,
+    ref_id     INTEGER NOT NULL,
+    user_id    INTEGER,
+    at         TEXT    NOT NULL,
+    made_at    TEXT,
+    due_date   TEXT,
+    from_idea  INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (kind, ref_id)
+);
+CREATE INDEX IF NOT EXISTS idx_accomplishments_user ON accomplishments (user_id, kind, at);
 
 -- Each person's own settings (see preferences.py), one JSON value per key.
 CREATE TABLE IF NOT EXISTS user_preferences (
@@ -390,6 +418,14 @@ def _migrate(conn: sqlite3.Connection) -> None:
     if "epic_id" not in columns:
         conn.execute("ALTER TABLE cards ADD COLUMN epic_id INTEGER REFERENCES epics(id) ON DELETE SET NULL")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_cards_epic ON cards (epic_id)")
+    if "completed_at" not in columns:
+        # When a card last went to Done, and who moved it (Momentum, achievements).
+        # Cards already in Done get their last change as an estimate.
+        conn.execute("ALTER TABLE cards ADD COLUMN completed_at TEXT")
+        conn.execute("UPDATE cards SET completed_at = updated_at WHERE status = 'done'")
+    if "completed_by" not in columns:
+        conn.execute("ALTER TABLE cards ADD COLUMN completed_by INTEGER REFERENCES users(id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_cards_completed ON cards (completed_at) WHERE completed_at IS NOT NULL")
 
     epic_columns = {row["name"] for row in conn.execute("PRAGMA table_info(epics)")}
     if "archived_at" not in epic_columns:
@@ -425,6 +461,9 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE reminders ADD COLUMN repeat_from TEXT")
     if "card_id" not in reminder_columns:
         conn.execute("ALTER TABLE reminders ADD COLUMN card_id INTEGER REFERENCES cards(id) ON DELETE SET NULL")
+    for column in ("last_done_at", "last_done_on"):
+        if column not in reminder_columns:
+            conn.execute(f"ALTER TABLE reminders ADD COLUMN {column} TEXT")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_reminders_card ON reminders (card_id)")
 
     # Card watchers (see watchers.py). Created here rather than in SCHEMA so the

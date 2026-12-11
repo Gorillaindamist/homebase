@@ -10,6 +10,10 @@ from homebase.features import cards as card_repo
 
 bp = Blueprint("automation", __name__)
 
+# A full report (FINDINGS_MAX findings with long descriptions) is far over the
+# app's 64 KB request limit, so this one endpoint gets more room.
+REPORT_MAX_BYTES = 1_200_000
+
 
 def _finding_or_404(card_id: int) -> dict:
     finding = automation.get_finding(g.conn, card_id)
@@ -21,6 +25,7 @@ def _finding_or_404(card_id: int) -> dict:
 @bp.post("/automation/report")
 def report():
     """One scan's findings for one source; see automation.py for the body and rules."""
+    request.max_content_length = REPORT_MAX_BYTES
     report = automation.validate_report(g.conn, json_object())
     result = automation.apply_report(g.conn, report, g.user["id"])
     for card_id in result["created"]:
@@ -54,7 +59,7 @@ def dismiss(card_id: int):
         raise ValidationError("dismissed must be true or false.")
     automation.set_dismissed(g.conn, card_id, g.user["id"], dismissed)
     if dismissed:
-        card_repo.update_card(g.conn, card_id, {"status": workflow.done_status()})
+        card_repo.update_card(g.conn, card_id, {"status": workflow.done_status()}, g.user["id"])
     card = card_repo.get_card(g.conn, card_id)
     activity.record("automation.dismiss" if dismissed else "automation.undismiss",
                     card_id=card_id, title=card["title"])

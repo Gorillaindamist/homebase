@@ -1,10 +1,14 @@
-/* Calendar view, in three modes picked from the toolbar (remembered in this
+/* Calendar view, in four modes picked from the toolbar (remembered in this
    browser):
    - Month: each dated card is a single bar spanning every day from its start
      date to its due date (one day wide when only one date is set).
    - Week: seven day columns, Sunday to Saturday, each listing every card
      planned that day in full, so nothing is cut off as in the month grid.
    - Day: one list of every card planned that day, with more detail.
+   - Agenda: four weeks from the day shown, as a list of the days that have
+     something planned. A card spanning several days is listed once, on its
+     first day in those weeks, with its range. When the weeks include today,
+     open cards overdue from before them come first, under Overdue. Made for phones.
    A card is "planned" on a day when the day falls within its range. The
    arrows and Today move by the period shown. Clicking a card opens the
    shared edit modal; clicking a month day cell (or a day's "+ Add card")
@@ -19,9 +23,10 @@ Homebase.calendar = (function () {
     'January', 'February', 'March', 'April', 'May', 'June',
     'July', 'August', 'September', 'October', 'November', 'December',
   ];
-  const MODES = ['month', 'week', 'day'];
+  const MODES = ['month', 'week', 'day', 'agenda'];
+  const AGENDA_DAYS = 28;
   const MODE_KEY = 'homebase.calendarMode';
-  const PERIOD = { month: 'Month', week: 'Week', day: 'Day' };
+  const PERIOD = { month: 'Month', week: 'Week', day: 'Day', agenda: '4 weeks' };
 
   let cards = [];
   let activeQuery = '';
@@ -404,10 +409,80 @@ Homebase.calendar = (function () {
     return dayCards.length;
   }
 
+  function buildAgenda(listEl) {
+    const last = Homebase.dates.addDays(anchor, AGENDA_DAYS - 1);
+    const todayKey = localTodayKey();
+    const byDay = {};
+    const visible = cardsBetween(anchor, last);
+    visible.forEach(function (card) {
+      const range = cardRange(card);
+      const key = range[0] < anchor ? anchor : range[0];   // its first day in these weeks
+      (byDay[key] = byDay[key] || []).push(card);
+    });
+    const wrap = document.createElement('div');
+    wrap.className = 'cal-agenda';
+    // Still open and overdue from before these weeks: listed first, or they'd show nowhere.
+    const flows = Homebase.state.workflows || [];
+    const done = flows.length ? flows[flows.length - 1].status : 'done';
+    const late = anchor <= todayKey && todayKey <= last ? (cards || []).filter(function (card) {
+      const range = cardRange(card);
+      return range && range[1] < anchor && card.status !== done && matches(card);
+    }).sort(byCardOrder) : [];
+    if (late.length) {
+      const day = document.createElement('section');
+      day.className = 'cal-agenda-day cal-agenda-day--overdue';
+      const head = document.createElement('h3');
+      head.className = 'cal-week-head cal-agenda-head';
+      head.textContent = 'Overdue';
+      const list = document.createElement('div');
+      list.className = 'cal-dayview-list';
+      late.forEach(function (card) {
+        const item = itemElement(card, cardRange(card)[1], false);
+        item.querySelector('.cal-item-when').textContent = 'Due ' + shortDate(cardRange(card)[1]) + ' · overdue';
+        list.appendChild(item);
+      });
+      day.append(head, list);
+      wrap.appendChild(day);
+    }
+    Object.keys(byDay).sort().forEach(function (key) {
+      const day = document.createElement('section');
+      day.className = 'cal-agenda-day' + (key === todayKey ? ' cal-agenda-day--today' : '');
+      day.dataset.date = key;
+      const head = document.createElement('button');
+      head.type = 'button';
+      head.className = 'cal-week-head cal-agenda-head';
+      head.textContent = (key === todayKey ? 'Today · ' : '') + longDate(key);
+      head.setAttribute('aria-label', 'Show ' + longDate(key));
+      head.addEventListener('click', function () { showDay(key); });
+      const list = document.createElement('div');
+      list.className = 'cal-dayview-list';
+      byDay[key].forEach(function (card) { list.appendChild(itemElement(card, key, false)); });
+      day.append(head, list);
+      wrap.appendChild(day);
+    });
+    const more = document.createElement('div');
+    more.className = 'cal-agenda-more';
+    const add = addButton(anchor);
+    const next = document.createElement('button');
+    next.type = 'button';
+    next.className = 'btn';
+    next.textContent = 'Next 4 weeks';
+    next.addEventListener('click', function () { shift(1); window.scrollTo(0, 0); });
+    more.append(add, next);
+    wrap.appendChild(more);
+    listEl.appendChild(wrap);
+    return visible.length;
+  }
+
   /* ----- Shared ----- */
 
   function periodLabel() {
     if (mode === 'day') return longDate(anchor);
+    if (mode === 'agenda') {
+      const end = fromKey(Homebase.dates.addDays(anchor, AGENDA_DAYS - 1));
+      return fromKey(anchor).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) + ' – '
+        + end.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+    }
     const d = fromKey(anchor);
     if (mode === 'month') return MONTHS[d.getMonth()] + ' ' + d.getFullYear();
     const first = weekStart(anchor);
@@ -426,6 +501,7 @@ Homebase.calendar = (function () {
   function periodPhrase() {
     if (mode === 'day') return 'on ' + Homebase.dates.label(anchor);
     if (mode === 'week') return 'this week';
+    if (mode === 'agenda') return 'in these four weeks';
     return 'in ' + MONTHS[fromKey(anchor).getMonth()];
   }
 
@@ -488,6 +564,7 @@ Homebase.calendar = (function () {
     let count;
     if (mode === 'month') count = buildMonth(gridEl);
     else if (mode === 'week') count = buildWeek(listEl);
+    else if (mode === 'agenda') count = buildAgenda(listEl);
     else count = buildDay(listEl);
     refreshHints(count);
   }
@@ -504,7 +581,7 @@ Homebase.calendar = (function () {
       // From the 1st, so short months never skip one.
       anchor = Homebase.dates.addMonths(anchor.slice(0, 8) + '01', delta);
     } else {
-      anchor = Homebase.dates.addDays(anchor, delta * (mode === 'week' ? 7 : 1));
+      anchor = Homebase.dates.addDays(anchor, delta * ({ week: 7, agenda: AGENDA_DAYS }[mode] || 1));
     }
     build();
   }

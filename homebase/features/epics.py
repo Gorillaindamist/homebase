@@ -10,13 +10,16 @@ All SQL for epics lives here, mirroring cards.py and categories.py.
 """
 
 import sqlite3
+from datetime import date
 from typing import Any, Optional
 
-from homebase import config, database
-from homebase.common.clock import utcnow_iso
+from homebase import database
+from homebase.common.clock import now_local, parse_iso, utcnow_iso
 from homebase.common.errors import ValidationError
 from homebase.common.validation import (
     check_expected,
+    least_used_color,
+    validate_color,
     validate_date,
     validate_description,
     validate_owner,
@@ -26,15 +29,49 @@ from homebase.features import workflow
 
 STATUSES = ("open", "done")
 
+# ?1 is the Done column. The last card finished (and by whom) gives a finished
+# epic its finish time; see _epic.
 _SELECT = """
     SELECT e.*, owner.username AS owner_name, creator.username AS creator_name,
            (SELECT COUNT(*) FROM cards c WHERE c.epic_id = e.id AND c.deleted_at IS NULL) AS card_count,
            (SELECT COUNT(*) FROM cards c WHERE c.epic_id = e.id AND c.deleted_at IS NULL
-                                               AND c.status = ?) AS done_count
+                                               AND c.status = ?1) AS done_count,
+           (SELECT MAX(COALESCE(c.completed_at, c.updated_at)) FROM cards c
+             WHERE c.epic_id = e.id AND c.deleted_at IS NULL AND c.status = ?1) AS last_done_at,
+           (SELECT c.completed_by FROM cards c
+             WHERE c.epic_id = e.id AND c.deleted_at IS NULL AND c.status = ?1
+             ORDER BY COALESCE(c.completed_at, c.updated_at) DESC, c.id DESC LIMIT 1) AS last_done_by
     FROM epics e
     LEFT JOIN users AS owner ON owner.id = e.owner_id
     LEFT JOIN users AS creator ON creator.id = e.created_by
 """
+
+
+def _epic(row) -> dict:
+    """An epic is finished when it has cards and every one is Done: then
+    `finished_at` is when the last one got there, `finished_by` who moved it,
+    and `duration_days` the days from its start date (else its creation) to
+    then, at least 1. All three are null otherwise."""
+    epic = dict(row)
+    last_at, last_by = epic.pop("last_done_at"), epic.pop("last_done_by")
+    finished = epic["card_count"] > 0 and epic["done_count"] == epic["card_count"]
+    epic["finished_at"] = last_at if finished else None
+    epic["finished_by"] = last_by if finished else None
+    epic["duration_days"] = None
+    if finished:
+        zone = now_local().tzinfo
+        end = parse_iso(last_at).astimezone(zone).date()
+        begin = (date.fromisoformat(epic["start_date"]) if epic.get("start_date")
+                 else parse_iso(epic["created_at"]).astimezone(zone).date())
+        epic["duration_days"] = max(1, (end - begin).days)
+    return epic
+
+
+def list_accomplished(conn: sqlite3.Connection) -> list[dict]:
+    """Finished epics, archived ones too, latest first (achievements counts yours)."""
+    rows = conn.execute(_SELECT, (workflow.done_status(),)).fetchall()
+    finished = [epic for epic in map(_epic, rows) if epic["finished_at"]]
+    return sorted(finished, key=lambda epic: (epic["finished_at"], epic["id"]), reverse=True)
 
 
 def list_epics(conn: sqlite3.Connection) -> list[dict]:
@@ -46,7 +83,7 @@ def list_epics(conn: sqlite3.Connection) -> list[dict]:
         """,
         (workflow.done_status(),),
     ).fetchall()
-    return [dict(row) for row in rows]
+    return [_epic(row) for row in rows]
 
 
 def list_archived(conn: sqlite3.Connection) -> list[dict]:
@@ -55,18 +92,12 @@ def list_archived(conn: sqlite3.Connection) -> list[dict]:
         _SELECT + " WHERE e.archived_at IS NOT NULL ORDER BY e.archived_at DESC, e.id DESC",
         (workflow.done_status(),),
     ).fetchall()
-    return [dict(row) for row in rows]
+    return [_epic(row) for row in rows]
 
 
 def get_epic(conn: sqlite3.Connection, epic_id: int) -> Optional[dict]:
-    row = conn.execute(_SELECT + " WHERE e.id = ?", (workflow.done_status(), epic_id)).fetchone()
-    return dict(row) if row else None
-
-
-def _validate_color(color: Any) -> str:
-    if color not in config.CATEGORY_COLORS:
-        raise ValidationError("color must be one of: " + ", ".join(config.CATEGORY_COLORS) + ".")
-    return color
+    row = conn.execute(_SELECT + " WHERE e.id = ?2", (workflow.done_status(), epic_id)).fetchone()
+    return _epic(row) if row else None
 
 
 def _validate_status(status: Any) -> str:
@@ -81,17 +112,14 @@ def _check_dates(start: Optional[str], due: Optional[str]) -> None:
 
 
 def _least_used_color(conn: sqlite3.Connection) -> str:
-    counts = {color: 0 for color in config.CATEGORY_COLORS}
-    for row in conn.execute("SELECT color FROM epics WHERE status = 'open' AND archived_at IS NULL"):
-        if row["color"] in counts:
-            counts[row["color"]] += 1
-    return min(config.CATEGORY_COLORS, key=lambda color: counts[color])
+    return least_used_color(row["color"] for row in conn.execute(
+        "SELECT color FROM epics WHERE status = 'open' AND archived_at IS NULL"))
 
 
 def create_epic(conn: sqlite3.Connection, data: dict, created_by: int) -> dict:
     title = validate_title(data.get("title"))
     description = validate_description(data.get("description", ""))
-    color = _least_used_color(conn) if data.get("color") is None else _validate_color(data["color"])
+    color = _least_used_color(conn) if data.get("color") is None else validate_color(data["color"])
     status = _validate_status(data.get("status", "open"))
     # Like cards: the owner defaults to the creator; an explicit null leaves it unowned.
     owner = validate_owner(conn, data["owner"]) if "owner" in data else created_by
@@ -136,7 +164,7 @@ def update_epic(conn: sqlite3.Connection, epic_id: int, data: dict) -> Optional[
         check_expected("epic", epic, expected, _COLUMNS)
         title = validate_title(data["title"]) if "title" in data else epic["title"]
         description = validate_description(data["description"]) if "description" in data else epic["description"]
-        color = _validate_color(data["color"]) if "color" in data else epic["color"]
+        color = validate_color(data["color"]) if "color" in data else epic["color"]
         status = _validate_status(data["status"]) if "status" in data else epic["status"]
         owner = validate_owner(conn, data["owner"]) if "owner" in data else epic["owner_id"]
         start = validate_date(data["start_date"], "start_date") if "start_date" in data else epic["start_date"]
@@ -158,6 +186,8 @@ def delete_epic(conn: sqlite3.Connection, epic_id: int) -> Optional[list[int]]:
     with database.transaction(conn):
         if conn.execute("SELECT id FROM epics WHERE id = ?", (epic_id,)).fetchone() is None:
             return None
+        from homebase.features.achievements import log_completions   # here: achievements imports this module
+        log_completions(conn)
         card_ids = [r["id"] for r in conn.execute("SELECT id FROM cards WHERE epic_id = ?", (epic_id,))]
         # updated_at stays, so auto-archive's clock (archive.py) isn't reset.
         conn.execute("UPDATE cards SET epic_id = NULL WHERE epic_id = ?", (epic_id,))

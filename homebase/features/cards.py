@@ -17,6 +17,7 @@ from homebase.common.validation import (
     validate_title,
 )
 from homebase.features import workflow
+from homebase.features.achievements import log_completions
 
 
 def _start_date_for(status: Optional[str], start_date: Optional[str]) -> Optional[str]:
@@ -45,23 +46,29 @@ def _card(row) -> dict:
     return card
 
 
+# Every list of cards (board, one card, Attic, trash) starts here, so they all
+# return the same fields. Callers add WHERE, ORDER BY and LIMIT.
+CARD_SELECT = f"""
+    SELECT cards.*, creator.username AS creator_name, owner.username AS owner_name,
+           deleter.username AS deleted_by_name,
+           epic.title AS epic_title, epic.archived_at AS epic_archived_at,
+           (SELECT COUNT(*) FROM card_comments cc WHERE cc.card_id = cards.id) AS comment_count,
+           {_WATCHER_IDS},
+           {_AUTOMATION_COLUMNS}
+    FROM cards
+    LEFT JOIN users AS creator ON creator.id = cards.created_by
+    LEFT JOIN users AS owner ON owner.id = cards.owner_id
+    LEFT JOIN users AS deleter ON deleter.id = cards.deleted_by
+    LEFT JOIN epics AS epic ON epic.id = cards.epic_id
+    LEFT JOIN automation_findings AS af ON af.card_id = cards.id
+"""
+
+
 def list_cards(conn: sqlite3.Connection) -> list[dict]:
     """Cards on the board: not in the trash and not archived."""
     rows = conn.execute(
-        f"""
-        SELECT cards.*, creator.username AS creator_name, owner.username AS owner_name,
-               epic.title AS epic_title,
-               (SELECT COUNT(*) FROM card_comments cc WHERE cc.card_id = cards.id) AS comment_count,
-               {_WATCHER_IDS},
-               {_AUTOMATION_COLUMNS}
-        FROM cards
-        LEFT JOIN users AS creator ON creator.id = cards.created_by
-        LEFT JOIN users AS owner ON owner.id = cards.owner_id
-        LEFT JOIN epics AS epic ON epic.id = cards.epic_id
-        LEFT JOIN automation_findings AS af ON af.card_id = cards.id
-        WHERE cards.deleted_at IS NULL AND cards.archived_at IS NULL
-        ORDER BY cards.position, cards.id
-        """
+        CARD_SELECT + " WHERE cards.deleted_at IS NULL AND cards.archived_at IS NULL"
+        " ORDER BY cards.position, cards.id"
     ).fetchall()
     return [_card(row) for row in rows]
 
@@ -69,19 +76,7 @@ def list_cards(conn: sqlite3.Connection) -> list[dict]:
 def get_card(conn: sqlite3.Connection, card_id: int, include_deleted: bool = False) -> Optional[dict]:
     """One card; cards in the trash count as missing unless include_deleted."""
     row = conn.execute(
-        f"""
-        SELECT cards.*, creator.username AS creator_name, owner.username AS owner_name,
-               epic.title AS epic_title, epic.archived_at AS epic_archived_at,
-               (SELECT COUNT(*) FROM card_comments cc WHERE cc.card_id = cards.id) AS comment_count,
-               {_WATCHER_IDS},
-               {_AUTOMATION_COLUMNS}
-        FROM cards
-        LEFT JOIN users AS creator ON creator.id = cards.created_by
-        LEFT JOIN users AS owner ON owner.id = cards.owner_id
-        LEFT JOIN epics AS epic ON epic.id = cards.epic_id
-        LEFT JOIN automation_findings AS af ON af.card_id = cards.id
-        WHERE cards.id = ? AND (? OR cards.deleted_at IS NULL)
-        """,
+        CARD_SELECT + " WHERE cards.id = ? AND (? OR cards.deleted_at IS NULL)",
         (card_id, int(include_deleted)),
     ).fetchone()
     return _card(row) if row else None
@@ -206,11 +201,13 @@ def _place(
     from_status: str,
     to_status: str,
     position: int,
+    actor_id: Optional[int] = None,
 ) -> None:
     """Put a card at `position` in `to_status` and renumber affected columns.
 
     Source and target columns are renumbered densely (0..n). Does not commit:
-    callers run it inside their own transaction.
+    callers run it inside their own transaction. Going into Done records when
+    and by whom (`actor_id`); leaving Done clears it.
     """
     for column_status in sorted({from_status, to_status}):
         ids = [cid for cid in _column_ids(conn, column_status) if cid != card_id]
@@ -218,10 +215,16 @@ def _place(
             ids.insert(max(0, min(position, len(ids))), card_id)
         for index, cid in enumerate(ids):
             conn.execute("UPDATE cards SET position = ? WHERE id = ?", (index, cid))
+    now = utcnow_iso()
     conn.execute(
         "UPDATE cards SET status = ?, updated_at = ? WHERE id = ?",
-        (to_status, utcnow_iso(), card_id),
+        (to_status, now, card_id),
     )
+    done = workflow.done_status()
+    if to_status == done and from_status != done:
+        conn.execute("UPDATE cards SET completed_at = ?, completed_by = ? WHERE id = ?", (now, actor_id, card_id))
+    elif from_status == done and to_status != done:
+        conn.execute("UPDATE cards SET completed_at = NULL, completed_by = NULL WHERE id = ?", (card_id,))
 
 
 def create_card(
@@ -246,6 +249,7 @@ def create_card(
     clean_due_date = validate_date(due_date, "due_date")
     clean_owner = validate_owner(conn, owner)
     now = utcnow_iso()
+    done = clean_status == workflow.done_status()
 
     with database.transaction(conn):
         # Under the write lock, so the epic can't be archived before the card is in it.
@@ -257,8 +261,9 @@ def create_card(
             """
             INSERT INTO cards
                 (title, description, status, position, priority, category,
-                 start_date, due_date, created_at, updated_at, created_by, owner_id, epic_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 start_date, due_date, created_at, updated_at, created_by, owner_id, epic_id,
+                 completed_at, completed_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 clean_title,
@@ -274,6 +279,9 @@ def create_card(
                 created_by,
                 clean_owner,
                 clean_epic,
+                # Made straight into Done: completed now, by its maker.
+                now if done else None,
+                created_by if done else None,
             ),
         )
         if created_by is not None:   # you watch the cards you create
@@ -293,7 +301,8 @@ _EXPECTED_COLUMNS = {
 }
 
 
-def update_card(conn: sqlite3.Connection, card_id: int, payload: dict) -> Optional[dict]:
+def update_card(conn: sqlite3.Connection, card_id: int, payload: dict,
+                actor_id: Optional[int] = None) -> Optional[dict]:
     """Update card fields. Only keys present in `payload` are applied.
 
     Moving between columns is handled by move_card (PATCH); if `status`
@@ -373,7 +382,7 @@ def update_card(conn: sqlite3.Connection, card_id: int, payload: dict) -> Option
             _unarchive(conn, card_id)
             # The card is not in the new column yet, so the column length is
             # the append index.
-            _place(conn, card_id, current_status, new_status, _next_position(conn, new_status))
+            _place(conn, card_id, current_status, new_status, _next_position(conn, new_status), actor_id)
 
     return get_card(conn, card_id)
 
@@ -383,6 +392,7 @@ def move_card(
     card_id: int,
     status: Any,
     position: Any,
+    actor_id: Optional[int] = None,
 ) -> Optional[dict]:
     """Move a card to `position` (0-based index) in column `status`.
 
@@ -405,7 +415,7 @@ def move_card(
                 "UPDATE cards SET start_date = ? WHERE id = ? AND (start_date IS NULL OR start_date = '')",
                 (today_local(), card_id),
             )
-        _place(conn, card_id, current_status, clean_status or current_status, position)
+        _place(conn, card_id, current_status, clean_status or current_status, position, actor_id)
 
     return get_card(conn, card_id)
 
@@ -420,6 +430,7 @@ def trash_card(conn: sqlite3.Connection, card_id: int, user_id: Optional[int]) -
         status = _current_status(conn, card_id)
         if status is None:
             return False
+        log_completions(conn)   # trashing can leave an epic with no cards, unfinished
         conn.execute(
             "UPDATE cards SET deleted_at = ?, deleted_by = ? WHERE id = ?",
             (utcnow_iso(), user_id, card_id),
@@ -431,20 +442,9 @@ def trash_card(conn: sqlite3.Connection, card_id: int, user_id: Optional[int]) -
 def list_trash(conn: sqlite3.Connection) -> list[dict]:
     """Cards in the trash, most recently deleted first."""
     rows = conn.execute(
-        """
-        SELECT cards.*, creator.username AS creator_name, owner.username AS owner_name,
-               deleter.username AS deleted_by_name, epic.title AS epic_title,
-               (SELECT COUNT(*) FROM card_comments cc WHERE cc.card_id = cards.id) AS comment_count
-        FROM cards
-        LEFT JOIN users AS creator ON creator.id = cards.created_by
-        LEFT JOIN users AS owner ON owner.id = cards.owner_id
-        LEFT JOIN users AS deleter ON deleter.id = cards.deleted_by
-        LEFT JOIN epics AS epic ON epic.id = cards.epic_id
-        WHERE cards.deleted_at IS NOT NULL
-        ORDER BY cards.deleted_at DESC, cards.id DESC
-        """
+        CARD_SELECT + " WHERE cards.deleted_at IS NOT NULL ORDER BY cards.deleted_at DESC, cards.id DESC"
     ).fetchall()
-    return [dict(row) for row in rows]
+    return [_card(row) for row in rows]
 
 
 def restore_card(conn: sqlite3.Connection, card_id: int) -> Optional[dict]:
@@ -465,6 +465,7 @@ def restore_card(conn: sqlite3.Connection, card_id: int) -> Optional[dict]:
 
 def purge_card(conn: sqlite3.Connection, card_id: int) -> bool:
     """Delete a trashed card for good (its comments and notifications go with it)."""
+    log_completions(conn)
     cursor = conn.execute(
         "DELETE FROM cards WHERE id = ? AND deleted_at IS NOT NULL", (card_id,)
     )

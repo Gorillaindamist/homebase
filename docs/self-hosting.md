@@ -46,19 +46,19 @@ restore, admin password recovery). After a deploy, run the checks in
 ## 1. Pick a version
 
 **Follow `main`** if you want `./update.sh` or **Update now** to do the updates.
-Skip the `git checkout v1.3.0` in step 3, and update with `./update.sh` in step 8.
+Skip the `git checkout v2.0.0` in step 3, and update with `./update.sh` in step 8.
 
 **Or run a fixed version**, so nothing changes until you choose it. Use a release
 tag (`git tag --list` shows them), or a specific commit. If you change the code yourself, run the tests first (`.venv/bin/python -m pytest -q`), try
 the change on a test copy, then tag it in your fork:
 
 ```bash
-git tag -a v1.3.0-custom.1 -m "My Homebase"
-git push origin v1.3.0-custom.1
+git tag -a v2.0.0-custom.1 -m "My Homebase"
+git push origin v2.0.0-custom.1
 ```
 
-Don't move or reuse a tag; a fix ships as a new one (`v1.3.1`). The examples
-below install `v1.3.0` and update to a later `v1.4.0`.
+Don't move or reuse a tag; a fix ships as a new one (`v2.0.1`). The examples
+below install `v2.0.0` and update to a later `v2.1.0`.
 
 ---
 
@@ -114,7 +114,7 @@ This applies to containers created afterwards, so do it before step 3.
 sudo mkdir -p /srv/homebase && sudo chown deploy: /srv/homebase
 git clone https://github.com/Gorillaindamist/homebase.git /srv/homebase
 cd /srv/homebase
-git checkout v1.3.0          # fixed version only; skip it to follow main
+git checkout v2.0.0          # fixed version only; skip it to follow main
 ```
 
 **If you follow `main`,** run `./setup.sh` now: it does the rest of this step, and can
@@ -266,7 +266,7 @@ step 6.
 cd /srv/homebase
 ./backup.sh                                   # always, before an update
 git fetch --tags
-git checkout v1.4.0
+git checkout v2.1.0
 docker compose up -d --build                  # rebuilds; the volume is kept
 docker compose ps                             # wait for "healthy"
 ```
@@ -281,7 +281,7 @@ on startup.
 
 ```bash
 cd /srv/homebase
-git checkout v1.3.0
+git checkout v2.0.0
 docker compose up -d --build
 ```
 

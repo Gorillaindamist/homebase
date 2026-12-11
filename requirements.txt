@@ -9,3 +9,9 @@ pywebpush>=2.0,<3.0
 # brings them in today, but the code shouldn't rely on that.
 urllib3>=2.0,<3.0
 certifi>=2024.2.2
+# Used directly by features/push_keys.py (the VAPID key, and the same contact
+# check the signer applies). Also from pywebpush, listed for the same reason.
+py-vapid>=1.9,<2
+# No upper bound: it has a new major version every few months, and the parts
+# used (serialization, ec) stay the same.
+cryptography>=42

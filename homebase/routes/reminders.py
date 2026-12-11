@@ -12,6 +12,7 @@ from flask import Blueprint, abort, g, jsonify, request
 from homebase.common.errors import ValidationError
 from homebase.common.requests import json_object
 from homebase.features import activity
+from homebase.features import momentum as momentum_repo
 from homebase.features import reminders as reminder_repo
 from homebase.routes import cards as card_routes
 
@@ -108,6 +109,12 @@ def _home_entry(entry: dict, title: str) -> dict:
         if entry.get("action") == "card.move" and isinstance(status, list) and len(status) == 2:
             out["status"] = status[1]
     return out
+
+
+@bp.get("/home/momentum")
+def home_momentum():
+    """Your cards finished each day this week, and this week against last (Home's Momentum)."""
+    return jsonify(momentum_repo.momentum(g.conn, g.user["id"]))
 
 
 @bp.get("/home/activity")

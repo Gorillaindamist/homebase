@@ -1,8 +1,7 @@
-/* Phone filter panel. On wide screens the owner, category and epic filters sit
-   in the header row; on phones (see controls.css) they move into a panel that
-   slides up from the bottom, opened by the "Filters" button, which counts the
-   filters that are on. The same <select> elements are used either way, so the
-   filtering itself (app.js) doesn't know the difference. */
+/* The filter panel: the owner, category and epic filters, opened by the
+   "Filters" button, which counts the filters that are on. A dropdown on wide
+   screens, a panel from the bottom on phones (see controls.css). The filtering
+   itself is app.js's, on these same <select> elements. */
 window.Homebase = window.Homebase || {};
 
 Homebase.filterPanel = (function () {
@@ -63,17 +62,9 @@ Homebase.filterPanel = (function () {
     $('filters-done').addEventListener('click', function () { close(); });
     $('filter-backdrop').addEventListener('click', function () { close(); });
     $('filters-clear').addEventListener('click', clearAll);
-    // Managing epics or categories opens a dialog: get the panel out of its way.
-    ['epics-button', 'categories-button'].forEach(function (id) {
-      if ($(id)) $(id).addEventListener('click', function () { close(false); });
-    });
     SELECTS.forEach(function (id) { if ($(id)) $(id).addEventListener('change', updateCount); });
     document.addEventListener('keydown', function (event) {
       if (event.key === 'Escape' && isOpen()) close();
-    });
-    // Rotating a phone to a wide screen puts the filters back in the header.
-    window.addEventListener('resize', function () {
-      if (isOpen() && getComputedStyle($('filters-button')).display === 'none') close(false);
     });
     updateCount();
   }

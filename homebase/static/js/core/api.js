@@ -157,6 +157,7 @@ Homebase.api = (function () {
     removeCa: function () { return request('DELETE', '/api/status/certificate/ca'); },
     // Epics: any user can create and edit; deleting is admin-only.
     getEpics: function () { return request('GET', '/api/epics'); },
+    getAchievements: function () { return request('GET', '/api/achievements'); },
     createEpic: function (data) { return request('POST', '/api/epics', data); },
     updateEpic: function (id, data) { return request('PUT', '/api/epics/' + id, data); },
     deleteEpic: function (id) { return request('DELETE', '/api/epics/' + id); },
@@ -191,6 +192,7 @@ Homebase.api = (function () {
     removeWatcher: function (cardId, userId) {
       return request('DELETE', '/api/cards/' + cardId + '/watchers/' + userId);
     },
+    getMomentum: function () { return request('GET', '/api/home/momentum'); },
     getHomeActivity: function (limit) { return request('GET', '/api/home/activity?limit=' + (limit || 20)); },
     // Archive: done cards kept off the board; purge is admin-only.
     getArchive: function (q, limit, offset) {
@@ -202,7 +204,8 @@ Homebase.api = (function () {
     purgePreview: function (before) { return request('GET', '/api/archive/purge-preview?before=' + encodeURIComponent(before)); },
     purgeArchive: function (before) { return request('POST', '/api/archive/purge', { before: before }); },
     getExports: function () { return request('GET', '/api/archive/exports'); },
-    // Your own settings (Customize).
+    // Your own settings (Home's cog, Edit bottom bar).
+    getPreferences: function () { return request('GET', '/api/preferences'); },
     updatePreferences: function (data) { return request('PATCH', '/api/preferences', data); },
     // Ideas (Ideas tab). scope: 'all' (yours and everyone's public ones) or 'mine'.
     getIdeas: function (scope) { return request('GET', '/api/ideas?scope=' + encodeURIComponent(scope || 'all')); },

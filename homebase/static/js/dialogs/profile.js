@@ -35,6 +35,55 @@ Homebase.profile = (function () {
     const email = field('Email', user.email, { type: 'email', autocomplete: 'email', maxLength: 254 });
     email.input.placeholder = 'you@example.com';
 
+    // Avatar: letters (1 to 3) and a colour, previewed as you go. Empty letters
+    // or "Theme colour" put that part back to its default.
+    const prefs = Homebase.state.preferences || {};
+    let color = prefs.avatar_color || null;
+    const avatarField = document.createElement('div');
+    avatarField.className = 'form-field';
+    const avatarLabel = document.createElement('label');
+    avatarLabel.textContent = 'Avatar';
+    avatarLabel.htmlFor = 'profile-avatar-text';
+    const avatarRow = document.createElement('div');
+    avatarRow.className = 'avatar-row';
+    const preview = document.createElement('span');
+    preview.className = 'avatar';
+    preview.setAttribute('aria-hidden', 'true');
+    const letters = document.createElement('input');
+    letters.id = 'profile-avatar-text';
+    letters.maxLength = 3;
+    letters.value = prefs.avatar_text || '';
+    letters.setAttribute('aria-describedby', 'profile-avatar-hint');
+    const picker = document.createElement('input');
+    picker.type = 'color';
+    picker.setAttribute('aria-label', 'Avatar colour');
+    picker.value = color || '#6352ad';
+    const themeColor = document.createElement('button');
+    themeColor.type = 'button';
+    themeColor.className = 'btn btn-small';
+    themeColor.textContent = 'Theme colour';
+    const hint = document.createElement('p');
+    hint.id = 'profile-avatar-hint';
+    hint.className = 'status-note';
+    hint.textContent = 'A letter or your initials (up to 3). Empty: the first letter of your name.';
+    avatarRow.append(preview, letters, picker, themeColor);
+    avatarField.append(avatarLabel, avatarRow, hint);
+
+    function avatarPrefs() {
+      return { avatar_text: letters.value.trim().toUpperCase() || null, avatar_color: color };
+    }
+    function refreshPreview() {
+      const first = (name.input.value.trim() || user.username).charAt(0).toUpperCase();
+      letters.placeholder = first;
+      Homebase.renderAvatar(preview, avatarPrefs(), name.input.value.trim());
+      themeColor.disabled = !color;
+    }
+    letters.addEventListener('input', refreshPreview);
+    name.input.addEventListener('input', refreshPreview);
+    picker.addEventListener('input', function () { color = picker.value; refreshPreview(); });
+    themeColor.addEventListener('click', function () { color = null; refreshPreview(); });
+    refreshPreview();
+
     const error = document.createElement('p');
     error.className = 'category-error';
     error.setAttribute('role', 'alert');
@@ -51,7 +100,7 @@ Homebase.profile = (function () {
     cancel.textContent = 'Cancel';
     actions.append(cancel, save);
 
-    dialog.append(heading, username.wrap, name.wrap, email.wrap, error, pushSection(), actions);
+    dialog.append(heading, username.wrap, name.wrap, email.wrap, avatarField, error, pushSection(), actions);
     Homebase.focusField(dialog, name.input);
 
     cancel.addEventListener('click', close);
@@ -59,6 +108,10 @@ Homebase.profile = (function () {
       save.disabled = true;
       error.textContent = '';
       try {
+        const wanted = avatarPrefs();
+        if (wanted.avatar_text !== (prefs.avatar_text || null) || wanted.avatar_color !== (prefs.avatar_color || null)) {
+          Homebase.state.preferences = await Homebase.api.updatePreferences(wanted);
+        }
         const updated = await Homebase.api.request('PATCH', '/api/auth/me', {
           name: name.input.value.trim(),
           email: email.input.value.trim(),
@@ -66,6 +119,7 @@ Homebase.profile = (function () {
         Homebase.state.user = updated;
         const label = document.getElementById('user-menu-label');
         if (label) label.textContent = updated.name || updated.username;
+        Homebase.renderAvatar(document.getElementById('user-avatar'));
         close();
         Homebase.toast('Profile updated.');
       } catch (err) {

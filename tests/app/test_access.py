@@ -95,6 +95,8 @@ POLICY = {
     ('DELETE', '/api/reminders/<int:reminder_id>'): SIGNED_IN,
     ('POST', '/api/reminders/<int:reminder_id>/card'): SIGNED_IN,
     ('GET', '/api/home/activity'): SIGNED_IN,
+    ('GET', '/api/home/momentum'): SIGNED_IN,
+    ('GET', '/api/achievements'): SIGNED_IN,
     # Accounts and the Activity log
     ('GET', '/api/users/active'): SIGNED_IN,
     ('GET', '/api/users'): ADMIN,

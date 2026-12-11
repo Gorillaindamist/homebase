@@ -219,6 +219,29 @@ def test_done_moves_a_repeating_reminder_on(app, people):
     assert add(client, p['alice'], repeat='hourly').status_code == 400
 
 
+def test_a_repeating_reminder_remembers_its_last_tick_and_undo_puts_it_back(app, people):
+    client, p = people
+    alice = bearer(p['alice']['key'])
+    weekly = add(client, p['alice'], title='Bins out', remind_on=day(-1), repeat='weekly').json
+    assert (weekly['last_done_at'], weekly['last_done_on']) == (None, None)
+    bell(client, p['alice'])   # notified for day(-1)
+
+    ticked = client.patch(f"/api/reminders/{weekly['id']}", json={'done': True}, headers=alice).json
+    assert ticked['last_done_at'] and (ticked['last_done_on'], ticked['remind_on']) == (day(-1), day(6))
+
+    undone = client.patch(f"/api/reminders/{weekly['id']}", json={'done': False}, headers=alice).json
+    assert (undone['remind_on'], undone['last_done_at'], undone['last_done_on']) == (day(-1), None, None)
+    # Already notified for that date: the bell doesn't ring for it twice.
+    assert len([i for i in bell(client, p['alice'])['items'] if i['kind'] == 'reminder']) == 1
+    # Nothing to undo now: not done stays a no-op.
+    again = client.patch(f"/api/reminders/{weekly['id']}", json={'done': False}, headers=alice).json
+    assert again['remind_on'] == day(-1)
+    # A new repeat (or none) forgets the last tick: it was on the old schedule.
+    client.patch(f"/api/reminders/{weekly['id']}", json={'done': True}, headers=alice)
+    once = client.patch(f"/api/reminders/{weekly['id']}", json={'repeat': None}, headers=alice).json
+    assert (once['last_done_at'], once['last_done_on']) == (None, None)
+
+
 def test_a_repeating_reminder_notifies_again_on_its_next_date(app, people, monkeypatch):
     client, p = people
     reminder = add(client, p['alice'], repeat='daily').json

@@ -11,7 +11,7 @@
   background: var(--input-bg);
   color: var(--text);
 }
-.ideas-add input[type="text"]:focus { outline: 2px solid var(--primary); outline-offset: 1px; border-color: var(--primary); }
+.ideas-add input[type="text"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--primary); }
 .ideas-add-private { display: flex; align-items: center; gap: 4px; font-size: 0.85rem; color: var(--text-muted); white-space: nowrap; }
 
 /* The free canvas for open ideas (see ideas.js): tiles sit where they were
@@ -57,7 +57,7 @@
 }
 .idea-tile { cursor: pointer; }
 .idea-tile:hover { box-shadow: 0 4px 10px rgba(15, 23, 42, 0.12); }
-.idea-tile:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.idea-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .idea-title { margin: 0; font-size: 0.95rem; font-weight: 600; overflow-wrap: anywhere; }
 .idea-read-notes { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
 .idea-notes {
@@ -121,7 +121,7 @@
 }
 .idea-start-choice span { font-size: 0.83rem; color: var(--text-muted); }
 .idea-start-choice:hover:not(:disabled) { background: var(--hover-bg); border-color: var(--primary); }
-.idea-start-choice:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.idea-start-choice:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .idea-start-choice:disabled { opacity: 0.6; cursor: default; }
 @media (max-width: 480px) {
   .idea-start-choices { grid-template-columns: 1fr; }

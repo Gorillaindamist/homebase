@@ -9,6 +9,7 @@ import logging
 from flask import Blueprint, abort, g, jsonify
 
 from homebase.common.requests import json_object
+from homebase.features import achievements as achievement_repo
 from homebase.features import activity
 from homebase.features import comments as comment_repo
 from homebase.features import epics as epic_repo
@@ -46,6 +47,12 @@ def _notify_owner(before: dict, after: dict) -> None:
 @bp.get("/epics")
 def list_epics():
     return jsonify(epic_repo.list_epics(g.conn))
+
+
+@bp.get("/achievements")
+def list_achievements():
+    """Your hidden achievements: found ones in full, the rest hidden. Records any just earned."""
+    return jsonify(achievement_repo.check(g.conn, g.user["id"]))
 
 
 @bp.get("/epics/<int:epic_id>")

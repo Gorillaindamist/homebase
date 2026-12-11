@@ -2,33 +2,39 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Homebase</title>
   <script>
     /* Apply the saved theme before first paint so there is no flash of the
-       wrong theme; falls back to the OS preference. The toggle button itself
-       is wired in static/js/core/theme.js. */
+       wrong theme; falls back to the OS preference. The Themes picker is in
+       static/js/core/theme.js. */
     (function () {
       var theme = null;
       try {
         theme = localStorage.getItem('homebase.theme');
       } catch (e) {}
-      if (theme !== 'dark' && theme !== 'light') {
+      if (['light', 'dark', 'slate', 'forest', 'ember', 'obsidian'].indexOf(theme) < 0) {
         theme = (window.matchMedia &&
           window.matchMedia('(prefers-color-scheme: dark)').matches)
           ? 'dark' : 'light';
       }
-      if (theme === 'dark') {
-        document.documentElement.setAttribute('data-theme', 'dark');
-      }
+      // Slate, Forest and Ember are dark palettes on top of the dark theme.
+      if (theme !== 'light') document.documentElement.setAttribute('data-theme', 'dark');
+      if (theme !== 'light' && theme !== 'dark') document.documentElement.setAttribute('data-palette', theme);
+      // Same for the sidebar folded to icons (shell.js toggles it).
+      try {
+        if (localStorage.getItem('homebase.sidebar') === 'collapsed') {
+          document.documentElement.classList.add('sidebar-collapsed');
+        }
+      } catch (e) {}
     })();
   </script>
-  <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='Bold_Blue_HB_App_Icon_1_32x32.png', v=2) }}">
-  <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='Bold_Blue_HB_App_Icon_192x192.png', v=2) }}">
-  <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='Bold_Blue_HB_App_Icon_180x180.png', v=2) }}">
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='Bold_Blue_HB_App_Icon_1_32x32.png', v=3) }}">
+  <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='Bold_Blue_HB_App_Icon_192x192.png', v=3) }}">
+  <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='Bold_Blue_HB_App_Icon_180x180.png', v=3) }}">
   <meta name="homebase-version" content="{{ config.BUILD_ID }}">
   <link rel="manifest" href="/manifest.webmanifest">
-  <meta name="theme-color" content="#2563eb">
+  <meta name="theme-color" content="#6352ad">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Homebase">
@@ -41,11 +47,61 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ideas.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/status.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/hall.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/shell.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/accent.css') }}"><!-- last: see the file -->
 </head>
 <body>
+  <!-- Icons used across the shell: <svg class="icon"><use href="#i-name"></use></svg> -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <defs>
+      <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/><path d="M10 21v-6h4v6"/></symbol>
+      <symbol id="i-kanban" viewBox="0 0 24 24"><rect x="3" y="4" width="5" height="16" rx="1"/><rect x="10" y="4" width="5" height="10" rx="1"/><rect x="17" y="4" width="4" height="13" rx="1"/></symbol>
+      <symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16"/></symbol>
+      <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></symbol>
+      <symbol id="i-ideas" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/></symbol>
+      <symbol id="i-automation" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
+      <symbol id="i-epics" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
+      <symbol id="i-hall" viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8M9 17h6v3H9z"/></symbol>
+      <symbol id="i-attic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9M10 13h4"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+      <symbol id="i-sidebar" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></symbol>
+      <symbol id="i-categories" viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.2"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.35-4.35"/></symbol>
+      <symbol id="i-bell" viewBox="0 0 24 24"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></symbol>
+      <symbol id="i-reminder" viewBox="0 0 24 24"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2M5 3 2 6M22 6l-3-3"/></symbol>
+      <symbol id="i-card" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 10h10M7 14h6"/></symbol>
+    </defs>
+  </svg>
+
+  <div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-logo" aria-hidden="true">HB</span><span class="brand-name">Homebase</span></div>
+    <nav class="view-tabs" role="tablist" aria-orientation="vertical" aria-label="Views">
+      <button class="tab is-active" id="tab-home" type="button" role="tab" title="Home"
+              aria-selected="true" aria-controls="view-home"><svg class="icon" aria-hidden="true"><use href="#i-home"></use></svg><span class="tab-label">Home</span></button>
+      <button class="tab" id="tab-kanban" type="button" role="tab" title="Kanban"
+              aria-selected="false" aria-controls="view-kanban"><svg class="icon" aria-hidden="true"><use href="#i-kanban"></use></svg><span class="tab-label">Kanban</span></button>
+      <button class="tab" id="tab-table" type="button" role="tab" title="Table"
+              aria-selected="false" aria-controls="view-table"><svg class="icon" aria-hidden="true"><use href="#i-table"></use></svg><span class="tab-label">Table</span></button>
+      <button class="tab" id="tab-calendar" type="button" role="tab" title="Calendar"
+              aria-selected="false" aria-controls="view-calendar"><svg class="icon" aria-hidden="true"><use href="#i-calendar"></use></svg><span class="tab-label">Calendar</span></button>
+      <button class="tab" id="tab-ideas" type="button" role="tab" title="Ideas"
+              aria-selected="false" aria-controls="view-ideas"><svg class="icon" aria-hidden="true"><use href="#i-ideas"></use></svg><span class="tab-label">Ideas</span></button>
+      <button class="tab" id="tab-automation" type="button" role="tab" title="Automation"
+              aria-selected="false" aria-controls="view-automation"><svg class="icon" aria-hidden="true"><use href="#i-automation"></use></svg><span class="tab-label">Automation</span>
+        <span id="automation-count" class="tab-count" hidden></span></button>
+    </nav>
+    <button id="sidebar-toggle" class="sidebar-toggle" type="button" aria-expanded="true"
+            title="Show icons only"><svg class="icon" aria-hidden="true"><use href="#i-sidebar"></use></svg><span
+            class="tab-label">Collapse</span></button>
+  </aside>
+
+  <div class="main-col">
   <header class="app-header">
-    <h1>Homebase</h1>
+    <div class="mobile-brand"><span class="brand-logo" aria-hidden="true">HB</span>Homebase</div>
     <div class="header-search">
       <input
         id="card-search"
@@ -54,38 +110,47 @@
         placeholder="Search by title, description, status, or category"
         aria-label="Search by title, description, status, or category"
         autocomplete="off"
+        role="combobox"
+        aria-autocomplete="list"
+        aria-expanded="false"
+        aria-controls="search-results"
       >
-      <!-- Phones only: opens the filter panel below (see filter-panel.js). -->
-      <button id="filters-button" class="btn filters-button" type="button"
-              aria-haspopup="dialog" aria-expanded="false" aria-controls="filter-panel">Filters
-        <span id="filters-count" class="filters-count" hidden></span></button>
-      <!-- In the header row on wide screens; a panel from the bottom on phones. -->
-      <div id="filter-panel" class="filter-panel" aria-label="Filters">
-        <div class="filter-panel-head">
-          <h2>Filters</h2>
-          <button id="filters-done" class="btn btn-primary btn-small" type="button">Done</button>
-        </div>
-        <label class="filter-field"><span class="filter-label">Owner</span>
-          <select id="owner-filter" class="owner-filter" aria-label="Filter cards by owner">
-            <option value="">All owners</option>
-          </select></label>
-        <label class="filter-field"><span class="filter-label">Category</span>
-          <select id="category-filter" class="owner-filter" aria-label="Filter cards by category">
-            <option value="">All categories</option>
-          </select></label>
-        <label class="filter-field"><span class="filter-label">Epic</span>
-          <select id="epic-filter" class="owner-filter" aria-label="Filter cards by epic">
-            <option value="">All epics</option>
-          </select></label>
-        <button id="filters-clear" class="btn filter-panel-only" type="button">Clear filters</button>
-        <div class="filter-manage">
-          <button id="epics-button" class="btn" type="button">Epics</button>
-          <button id="categories-button" class="btn" type="button">Categories</button>
+      <!-- Cards that match as you type (see search.js). -->
+      <ul id="search-results" class="search-results" role="listbox" aria-label="Matching cards" hidden></ul>
+      <!-- Opens the filter panel below (see filter-panel.js). -->
+      <div class="filters">
+        <button id="filters-button" class="btn filters-button" type="button"
+                aria-haspopup="dialog" aria-expanded="false" aria-controls="filter-panel">Filters
+          <span id="filters-count" class="filters-count" hidden></span></button>
+        <!-- A dropdown on wide screens; a panel from the bottom on phones. -->
+        <div id="filter-panel" class="filter-panel" aria-label="Filters">
+          <div class="filter-panel-head">
+            <h2>Filters</h2>
+            <button id="filters-done" class="btn btn-primary btn-small" type="button">Done</button>
+          </div>
+          <label class="filter-field"><span class="filter-label">Owner</span>
+            <select id="owner-filter" class="owner-filter" aria-label="Filter cards by owner">
+              <option value="">All owners</option>
+            </select></label>
+          <label class="filter-field"><span class="filter-label">Category</span>
+            <select id="category-filter" class="owner-filter" aria-label="Filter cards by category">
+              <option value="">All categories</option>
+            </select></label>
+          <label class="filter-field"><span class="filter-label">Epic</span>
+            <select id="epic-filter" class="owner-filter" aria-label="Filter cards by epic">
+              <option value="">All epics</option>
+            </select></label>
+          <button id="filters-clear" class="btn" type="button">Clear filters</button>
         </div>
       </div>
       <div id="filter-backdrop" class="filter-backdrop" hidden></div>
+      <!-- Wide screens only; phones reach both from More. -->
+      <div class="filter-manage">
+        <button id="epics-button" class="btn" type="button">Epics</button>
+        <button id="categories-button" class="btn" type="button">Categories</button>
+      </div>
       <button id="new-card-button" class="btn btn-primary" type="button" aria-label="New card">+<span
-        class="new-card-label"> New Card</span></button>
+        class="new-card-label"> New card</span></button>
     </div>
     <div class="header-actions">
       <div class="notif">
@@ -104,45 +169,20 @@
       <div class="user-menu">
         <button id="user-menu-button" class="user-menu-button" type="button"
                 aria-haspopup="menu" aria-expanded="false" aria-controls="user-menu">
-          <svg class="user-menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
-               stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path>
-            <circle cx="12" cy="7" r="4"></circle>
-          </svg>
-          <span id="user-menu-label"></span>
+          <span id="user-avatar" class="avatar" aria-hidden="true"></span>
+          <span id="user-menu-label" class="visually-hidden"></span>
         </button>
         <div id="user-menu" class="user-menu-pop" role="menu" aria-label="Account" hidden>
-          <button id="menu-profile" class="user-menu-item" type="button" role="menuitem">Profile</button>
-          <button id="menu-customize" class="user-menu-item" type="button" role="menuitem">Customize</button>
-          <button id="menu-users" class="user-menu-item" type="button" role="menuitem" hidden>User Mgmt</button>
-          <button id="menu-activity" class="user-menu-item" type="button" role="menuitem" hidden>Activity Log</button>
+          <button id="menu-settings" class="user-menu-item" type="button" role="menuitem">Settings</button>
           <button id="menu-attic" class="user-menu-item" type="button" role="menuitem">Attic</button>
-          <button id="menu-status" class="user-menu-item" type="button" role="menuitem" hidden>Server Status</button>
+          <button id="menu-hall" class="user-menu-item" type="button" role="menuitem">Hall of Accomplishments</button>
+          <button id="menu-themes" class="user-menu-item" type="button" role="menuitem">Themes</button>
           <div class="user-menu-sep" role="none"></div>
           <button id="menu-logout" class="user-menu-item" type="button" role="menuitem">Logout</button>
         </div>
       </div>
-      <button id="theme-toggle" class="theme-toggle" type="button"
-              aria-label="Switch to dark mode" aria-pressed="false"
-              title="Toggle dark mode"></button>
     </div>
   </header>
-
-  <nav class="view-tabs" role="tablist" aria-label="Board views">
-    <button class="tab is-active" id="tab-home" type="button" role="tab"
-            aria-selected="true" aria-controls="view-home">Home</button>
-    <button class="tab" id="tab-kanban" type="button" role="tab"
-            aria-selected="false" aria-controls="view-kanban">Kanban</button>
-    <button class="tab" id="tab-table" type="button" role="tab"
-            aria-selected="false" aria-controls="view-table">Table</button>
-    <button class="tab" id="tab-calendar" type="button" role="tab"
-            aria-selected="false" aria-controls="view-calendar">Calendar</button>
-    <button class="tab" id="tab-ideas" type="button" role="tab"
-            aria-selected="false" aria-controls="view-ideas">Ideas</button>
-    <button class="tab" id="tab-automation" type="button" role="tab"
-            aria-selected="false" aria-controls="view-automation">Automation
-      <span id="automation-count" class="tab-count" hidden></span></button>
-  </nav>
 
   <main class="views">
     <section id="view-home" class="view" role="tabpanel" aria-labelledby="tab-home">
@@ -197,6 +237,7 @@
               <button id="cal-mode-month" class="cal-mode" type="button" aria-pressed="true">Month</button>
               <button id="cal-mode-week" class="cal-mode" type="button" aria-pressed="false">Week</button>
               <button id="cal-mode-day" class="cal-mode" type="button" aria-pressed="false">Day</button>
+              <button id="cal-mode-agenda" class="cal-mode" type="button" aria-pressed="false">Agenda</button>
             </div>
             <button id="cal-today" class="btn" type="button">Today</button>
           </div>
@@ -314,7 +355,62 @@
         </div>
       </div>
     </section>
+    <section id="view-hall" class="view" aria-labelledby="hall-heading" hidden>
+      <div class="auto-wrap">
+        <header class="auto-intro">
+          <h2 id="hall-heading">Hall of Accomplishments</h2>
+          <p>What you've got done. Only you see these.</p>
+        </header>
+        <div class="hall-counters">
+          <div class="hall-counter is-gold"><span class="hall-emblem"></span><strong id="hall-epics-count">–</strong><span>Epics completed</span></div>
+          <div class="hall-counter is-silver"><span class="hall-emblem"></span><strong id="hall-cards-count">–</strong><span>Cards completed</span></div>
+          <div class="hall-counter is-bronze"><span class="hall-emblem"></span><strong id="hall-ideas-count">–</strong><span>Ideas turned into cards</span></div>
+        </div>
+        <header class="auto-intro hall-achievements-head">
+          <h2 id="achievements-heading">Your achievements <span id="achievements-count" class="hall-count"></span></h2>
+          <p>Hidden until you find them.</p>
+        </header>
+        <div id="achievements-list" class="hall-achievements" aria-labelledby="achievements-heading"></div>
+      </div>
+    </section>
+
+    <section id="view-settings" class="view" aria-labelledby="settings-heading" hidden>
+      <div class="auto-wrap settings-wrap">
+        <header class="auto-intro">
+          <h2 id="settings-heading">Settings</h2>
+          <p>Your account, how Homebase looks for you and, for admins, the server.</p>
+        </header>
+        <div class="settings-list">
+          <button id="menu-profile" class="settings-item" type="button"><strong>Profile</strong>
+            <span>Your name, email, password and phone notifications.</span></button>
+          <button id="menu-users" class="settings-item" type="button" hidden><strong>User Mgmt</strong>
+            <span>Add people, change roles, API keys.</span></button>
+          <button id="menu-activity" class="settings-item" type="button" hidden><strong>Activity Log</strong>
+            <span>Everything that changed, by whom and when.</span></button>
+          <button id="menu-status" class="settings-item" type="button" hidden><strong>Server Status</strong>
+            <span>Version, updates, certificates and restarts.</span></button>
+        </div>
+      </div>
+    </section>
   </main>
+  </div>
+  </div>
+
+  <!-- Phones: the bottom bar and its two menus (shell.js). -->
+  <nav class="mobile-bar" aria-label="Quick navigation">
+    <span id="mobile-tabs" class="mobile-tabs"></span>
+    <button id="mobile-create" class="mobile-item mobile-create" type="button" aria-label="Create"
+            aria-haspopup="menu" aria-expanded="false" aria-controls="create-menu"><svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg></button>
+    <span id="mobile-tabs-end" class="mobile-tabs"></span>
+    <button id="mobile-more" class="mobile-item" type="button" data-more-button
+            aria-haspopup="menu" aria-expanded="false" aria-controls="more-menu"><svg class="icon" aria-hidden="true"><use href="#i-more"></use></svg><span class="mobile-label">More</span></button>
+  </nav>
+  <div id="more-menu" class="mobile-menu" role="menu" aria-label="More" hidden></div>
+  <div id="create-menu" class="mobile-menu mobile-menu--list" role="menu" aria-label="Create" hidden>
+    <button class="mobile-menu-item" type="button" role="menuitem" data-create="card"><svg class="icon" aria-hidden="true"><use href="#i-card"></use></svg>New card</button>
+    <button class="mobile-menu-item" type="button" role="menuitem" data-create="reminder"><svg class="icon" aria-hidden="true"><use href="#i-reminder"></use></svg>Reminder</button>
+    <button class="mobile-menu-item" type="button" role="menuitem" data-create="idea"><svg class="icon" aria-hidden="true"><use href="#i-ideas"></use></svg>Idea</button>
+  </div>
 
   <div id="modal-root"></div>
   <div id="confirm-root"></div>
@@ -332,7 +428,6 @@
   <script src="{{ url_for('static', filename='js/dialogs/card-modal.js') }}"></script>
   <script src="{{ url_for('static', filename='js/dialogs/categories.js') }}"></script>
   <script src="{{ url_for('static', filename='js/dialogs/profile.js') }}"></script>
-  <script src="{{ url_for('static', filename='js/dialogs/customize.js') }}"></script>
   <script src="{{ url_for('static', filename='js/dialogs/users.js') }}"></script>
   <script src="{{ url_for('static', filename='js/dialogs/activity.js') }}"></script>
   <script src="{{ url_for('static', filename='js/dialogs/comments.js') }}"></script>
@@ -345,8 +440,11 @@
   <script src="{{ url_for('static', filename='js/views/automation.js') }}"></script>
   <script src="{{ url_for('static', filename='js/views/archive.js') }}"></script>
   <script src="{{ url_for('static', filename='js/views/attic.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/views/hall.js') }}"></script>
   <script src="{{ url_for('static', filename='js/views/ideas.js') }}"></script>
   <script src="{{ url_for('static', filename='js/views/home.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/core/shell.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/core/search.js') }}"></script>
   <script src="{{ url_for('static', filename='js/core/app.js') }}"></script>
 </body>
 </html>

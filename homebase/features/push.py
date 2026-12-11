@@ -34,9 +34,10 @@ from flask import has_app_context
 from pywebpush import WebPusher
 
 from homebase import config, database
-from homebase.common.clock import today_local, utcnow_iso
+from homebase.common.clock import iso, parse_iso, today_local, utcnow_iso
 from homebase.common.errors import ValidationError
 from homebase.features import activity, push_endpoints, push_keys
+from homebase.features import comments as comment_repo
 
 logger = logging.getLogger("homebase")
 
@@ -86,14 +87,6 @@ LIMIT_CHANGES = (20, 600)
 LIMIT_TEST = (5, 600)
 
 
-def _iso(moment: datetime) -> str:
-    return moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-
-
-def _parse(stamp: str) -> datetime:
-    return datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
-
-
 def _now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -108,14 +101,14 @@ def rate_limited(conn: sqlite3.Connection, key: str, limit: tuple[int, int]) -> 
     """Count one event for `key`. Returns seconds to wait if over the limit, else 0."""
     allowed, window = limit
     now = _now()
-    cutoff = _iso(now - timedelta(seconds=window))
+    cutoff = iso(now - timedelta(seconds=window))
     with database.transaction(conn):
         conn.execute("DELETE FROM rate_events WHERE key = ? AND at <= ?", (key, cutoff))
         rows = conn.execute("SELECT at FROM rate_events WHERE key = ? ORDER BY at", (key,)).fetchall()
         if len(rows) >= allowed:
-            oldest = _parse(rows[len(rows) - allowed]["at"])
+            oldest = parse_iso(rows[len(rows) - allowed]["at"])
             return max(1, int((oldest + timedelta(seconds=window) - now).total_seconds()) + 1)
-        conn.execute("INSERT INTO rate_events (key, at) VALUES (?, ?)", (key, _iso(now)))
+        conn.execute("INSERT INTO rate_events (key, at) VALUES (?, ?)", (key, iso(now)))
     return 0
 
 
@@ -401,13 +394,6 @@ def _notification(conn: sqlite3.Connection, notification_id: int) -> dict | None
     return dict(row) if row else None
 
 
-def unread_count(conn: sqlite3.Connection, user_id: int) -> int:
-    return conn.execute(
-        """SELECT COUNT(*) FROM notifications n LEFT JOIN cards k ON k.id = n.card_id
-           WHERE n.user_id = ? AND n.read_at IS NULL AND (k.id IS NULL OR k.deleted_at IS NULL)""",
-        (user_id,)).fetchone()[0]
-
-
 def payload(item: dict, hide_content: bool, badge: int) -> dict:
     if item.get("card_id"):
         tag = f"card-{item['card_id']}"
@@ -457,8 +443,8 @@ def deliver(vapid, device, message: dict, ttl: int, urgency: str) -> push_endpoi
 def queue(conn: sqlite3.Connection) -> int:
     """Turn new notifications into deliveries. Returns how many deliveries were made."""
     now = _now()
-    cutoff = _iso(now - timedelta(seconds=config.PUSH_TTL))
-    stamp = _iso(now)
+    cutoff = iso(now - timedelta(seconds=config.PUSH_TTL))
+    stamp = iso(now)
     with database.transaction(conn):
         made = 0
         if enabled():
@@ -485,17 +471,17 @@ def housekeeping(conn: sqlite3.Connection) -> None:
             """UPDATE push_deliveries SET status = 'expired', updated_at = ?
                WHERE status IN ('pending', 'sending')
                  AND notification_id IN (SELECT id FROM notifications WHERE created_at < ?)""",
-            (_iso(now), _iso(now - timedelta(seconds=config.PUSH_TTL))))
+            (iso(now), iso(now - timedelta(seconds=config.PUSH_TTL))))
         conn.execute("UPDATE push_deliveries SET status = 'pending' WHERE status = 'sending' AND updated_at < ?",
-                     (_iso(now - STUCK_AFTER),))
+                     (iso(now - STUCK_AFTER),))
         conn.execute("DELETE FROM push_deliveries WHERE status IN ('sent', 'failed', 'expired') AND updated_at < ?",
-                     (_iso(now - KEEP_FINISHED),))
-        conn.execute("DELETE FROM rate_events WHERE at < ?", (_iso(now - timedelta(days=1)),))
+                     (iso(now - KEEP_FINISHED),))
+        conn.execute("DELETE FROM rate_events WHERE at < ?", (iso(now - timedelta(days=1)),))
 
 
 def claim(conn: sqlite3.Connection, limit: int = CLAIM_BATCH) -> list[dict]:
     """Mark up to `limit` due deliveries 'sending' and commit. Returns what to send."""
-    stamp = _iso(_now())
+    stamp = iso(_now())
     with database.transaction(conn):
         rows = conn.execute(
             """
@@ -524,7 +510,7 @@ def backoff(attempts: int, retry_after: float | None) -> float:
 def record(conn: sqlite3.Connection, job: dict, result: push_endpoints.SendResult) -> str:
     """Store how one send went. Returns the delivery's new status ('gone' if the device was removed)."""
     now = _now()
-    stamp = _iso(now)
+    stamp = iso(now)
     status = result.status
     gone = None
     with database.transaction(conn):
@@ -562,7 +548,7 @@ def _record_failure(conn, job: dict, result: push_endpoints.SendResult, now: dat
         temporary = False
     if temporary and attempts < MAX_ATTEMPTS:
         new_status = "pending"
-        next_at = _iso(now + timedelta(seconds=backoff(attempts, result.retry_after)))
+        next_at = iso(now + timedelta(seconds=backoff(attempts, result.retry_after)))
     else:
         new_status, next_at = "failed", stamp
     conn.execute(
@@ -602,8 +588,8 @@ def send_pending(conn: sqlite3.Connection, vapid=None, push_dir=None) -> dict:
             continue
         job.update(device)
         if job["user_id"] not in badges:
-            badges[job["user_id"]] = unread_count(conn, job["user_id"])
-        age = (_now() - _parse(job["notified_at"])).total_seconds()
+            badges[job["user_id"]] = comment_repo.unread_count(conn, job["user_id"])
+        age = (_now() - parse_iso(job["notified_at"])).total_seconds()
         message = payload(item, bool(job["hide_content"]), badges[job["user_id"]])
         urgency = "high" if item["kind"] in URGENT_KINDS else "normal"
         result = deliver(vapid, job, message, config.PUSH_TTL - age, urgency)
@@ -615,7 +601,7 @@ def send_pending(conn: sqlite3.Connection, vapid=None, push_dir=None) -> dict:
 def send_test(conn: sqlite3.Connection, device, push_dir=None) -> push_endpoints.SendResult:
     """A test alert to one device, right now (from the request; no transaction open)."""
     message = {"title": "", "body": "Test notification: this device will get your alerts.",
-               "tag": "test", "url": "/", "badge": unread_count(conn, device["user_id"])}
+               "tag": "test", "url": "/", "badge": comment_repo.unread_count(conn, device["user_id"])}
     result = deliver(push_keys.load(push_dir), device, message, 300, "high")
     stamp = utcnow_iso()
     gone = None
