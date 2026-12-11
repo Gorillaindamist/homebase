@@ -88,6 +88,35 @@ def test_epics_and_ideas(ctx):
     assert 'idea_card_done' in found(check(client, admin))
 
 
+def test_deleting_never_lowers_the_counts(ctx):
+    app, client, admin, _alice = ctx
+    session = admin_session(app)   # purging needs a password sign-in
+    epic = client.post('/api/epics', json={'title': 'E'}, headers=admin).json['id']
+    card = client.post('/api/cards', json={'title': 't', 'epic': epic, 'status': 'done'}, headers=admin).json
+    idea = client.post('/api/ideas', json={'title': 'Shelves'}, headers=admin).json
+    client.post(f'/api/ideas/{idea["id"]}/start', json={}, headers=admin)
+    made = client.get(f'/api/ideas/{idea["id"]}', headers=admin).json['card_id']
+    client.patch(f'/api/cards/{made}', json={'status': 'done', 'position': 0}, headers=admin)
+    # Nothing read the counts yet: trashing and purging log them first.
+    for gone in (card['id'], made):
+        client.delete(f'/api/cards/{gone}', headers=admin)
+        assert client.delete(f'/api/trash/{gone}', headers=session).status_code == 204
+    client.delete(f'/api/epics/{epic}', headers=admin)
+    client.delete(f'/api/ideas/{idea["id"]}', headers=admin)
+    result = check(client, admin)
+    assert result['completed'] == {'cards': 2, 'epics': 1, 'ideas': 1}
+    assert {'first_card', 'first_epic', 'idea_to_action', 'idea_card_done'} <= found(result)
+    assert client.get('/api/home/momentum', headers=admin).json['total'] == 2
+
+
+def test_a_reopened_card_leaves_the_count(ctx):
+    _app, client, admin, _alice = ctx
+    card = client.post('/api/cards', json={'title': 't', 'status': 'done'}, headers=admin).json
+    assert check(client, admin)['completed']['cards'] == 1
+    client.patch(f'/api/cards/{card["id"]}', json={'status': 'todo', 'position': 0}, headers=admin)
+    assert check(client, admin)['completed']['cards'] == 0
+
+
 def test_keys_are_unique():
     keys = [a[0] for a in achievements.ACHIEVEMENTS]
     assert len(keys) == len(set(keys))

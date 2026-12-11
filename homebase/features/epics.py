@@ -186,6 +186,8 @@ def delete_epic(conn: sqlite3.Connection, epic_id: int) -> Optional[list[int]]:
     with database.transaction(conn):
         if conn.execute("SELECT id FROM epics WHERE id = ?", (epic_id,)).fetchone() is None:
             return None
+        from homebase.features.achievements import log_completions   # here: achievements imports this module
+        log_completions(conn)
         card_ids = [r["id"] for r in conn.execute("SELECT id FROM cards WHERE epic_id = ?", (epic_id,))]
         # updated_at stays, so auto-archive's clock (archive.py) isn't reset.
         conn.execute("UPDATE cards SET epic_id = NULL WHERE epic_id = ?", (epic_id,))

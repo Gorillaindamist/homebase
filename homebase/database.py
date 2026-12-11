@@ -257,6 +257,21 @@ CREATE TABLE IF NOT EXISTS user_achievements (
     PRIMARY KEY (user_id, key)
 );
 
+-- What each person got done, kept after the card, epic or idea is deleted, so
+-- the Hall, Momentum and achievements never go down (see achievements.log_completions).
+-- kind: card, epic or idea; ref_id: its id, not a foreign key, so the row outlives it.
+CREATE TABLE IF NOT EXISTS accomplishments (
+    kind       TEXT    NOT NULL,
+    ref_id     INTEGER NOT NULL,
+    user_id    INTEGER,
+    at         TEXT    NOT NULL,
+    made_at    TEXT,
+    due_date   TEXT,
+    from_idea  INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (kind, ref_id)
+);
+CREATE INDEX IF NOT EXISTS idx_accomplishments_user ON accomplishments (user_id, kind, at);
+
 -- Each person's own settings (see preferences.py), one JSON value per key.
 CREATE TABLE IF NOT EXISTS user_preferences (
     user_id  INTEGER NOT NULL REFERENCES users(id),

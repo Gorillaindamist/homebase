@@ -61,7 +61,7 @@ def test_credit_goes_to_the_owner_else_the_mover(ctx):
         client.patch(f'/api/cards/{card["id"]}', json={'status': 'done', 'position': 0}, headers=admin)
     trashed = new(client, admin, owner=alice['id'], status='done')
     client.delete(f'/api/cards/{trashed["id"]}', headers=admin)
-    assert client.get('/api/home/momentum', headers=bearer(alice['key'])).json['total'] == 1   # trash doesn't count
+    assert client.get('/api/home/momentum', headers=bearer(alice['key'])).json['total'] == 2   # trashed still counts
     assert client.get('/api/home/momentum', headers=admin).json['total'] == 1
 
 

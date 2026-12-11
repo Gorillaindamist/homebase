@@ -35,6 +35,7 @@ from homebase.features import cards as card_repo
 from homebase.features import comments as comment_repo
 from homebase.features import epics as epic_repo
 from homebase.features import workflow
+from homebase.features.achievements import log_completions
 
 AUTO_ARCHIVE_EVERY_SECONDS = 300
 LIST_MAX = 200
@@ -288,6 +289,7 @@ def export_and_purge(conn: sqlite3.Connection, before: Any, export_dir: Path,
     marks = ",".join("?" * len(ids))
     with database.transaction(conn):
         # Comments, notifications and finding rows go with the cards (ON DELETE CASCADE).
+        log_completions(conn)
         conn.execute(f"DELETE FROM cards WHERE id IN ({marks}) AND archived_at IS NOT NULL", ids)
     return {"before": clean, "purged": len(ids), "card_ids": ids,
             "files": [json_path.name, csv_path.name]}

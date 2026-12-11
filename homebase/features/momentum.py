@@ -2,8 +2,8 @@
 with the same point last week. No streaks: a day off costs nothing.
 
 A finished card counts for its owner, or, unowned, for whoever moved it to
-Done (cards.completed_by). Weeks start on Monday in config.TIMEZONE. Cards in
-the trash don't count; archived ones still do.
+Done (cards.completed_by). Weeks start on Monday in config.TIMEZONE. Read from
+the accomplishments log, so trashed, archived and purged cards still count.
 """
 
 import sqlite3
@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from typing import Optional
 
 from homebase.common.clock import iso, now_local, parse_iso
+from homebase.features.achievements import log_completions
 
 
 def momentum(conn: sqlite3.Connection, user_id: int, now: Optional[datetime] = None) -> dict:
@@ -20,12 +21,13 @@ def momentum(conn: sqlite3.Connection, user_id: int, now: Optional[datetime] = N
     same_point_last_week = now - timedelta(days=7)
     days = [0] * 7
     last_week = 0
+    log_completions(conn)
+    conn.commit()
     for row in conn.execute(
-        "SELECT completed_at FROM cards WHERE deleted_at IS NULL AND completed_at >= ? "
-        "AND COALESCE(owner_id, completed_by) = ?",
+        "SELECT at FROM accomplishments WHERE kind = 'card' AND at >= ? AND user_id = ?",
         (iso(last_monday), user_id),
     ):
-        moment = parse_iso(row["completed_at"]).astimezone(now.tzinfo)
+        moment = parse_iso(row["at"]).astimezone(now.tzinfo)
         if moment >= monday:
             days[moment.weekday()] += 1
         elif moment <= same_point_last_week:

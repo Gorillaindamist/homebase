@@ -17,6 +17,7 @@ from homebase.common.validation import (
     validate_title,
 )
 from homebase.features import workflow
+from homebase.features.achievements import log_completions
 
 
 def _start_date_for(status: Optional[str], start_date: Optional[str]) -> Optional[str]:
@@ -429,6 +430,7 @@ def trash_card(conn: sqlite3.Connection, card_id: int, user_id: Optional[int]) -
         status = _current_status(conn, card_id)
         if status is None:
             return False
+        log_completions(conn)   # trashing can leave an epic with no cards, unfinished
         conn.execute(
             "UPDATE cards SET deleted_at = ?, deleted_by = ? WHERE id = ?",
             (utcnow_iso(), user_id, card_id),
@@ -463,6 +465,7 @@ def restore_card(conn: sqlite3.Connection, card_id: int) -> Optional[dict]:
 
 def purge_card(conn: sqlite3.Connection, card_id: int) -> bool:
     """Delete a trashed card for good (its comments and notifications go with it)."""
+    log_completions(conn)
     cursor = conn.execute(
         "DELETE FROM cards WHERE id = ? AND deleted_at IS NOT NULL", (card_id,)
     )

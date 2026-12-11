@@ -43,6 +43,7 @@ from homebase.features import cards as card_repo
 from homebase.features import comments as comment_repo
 from homebase.features import epics as epic_repo
 from homebase.features import workflow
+from homebase.features.achievements import log_completions
 
 SIZES = ("afternoon", "weekend", "project")
 STATUSES = ("open", "parked")          # what PUT may set; "started" comes from start()
@@ -208,6 +209,7 @@ def move_idea(conn: sqlite3.Connection, idea: dict, data: dict, user_id: int) ->
 
 
 def delete_idea(conn: sqlite3.Connection, idea_id: int) -> None:
+    log_completions(conn)
     conn.execute("DELETE FROM ideas WHERE id = ?", (idea_id,))
     conn.commit()
 

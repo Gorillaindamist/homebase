@@ -4,7 +4,8 @@ Worked out from what Homebase already stores whenever someone asks
 (GET /api/achievements), then kept in user_achievements with the moment they
 were found, so one never disappears when a card is reopened later. A finished
 card counts as Momentum counts it: for its owner, else whoever moved it to
-Done. Times are in config.TIMEZONE. Cards that were already Done before
+Done. Counts come from the accomplishments log (log_completions), so deleting
+a card, epic or idea never takes one away. Times are in config.TIMEZONE. Cards that were already Done before
 completion times were recorded carry an estimate (their last change), so the
 time-of-day ones can be found by an old card.
 
@@ -45,27 +46,48 @@ def _beat_a_week(done: list) -> bool:
     return any(count > weeks[monday - timedelta(days=7)] >= 1 for monday, count in weeks.items())
 
 
+def log_completions(conn: sqlite3.Connection) -> None:
+    """Bring the accomplishments log up to date. Doesn't commit.
+
+    Cards still in the database (the trash included) follow their current state:
+    a reopened card leaves the log, a re-finished one gets its new time. Once a
+    card is purged its row stays as it was. A finished epic or started idea stays
+    logged for good. Called when counts are read and before anything is deleted.
+    """
+    conn.execute("DELETE FROM accomplishments WHERE kind = 'card' AND ref_id IN "
+                 "(SELECT id FROM cards WHERE completed_at IS NULL)")
+    conn.execute(
+        "INSERT INTO accomplishments (kind, ref_id, user_id, at, made_at, due_date, from_idea) "
+        "SELECT 'card', id, COALESCE(owner_id, completed_by), completed_at, created_at, due_date, "
+        "id IN (SELECT card_id FROM ideas WHERE card_id IS NOT NULL) FROM cards WHERE completed_at IS NOT NULL "
+        "ON CONFLICT (kind, ref_id) DO UPDATE SET user_id = excluded.user_id, at = excluded.at, "
+        "due_date = excluded.due_date, from_idea = MAX(from_idea, excluded.from_idea)")
+    conn.executemany(
+        "INSERT OR IGNORE INTO accomplishments (kind, ref_id, user_id, at) VALUES ('epic', ?, ?, ?)",
+        [(e["id"], e["finished_by"], e["finished_at"]) for e in epic_repo.list_accomplished(conn)])
+    conn.execute("INSERT OR IGNORE INTO accomplishments (kind, ref_id, user_id, at) "
+                 "SELECT 'idea', id, created_by, updated_at FROM ideas WHERE status = 'started'")
+
+
 def _facts(conn: sqlite3.Connection, user_id: int) -> dict:
+    log_completions(conn)
     zone = now_local().tzinfo
     done = []
     for row in conn.execute(
-        "SELECT completed_at, created_at, due_date, "
-        "id IN (SELECT card_id FROM ideas WHERE card_id IS NOT NULL) AS from_idea FROM cards "
-        "WHERE deleted_at IS NULL AND completed_at IS NOT NULL AND COALESCE(owner_id, completed_by) = ?",
+        "SELECT at, made_at, due_date, from_idea FROM accomplishments WHERE kind = 'card' AND user_id = ?",
         (user_id,),
     ):
-        at = parse_iso(row["completed_at"]).astimezone(zone)
+        at = parse_iso(row["at"]).astimezone(zone)
         done.append({
             "at": at,
             "day": at.date(),
-            "made": parse_iso(row["created_at"]).astimezone(zone),
+            "made": parse_iso(row["made_at"]).astimezone(zone),
             "due": date.fromisoformat(row["due_date"]) if row["due_date"] else None,
             "from_idea": bool(row["from_idea"]),
         })
-    epics = sum(1 for epic in epic_repo.list_accomplished(conn) if epic["finished_by"] == user_id)
-    ideas_started = conn.execute(
-        "SELECT COUNT(*) FROM ideas WHERE created_by = ? AND status = 'started'", (user_id,)).fetchone()[0]
-    return {"done": done, "epics": epics, "ideas_started": ideas_started}
+    count = lambda kind: conn.execute(
+        "SELECT COUNT(*) FROM accomplishments WHERE kind = ? AND user_id = ?", (kind, user_id)).fetchone()[0]
+    return {"done": done, "epics": count("epic"), "ideas_started": count("idea")}
 
 
 def check(conn: sqlite3.Connection, user_id: int) -> dict:
@@ -80,8 +102,8 @@ def check(conn: sqlite3.Connection, user_id: int) -> dict:
         now = utcnow_iso()
         conn.executemany("INSERT OR IGNORE INTO user_achievements (user_id, key, unlocked_at) VALUES (?, ?, ?)",
                          [(user_id, key, now) for key in new])
-        conn.commit()
         found.update({key: now for key in new})
+    conn.commit()   # the log and anything just found
     items = [
         {"key": key, "name": name, "description": how, "unlocked_at": found[key]} if key in found
         else {"key": None, "hidden": True}   # nothing about it until it's found
