@@ -114,3 +114,7 @@ details.auto-section > summary { cursor: pointer; }
 @media (max-width: 640px) {
   .attic-trash-head { flex-direction: column; margin-bottom: 12px; }
 }
+
+/* Archived rows open their card anywhere you click (archive.js). */
+.auto-item.is-clickable { cursor: pointer; }
+.auto-item.is-clickable:hover { border-color: var(--accent); }

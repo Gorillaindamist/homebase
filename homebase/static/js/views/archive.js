@@ -34,8 +34,13 @@ Homebase.archive = (function () {
     const title = el('button', 'auto-title', card.title);
     title.type = 'button';
     title.title = 'Open card';
-    title.addEventListener('click', function () { Homebase.modal.openEdit(card); });
     head.append(title);
+    // The whole row opens the card (the title stays the keyboard way in); its buttons do their own thing.
+    li.classList.add('is-clickable');
+    li.addEventListener('click', function (event) {
+      if (event.target.closest('button') !== title && event.target.closest('button, a')) return;
+      Homebase.modal.openEdit(card);
+    });
     li.append(head);
 
     const meta = el('div', 'auto-meta');
