@@ -215,3 +215,15 @@ def test_archived_automation_finding_reopens_when_it_recurs(ctx):
     assert result['reopened'] == [card_id]
     card = client.get(f'/api/cards/{card_id}', headers=bearer(admin)).json
     assert card['archived_at'] is None and card['status'] == 'todo'
+
+
+def test_an_archived_card_can_be_deleted_and_restored_to_the_attic(ctx):
+    client, admin, ai = ctx
+    card_id = make(client, ai)
+    client.post(f'/api/cards/{card_id}/archive', headers=bearer(ai))
+    assert client.delete(f'/api/cards/{card_id}', headers=bearer(ai)).status_code == 204   # its creator may
+    assert client.get('/api/archive', headers=bearer(ai)).json['items'] == []
+    assert [c['id'] for c in client.get('/api/trash', headers=admin).json] == [card_id]
+    assert client.post(f'/api/trash/{card_id}/restore', headers=admin).status_code == 200
+    assert [c['id'] for c in client.get('/api/archive', headers=bearer(ai)).json['items']] == [card_id]
+    assert card_id not in board_ids(client, ai)

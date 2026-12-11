@@ -64,6 +64,25 @@ Homebase.archive = (function () {
       }
     });
     actions.append(restore);
+    // Same rule as the card dialog: admins any card, everyone else cards they created.
+    const user = Homebase.state.user;
+    if (user && (user.role === 'admin' || card.created_by === user.id)) {
+      const remove = el('button', 'btn btn-danger', 'Delete');
+      remove.type = 'button';
+      remove.addEventListener('click', function () {
+        Homebase.confirm({
+          title: 'Delete card',
+          message: 'Move “' + card.title + '” to the trash?',
+          confirmLabel: 'Delete',
+          onConfirm: async function () {
+            await Homebase.api.deleteCard(card.id);
+            Homebase.toast('Card moved to the trash.');
+            await load();
+          },
+        });
+      });
+      actions.append(remove);
+    }
     li.append(actions);
     return li;
   }
