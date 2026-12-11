@@ -2,7 +2,7 @@
 
 Newest first. Dates are when the work was done.
 
-## Unreleased: audit fixes (2026-12-10)
+## 2.0.0 (2026-12-10)
 
 | Area | Change |
 |---|---|
@@ -10,11 +10,6 @@ Newest first. Dates are when the work was done.
 | Sign-in | A wrong username takes as long to refuse as a wrong password, so failed sign-ins no longer show which accounts exist. |
 | Epics | A new epic shows at the top of the Epics dialog, with its details open, instead of in its sorted place further down. It stays there while the dialog is open (also when you come back from **+ Add card**); next time it's in the usual order. On phones, tapping one of an epic's fields no longer zooms the page in (they use 16px text on touch screens, like the reminder boxes on Home). |
 | API keys | `revoke-api-key` takes the key's prefix (as `list-api-keys` shows it, e.g. `hb_AbC1234`) instead of its name. Names can repeat, and revoking by name removed every key with that name. |
-
-## Unreleased: UI refresh (2026-12-08)
-
-| Area | Change |
-|---|---|
 | Look | A new colour scheme (violet, light and dark) and rounder panels throughout. The installed app's status bar and the app icon (white HB on violet; tab, Home Screen and notifications) follow it. |
 | Layout | The tab bar and header are replaced by a **sidebar** (Home, Kanban, Table, Calendar, Ideas, Automation) and a **top bar** with search, **Filters**, **Epics**, **Categories**, **New card**, the bell and your **avatar**. The sidebar shows names; **Collapse** at its bottom folds it to icons (remembered on that browser). |
 | Filters | Owner, category and epic are behind one **Filters** button: a dropdown on wider screens, a panel from the bottom on phones. Mix and match; the button counts the filters that are on; **Clear filters** resets them. |
