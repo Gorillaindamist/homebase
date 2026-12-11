@@ -203,6 +203,11 @@ curl -X DELETE http://localhost:8080/api/cards/7 -H "Authorization: Bearer hb_..
 `owner_id`/`owner_name` are `null` when the card has no owner. The owner is
 independent of the creator — any signed-in user can assign or clear it.
 
+`completed_at` / `completed_by` say when a card last went to Done and who
+moved it there (`null` outside Done; moving it out clears them). Cards already
+in Done when this arrived got their last change as an estimate, with no
+`completed_by`.
+
 ## Your settings
 
 Each account's own settings for how Homebase looks to it, the same in every
@@ -214,7 +219,9 @@ its default. Unknown settings or bad values answer `400` and change nothing.
 | Setting | |
 |---|---|
 | `tab_order` | The main tabs in your order: `home`, `kanban`, `table`, `calendar`, `ideas`, `automation`. The first is where the app opens. Tabs you leave out follow, in the default order. |
-| `home_layout` | Where Home's widgets go, one arrangement per column count (`"1"` to `"4"`), each a list of that many columns of widget names: `{"3": [["attention"], ["cards"], ["epics"]]}`. Only the column counts you send change; `null` for one (`{"3": null}`) puts just that one back to the default. |
+| `home_layout` | Where Home's widgets go, one arrangement per column count (`"1"` to `"4"`), each a list of that many columns of widget names: `{"3": [["attention"], ["cards"], ["epics"]]}`. The widgets: `momentum`, `attention`, `automation`, `cards`, `epics`, `activity`, `ideas`, `watching`. Only the column counts you send change; `null` for one (`{"3": null}`) puts just that one back to the default. |
+| `avatar_text` | What the round avatar in the top bar says: 1 to 3 letters or digits (`"S"`, `"SJ"`), saved in capitals. Unset (`null`): the first letter of your name. |
+| `avatar_color` | The avatar's colour, `"#rrggbb"`. Unset (`null`): the theme's colour. |
 
 ## Users (owner lookup)
 
@@ -259,6 +266,19 @@ curl -X PUT http://localhost:8080/api/cards/7 \
 
 - `GET /api/epics` lists epics with `card_count` and `done_count`; open
   epics come first, by due date.
+- An epic is **finished** when it has cards and every one is Done (trashed
+  cards don't count). Then `finished_at` is when the last one got there,
+  `finished_by` who moved it, and `duration_days` the days from its
+  `start_date` (else its creation) to then, at least 1; all three are `null`
+  otherwise. This is separate from the epic's own `status` field.
+- `GET /api/achievements`: your hidden achievements. Found ones come first
+  with `key`, `name`, `description` and `unlocked_at`; the rest are only
+  `{"key": null, "hidden": true}`. Also `found`, `total`, and `new` (keys found
+  by this very call: asking records anything newly earned), and `completed`:
+  `{"cards": n, "epics": n, "ideas": n}`, the cards you've finished
+  (credited like Momentum), epics whose last card you moved to Done, and your
+  ideas you've started. Each account has its
+  own, an API key's account included.
 - Epic fields: `title` (required), `description`, `color` (the category
   palette), `owner` (user id or `null`), `status` (`open` | `done`),
   `start_date`, `due_date` (`start_date` can't be after `due_date`).
@@ -319,6 +339,7 @@ curl -X POST http://localhost:8080/api/reminders \
 | `POST /api/reminders/<id>/card` | Turn it into a card: any `POST /api/cards` field in the body, the rest from the reminder (title, note as description, due on its date; yours). Then mark it done and link it to the card. A refused card changes nothing. `201` + `{"card", "reminder"}`. |
 | `DELETE /api/reminders/<id>` | `204`. |
 | `GET /api/home/activity?limit=` | Changes other people made to cards you own or watch, newest first (1-50, default 20): `ts`, `user`, `action`, `card_id`, `title`, `fields` changed, and `status` for moves. Never comment text or old values. |
+| `GET /api/home/momentum` | Your Momentum: cards finished each day this week, Monday first (`days`, 7 counts), `today` (0 = Monday), `total`, `last_week_so_far` (finished last week up to this same moment) and `change_percent` (`null` when last week had none yet). A card counts for its owner, or, unowned, for whoever moved it to Done; trashed cards don't count. Days are in the server's time zone. |
 
 **Repeating:** `repeat` is `daily`, `weekly`, `monthly`, `yearly` or `null`.
 Marking a repeating reminder done moves `remind_on` to the next date on its

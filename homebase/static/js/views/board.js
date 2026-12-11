@@ -339,11 +339,11 @@ Homebase.board = (function () {
       });
   }
 
-  // Phones (≤700px): the columns are a sideways strip, one at a time, with a row
+  // Phones and narrow tablets (≤860px, where the board used to stack): the columns are a sideways strip, one at a time, with a row
   // of status chips above to jump between them (views.css). Dragging only
   // reorders within a column there: with one column on screen there is nowhere
   // to drop, so a card moves to another column with its Status field.
-  const PHONE = window.matchMedia('(max-width: 700px)');
+  const PHONE = window.matchMedia('(max-width: 860px)');
   PHONE.addEventListener('change', function () { Homebase.refresh().catch(function () {}); });
 
   function strip(board, workflows) {
@@ -355,9 +355,12 @@ Homebase.board = (function () {
       nav.setAttribute('aria-label', 'Columns');
       board.parentNode.insertBefore(nav, board);
       board.addEventListener('scroll', function () {
-        clearTimeout(board.stripTimer);
-        board.stripTimer = setTimeout(function () { markColumn(board); }, 60);
+        // Once per frame while it scrolls, so the chip follows the swipe instead of waiting for it to stop.
+        if (board.stripFrame) return;
+        board.stripFrame = requestAnimationFrame(function () { board.stripFrame = 0; markColumn(board); });
       }, { passive: true });
+      // A finger on the board takes over from a chip's slide.
+      board.addEventListener('touchstart', function () { board.stripTarget = null; }, { passive: true });
     }
     nav.innerHTML = '';
     workflows.forEach(function (entry, i) {
@@ -366,6 +369,9 @@ Homebase.board = (function () {
       chip.textContent = entry.label;
       chip.addEventListener('click', function () {
         const column = board.children[i];
+        // Lit at once, not when the slide gets there (and not the columns it passes).
+        board.stripTarget = i;
+        markColumn(board);
         if (column) board.scrollTo({ left: column.offsetLeft - board.offsetLeft - 14, behavior: 'smooth' });
       });
       nav.appendChild(chip);
@@ -384,6 +390,10 @@ Homebase.board = (function () {
       Array.from(board.children).forEach(function (column, i) {
         if (column.offsetLeft - board.offsetLeft <= middle) current = i;
       });
+    }
+    if (board.stripTarget != null) {
+      if (board.stripTarget === current) board.stripTarget = null;
+      else current = board.stripTarget;
     }
     Array.from(nav.children).forEach(function (chip, i) {
       chip.setAttribute('aria-current', i === current ? 'true' : 'false');

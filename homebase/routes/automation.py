@@ -59,7 +59,7 @@ def dismiss(card_id: int):
         raise ValidationError("dismissed must be true or false.")
     automation.set_dismissed(g.conn, card_id, g.user["id"], dismissed)
     if dismissed:
-        card_repo.update_card(g.conn, card_id, {"status": workflow.done_status()})
+        card_repo.update_card(g.conn, card_id, {"status": workflow.done_status()}, g.user["id"])
     card = card_repo.get_card(g.conn, card_id)
     activity.record("automation.dismiss" if dismissed else "automation.undismiss",
                     card_id=card_id, title=card["title"])

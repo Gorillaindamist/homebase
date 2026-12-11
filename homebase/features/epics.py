@@ -10,10 +10,11 @@ All SQL for epics lives here, mirroring cards.py and categories.py.
 """
 
 import sqlite3
+from datetime import date
 from typing import Any, Optional
 
 from homebase import database
-from homebase.common.clock import utcnow_iso
+from homebase.common.clock import now_local, parse_iso, utcnow_iso
 from homebase.common.errors import ValidationError
 from homebase.common.validation import (
     check_expected,
@@ -28,15 +29,49 @@ from homebase.features import workflow
 
 STATUSES = ("open", "done")
 
+# ?1 is the Done column. The last card finished (and by whom) gives a finished
+# epic its finish time; see _epic.
 _SELECT = """
     SELECT e.*, owner.username AS owner_name, creator.username AS creator_name,
            (SELECT COUNT(*) FROM cards c WHERE c.epic_id = e.id AND c.deleted_at IS NULL) AS card_count,
            (SELECT COUNT(*) FROM cards c WHERE c.epic_id = e.id AND c.deleted_at IS NULL
-                                               AND c.status = ?) AS done_count
+                                               AND c.status = ?1) AS done_count,
+           (SELECT MAX(COALESCE(c.completed_at, c.updated_at)) FROM cards c
+             WHERE c.epic_id = e.id AND c.deleted_at IS NULL AND c.status = ?1) AS last_done_at,
+           (SELECT c.completed_by FROM cards c
+             WHERE c.epic_id = e.id AND c.deleted_at IS NULL AND c.status = ?1
+             ORDER BY COALESCE(c.completed_at, c.updated_at) DESC, c.id DESC LIMIT 1) AS last_done_by
     FROM epics e
     LEFT JOIN users AS owner ON owner.id = e.owner_id
     LEFT JOIN users AS creator ON creator.id = e.created_by
 """
+
+
+def _epic(row) -> dict:
+    """An epic is finished when it has cards and every one is Done: then
+    `finished_at` is when the last one got there, `finished_by` who moved it,
+    and `duration_days` the days from its start date (else its creation) to
+    then, at least 1. All three are null otherwise."""
+    epic = dict(row)
+    last_at, last_by = epic.pop("last_done_at"), epic.pop("last_done_by")
+    finished = epic["card_count"] > 0 and epic["done_count"] == epic["card_count"]
+    epic["finished_at"] = last_at if finished else None
+    epic["finished_by"] = last_by if finished else None
+    epic["duration_days"] = None
+    if finished:
+        zone = now_local().tzinfo
+        end = parse_iso(last_at).astimezone(zone).date()
+        begin = (date.fromisoformat(epic["start_date"]) if epic.get("start_date")
+                 else parse_iso(epic["created_at"]).astimezone(zone).date())
+        epic["duration_days"] = max(1, (end - begin).days)
+    return epic
+
+
+def list_accomplished(conn: sqlite3.Connection) -> list[dict]:
+    """Finished epics, archived ones too, latest first (achievements counts yours)."""
+    rows = conn.execute(_SELECT, (workflow.done_status(),)).fetchall()
+    finished = [epic for epic in map(_epic, rows) if epic["finished_at"]]
+    return sorted(finished, key=lambda epic: (epic["finished_at"], epic["id"]), reverse=True)
 
 
 def list_epics(conn: sqlite3.Connection) -> list[dict]:
@@ -48,7 +83,7 @@ def list_epics(conn: sqlite3.Connection) -> list[dict]:
         """,
         (workflow.done_status(),),
     ).fetchall()
-    return [dict(row) for row in rows]
+    return [_epic(row) for row in rows]
 
 
 def list_archived(conn: sqlite3.Connection) -> list[dict]:
@@ -57,12 +92,12 @@ def list_archived(conn: sqlite3.Connection) -> list[dict]:
         _SELECT + " WHERE e.archived_at IS NOT NULL ORDER BY e.archived_at DESC, e.id DESC",
         (workflow.done_status(),),
     ).fetchall()
-    return [dict(row) for row in rows]
+    return [_epic(row) for row in rows]
 
 
 def get_epic(conn: sqlite3.Connection, epic_id: int) -> Optional[dict]:
-    row = conn.execute(_SELECT + " WHERE e.id = ?", (workflow.done_status(), epic_id)).fetchone()
-    return dict(row) if row else None
+    row = conn.execute(_SELECT + " WHERE e.id = ?2", (workflow.done_status(), epic_id)).fetchone()
+    return _epic(row) if row else None
 
 
 def _validate_status(status: Any) -> str:

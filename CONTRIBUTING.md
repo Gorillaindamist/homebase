@@ -73,9 +73,10 @@ Keep new screens consistent with these, so the app feels like one thing:
 - **Screen sizes:** new rules use two widths. **1100px** and narrower is a
   tablet (narrower sidebar, Home in two columns, New card shrinks to +); **700px** and narrower is a
   phone (no sidebar; the bottom bar with More and Create; dialogs fill the
-  screen; Kanban one column at a time; the Table as cards; Home in one column).
-  Older rules at 860px and 640px (stacked Kanban columns between 700 and 860px,
-  the Ideas canvas, page headings) move to these as they're touched. Check a
+  screen; the Table as cards; Home in one column). Kanban is one column at a
+  time at **860px** and narrower, so narrow tablets swipe too. Older rules at
+  860px and 640px (the Ideas canvas, page headings) move to the two widths as
+  they're touched. Check a
   change at a phone, a tablet and a desktop width.
 - **The shell** (`css/shell.css`, `js/core/shell.js`): the sidebar holds only
   the main tabs (keep their `tab-<name>` ids and `.tab-label`) and its Collapse
@@ -113,8 +114,9 @@ Keep new screens consistent with these, so the app feels like one thing:
   iPhone: put it, invisible, over a button or icon (`.rem-picker`,
   `.rem-snooze-date`), and give it a starting date, since iPhone fills an empty
   one with today and reports that as a change.
-- **The account menu** (the avatar) holds only Settings, the theme switch and
-  Logout; account and admin settings are on the **Settings** page (`#settings`).
+- **The account menu** (the avatar) holds only Settings, Attic, Hall of
+  Accomplishments, Themes and Logout; account and admin settings are on the
+  **Settings** page (`#settings`).
   It is called the account menu in the docs (not "profile menu").
 - **Private data** (private ideas, reminders) never goes in the Activity log by
   title or text.

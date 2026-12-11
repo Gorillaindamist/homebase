@@ -331,7 +331,7 @@
 
 .cal-day--today { background: var(--today-bg); border-color: var(--primary); }
 .cal-day--today:hover { background: var(--today-bg-hover); }
-.cal-day--today .cal-daynum { background: var(--primary); color: #fff; }
+.cal-day--today .cal-daynum { background: var(--primary); color: var(--on-primary); }
 
 .cal-daynum {
   width: 24px;
@@ -394,7 +394,7 @@
 }
 .cal-mode + .cal-mode { border-left: 1px solid var(--border); }
 .cal-mode:hover { background: var(--hover-bg); }
-.cal-mode[aria-pressed="true"] { background: var(--primary); color: #fff; }
+.cal-mode[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); }
 .cal-mode:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 /* In the month grid the day number opens that day. */
@@ -408,7 +408,7 @@ button.cal-daynum {
   cursor: pointer;
 }
 button.cal-daynum:hover { background: var(--hover-bg); color: var(--text); }
-.cal-day--today button.cal-daynum:hover { background: var(--primary); color: #fff; }
+.cal-day--today button.cal-daynum:hover { background: var(--primary); color: var(--on-primary); }
 button.cal-daynum:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* Week: seven columns listing every card planned each day. */
@@ -567,10 +567,11 @@ button.cal-daynum:focus-visible { outline: 2px solid var(--accent); outline-offs
 .cal-agenda .cal-item { padding: 10px 12px; gap: 6px; }
 .cal-agenda-more { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 4px; }
 
-/* Kanban on phones (ticket 10): one column at a time in a sideways strip that
-   snaps, with status chips above to jump between them (board.js). */
+/* Kanban on phones and narrow tablets (ticket 10): one column at a time in a
+   sideways strip that snaps, with status chips above to jump between them
+   (board.js). Same width as board.js's PHONE. */
 .board-strip { display: none; }
-@media (max-width: 700px) {
+@media (max-width: 860px) {
   .board-strip {
     display: flex;
     gap: 6px;
@@ -592,7 +593,7 @@ button.cal-daynum:focus-visible { outline: 2px solid var(--accent); outline-offs
     font-weight: 600;
     cursor: pointer;
   }
-  .board-strip button[aria-current="true"] { background: var(--primary); border-color: var(--primary); color: #fff; }
+  .board-strip button[aria-current="true"] { background: var(--primary); border-color: var(--primary); color: var(--on-primary); }
   .board-strip button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   #board.board {
     flex-direction: row;

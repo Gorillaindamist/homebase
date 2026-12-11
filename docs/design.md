@@ -296,7 +296,7 @@ The header bar contains a search box, centered, with the filters, the **Epics** 
 
 Below the header bar, a tab strip switches between the views. On a narrow screen it scrolls sideways, and the chosen tab is scrolled into sight.
 
-These are the default order; each person can change it with **Customize** (below).
+These are the default order; each person can change it (see their settings below).
 
 * **Home** (the default first tab, where Homebase opens) — what concerns you (see [Home tab](#home-tab)).
 * **Kanban** — the column board with drag-and-drop.
@@ -305,14 +305,29 @@ These are the default order; each person can change it with **Customize** (below
 * **Ideas** — a scratch pad for things you might do, before they're on the board (see [api.md](api.md#ideas)). Each idea is private or public. Open ideas sit on a free canvas: drag them anywhere and they stay there, in a layout each person keeps for themselves; on a phone they're a list in the canvas's reading order. **Start it** turns one into a card or, for a bigger idea, an epic; **Not now** parks it under Someday. Both sit on the right of the tile and **Delete** on the left. Your own open idea opens for editing, with **Start it** beside Save (it saves your edits first). The header search (title, notes, category, who wrote it, size) and the category filter apply here too; owner and epic filters don't. Ideas that don't match vanish, and the rest keep their places on the canvas.
 * **Automation** — scan findings waiting for review (see [api.md](api.md#automated-findings-scanners)).
 
-**Customize** in the account menu lets each person put the tabs in their own
-order (saved to their account, so it follows them to every device); the first
-one is where Homebase opens. It's meant to grow: each new kind of personal
-setting is another section of that dialog and another key in `preferences.py`.
+Each person's own settings are saved to their account, so they follow them to
+every device (`homebase/features/preferences.py`, one validator per key):
+
+* **Tab order** (`tab_order`): **More → Edit bottom bar** on a phone, or the
+  cog on Home. The first tab is where Homebase opens.
+* **Home layout** (`home_layout`): Home's cog, one arrangement per column count.
+* **Avatar** (`avatar_text`, `avatar_color`): **Settings → Profile**. One to
+  three letters (empty: the first letter of your name) and any colour (unset:
+  the theme's). Only you see it; it isn't shown to anyone else.
+
+**Themes** (account menu → **Themes**) are kept per browser instead
+(`localStorage` key `homebase.theme`), applied by an inline script before the
+page draws, so there is no flash. A picker shows each one with four swatches:
+Workshop Light, Workshop (dark), Deep Ocean, Evergreen, Ember and Obsidian. The
+last four are dark palettes: `data-theme="dark"` plus `data-palette` on the
+page, so every dark-mode rule still applies. Each sets eight base colours in
+`css/base.css` and a shared block works out the rest. The sign-in page follows
+the same choice (`static/js/core/theme.js`).
 
 The **Attic** isn't a tab: it opens from the account menu. It holds **Archived** cards
 (old Done cards, see [api.md](api.md#archive)) and, for admins, the **Trash**. Old
-`#archive` links open it.
+`#archive` links open it. The **Hall of Accomplishments** isn't a tab either
+(see [Hall of Accomplishments](#hall-of-accomplishments-and-achievements)).
 
 In the Table view:
 
@@ -561,7 +576,7 @@ POST   /api/auth/login        sign in (throttled, see below)               publi
 POST   /api/auth/logout       sign out
 GET    /api/auth/me           the signed-in user and a fresh CSRF token
 PATCH  /api/auth/me           change your own name and email
-GET    /api/preferences       your own settings (tab_order, home_layout)
+GET    /api/preferences       your own settings (tab_order, home_layout, avatar_text, avatar_color)
 PATCH  /api/preferences       change some of them; null resets one
 
 GET    /api/users             all accounts, with API key status            admin
@@ -604,7 +619,8 @@ POST   /api/automation/report scan findings (see api.md)
 POST   /api/automation/cards/<id>/review   accept a finding onto the board
 POST   /api/automation/cards/<id>/dismiss  dismiss a finding, or undo it
 
-GET    /api/epics             all epics with progress (card_count, done_count)
+GET    /api/epics             all epics with progress (card_count, done_count, finished_at)
+GET    /api/achievements      your hidden achievements, and the Hall's counts
 POST   /api/epics             create an epic ("title"; optional description, color, owner, status, start_date, due_date)
 GET    /api/epics/<id>        one epic
 PUT    /api/epics/<id>        edit any of those fields
@@ -626,6 +642,7 @@ PATCH  /api/reminders/<id>        edit, snooze (remind_on), or tick off ("done")
 POST   /api/reminders/<id>/card   turn it into a card you own
 DELETE /api/reminders/<id>        delete it
 GET    /api/home/activity         others' changes to cards you own or watch (?limit=1-50)
+GET    /api/home/momentum         your cards finished each day this week, against last week
 
 GET    /api/ideas                 your ideas and everyone's public ones (?scope=all|mine)
 POST   /api/ideas                 add one ("title"; optional notes, category, size, private, for)
@@ -979,19 +996,54 @@ pruning old notifications never brings one back). Stored in `reminders`
 
 ## Home tab
 
-The first tab, and the one that opens by default. For the signed-in user:
+The first tab, and the one that opens by default. Four number tiles (open
+cards, due/overdue, automation findings, unread notifications), then these
+widgets for the signed-in user (`views/home.js`; `preferences.WIDGETS` lists
+them and must match):
 
-* **Reminders:** your reminders and your unfinished cards due within 3 days,
-  by date, overdue ones marked in red, with the add form underneath.
+* **Needs your attention:** your reminders and your unfinished cards coming
+  due, grouped Overdue / Today / Coming up, with the add form and **Done
+  recently** underneath.
 * **My open cards**, by column.
-* **Cards I'm watching** that you don't own.
-* **Unread notifications**, with snooze for reminders and **Mark all read**.
-* **Recent activity on my cards:** what other people did to cards you own or
-  watch, from the activity log, but only the action, who, when and which
-  fields, never comment text or old values (`GET /api/home/activity`).
+* **Watching:** cards you watch but don't own.
+* **Active epics** with their progress.
+* **Automation inbox:** findings waiting for review.
+* **Ideas:** your open ones.
+* **Recent activity:** unread notifications, and what other people did to
+  cards you own or watch, from the activity log, but only the action, who,
+  when and which fields, never comment text or old values
+  (`GET /api/home/activity`).
+* **Momentum:** the cards you finished each day this week (Monday first) and
+  the change from the same point last week. No streaks: a day off costs
+  nothing, and a slower week shows no percentage instead of a red one. A card
+  counts for its owner, else whoever moved it to Done (`cards.completed_at` /
+  `completed_by`, set by `cards._place`; `GET /api/home/momentum`).
 
 Each section minimizes from its heading; which ones are minimized is remembered
 per browser (`localStorage` key `homebase.collapsedHome`).
+
+## Hall of Accomplishments and achievements
+
+**Finished epics** (`views/hall.js`): an epic whose cards are all Done is
+finished (`finished_at`, `finished_by`, `duration_days` in the epic, worked
+out from its cards, so nothing extra is stored). When a refresh after your own
+change shows an epic newly finished by you, a trophy card celebrates it (after
+any open dialog closes; confetti only without reduced motion). The **Hall of
+Accomplishments** (`#hall`, from the account menu and More) shows three
+medal cards with the trophy: gold for epics you finished, silver for cards you
+finished (credited like Momentum) and bronze for your ideas you started (as a
+card or an epic). The numbers are current, so a reopened card comes off them.
+Then your achievements. All of it is private to each person.
+
+**Hidden achievements** (`features/achievements.py`, one list in
+`ACHIEVEMENTS`): worked out from finished cards (credited like Momentum),
+epics you finished and ideas you started whenever `GET /api/achievements` is
+asked, then kept in `user_achievements` with when they were found, so none is
+lost when a card is reopened. The page asks after each of your own changes
+and once on opening, and a toast announces what's new. The Hall page lists
+them under **Your achievements**: found ones in full, the rest "???" (the
+server sends nothing about those). Private to each person. Keys are stored, so
+never rename one.
 
 ## Activity log
 

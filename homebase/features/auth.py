@@ -12,7 +12,7 @@ from flask import abort, current_app, g, request, session
 from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from homebase import database
-from homebase.common.clock import utcnow_iso
+from homebase.common.clock import iso, parse_iso, utcnow_iso
 from homebase.features.api_keys import hash_token
 
 # last_used_at shows whether a key is still in use; the activity log has the
@@ -119,10 +119,6 @@ MAX_FAILURES_PER_ACCOUNT = 5
 MAX_FAILURES_PER_IP = 20
 
 
-def _iso(moment):
-    return moment.strftime('%Y-%m-%dT%H:%M:%SZ')
-
-
 def client_ip():
     return request.remote_addr or 'unknown'
 
@@ -165,7 +161,7 @@ def remember_device(response, user):
 def login_retry_after(conn, ip, username):
     """Seconds until this client may try again, or 0 if not throttled."""
     now = datetime.now(timezone.utc)
-    cutoff = _iso(now - LOGIN_WINDOW)
+    cutoff = iso(now - LOGIN_WINDOW)
     checks = (
         ('ip = ?', (ip,), MAX_FAILURES_PER_IP),
         ('ip = ? AND username = ?', (ip, username), MAX_FAILURES_PER_ACCOUNT),
@@ -179,16 +175,16 @@ def login_retry_after(conn, ip, username):
         ).fetchall()
         if len(rows) >= limit:
             # Blocked until the oldest of the last `limit` failures ages out.
-            oldest = datetime.strptime(rows[-1]['failed_at'], '%Y-%m-%dT%H:%M:%SZ').replace(tzinfo=timezone.utc)
+            oldest = parse_iso(rows[-1]['failed_at'])
             wait = max(wait, int((oldest + LOGIN_WINDOW - now).total_seconds()) + 1)
     return wait
 
 
 def record_login_failure(conn, ip, username):
     now = datetime.now(timezone.utc)
-    conn.execute('DELETE FROM login_failures WHERE failed_at <= ?', (_iso(now - LOGIN_WINDOW),))
+    conn.execute('DELETE FROM login_failures WHERE failed_at <= ?', (iso(now - LOGIN_WINDOW),))
     conn.execute('INSERT INTO login_failures (ip, username, failed_at) VALUES (?, ?, ?)',
-                 (ip, username, _iso(now)))
+                 (ip, username, iso(now)))
     conn.commit()
 
 

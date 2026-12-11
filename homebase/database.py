@@ -248,6 +248,15 @@ CREATE TABLE IF NOT EXISTS idea_positions (
     PRIMARY KEY (user_id, idea_id)
 );
 
+-- Hidden achievements each person has found (see achievements.py). Kept once
+-- found, even if the cards that earned one change later.
+CREATE TABLE IF NOT EXISTS user_achievements (
+    user_id      INTEGER NOT NULL REFERENCES users(id),
+    key          TEXT    NOT NULL,
+    unlocked_at  TEXT    NOT NULL,
+    PRIMARY KEY (user_id, key)
+);
+
 -- Each person's own settings (see preferences.py), one JSON value per key.
 CREATE TABLE IF NOT EXISTS user_preferences (
     user_id  INTEGER NOT NULL REFERENCES users(id),
@@ -394,6 +403,14 @@ def _migrate(conn: sqlite3.Connection) -> None:
     if "epic_id" not in columns:
         conn.execute("ALTER TABLE cards ADD COLUMN epic_id INTEGER REFERENCES epics(id) ON DELETE SET NULL")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_cards_epic ON cards (epic_id)")
+    if "completed_at" not in columns:
+        # When a card last went to Done, and who moved it (Momentum, achievements).
+        # Cards already in Done get their last change as an estimate.
+        conn.execute("ALTER TABLE cards ADD COLUMN completed_at TEXT")
+        conn.execute("UPDATE cards SET completed_at = updated_at WHERE status = 'done'")
+    if "completed_by" not in columns:
+        conn.execute("ALTER TABLE cards ADD COLUMN completed_by INTEGER REFERENCES users(id)")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_cards_completed ON cards (completed_at) WHERE completed_at IS NOT NULL")
 
     epic_columns = {row["name"] for row in conn.execute("PRAGMA table_info(epics)")}
     if "archived_at" not in epic_columns:

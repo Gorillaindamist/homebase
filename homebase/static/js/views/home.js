@@ -33,6 +33,7 @@ Homebase.home = (function () {
   let notifications = [];
   let activity = [];
   let ideas = [];
+  let momentum = null;   // GET /api/home/momentum
   let showAllCards = false;   // My open cards: the first CARDS_SHOWN, or all
   let showAddReminder = false;
   let loading = null;
@@ -171,7 +172,7 @@ Homebase.home = (function () {
     const unread = notifications.filter(function (n) { return !n.read_at; }).length;
     const row = el('div', 'home-tiles');
     row.append(
-      tile('Open cards', cards.length, started + ' in progress', '', function () { go('kanban'); }),
+      tile('Open cards', cards.length, started + ' in progress', '', function () { Homebase.filters.showMine(); go('kanban'); }),
       tile('Due / overdue', overdue + dueToday, overdue + ' overdue · ' + dueToday + ' today', overdue ? 'bad' : ''),
       tile('Automation', findings, findings === 1 ? 'Finding to review' : 'Findings to review',
         findings ? 'warn' : '', function () { go('automation'); }),
@@ -256,6 +257,48 @@ Homebase.home = (function () {
 
   // ---- Active epics ----
 
+  // Momentum: cards you finished each day this week, against the same point
+  // last week. Only good news is shown: a slower week has no red number.
+  const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+  const DAY_NAMES = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  function momentumSection() {
+    const box = section('momentum', 'Momentum');
+    if (!momentum) {
+      box.append(el('p', 'home-empty', 'Loading…'));
+      return box;
+    }
+    const m = momentum;
+    const head = el('div', 'momentum-head');
+    const words = el('div');
+    const headline = m.total === 0 ? 'A fresh week' : (m.change_percent !== null && m.change_percent > 0) ? 'You’re on a roll' : 'Keep it moving';
+    words.append(el('strong', '', headline),
+      el('span', '', m.total === 0 ? 'Finish a card to get things going.'
+        : m.total + (m.total === 1 ? ' card' : ' cards') + ' completed this week'));
+    const flame = el('span', 'momentum-flame');
+    flame.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 3.5 5 6 5 11a5 5 0 0 1-10 0c0-2.2 1-3.8 2.3-5 .2 1.6 1 2.8 2.2 3.4C11 8.5 11.4 5 12 2z"/></svg>';
+    head.append(flame, words);
+    if (m.change_percent !== null && m.change_percent > 0) head.append(el('span', 'momentum-change', '+' + m.change_percent + '%'));
+    const most = Math.max.apply(null, m.days.concat([1]));
+    const bars = el('div', 'momentum-bars');
+    m.days.forEach(function (count, i) {
+      const day = el('div', 'momentum-day' + (i === m.today ? ' is-today' : '') + (i > m.today ? ' is-ahead' : ''));
+      const track = el('span', 'momentum-track');
+      const fill = el('i');
+      fill.style.height = Math.round(100 * count / most) + '%';
+      track.append(fill);
+      day.title = DAY_NAMES[i] + ': ' + count + (count === 1 ? ' card' : ' cards');
+      day.append(track, el('span', 'momentum-letter', DAY_LETTERS[i]));
+      bars.append(day);
+    });
+    bars.setAttribute('role', 'img');
+    bars.setAttribute('aria-label', 'Cards completed: ' + m.days.slice(0, m.today + 1).map(function (n, i) {
+      return DAY_NAMES[i] + ' ' + n;
+    }).join(', '));
+    box.append(head, bars);
+    if (m.change_percent !== null) box.append(el('p', 'momentum-note', 'Compared with your progress at this point last week.'));
+    return box;
+  }
+
   function epicsSection() {
     const epics = (Homebase.state.epics || []).filter(function (e) { return e.card_count > 0; })
       .sort(function (a, b) { return (b.card_count - b.done_count) - (a.card_count - a.done_count); });
@@ -294,7 +337,7 @@ Homebase.home = (function () {
 
   function cardsSection() {
     const cards = myOpenCards();
-    const box = section('cards', 'My open cards', cards.length, ['Open board', function () { go('kanban'); }]);
+    const box = section('cards', 'My open cards', cards.length, ['Open board', function () { Homebase.filters.showMine(); go('kanban'); }]);
     if (!cards.length) {
       box.append(el('p', 'home-empty', 'No open cards assigned to you.'));
       return box;
@@ -539,7 +582,7 @@ Homebase.home = (function () {
     head.append(hello, side);
 
     const panels = {
-      attention: attentionSection(), watching: watchingSection(), epics: epicsSection(), cards: cardsSection(),
+      momentum: momentumSection(), attention: attentionSection(), watching: watchingSection(), epics: epicsSection(), cards: cardsSection(),
       automation: automationSection(), ideas: ideasSection(), activity: activitySection(),
     };
     Object.keys(panels).forEach(function (name) { panels[name].dataset.widget = name; });
@@ -551,14 +594,14 @@ Homebase.home = (function () {
   }
 
   // Home's widgets in the default order; preferences.WIDGETS on the server must match.
-  const WIDGETS = ['attention', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching'];
+  const WIDGETS = ['momentum', 'attention', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching'];
 
   // The default layout for each number of columns (in the order people check things).
   const DEFAULTS = {
-    1: [['attention', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching']],
-    2: [['attention', 'cards', 'watching'], ['automation', 'epics', 'ideas', 'activity']],
-    3: [['attention', 'watching'], ['epics', 'cards'], ['automation', 'ideas', 'activity']],
-    4: [['attention', 'watching'], ['epics', 'cards'], ['automation', 'ideas'], ['activity']],
+    1: [['momentum', 'attention', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching']],
+    2: [['momentum', 'attention', 'cards', 'watching'], ['automation', 'epics', 'ideas', 'activity']],
+    3: [['attention', 'watching'], ['momentum', 'epics', 'cards'], ['automation', 'ideas', 'activity']],
+    4: [['attention', 'watching'], ['momentum', 'epics', 'cards'], ['automation', 'ideas'], ['activity']],
   };
 
   // Where you put them for this many columns (the cog), or the default; then any
@@ -761,6 +804,7 @@ Homebase.home = (function () {
       Homebase.api.getNotifications(50),
       Homebase.api.getHomeActivity(15),
       Homebase.api.getIdeas('mine'),
+      Homebase.api.getMomentum(),
     ]).then(function (results) {
       const all = results[0] || [];
       reminders = all.filter(function (r) { return !r.done_at; });
@@ -768,6 +812,7 @@ Homebase.home = (function () {
       notifications = (results[1] && results[1].items) || [];
       activity = results[2] || [];
       ideas = results[3] || [];
+      momentum = results[4] || null;
       draw();
     }, function (error) {
       draw();

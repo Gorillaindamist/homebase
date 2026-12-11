@@ -175,6 +175,17 @@ Homebase.filters = (function () {
     select.value = String(id);
     select.dispatchEvent(new Event('change'));
   }
+  // Home's Open cards: only the signed-in person's cards, other filters off so the board matches the count.
+  function showMine() {
+    const owner = document.getElementById('owner-filter');
+    if (!owner || !Homebase.state.user) return;
+    ['card-search', 'category-filter', 'epic-filter'].forEach(function (id) {
+      const field = document.getElementById(id);
+      if (field) field.value = '';
+    });
+    owner.value = String(Homebase.state.user.id);
+    owner.dispatchEvent(new Event('change'));   // re-filters every view and updates the Filters count
+  }
   return {
     matches: matches,
     matchesCategory: matchesCategory,   // Ideas use the category filter only
@@ -184,6 +195,7 @@ Homebase.filters = (function () {
     populateCategories: populateCategories,
     populateEpics: populateEpics,
     showEpic: showEpic,
+    showMine: showMine,
   };
 })();
 
@@ -248,7 +260,10 @@ Homebase.confirm = function (options) {
 Homebase.refresh = async function () {
   const [cards, epics] = await Promise.all([Homebase.api.getCards(), Homebase.api.getEpics()]);
   Homebase.state.cards = cards;
+  const epicsBefore = Homebase.state.epics;
   Homebase.state.epics = epics;           // progress changes as cards move
+  Homebase.hall.check(epicsBefore, epics);   // you just finished an epic: celebrate
+  Homebase.hall.checkAchievements();          // and anything that earned an achievement
   Homebase.filters.populateCategories();  // categories may have been added, renamed or deleted
   Homebase.filters.populateEpics();
   Homebase.filterPanel.updateCount();      // a deleted category or epic clears its filter
@@ -382,6 +397,28 @@ function wireNewCardButton() {
   });
 }
 
+// The round avatar: your letters (avatar_text, else your name's first letter)
+// in your colour (avatar_color, else the theme's). `prefs` and `name` override
+// the saved ones, for Profile's live preview.
+Homebase.renderAvatar = function (el, prefs, name) {
+  if (!el) return;
+  const user = Homebase.state.user;
+  const saved = prefs || Homebase.state.preferences || {};
+  const text = saved.avatar_text || (name || user.name || user.username).charAt(0).toUpperCase();
+  el.textContent = text;
+  el.style.fontSize = text.length > 2 ? '0.72rem' : '';
+  const color = saved.avatar_color;
+  el.style.background = color || '';
+  el.style.color = color ? Homebase.textOn(color) : '';
+};
+
+// Black or white, whichever reads better on a "#rrggbb" background.
+Homebase.textOn = function (hex) {
+  const n = parseInt(hex.slice(1), 16);
+  const brightness = ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000;
+  return brightness >= 150 ? '#111111' : '#ffffff';
+};
+
 function wireUserMenu() {
   const button = document.getElementById('user-menu-button');
   const menu = document.getElementById('user-menu');
@@ -451,8 +488,8 @@ function wireSearch() {
 // and the browser back button land on the view the user was looking at.
 // ---------------------------------------------------------------------------
 
-// 'attic' and 'settings' have no tab: the avatar menu opens them (and More, for Attic). Old #archive links land in the Attic.
-const VIEWS = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'attic', 'settings'];
+// 'attic', 'hall' and 'settings' have no tab: the avatar menu opens them (and More, for Attic and Hall). Old #archive links land in the Attic.
+const VIEWS = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'attic', 'hall', 'settings'];
 // The main tabs in their default order (preferences.TABS on the server).
 Homebase.TABS = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation'];
 let firstView = 'home';   // where the app opens: the first tab in your order
@@ -500,6 +537,7 @@ function switchView(name) {
   }
   Homebase.shell.markActive(name);
   if (name === 'attic' && Homebase.attic) Homebase.attic.show();
+  if (name === 'hall') Homebase.hall.show();
   if (name === 'ideas' && Homebase.ideas) Homebase.ideas.load();
   if (name === 'home' && Homebase.home) Homebase.home.load();
 }
@@ -547,8 +585,7 @@ async function boot() {
       const displayName = identity.user.name || identity.user.username;
       const menuLabel = document.getElementById('user-menu-label');
       if (menuLabel) menuLabel.textContent = 'Account: ' + displayName;
-      const avatar = document.getElementById('user-avatar');
-      if (avatar) avatar.textContent = displayName.charAt(0).toUpperCase();
+      Homebase.renderAvatar(document.getElementById('user-avatar'));
     }
     const admin = identity.user.role === 'admin';
     document.getElementById('categories-button').hidden = !admin;
@@ -558,6 +595,7 @@ async function boot() {
     Homebase.users.wire();
     Homebase.activity.wire();
     Homebase.attic.wire();
+    Homebase.hall.wire();
     Homebase.status.wire();
     Homebase.notifications.wire();
     Homebase.push.wire();
@@ -590,6 +628,8 @@ async function boot() {
     // admins get the Trash switch and your own ideas get their buttons.
     const opened = viewFromHash();
     if (opened === 'attic') Homebase.attic.show();
+    if (opened === 'hall') Homebase.hall.show();
+    Homebase.hall.checkAchievements();   // found since last time (another device, or before this release)
     if (opened === 'ideas') Homebase.ideas.load();
     Homebase.push.handleLaunch();   // opened from a phone notification
   } catch (error) {

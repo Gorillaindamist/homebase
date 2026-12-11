@@ -157,6 +157,7 @@ Homebase.api = (function () {
     removeCa: function () { return request('DELETE', '/api/status/certificate/ca'); },
     // Epics: any user can create and edit; deleting is admin-only.
     getEpics: function () { return request('GET', '/api/epics'); },
+    getAchievements: function () { return request('GET', '/api/achievements'); },
     createEpic: function (data) { return request('POST', '/api/epics', data); },
     updateEpic: function (id, data) { return request('PUT', '/api/epics/' + id, data); },
     deleteEpic: function (id) { return request('DELETE', '/api/epics/' + id); },
@@ -191,6 +192,7 @@ Homebase.api = (function () {
     removeWatcher: function (cardId, userId) {
       return request('DELETE', '/api/cards/' + cardId + '/watchers/' + userId);
     },
+    getMomentum: function () { return request('GET', '/api/home/momentum'); },
     getHomeActivity: function (limit) { return request('GET', '/api/home/activity?limit=' + (limit || 20)); },
     // Archive: done cards kept off the board; purge is admin-only.
     getArchive: function (q, limit, offset) {

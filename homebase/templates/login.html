@@ -9,10 +9,11 @@
     (function () {
       var theme = null;
       try { theme = localStorage.getItem('homebase.theme'); } catch (e) {}
-      if (theme !== 'dark' && theme !== 'light') {
+      if (['light', 'dark', 'slate', 'forest', 'ember', 'obsidian'].indexOf(theme) < 0) {
         theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       }
-      if (theme === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+      if (theme !== 'light') document.documentElement.setAttribute('data-theme', 'dark');
+      if (theme !== 'light' && theme !== 'dark') document.documentElement.setAttribute('data-palette', theme);
     })();
   </script>
   <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='Bold_Blue_HB_App_Icon_1_32x32.png', v=3) }}">

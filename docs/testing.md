@@ -6,8 +6,9 @@ There are three layers:
 1. **Automated tests** (`tests/`, pytest). They run in seconds, need no
    network, and must pass before every deploy.
 2. **Deployment checks** against the running container, after each deploy.
-3. **Manual browser checks** for anything visual, done by a person on a test
-   deployment.
+3. **Browser checks** (`tests/browser/`, Playwright, run by hand) for the
+   frontend, then **manual checks** for anything visual, done by a person on
+   a test deployment.
 
 ---
 
@@ -17,7 +18,7 @@ There are three layers:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt   # once
-.venv/bin/python -m pytest -q                          # everything (579 tests, about half a minute)
+.venv/bin/python -m pytest -q                          # everything (617 tests, about half a minute)
 .venv/bin/python -m pytest -q tests/app/test_activity.py   # one file
 .venv/bin/python -m pytest -q -k reset                 # tests whose name matches
 ```
@@ -58,8 +59,12 @@ scanner example (the `*_script.py` files below).
 | `test_uninstall_script.py` | 25 | `uninstall.sh` with fake commands: data kept by default, deleted only on request and after a last backup, unclear answers and failed backups changing nothing, other installs left alone, leftovers cleaned up, system settings changed only on a clear yes; the folder deleted only on a clear yes, after its backups and `.env` are moved out, and changes not in git named first; `install-backups.sh` |
 | `test_update_script.py` | 15 | `update.sh` against throwaway git repos and a fake `docker`: a normal update, up to date, finishing a cut-off update, refusals (branch, uncommitted changes, local commits), unreachable remote, failed backup and build, rollback, failed rollback, one at a time |
 | `test_ideas.py` | 31 | Ideas: only a title needed and private by default, validation, an AI adding one for someone, private ones hidden from everyone else (admins and AIs included, 404 like a missing one), Mine and All, only the writer changes or starts a public one and admins may delete it, park and bring back, starting makes a card or an epic (the category's color; again once its card is in the trash or its epic deleted; two starts from the same read make one card; a failed epic start leaves no epic), following a category rename or delete, upgrading an older ideas table, no bell for changes, private titles kept out of the Activity log, each person's own canvas layout (positions, stacking, validation, dropped with the idea, moving isn't touching), the monthly nudge (not before 9:00, once a month, parked and recent ideas left out) |
-| `test_reminders.py` | 27 | Private reminders (create, list, edit, done, delete, other accounts get 404, titles kept out of the Activity log), validation, one bell notice per due reminder and a new one after a date change, due-card notices only for your own open cards in the window and again after the due date moves but not after old notifications are pruned, repeat dates (month ends, leap days, no drift), done moving a repeating reminder on and snoozing keeping its schedule, reminders on cards (default title, filter, trashed cards), turning a reminder into a card (the New card dialog's fields win; a refused card leaves the reminder alone), upgrading an older reminders table, the Home activity feed showing only others' changes to your cards without comment text |
-| `test_preferences.py` | 10 | Customize: the default tab order, each person's own order (also in `/api/auth/me`), tabs left out coming last, `null` resetting, bad settings changing nothing, the server's tab list matching the page's tabs |
+| `test_reminders.py` | 28 | Private reminders (create, list, edit, done, delete, other accounts get 404, titles kept out of the Activity log), validation, one bell notice per due reminder and a new one after a date change, due-card notices only for your own open cards in the window and again after the due date moves but not after old notifications are pruned, repeat dates (month ends, leap days, no drift), done moving a repeating reminder on and snoozing keeping its schedule, reminders on cards (default title, filter, trashed cards), turning a reminder into a card (the New card dialog's fields win; a refused card leaves the reminder alone), upgrading an older reminders table, the Home activity feed showing only others' changes to your cards without comment text |
+| `test_preferences.py` | 26 | Each person's own settings: the default tab order, each person's own order (also in `/api/auth/me`), tabs left out coming last, `null` resetting, bad settings changing nothing, the server's tab list matching the page's tabs, Home's layout per column count, avatar letters (1 to 3, saved in capitals) and colour (`#rrggbb`) |
+| `test_clock.py` | 3 | The one stored timestamp format: round trip in UTC, other time zones turned into UTC, naive times taken as UTC, other text refused |
+| `test_momentum.py` | 5 | Finished cards: when and who recorded on drag, edit and create into Done, kept when reordering inside Done, cleared when leaving it; credit to the owner else the mover, trash not counted; Momentum's days in the local time zone, the same point last week, no percentage without last week; upgrading estimates cards already done |
+| `test_hall.py` | 3 | Finished epics: only when every card is Done (none yet, one open, a trashed one not blocking), who finished it, reopening making it unfinished, duration from the start date else creation, archived epics still counting, latest first |
+| `test_achievements.py` | 6 | Hidden achievements: nothing about unfound ones sent, found and announced once, kept after the card is reopened, each person's own, the card ones in local time (on time, late, slow burn, early bird, night owl, weekend, beating a week), five in a day without beating an empty week, epics (whoever moved the last card) and started ideas, the Hall's completed counts, unique keys |
 | `test_push.py` | 48 | Phone notifications API: the manifest and service worker served without signing in, a tapped notification surviving sign-in (`?next=`, never another site), on only with a usable `PUSH_CONTACT` (the signer's own rule), a signing failure reported as Homebase's and nothing sent, API keys refused, devices (add, re-add, rename, hide text, remove, limit), bad subscriptions, others' devices answering 404, CSRF on every write, rate limits, tests going only to the asking device, sign-out, another account on the same browser taking the device, deactivation and password or role changes removing devices, inactive accounts getting nothing, one Activity log line each time a device starts or stops getting alerts (with why) and none for re-registering or renaming |
 | `test_push_worker.py` | 57 | Sending: what an alert says (no title of its own) (and hidden text), its link, tag and badge, fresh VAPID claims per request, no transaction open during a request, partial failures, backoff with `Retry-After`, the attempt limit, permanent errors, 404/410 removing devices, nothing of the previous owner's sent to a device that moved mid-batch, the TTL, recovering a dead worker's sends, pruning, trashed cards; queueing: nothing from before a device, nothing old after an upgrade or while off; the worker: due reminders sent once without a poll, never started by `create_app()` or tests, started per gunicorn worker, one active process and another taking over when it's killed (real `flock`); the VAPID key made once by racing processes, `0600`/`0700`, reused and restorable; wording matching the bell; which kinds reach the phone (defaults, admins-only certificate alerts, bad choices, API keys and CSRF, turned-off kinds still in the bell, watched-card comments on and other changes off) |
 | `test_push_security.py` | 51 | Where pushes may go: only https on 443 at known push services, no user info or look-alike hosts; names resolving to private, loopback, link-local or reserved addresses refused before connecting; connecting to the checked address with TLS verifying the real name, time limits, redirects never followed; Retry-After in seconds and as a date |
@@ -171,15 +176,49 @@ writes, at most every 5 minutes per key.
 
 ---
 
-## 3. Manual browser checks
+## 3. Browser checks, then manual checks
 
-Automated tests don't cover the frontend JavaScript or the layout. After a UI
-change, check on a test deployment:
+### Browser checks (`tests/browser/`)
+
+`check.js` drives a real Chromium through the app: about 230 checks in groups
+`desktop`, `phone`, `sheets`, `home`, `calendar`, `kanban`, `arrange`, `search`,
+`bar`, `stale`, `hall`, `achievements` and `avatar` (the sidebar and top bar, the avatar menu and
+Themes, Momentum, the epic celebration, the Hall and achievements, phone sheets and Back, Home's Reset, the card dialog's unsaved-edits
+question, search, the bottom bar, and more). It runs by hand, not in CI. Run it
+after any frontend change, before deploying.
+
+```bash
+cd tests/browser && npm install && npx playwright-core install chromium   # once
+sh serve.sh &              # Homebase on 127.0.0.1:8091 with fresh sample data
+node check.js              # everything; or a few groups: node check.js search bar
+```
+
+- `serve.sh` seeds a new throwaway database (`seed.py`: admin `admin` /
+  `password-12345` named Spencer, user `jamie`, categories, epics, 13 cards,
+  reminders, ideas, a mention, 3 automation findings) in
+  `$SANDBOX` (default `/tmp/homebase-browser-checks`). The checks change that
+  data as they run, so restart `serve.sh` for a clean slate, and after any
+  template or Python change (Flask caches templates).
+- Exit code 1 if any check fails; each line says PASS or FAIL.
+- `CHROMIUM=/path/to/chrome` uses another Chromium.
+- **WSL / minimal Linux:** if Chromium is missing `libnspr4`, `libnss3` or
+  `libasound2`, install them, or, without root, fetch them into a folder
+  (`apt-get download libnspr4 libnss3 libasound2t64`, then
+  `for f in *.deb; do dpkg-deb -x $f root; done`) and run with
+  `LD_LIBRARY_PATH=$PWD/root/usr/lib/x86_64-linux-gnu`.
+- A new UI feature gets checks in the matching group (or a new one), written
+  the same way: `ok('group: what it shows', condition, detail)`.
+
+### Manual checks
+
+The browser checks don't judge how things look. After a UI change, check on a
+test deployment:
 
 - [ ] The feature works as an **admin**, and admin-only items (Categories,
       User Mgmt, Activity Log, Server Status, and Trash in the Attic) are
       hidden for a **regular user**.
-- [ ] **Light and dark mode** both look right (the toggle is in the header).
+- [ ] **Every theme** looks right (avatar menu → **Themes**: Workshop Light,
+      Workshop, Deep Ocean, Evergreen, Ember, Obsidian).
 - [ ] With **HTTPS on**: sign-in works after the browser warning, **Restart app**
       reconnects, and sign-in works over HTTP again after turning it off.
 - [ ] A **narrow window** or phone: nothing is cut off, and buttons wrap. The
@@ -207,10 +246,8 @@ A plain reload picks up new CSS and JS, because the app sends
 
 ## Known gaps
 
-- **No automated frontend tests.** The JavaScript is checked only by hand.
-  Playwright would cover it. (A throwaway jsdom script against a local server
-  was used to check the Home tab, reminders, watchers and filter panel logic;
-  jsdom can't show layout, or run the card dialog's form.)
+- **Browser checks aren't in CI.** `tests/browser/` runs by hand (it needs
+  Node and Chromium), so a frontend break only shows up when someone runs it.
 - **Card validation, categories and search** have no dedicated test files.
   The version 1 checks (44 API checks) aren't in `tests/`. Validation is
   partly covered through other tests; a `test_cards.py` would close this.

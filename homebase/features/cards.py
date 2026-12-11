@@ -200,11 +200,13 @@ def _place(
     from_status: str,
     to_status: str,
     position: int,
+    actor_id: Optional[int] = None,
 ) -> None:
     """Put a card at `position` in `to_status` and renumber affected columns.
 
     Source and target columns are renumbered densely (0..n). Does not commit:
-    callers run it inside their own transaction.
+    callers run it inside their own transaction. Going into Done records when
+    and by whom (`actor_id`); leaving Done clears it.
     """
     for column_status in sorted({from_status, to_status}):
         ids = [cid for cid in _column_ids(conn, column_status) if cid != card_id]
@@ -212,10 +214,16 @@ def _place(
             ids.insert(max(0, min(position, len(ids))), card_id)
         for index, cid in enumerate(ids):
             conn.execute("UPDATE cards SET position = ? WHERE id = ?", (index, cid))
+    now = utcnow_iso()
     conn.execute(
         "UPDATE cards SET status = ?, updated_at = ? WHERE id = ?",
-        (to_status, utcnow_iso(), card_id),
+        (to_status, now, card_id),
     )
+    done = workflow.done_status()
+    if to_status == done and from_status != done:
+        conn.execute("UPDATE cards SET completed_at = ?, completed_by = ? WHERE id = ?", (now, actor_id, card_id))
+    elif from_status == done and to_status != done:
+        conn.execute("UPDATE cards SET completed_at = NULL, completed_by = NULL WHERE id = ?", (card_id,))
 
 
 def create_card(
@@ -240,6 +248,7 @@ def create_card(
     clean_due_date = validate_date(due_date, "due_date")
     clean_owner = validate_owner(conn, owner)
     now = utcnow_iso()
+    done = clean_status == workflow.done_status()
 
     with database.transaction(conn):
         # Under the write lock, so the epic can't be archived before the card is in it.
@@ -251,8 +260,9 @@ def create_card(
             """
             INSERT INTO cards
                 (title, description, status, position, priority, category,
-                 start_date, due_date, created_at, updated_at, created_by, owner_id, epic_id)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 start_date, due_date, created_at, updated_at, created_by, owner_id, epic_id,
+                 completed_at, completed_by)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 clean_title,
@@ -268,6 +278,9 @@ def create_card(
                 created_by,
                 clean_owner,
                 clean_epic,
+                # Made straight into Done: completed now, by its maker.
+                now if done else None,
+                created_by if done else None,
             ),
         )
         if created_by is not None:   # you watch the cards you create
@@ -287,7 +300,8 @@ _EXPECTED_COLUMNS = {
 }
 
 
-def update_card(conn: sqlite3.Connection, card_id: int, payload: dict) -> Optional[dict]:
+def update_card(conn: sqlite3.Connection, card_id: int, payload: dict,
+                actor_id: Optional[int] = None) -> Optional[dict]:
     """Update card fields. Only keys present in `payload` are applied.
 
     Moving between columns is handled by move_card (PATCH); if `status`
@@ -367,7 +381,7 @@ def update_card(conn: sqlite3.Connection, card_id: int, payload: dict) -> Option
             _unarchive(conn, card_id)
             # The card is not in the new column yet, so the column length is
             # the append index.
-            _place(conn, card_id, current_status, new_status, _next_position(conn, new_status))
+            _place(conn, card_id, current_status, new_status, _next_position(conn, new_status), actor_id)
 
     return get_card(conn, card_id)
 
@@ -377,6 +391,7 @@ def move_card(
     card_id: int,
     status: Any,
     position: Any,
+    actor_id: Optional[int] = None,
 ) -> Optional[dict]:
     """Move a card to `position` (0-based index) in column `status`.
 
@@ -399,7 +414,7 @@ def move_card(
                 "UPDATE cards SET start_date = ? WHERE id = ? AND (start_date IS NULL OR start_date = '')",
                 (today_local(), card_id),
             )
-        _place(conn, card_id, current_status, clean_status or current_status, position)
+        _place(conn, card_id, current_status, clean_status or current_status, position, actor_id)
 
     return get_card(conn, card_id)
 

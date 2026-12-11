@@ -15,6 +15,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
+from homebase.common.clock import iso
 from homebase.features import push_keys, workflow
 
 UPDATE_BRANCH = "main"
@@ -141,7 +142,7 @@ def _services(conn: sqlite3.Connection, data_dir: Path) -> dict:
         return conn.execute(sql, args).fetchone()[0]
 
     # Same format as push.py's timestamps, so the text comparison is a time comparison.
-    day_ago = (datetime.now(timezone.utc) - timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    day_ago = iso(datetime.now(timezone.utc) - timedelta(days=1))
     off = push_keys.disabled_reason()
     return {
         "push_enabled": off is None,

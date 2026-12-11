@@ -1,5 +1,5 @@
-"""Each person's own settings for how Homebase looks to them (Home's cog and
-Edit bottom bar). Stored as one JSON value per (user, key), so a new kind of
+"""Each person's own settings for how Homebase looks to them (Home's cog,
+Edit bottom bar, and the avatar in Settings → Profile). Stored as one JSON value per (user, key), so a new kind of
 setting needs a validator here, not a database change.
 
 - tab_order: the main tabs in the order that person wants them. The first one
@@ -12,9 +12,13 @@ setting needs a validator here, not a database change.
   one (added in a later release, say) are placed by the page. Saving changes
   only the column counts sent (null forgets one), so a page open since before
   another device saved doesn't erase that device's layout.
+- avatar_text: what the round avatar in the top bar says, 1 to 3 letters or
+  digits (a letter or initials). Unset: the first letter of the person's name.
+- avatar_color: the avatar's colour, "#rrggbb". Unset: the theme's colour.
 """
 
 import json
+import re
 import sqlite3
 from typing import Any
 
@@ -25,7 +29,7 @@ from homebase.common.errors import ValidationError
 TABS = ("home", "kanban", "table", "calendar", "ideas", "automation")
 
 # Home's widgets, in the default order. Must match the panels in views/home.js.
-WIDGETS = ("attention", "automation", "cards", "epics", "activity", "ideas", "watching")
+WIDGETS = ("momentum", "attention", "automation", "cards", "epics", "activity", "ideas", "watching")
 
 COLUMN_COUNTS = ("1", "2", "3", "4")
 
@@ -67,10 +71,24 @@ def _home_layout(value: Any) -> dict:
     return value
 
 
+def _avatar_text(value: Any) -> str:
+    if not isinstance(value, str) or not re.fullmatch(r"\w{1,3}", value.strip()) or "_" in value:
+        raise ValidationError("avatar_text must be 1 to 3 letters or digits, like \"S\" or \"SJ\".")
+    return value.strip().upper()
+
+
+def _avatar_color(value: Any) -> str:
+    if not isinstance(value, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
+        raise ValidationError("avatar_color must be a colour like \"#6352ad\".")
+    return value.lower()
+
+
 # key: (validator, default)
 SETTINGS = {
     "tab_order": (_tab_order, list(TABS)),
     "home_layout": (_home_layout, {}),
+    "avatar_text": (_avatar_text, None),
+    "avatar_color": (_avatar_color, None),
 }
 
 

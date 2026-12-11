@@ -1,22 +1,25 @@
-/* Theme (light/dark) toggle. The active theme is applied before first paint
-   by the inline <head> script (no flash); this module wires the switch in
-   the account menu, keeps its icon/aria state in sync, and persists the choice. */
+/* Theme picker. The saved theme is applied before first paint by the inline
+   <head> script (no flash); this module opens the Themes dialog from the
+   account menu, applies a pick at once, and persists it.
+   Slate, Forest and Ember are dark palettes: data-theme="dark" plus data-palette. */
 window.Homebase = window.Homebase || {};
 
 Homebase.theme = (function () {
   const STORAGE_KEY = 'homebase.theme';
-
-  const ICONS = {
-    // Shown while dark mode is on.
-    moon: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>',
-    // Shown while light mode is on.
-    sun: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>',
-  };
-
   const rootEl = document.documentElement;
+  // Swatches: background, surface, border, primary/accent (mirrors base.css).
+  const THEMES = [
+    ['light', 'Workshop Light', ['#f1f0f7', '#ffffff', '#ded9eb', '#6352ad']],
+    ['dark', 'Workshop', ['#171622', '#211f30', '#39344c', '#c2b0ff']],
+    ['slate', 'Deep Ocean', ['#0F172A', '#1E293B', '#334155', '#60A5FA']],
+    ['forest', 'Evergreen', ['#111C18', '#1B2B24', '#30463B', '#83C6A0']],
+    ['ember', 'Ember', ['#191817', '#252321', '#403A34', '#F0B36A']],
+    ['obsidian', 'Obsidian', ['#121214', '#1E1E22', '#34343A', '#EF5350']],
+  ];
 
   function current() {
-    return rootEl.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    return rootEl.getAttribute('data-palette') ||
+      (rootEl.getAttribute('data-theme') === 'dark' ? 'dark' : 'light');
   }
 
   function store(theme) {
@@ -28,27 +31,57 @@ Homebase.theme = (function () {
   }
 
   function apply(theme) {
-    if (theme === 'dark') rootEl.setAttribute('data-theme', 'dark');
-    else rootEl.removeAttribute('data-theme');
+    if (theme === 'light') rootEl.removeAttribute('data-theme');
+    else rootEl.setAttribute('data-theme', 'dark');
+    if (theme === 'light' || theme === 'dark') rootEl.removeAttribute('data-palette');
+    else rootEl.setAttribute('data-palette', theme);
 
-    const button = document.getElementById('theme-toggle');
-    if (!button) return;
-    const dark = theme === 'dark';
-    // An item in the account menu: the icon shows the current theme, the box whether dark is on.
-    button.innerHTML = (dark ? ICONS.moon : ICONS.sun) + '<span>Dark mode</span>';
-    button.setAttribute('aria-checked', String(dark));
+    document.querySelectorAll('[data-theme-choice]').forEach(function (card) {
+      card.setAttribute('aria-pressed', String(card.dataset.themeChoice === theme));
+    });
+  }
+
+  function openPicker() {
+    const opened = Homebase.openDialog({
+      label: 'Themes', wide: true, returnFocus: document.getElementById('user-menu-button'),
+    });
+    const heading = document.createElement('h2');
+    heading.textContent = 'Themes';
+    const grid = document.createElement('div');
+    grid.className = 'theme-grid';
+    THEMES.forEach(function (t) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'theme-card';
+      card.dataset.themeChoice = t[0];
+      card.setAttribute('aria-pressed', String(t[0] === current()));
+      const name = document.createElement('span');
+      name.className = 'theme-card-name';
+      name.textContent = t[1];
+      const swatches = document.createElement('span');
+      swatches.className = 'theme-swatches';
+      swatches.setAttribute('aria-hidden', 'true');
+      t[2].forEach(function (color) {
+        const sw = document.createElement('span');
+        sw.style.background = color;
+        swatches.append(sw);
+      });
+      card.append(name, swatches);
+      card.addEventListener('click', function () {
+        apply(t[0]);
+        store(t[0]);
+      });
+      grid.append(card);
+    });
+    opened.dialog.append(heading, grid);
+    grid.querySelector('[aria-pressed="true"]').focus();
   }
 
   function wire() {
-    const button = document.getElementById('theme-toggle');
-    if (!button || button.dataset.wired === 'true') return;
-    button.dataset.wired = 'true';
-    button.addEventListener('click', function () {
-      const next = current() === 'dark' ? 'light' : 'dark';
-      apply(next);
-      store(next);
-    });
-    apply(current()); // sync icon/aria to the pre-paint state
+    const item = document.getElementById('menu-themes');
+    if (!item || item.dataset.wired === 'true') return;
+    item.dataset.wired = 'true';
+    item.addEventListener('click', openPicker);
   }
 
   if (document.readyState === 'loading') {

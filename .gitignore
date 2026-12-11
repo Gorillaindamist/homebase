@@ -26,3 +26,6 @@ COMMIT
 
 # Shared with the host update helper (see scripts/install-updater.sh)
 /update/
+
+# Browser checks: npm install puts this here
+tests/browser/node_modules/

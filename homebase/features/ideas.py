@@ -36,7 +36,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Optional
 
 from homebase import database
-from homebase.common.clock import now_local, utcnow_iso
+from homebase.common.clock import iso, now_local, utcnow_iso
 from homebase.common.errors import ConflictError, ValidationError
 from homebase.common.validation import validate_description, validate_title
 from homebase.features import cards as card_repo
@@ -285,7 +285,7 @@ def monthly_nudges(conn: sqlite3.Connection, now: Optional[datetime] = None) -> 
     if local.hour < NUDGE_HOUR:
         return 0
     month = local.strftime("%Y-%m")
-    cutoff = (local.astimezone(timezone.utc) - timedelta(days=NUDGE_AFTER_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    cutoff = iso(local.astimezone(timezone.utc) - timedelta(days=NUDGE_AFTER_DAYS))
     if not _stale_counts(conn, cutoff, month):
         return 0   # the usual case, without taking the write lock
     with database.transaction(conn):

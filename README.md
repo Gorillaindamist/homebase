@@ -32,8 +32,13 @@ step.
   board. Private or shared, arranged freely on a canvas, set aside for
   someday, or started as a card or an epic, with a once-a-month nudge about
   the ones you've left alone.
-- **Customize:** put the tabs in your own order, saved to your account; the
-  first one is where Homebase opens.
+- **Make it yours:** put the tabs in your own order and arrange Home (saved to
+  your account; the first tab is where Homebase opens), pick one of six
+  colour themes, and set your avatar's letters and colour.
+- **Momentum and achievements:** a Home widget with the cards you finished
+  each day this week against last week (no streaks), a trophy when you finish
+  an epic, and the **Hall of Accomplishments** with your totals and 14 hidden
+  achievements. All private to you.
 - **Accounts:** admins and regular users. Give each AI its own regular account.
 - **API keys for AIs and scripts:** a plain REST API with Bearer keys
   ([docs/api.md](docs/api.md)).
@@ -49,7 +54,7 @@ step.
   ([setup](docs/deployment.md#turn-on-update-now-optional)).
 - **Optional HTTPS at no extra cost**, with a self-signed certificate Homebase
   makes itself, or one from your own CA ([how](#turn-on-https-optional)).
-- Light and dark mode, works on a phone (filters in a panel, sections that
+- Works on a phone (a bottom bar, filters in a panel, sections that
   minimize).
 
 ## Quick start with Docker

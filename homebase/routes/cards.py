@@ -111,7 +111,7 @@ def get_card(card_id: int):
 def update_card(card_id: int):
     data = json_object()
     before = card_repo.get_card(g.conn, card_id)
-    card = card_repo.update_card(g.conn, card_id, data)
+    card = card_repo.update_card(g.conn, card_id, data, g.user["id"])
     if card is None:
         abort(404, description="Card not found.")
     logger.info("Card updated: id=%s", card_id)
@@ -129,7 +129,7 @@ def move_card(card_id: int):
     if not data:
         raise ValidationError("Request body must include status and/or position.")
     before = card_repo.get_card(g.conn, card_id)
-    card = card_repo.move_card(g.conn, card_id, data.get("status"), data.get("position", 0))
+    card = card_repo.move_card(g.conn, card_id, data.get("status"), data.get("position", 0), g.user["id"])
     if card is None:
         abort(404, description="Card not found.")
     logger.info(
@@ -256,7 +256,7 @@ def revert_card(card_id: int):
     if not payload:
         return jsonify(error="Nothing to revert: those fields have changed again since.",
                        skipped=skipped), 409
-    after = card_repo.update_card(g.conn, card_id, payload)
+    after = card_repo.update_card(g.conn, card_id, payload, g.user["id"])
     if after is None:
         abort(404, description="Card not found.")
     activity.record("card.revert", card_id=card_id, title=after["title"],

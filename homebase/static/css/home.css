@@ -441,3 +441,19 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
 @media (max-width: 700px) {
   .is-arranging .home-section-title { padding-right: 80px; }
 }
+
+/* Momentum (home.js): this week's finished cards, one bar per day. */
+.momentum-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.momentum-head strong { display: block; font-size: 1rem; }
+.momentum-head span { color: var(--text-muted); font-size: 0.82rem; }
+.momentum-head .momentum-flame svg { display: block; width: 26px; height: 26px; fill: none; stroke: var(--medium); stroke-width: 2; stroke-linejoin: round; }
+.momentum-head .momentum-change { margin-left: auto; color: var(--low); font-weight: 700; font-size: 0.95rem; }
+.momentum-bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
+.momentum-day { display: grid; gap: 6px; justify-items: center; }
+.momentum-track { display: flex; align-items: flex-end; width: 100%; height: 72px; border-radius: 6px; background: var(--panel2); overflow: hidden; }
+.momentum-track i { display: block; width: 100%; border-radius: 6px; background: var(--medium); opacity: 0.75; }
+.momentum-day.is-today .momentum-track i { opacity: 1; }
+.momentum-day.is-today .momentum-letter { color: var(--text); font-weight: 700; }
+.momentum-day.is-ahead .momentum-track { opacity: 0.5; }
+.momentum-letter { font-size: 0.75rem; color: var(--text-muted); }
+.momentum-note { margin: 12px 0 0; font-size: 0.75rem; color: var(--text-muted); }

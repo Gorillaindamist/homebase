@@ -7,7 +7,7 @@ window.Homebase = window.Homebase || {};
 Homebase.shell = (function () {
   // The views besides the main tabs that More lists, with their icon names.
   const BAR = 3;   // views in the phone's bottom bar
-  const EXTRAS = [['epics', 'Epics'], ['attic', 'Attic']];   // Settings is in the avatar menu
+  const EXTRAS = [['epics', 'Epics'], ['attic', 'Attic'], ['hall', 'Hall']];   // Settings is in the avatar menu
 
   function $(id) { return document.getElementById(id); }
   function el(tag, className, text) {

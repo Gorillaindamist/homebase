@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from homebase import config, database
-from homebase.common.clock import utcnow_iso
+from homebase.common.clock import iso, utcnow_iso
 from homebase.common.errors import ValidationError
 from homebase.features import cards as card_repo
 from homebase.features import comments as comment_repo
@@ -146,8 +146,8 @@ def auto_archive(conn: sqlite3.Connection, days: int, now: Optional[datetime] = 
     if days <= 0:
         return []
     now = now or datetime.now(timezone.utc)
-    cutoff = (now - timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
-    stamp = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+    cutoff = iso(now - timedelta(days=days))
+    stamp = iso(now)
     with database.transaction(conn):
         ids = [row["id"] for row in conn.execute(
             """
@@ -301,6 +301,5 @@ def list_exports(export_dir: Path) -> list[dict]:
         if EXPORT_NAME_RE.match(path.name):
             stat = path.stat()
             out.append({"name": path.name, "bytes": stat.st_size,
-                        "created_at": datetime.fromtimestamp(stat.st_mtime, timezone.utc)
-                        .strftime("%Y-%m-%dT%H:%M:%SZ")})
+                        "created_at": iso(datetime.fromtimestamp(stat.st_mtime, timezone.utc))})
     return out
