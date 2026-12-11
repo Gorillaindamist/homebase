@@ -3,8 +3,8 @@
 A small, self-hosted task board for your home: everything you need to get
 done, in one place, shared with the AI helpers that work on it with you.
 
-You and your AIs each have an account. You plan and track work on a Kanban
-board; your AIs create and update cards through the REST API with their own
+You and your AIs each have an account. You plan and track work from a Home
+page, a Kanban board, a table and a calendar; your AIs create and update cards through the REST API with their own
 keys. Every change is recorded under whoever made it, so you always know what
 an AI did. Automated jobs, like a weekly server scan, can report findings into
 an inbox for you to review.
@@ -12,9 +12,20 @@ an inbox for you to review.
 Runs as one Python process with a SQLite file. No cloud services, no build
 step.
 
+![Home in the Workshop Light theme](docs/screenshots/home.png)
+
+| | |
+|---|---|
+| ![Kanban board, Deep Ocean theme](docs/screenshots/kanban.png) | ![Calendar, Ember theme](docs/screenshots/calendar.png) |
+| ![Table, Evergreen theme](docs/screenshots/table.png) | ![Hall of Accomplishments, Obsidian theme](docs/screenshots/hall.png) |
+
+<img src="docs/screenshots/home-phone.png" alt="Home on a phone, Workshop theme" width="260">
+
+*Sample data, shown in five of the six themes.*
+
 ## Features
 
-- **Home tab** for each person: their reminders, their open cards, cards they
+- **Home page** for each person: their reminders, their open cards, cards they
   watch, unread notifications, and what others changed on their cards.
 - **Board, Table and Calendar views** with drag and drop between To Do,
   In Progress and Done.
@@ -32,7 +43,7 @@ step.
   board. Private or shared, arranged freely on a canvas, set aside for
   someday, or started as a card or an epic, with a once-a-month nudge about
   the ones you've left alone.
-- **Make it yours:** put the tabs in your own order and arrange Home (saved to
+- **Make it yours:** put the sidebar in your own order and arrange Home (saved to
   your account; the first tab is where Homebase opens), pick one of six
   colour themes, and set your avatar's letters and colour.
 - **Momentum and achievements:** a Home widget with the cards you finished
