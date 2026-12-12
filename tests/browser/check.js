@@ -802,6 +802,9 @@ const checks = {
     ok('systems: its window counts failing playbooks', (await page.textContent('.sys-window:has-text("127.0.0.2")')).includes('1 of 1 failing'));
     await page.click('.sys-window:has-text("127.0.0.2")'); await page.waitForSelector('.sys-run[open]');
     ok('systems: its page says which host failed, and at what', (await page.textContent('.sys-hosts')).startsWith('dbFailed at “Install it”webWorked, 2 changed'), await page.textContent('.sys-hosts'));
+    await page.selectOption('.sys-expected select', 'day'); await page.waitForSelector('.toast:has-text("Saved.")');
+    await page.reload(); await page.waitForSelector('.sys-expected select');
+    ok('systems: a playbook can be expected every day', await page.inputValue('.sys-expected select') === 'day');
     await sendRun({ web: { result: 'ok', changed: 0, task: '', updates: { security: ['openssl', 'libc6'], other: ['tmux'], reboot: true } }, db: { result: 'ok', changed: 0, task: '', updates: { security: [], other: [], reboot: false } } });
     await page.reload(); await page.waitForSelector('.sys-packages', { state: 'attached' });
     const waiting = await page.$$eval('.sys-run', all => all.map(d => d.querySelector('summary').textContent));

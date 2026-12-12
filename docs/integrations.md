@@ -5,6 +5,10 @@ tool then has a window there, a light on Home, and alerts as cards in **Automati
 green is healthy, yellow works but has an alert, red is critical, grey isn't being
 checked.
 
+A new problem is checked again a minute later, and only counts if something is still wrong.
+So a restart or a moment without network doesn't alert, and a real outage alerts a minute
+after the check that found it.
+
 ## Connect a Pi-hole (version 6)
 
 1. In Pi-hole: **Settings > Web interface / API > Configure app password**. Without
@@ -75,8 +79,15 @@ Every playbook that user runs is now reported, by hand or on a schedule. Your pl
 |---|---|
 | The server doesn't answer | critical |
 | A playbook failed on a host, or couldn't reach it (one card per playbook) | high |
+| A playbook you expect every day, week or month didn't run | high |
 | A server waits for security updates (one card per server) | high |
 | A server needs a restart, and nothing else | medium |
+
+**Playbooks that stop running.** A scheduled playbook that no longer runs sends nothing, so it
+looks fine. Open it under **Playbooks** on the server's page and choose how often it should run
+beside **Alert if it doesn't run**. With two hours to spare, Homebase then adds a card when no
+result came, and closes it at the next one. This is off until you choose, and only for playbooks
+that have sent a result. A run with `--limit` counts, one with `--check` doesn't.
 
 **Updates.** If a playbook runs `apt list --upgradable` on your servers (Debian, Ubuntu, Proxmox),
 Homebase picks up the answer by itself and lists each server's pending updates. It also knows
@@ -91,7 +102,8 @@ package lists: after installing updates, run it again to close the cards.
 - Only each playbook's latest result is kept.
 - **Not reported:** a playbook that stops before it starts (a typo in the file) or is cancelled,
   and a run that ends while Homebase is unreachable. Ansible then shows a warning and
-  carries on. Homebase doesn't notice when a scheduled playbook stops running.
+  carries on. If you expect that playbook (above), a missing result becomes a card, also when it
+  ran while Homebase was off.
 
 Homebase can't sign in to the server or start anything there. The server's key can only send
 these results, and only for itself. It sends names of playbooks, hosts, the task that failed
@@ -114,7 +126,7 @@ that accepts connections but shows errors.
 signs in. Any answer counts, also "nothing here": only a machine that is on can refuse.
 After three tries without any answer the machine is **down**, a critical alert that closes by
 itself. So a machine whose firewall silently drops all five looks down: allow one of them for
-Homebase's server. A machine caught during a restart alerts too.
+Homebase's server. A restart that takes longer than a minute or so can still alert.
 
 ## Delete one
 

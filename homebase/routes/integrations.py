@@ -93,6 +93,20 @@ def new_key(integration_id: int):
         "url": "HOMEBASE_URL", "key": token, "ca": (certificate or {}).get("trust", "").splitlines()})), 201
 
 
+@bp.patch("/integrations/<int:integration_id>/playbooks")
+@admin_required
+def expect_run(integration_id: int):
+    """{"playbook", "expected"}: how often it should run, "day", "week", "month", or "" for no matter."""
+    row, data = _or_404(integration_id), json_object()
+    before, applied = integrations.expect_run(g.conn, row, data)
+    if before != data["expected"]:
+        activity.record("integration.update", name=_name(row),
+                        changes={f"{data['playbook']} should run every": [before, data["expected"]]})
+    if applied:
+        automation.log_report(g.conn, *applied)
+    return jsonify(id=row["id"])
+
+
 @bp.post("/integrations/runs")
 def runs():
     """One playbook's result, from a connected tool with its own key; {} only tests the key."""

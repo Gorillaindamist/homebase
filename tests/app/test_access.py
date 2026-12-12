@@ -89,6 +89,7 @@ POLICY = {
     ('DELETE', '/api/integrations/<int:integration_id>'): ADMIN,
     ('POST', '/api/integrations/test'): ADMIN,
     ('POST', '/api/integrations/<int:integration_id>/key'): ADMIN,
+    ('PATCH', '/api/integrations/<int:integration_id>/playbooks'): ADMIN,
     ('POST', '/api/integrations/runs'): SIGNED_IN,   # and only an integration's own key: test_playbooks.py
     ('GET', '/api/integrations/test/<token>'): ADMIN,
     # Ideas (each route also checks whose idea it is: see test_ideas.py)

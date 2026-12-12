@@ -119,6 +119,10 @@ class Scheduler:
         except (sqlite3.Error, ValidationError):
             logger.exception("Background worker: could not check for scanners that stopped reporting")
         try:
+            result["late"] = integrations.flag_late(conn)
+        except (sqlite3.Error, ValidationError):
+            logger.exception("Background worker: could not check for playbooks that didn't run")
+        try:
             result["queued"] = push.queue(conn)
             push.housekeeping(conn)
         except sqlite3.Error:

@@ -101,6 +101,8 @@
 .sys-hosts div { display: flex; justify-content: space-between; gap: 16px; }
 .sys-hosts dt { color: var(--text-muted); }
 .sys-hosts dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.sys-expected { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 0 16px 12px; color: var(--text-muted); font-size: 0.88rem; }
+.sys-expected select { font: inherit; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--input-bg); color: var(--text); }
 
 /* The devices a Pi-hole knows. */
 .sys-devices { overflow-x: auto; padding: 0 16px 12px; }

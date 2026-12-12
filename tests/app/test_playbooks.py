@@ -3,6 +3,7 @@ import json
 import socket
 import subprocess
 import threading
+from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 
 import pytest
@@ -12,7 +13,8 @@ from helpers import activity_log, bearer, key_for, sign_in
 from homebase import database
 from homebase.common import sealed
 from homebase.common.exchange import write
-from homebase.features import playbooks
+from homebase.features import integrations, playbooks
+from homebase.system import scheduler
 from homebase.tools import ansible, ansible_callback, server
 
 
@@ -152,6 +154,92 @@ def test_its_key_does_nothing_else_and_dies_with_it(site):
     assert site.send({}).status_code == 401 and site.browser.get('/api/systems').json == []
     assert conn.execute('SELECT COUNT(*) FROM integration_runs').fetchone()[0] == 0
     conn.close()
+
+
+AUDIT = 'playbooks/daily-audit.yml'
+
+
+def expect(site, expected, playbook=AUDIT):
+    return site.browser.patch(f'/api/integrations/{site.id}/playbooks', json={'playbook': playbook, 'expected': expected})
+
+
+def flag_late(site, **later):
+    conn = database.connect(site.app.config['DATABASE_PATH'])
+    try:
+        with site.app.app_context():
+            return integrations.flag_late(conn, datetime.now(timezone.utc) + timedelta(**later))
+    finally:
+        conn.close()
+
+
+def test_a_playbook_that_stops_running_is_one_card_until_it_runs(site):
+    title = f'Playbook {AUDIT} didn\'t run'
+    site.send(run({'web': host()}, playbook=AUDIT))
+    site.send(run({'web': host()}, playbook='by-hand.yml'))
+    assert flag_late(site, days=99) == 0   # nobody said it should
+    assert expect(site, 'day').status_code == 200
+    assert flag_late(site, hours=25) == 0 and site.system()['state'] == 'ok'
+    assert flag_late(site, hours=27) == 1 and flag_late(site, hours=28) == 0
+    assert {name: status for name, (status, _) in site.cards().items()} == {title: 'todo'}
+    assert 'automation' in [i['kind'] for i in site.browser.get('/api/notifications').json['items']]
+    assert {r['playbook']: r['late'] for r in site.system()['integration']['runs']} == {AUDIT: True, 'by-hand.yml': False}
+
+    site.send(run({'web': host()}, playbook='by-hand.yml'))
+    site.send(run({'web': host()}, playbook=AUDIT, check=True))
+    assert site.cards()[title][0] == 'todo'    # neither is the audit
+    site.send(run({'web': host()}, playbook=AUDIT))
+    assert site.cards()[title][0] == 'done' and site.system()['state'] == 'ok'
+    assert flag_late(site, hours=27) == 1 and site.cards()[title][0] == 'todo'   # still expected
+
+
+def test_a_playbook_that_is_no_longer_expected_closes_its_card(site):
+    site.send(run({'web': host()}, playbook=AUDIT))
+    expect(site, 'week')
+    assert flag_late(site, days=6) == 0 and flag_late(site, days=8) == 1
+    assert expect(site, '').status_code == 200
+    assert [status for status, _ in site.cards().values()] == ['done'] and flag_late(site, days=99) == 0
+    assert 'should run every' in json.dumps(activity_log(site.app))
+
+
+def test_a_paused_server_has_no_late_playbooks(site):
+    site.send(run({'web': host()}, playbook=AUDIT))
+    expect(site, 'day')
+    site.browser.patch(f'/api/integrations/{site.id}', json={'paused': True})
+    assert flag_late(site, days=9) == 0 and site.cards() == {}
+
+
+def test_the_background_worker_looks_for_late_playbooks(site):
+    site.send(run({'web': host()}, playbook=AUDIT))
+    expect(site, 'day')
+    conn = database.connect(site.app.config['DATABASE_PATH'])
+    conn.execute("UPDATE integration_runs SET ran_at = '2026-01-01T00:00:00Z'")
+    conn.commit()
+    conn.close()
+    worker = scheduler.Scheduler(site.app.config['DATABASE_PATH'], app=site.app)
+    try:
+        assert worker.tick()['late'] == 1 and worker.tick()['late'] == 0
+    finally:
+        worker.release()
+
+
+def test_only_a_known_playbook_can_be_expected(site):
+    site.send(run({'web': host()}, playbook=AUDIT))
+    site.send(run({'web': host()}, playbook='only-check.yml', check=True))
+    for expected, playbook in (('hour', AUDIT), (None, AUDIT), (1, AUDIT), ('day', 'x.yml'), ('day', None),
+                               ('day', ['x']), ('day', 'only-check.yml')):
+        assert expect(site, expected, playbook).status_code == 400
+    assert site.browser.patch('/api/integrations/99/playbooks', json={'playbook': AUDIT, 'expected': 'day'}).status_code == 404
+
+
+def test_a_long_name_can_be_late_and_an_expected_playbook_is_kept(site, monkeypatch):
+    long = 'p' * playbooks.NAME_MAX_LENGTH
+    monkeypatch.setattr(playbooks, 'PLAYBOOKS_MAX', 2)
+    site.send(run({'web': host()}, playbook=long))
+    expect(site, 'month', long)
+    for name in 'abc':
+        site.send(run({'web': host()}, playbook=name))
+    assert {r['playbook'] for r in site.system()['integration']['runs']} == {'c', long}
+    assert flag_late(site, days=32) == 1
 
 
 def test_paused_keeps_results_without_alerting(site):

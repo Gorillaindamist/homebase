@@ -16,6 +16,7 @@ import re
 import secrets
 import sqlite3
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 from werkzeug.security import generate_password_hash
@@ -321,17 +322,49 @@ def take_run(conn: sqlite3.Connection, row: dict, data: dict) -> tuple[dict, dic
     run = playbooks.validate(data)
     with database.transaction(conn):
         playbooks.save(conn, row["id"], run)
-        if row["paused"]:
-            return None
-        tool = TOOLS[row["tool"]]
-        found = playbooks.findings(playbooks.latest(conn, row["id"]))
-        report = automation.validate_report(conn, {
-            # Not complete when cut off: what didn't fit isn't fixed.
-            "findings": found[:automation.FINDINGS_MAX], "complete": len(found) <= automation.FINDINGS_MAX,
-            "close_fixed": True,
-            "source": f"{tool.RUNS} {row['address']}", "system": label(row), "address": row["address"],
-            "owner": _told(conn, row)})
-        return report, automation.apply_report(conn, report, _account(conn))
+        return None if row["paused"] else _report_runs(conn, row)
+
+
+def _report_runs(conn: sqlite3.Connection, row: dict) -> tuple[dict, dict]:
+    """Bring the cards in line with every playbook's latest result. The caller's transaction."""
+    found = playbooks.findings(playbooks.latest(conn, row["id"]))
+    report = automation.validate_report(conn, {
+        # Not complete when cut off: what didn't fit isn't fixed.
+        "findings": found[:automation.FINDINGS_MAX], "complete": len(found) <= automation.FINDINGS_MAX,
+        "close_fixed": True,
+        "source": f"{TOOLS[row['tool']].RUNS} {row['address']}", "system": label(row), "address": row["address"],
+        "owner": _told(conn, row)})
+    return report, automation.apply_report(conn, report, _account(conn))
+
+
+def expect_run(conn: sqlite3.Connection, row: dict, data: dict) -> tuple[str, tuple | None]:
+    """Set how often a playbook should run. Returns (what it was, (report, result) for the log if cards changed)."""
+    playbook, expected = data.get("playbook"), data.get("expected")
+    if not isinstance(expected, str) or expected not in ("", *playbooks.EXPECTED):
+        raise ValidationError(f"expected must be one of: {', '.join(playbooks.EXPECTED)}, or empty.")
+    with database.transaction(conn):
+        changed = playbooks.expect(conn, row["id"], playbook, expected, datetime.now(timezone.utc)) \
+            if isinstance(playbook, str) else None
+        if changed is None:
+            raise ValidationError("playbook must be one this server sent a result of.")
+        before, late_changed = changed
+        return before, _report_runs(conn, row) if late_changed and not row["paused"] else None
+
+
+def flag_late(conn: sqlite3.Connection, now: datetime | None = None) -> int:
+    """Add a card for each playbook that should have run by now and didn't. Returns how many."""
+    now = now or datetime.now(timezone.utc)
+    if not playbooks.newly_late(conn, now):
+        return 0   # the usual case: nothing to write, so don't wait for the write lock
+    done = []
+    with database.transaction(conn):
+        late = playbooks.newly_late(conn, now)   # again under the lock: a result may just have arrived
+        conn.executemany("UPDATE integration_runs SET late = 1 WHERE integration_id = ? AND playbook = ? AND is_check = 0", late)
+        for integration_id in {integration_id for integration_id, _ in late}:
+            done.append(_report_runs(conn, get(conn, integration_id)))
+    for report, applied in done:
+        automation.log_report(conn, report, applied, user=ACCOUNT, via="checks")
+    return len(late)
 
 
 # ------------------------------------------------------------------- Systems page

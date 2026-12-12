@@ -2,6 +2,13 @@
 
 Newest first. Dates are when the work was done.
 
+## Unreleased
+
+| Area | Change |
+|---|---|
+| Systems | **Fewer false alarms:** a new problem is checked again a minute later, and only becomes an alert if something is still wrong. A restart or a moment without network no longer alerts. |
+| Ansible | **Know when a scheduled playbook stops running:** open it on the server's page and choose every day, week or month beside **Alert if it doesn't run**. Homebase adds a card when no result came, and closes it at the next one. Off until you choose. |
+
 ## 2.1.0 (2026-12-12)
 
 | Area | Change |
