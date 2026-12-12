@@ -754,6 +754,9 @@ const checks = {
     ok('systems: the window opens the same page as Home', (await page.textContent('#systems-root')) === fromHome);
     await page.click('.sys-back'); await page.waitForSelector('.sys-window');
     ok('systems: All systems goes back to the windows', (await hash(page)) === '#systems' && await visible(page, '#systems-intro'));
+    await page.click('#systems-add');
+    ok('systems: + opens Add an integration', (await page.textContent('#modal-root .modal h2')) === 'Add an integration');
+    await page.keyboard.press('Escape');
     await page.goto(BASE + '/#systems/gone'); await page.waitForTimeout(300);
     ok('systems: an unknown system says so', (await page.textContent('#systems-root')).includes('any more'));
     await report([{ fingerprint: 'lists', title: 'Lists are old', severity: 'medium' }]);

@@ -153,6 +153,7 @@ Homebase.systems = (function () {
     const wanted = location.hash.replace(/^#\/?/, '');
     const one = wanted.indexOf('systems/') === 0;
     document.getElementById('systems-intro').hidden = one;
+    document.getElementById('systems-add').hidden = !admin();
     const root = document.getElementById('systems-root');
     redraw(root, function () {
       if (!admin()) { root.append(el('p', 'auto-empty', 'Only admins can see the systems.')); return; }
@@ -177,6 +178,34 @@ Homebase.systems = (function () {
       root.append(grid);
     }, drawn === wanted);
     drawn = wanted;
+  }
+
+  // ---- The + beside the heading ----
+
+  // shortcut: says how to add one by hand, until Homebase can set up and run the checks itself.
+  function add() {
+    const frame = Homebase.openDialog({ labelledBy: 'systems-add-heading' });
+    const heading = el('h2', '', 'Add an integration');
+    heading.id = 'systems-add-heading';
+    const list = el('ul', 'sys-add');
+    const pihole = el('li', 'auto-item');
+    const steps = el('ol');
+    ['In User Mgmt → API keys, add a key that can only send automation reports.',
+      'On an always-on machine that isn’t the Pi-hole, set up check_pihole.py as scanners/README.md describes.',
+      'Its window shows up here after the first report.',
+    ].forEach(function (step) { steps.append(el('li', '', step)); });
+    pihole.append(el('strong', '', 'Pi-hole'), el('div', 'home-note', 'Set up by hand for now:'), steps);
+    const other = el('li', 'auto-item');
+    other.append(el('strong', '', 'Anything else'), el('div', 'home-note',
+      'A script of your own can send system, address and facts in its reports (docs/api.md, Automated findings).'));
+    list.append(pihole, other);
+    const actions = el('div', 'form-actions');
+    const close = el('button', 'btn', 'Close');
+    close.type = 'button';
+    close.addEventListener('click', frame.close);
+    actions.append(close);
+    frame.dialog.append(heading, list, actions);
+    close.focus();
   }
 
   // ---- Loading ----
@@ -208,6 +237,7 @@ Homebase.systems = (function () {
   }
 
   function wire() {
+    document.getElementById('systems-add').addEventListener('click', add);
     setInterval(tick, REFRESH_MS);
     document.addEventListener('visibilitychange', tick);
   }
