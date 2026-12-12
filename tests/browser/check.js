@@ -30,6 +30,16 @@ const checks = {
       await page.waitForTimeout(150);
       ok(`desktop: sidebar tab ${v} opens its view`, await shown(page, v) && (await hash(page)) === '#' + v);
     }
+    const lefts = {};
+    for (const v of ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'attic', 'hall', 'settings']) {
+      await page.goto(BASE + '/#' + v); await page.waitForTimeout(200);
+      lefts[v] = await page.$eval('#view-' + v, e => {
+        const wrap = e.querySelector('.board') || e.firstElementChild;
+        return Math.round(Math.min(...[...wrap.children].map(c => c.getBoundingClientRect()).filter(r => r.width > 2).map(r => r.left)));
+      });
+    }
+    ok('desktop: every page starts at the same left edge', new Set(Object.values(lefts)).size === 1, JSON.stringify(lefts));
+    await page.goto(BASE + '/#home'); await page.waitForTimeout(150);
     ok('desktop: active tab marked', await page.$eval('#tab-home', e => e.classList.contains('is-active') && e.getAttribute('aria-selected') === 'true'));
     ok('desktop: no Attic or Settings in sidebar', !(await page.$('.sidebar #menu-attic, #side-settings')));
     await page.click('#user-menu-button'); await page.click('#menu-attic'); await page.waitForTimeout(200);

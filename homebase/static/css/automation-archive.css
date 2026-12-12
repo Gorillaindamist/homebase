@@ -15,7 +15,9 @@
   vertical-align: 1px;
 }
 .tab-count[hidden] { display: none; }
-.auto-wrap { max-width: 960px; margin: 0 auto; padding: var(--page-pad); }
+/* Starts at the same left edge as every page; centred only on wide monitors. */
+.auto-wrap { max-width: 960px; padding: var(--page-pad); }
+@media (min-width: 1800px) { .auto-wrap { margin: 0 auto; } }
 .auto-intro h2 { margin: 0 0 4px; font-size: 1.15rem; }
 .auto-intro p { margin: 0 0 16px; color: var(--text-muted); font-size: 0.9rem; }
 /* A page heading with a switch beside it (Ideas: Mine/All; Attic: Archived/Trash). */

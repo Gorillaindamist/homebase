@@ -106,7 +106,7 @@ html.sidebar-collapsed .sidebar .tab-count { position: absolute; top: 3px; right
   display: flex;
   align-items: center;
   gap: 12px;
-  min-height: 66px;
+  min-height: var(--header-h);
   padding: 12px var(--page-pad);
   background: var(--bg);
   border-bottom: 1px solid var(--border);
@@ -125,10 +125,6 @@ html.sidebar-collapsed .sidebar .tab-count { position: absolute; top: 3px; right
 #new-card-button { margin-left: auto; font-weight: 600; }
 .header-actions { display: flex; align-items: center; gap: 12px; }
 
-.notif-button { border: 0; background: transparent; width: 38px; height: 38px; padding: 0; display: grid; place-items: center; border-radius: 10px; }
-.notif-icon { width: 19px; height: 19px; }
-.user-menu-button { border: 0; background: transparent; padding: 0; border-radius: 50%; }
-.user-menu-button:hover { background: transparent; }
 .avatar {
   display: grid; place-items: center;
   width: 34px; height: 34px;

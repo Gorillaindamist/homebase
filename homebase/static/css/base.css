@@ -26,6 +26,8 @@
   /* Spacing (CONTRIBUTING.md, Spacing): the space around every page, and between its panels. */
   --page-pad: 24px;
   --panel-gap: 16px;
+  --header-h: 66px;   /* the top bar; phones size theirs by its content */
+  --page-fill: calc(100vh - var(--header-h) - 2 * var(--page-pad));   /* a panel that reaches the page's bottom margin */
   --low: #217553;
   --medium: #9a600b;
   --high: #ac414b;

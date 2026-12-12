@@ -7,10 +7,9 @@
      "no matches" banner on its own line from taking a share of the height. */
   align-items: stretch;
   align-content: flex-start;
-  justify-content: center;
   flex-wrap: wrap;
-  min-height: calc(100vh - 130px);
 }
+@media (min-width: 1800px) { .board { justify-content: center; } }
 
 .board-loading { color: var(--text-muted); padding: 40px; }
 
@@ -21,8 +20,7 @@
   flex: 1 1 0;
   min-width: 240px;
   max-width: 420px;
-  /* At least the visible board height (board min-height minus its padding). */
-  min-height: calc(100vh - 178px);
+  min-height: var(--page-fill);
   display: flex;
   flex-direction: column;
   background: var(--column-bg);
@@ -313,7 +311,7 @@
   .calendar-card:has(> .calendar-grid:not([hidden])) {
     display: flex;
     flex-direction: column;
-    min-height: calc(100vh - 178px);   /* the window less the header, tabs and padding, like the board's columns */
+    min-height: var(--page-fill);   /* like the board's columns */
   }
   .calendar-card:has(> .calendar-grid:not([hidden])) > .calendar-grid {
     flex: 1;
@@ -619,4 +617,22 @@ button.cal-daynum:focus-visible { outline: 2px solid var(--accent); outline-offs
     scroll-snap-align: start;
   }
   #board .column-toggle { display: none; }
+}
+
+/* The calendar at the same width: smaller days, and the toolbar on two rows. */
+@media (max-width: 860px) {
+  .calendar-card { padding: 12px; }
+  .cal-month-label { font-size: 0.9rem; }
+  .cal-day { min-height: 64px; padding: 4px; }
+  .cal-daynum { width: 20px; height: 20px; font-size: 0.65rem; }
+  .cal-bar { font-size: 0.62rem; padding: 2px 4px; }
+  .cal-weekday { font-size: 0.6rem; }
+  /* The switch gets its own row; Week stacks its days into one list. */
+  .calendar-toolbar { flex-wrap: wrap; }
+  /* Only the calendar's: Ideas and the Attic reuse .cal-modes beside their
+     heading, and a full-width switch there crushed the heading's text. */
+  .calendar-toolbar .cal-modes { order: 5; width: 100%; }
+  .calendar-toolbar .cal-mode { flex: 1; padding: 8px 0; }
+  .cal-week { grid-template-columns: 1fr; }
+  .cal-week-day { min-height: 0; }
 }

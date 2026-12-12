@@ -19,21 +19,18 @@
 /* Account dropdown: user icon button + popup menu (Profile / User Mgmt / Logout). */
 .user-menu { position: relative; }
 .user-menu-button {
-  font: inherit;
-  border-radius: 8px;
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--text);
-  padding: 8px 12px;
-  cursor: pointer;
-  line-height: 1;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
 }
-.user-menu-button:hover { background: var(--hover-bg); }
 .user-menu-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.user-menu-icon { width: 16px; height: 16px; flex-shrink: 0; }
 .user-menu-pop {
   position: absolute;
   right: 0;
@@ -184,31 +181,6 @@ textarea {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: none; }
 }
-
-
-@media (max-width: 860px) {
-  /* Stacked columns: no wrapping and no shrinking. Safari wrapped the stack
-     into side-by-side columns mid-drag and squeezed them down to their
-     headers, leaving the cards spilling out behind them. */
-  .board { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; }
-  .column { flex: 0 0 auto; max-width: none; width: 100%; min-height: 0; }  /* stacked: no full-height columns */
-  .column.column--collapsed { width: 100%; align-self: stretch; }  /* stacked: full-width header row */
-  .calendar-card { padding: 12px; }
-  .cal-month-label { font-size: 0.9rem; }
-  .cal-day { min-height: 64px; padding: 4px; }
-  .cal-daynum { width: 20px; height: 20px; font-size: 0.65rem; }
-  .cal-bar { font-size: 0.62rem; padding: 2px 4px; }
-  .cal-weekday { font-size: 0.6rem; }
-  /* The switch gets its own row; Week stacks its days into one list. */
-  .calendar-toolbar { flex-wrap: wrap; }
-  /* Only the calendar's: Ideas and the Attic reuse .cal-modes beside their
-     heading, and a full-width switch there crushed the heading's text. */
-  .calendar-toolbar .cal-modes { order: 5; width: 100%; }
-  .calendar-toolbar .cal-mode { flex: 1; padding: 8px 0; }
-  .cal-week { grid-template-columns: 1fr; }
-  .cal-week-day { min-height: 0; }
-}
-
 
 /* Filters (see filter-panel.js): one Filters button opens a panel with the
    owner, category and epic selects. Wide screens: a dropdown under the button;
