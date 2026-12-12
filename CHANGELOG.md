@@ -2,7 +2,7 @@
 
 Newest first. Dates are when the work was done.
 
-## Unreleased
+## 2.1.0 (2026-12-12)
 
 | Area | Change |
 |---|---|
@@ -13,11 +13,6 @@ Newest first. Dates are when the work was done.
 | Server | Watch any machine (is it on?) or application (does its port answer?). Needs only an address, no password. Every connection can have a name of its own. |
 | Systems | Home has a **Systems** widget for admins: one light per system. Green is healthy with no alerts, yellow works but has an alert, red is a critical problem, grey has stopped reporting. The new **Systems** tab shows each tool as a window with its state, address and two facts. Clicking a tool opens its page: open alerts with their buttons, and what the tool last reported (for a Pi-hole: blocking, blocklists, version, queries, devices). Your own scanners join by sending `system`, `address` and `facts`. |
 | Automation | Reports can send `close_fixed` (cards close by themselves when the problem is gone, and you're told) and `expect_within` (Homebase adds a card when a scanner stops reporting). Findings are sent to phones as urgent, so they aren't held back while the phone sleeps. |
-
-## 2.1.0 (2026-12-12)
-
-| Area | Change |
-|---|---|
 | Look | Cards, Home's tiles and widgets, dialogs, menus and other popups have more depth: a softer, deeper shadow and a lit top edge, in every theme. Kanban cards, ideas and Home's clickable tiles rise when you point at them. |
 | Dialogs | Clicking a card, idea, table row, calendar entry or card on Home **morphs** it into its dialog; closing or saving morphs it back. Browsers without View Transitions, and devices set to reduce motion, open it as before. |
 | Spacing | One spacing standard (CONTRIBUTING.md, Spacing), checked by a test: every page has the same margin on a given screen size, and cards, panels, buttons and lists share one set of sizes. On phones the × no longer covers what's under a dialog's heading (Themes, Activity log, Profile, cards). |
