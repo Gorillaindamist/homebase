@@ -271,6 +271,21 @@ def test_one_integration_per_address(site):
     add(site, address='fd00::2')
 
 
+def test_the_devices_of_a_network_are_listed(site):
+    new = add(site)
+    device = {'mac': 'b8:27:eb:11:22:33', 'name': 'n' * 300, 'ip': '10.0.0.5', 'vendor': '', 'dhcp': True, 'reserved': False}
+    good = {'findings': [], 'complete': True, 'facts': []}
+    path = site.shared / 'reports' / f'{new}.json'
+    checks.write(path, {'reports': {'pihole': {**good, 'devices': [{**device, 'extra': 'x'}]}}})
+    site.worker.tick()
+    [listed] = site.systems()[0]['integration']['devices']
+    assert listed == {**device, 'name': 'n' * 100}
+    checks.write(path, {'reports': {'pihole': {**good, 'devices': [{'mac': 'x'}]}}})
+    site.worker.tick()
+    assert site.systems()[0]['integration']['error'] == 'Its last report was not valid.'
+    assert site.systems()[0]['integration']['devices'] == [listed]
+
+
 @pytest.mark.parametrize('address, stored', [
     ('10.0.0.9', '10.0.0.9'), ('10.0.0.9:08080', '10.0.0.9:8080'), ('NAS.lan:443', 'nas.lan:443'),
     ('[fd00:0::2]:80', '[fd00::2]:80'), ('fd00::2', 'fd00::2'),

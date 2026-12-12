@@ -166,6 +166,7 @@ CREATE TABLE IF NOT EXISTS integrations (
     address     TEXT    NOT NULL,
     name        TEXT    NOT NULL DEFAULT '',   -- '': the tool's
     sealed      TEXT    NOT NULL,
+    devices     TEXT    NOT NULL DEFAULT '[]',  -- JSON: the network's devices, as last reported
     every       INTEGER NOT NULL,
     owner_id    INTEGER NOT NULL REFERENCES users(id),
     paused      INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0, 1)),
@@ -519,6 +520,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
     integration_columns = {row["name"] for row in conn.execute("PRAGMA table_info(integrations)")}
     if "api_key_id" not in integration_columns:
         conn.execute("ALTER TABLE integrations ADD COLUMN api_key_id INTEGER REFERENCES api_keys(id) ON DELETE SET NULL")
+    if "devices" not in integration_columns:
+        conn.execute("ALTER TABLE integrations ADD COLUMN devices TEXT NOT NULL DEFAULT '[]'")
     if "name" not in integration_columns:
         conn.execute("ALTER TABLE integrations ADD COLUMN name TEXT NOT NULL DEFAULT ''")
 

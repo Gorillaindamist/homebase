@@ -12,7 +12,8 @@ app, which only reads the descriptions. A module has:
 - RUNS: the kind of report made from the playbook results it sends itself, or None.
   With it, setup(settings) is the script that makes it send them.
 - run(address, secret, folder): one round of checks. Returns ({kind: {"findings",
-  "complete", "facts"}}, remember); remember() is called once the reports are
+  "complete", "facts"}}, remember); a kind may add "devices", the network's devices
+  to list on its page: {"mac", "name", "ip", "vendor", "dhcp", "reserved"} each. remember() is called once the reports are
   handed over. `folder` is the integration's own, for what must outlast a run.
 """
 

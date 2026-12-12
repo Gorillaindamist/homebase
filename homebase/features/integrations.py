@@ -10,6 +10,7 @@ owner come from this table, never from the container.
 """
 
 import ipaddress
+import json
 import logging
 import re
 import secrets
@@ -32,6 +33,7 @@ logger = logging.getLogger("homebase")
 ACCOUNT = "integrations"    # owns the cards until someone accepts them
 SECRET_MAX_LENGTH = 1000
 NAME_MAX_LENGTH = 40
+DEVICES_MAX = 1000
 EVERY_MAX = 24 * 60         # minutes
 ALIVE_SECONDS = 120
 HOSTNAME = re.compile(r"[a-z0-9]([a-z0-9.-]{0,61}[a-z0-9])?")
@@ -257,6 +259,12 @@ def take_in(conn: sqlite3.Connection) -> int:
     return taken
 
 
+def _devices(sent: list) -> list[dict]:
+    """Only the fields the page shows, as short texts: a device chooses its own name."""
+    return [{**{field: str(device[field])[:100] for field in ("mac", "name", "ip", "vendor")},
+             "dhcp": device["dhcp"] is True, "reserved": device["reserved"] is True} for device in sent[:DEVICES_MAX]]
+
+
 def _apply(conn, row: dict, result: dict) -> str:
     if "error" in result:
         return str(result["error"])[:300]
@@ -279,6 +287,9 @@ def _apply(conn, row: dict, result: dict) -> str:
                 "expect_within": max(15, 3 * row["every"]) if kind == tool.SOURCES[0] else None})
             with database.transaction(conn):
                 applied = automation.apply_report(conn, report, _account(conn))
+                if "devices" in sent:
+                    conn.execute("UPDATE integrations SET devices = ? WHERE id = ?",
+                                 (json.dumps(_devices(sent["devices"])), row["id"]))
             automation.log_report(conn, report, applied, user=ACCOUNT, via="checks")
     except (ValidationError, KeyError, TypeError, AttributeError) as exc:
         logger.warning("Integration %s sent a bad report: %s", row["id"], exc)
@@ -332,7 +343,8 @@ def with_systems(conn: sqlite3.Connection, systems: list[dict]) -> list[dict]:
         system = found.setdefault(key, {"system": key[0], "address": key[1], "state": "waiting", "reported_at": "",
                                         "checks": [], "findings": []})
         system["integration"] = {"id": row["id"], "tool": row["tool"], "name": row["name"], "every": row["every"], "owner_id": row["owner_id"],
-                                 "owner": row["owner"], "paused": bool(row["paused"]), "error": row["error"]}
+                                 "owner": row["owner"], "paused": bool(row["paused"]), "error": row["error"],
+                                 "devices": json.loads(row["devices"])}
         if TOOLS[row["tool"]].RUNS:   # connected: its key was used at least once
             system["integration"].update(connected=bool(row["last_used_at"]), runs=playbooks.latest(conn, row["id"]))
         if row["paused"]:

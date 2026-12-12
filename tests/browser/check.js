@@ -805,6 +805,20 @@ const checks = {
     await sendRun({ web: { result: 'ok', changed: 0, task: '' }, db: { result: 'ok', changed: 0, task: '' } });
     await page.click('.sys-check .btn:has-text("Remove")'); await page.click('#confirm-root .btn:has-text("Remove")');
     await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 1);
+    const device = (ip, name, dhcp, reserved) => ({ ip, name, dhcp, reserved, vendor: 'Raspberry Pi Trading Ltd', mac: 'b8:27:eb:00:00:' + ip.split('.')[3].padStart(2, '0') });
+    await page.route('**/api/systems', async route => {
+      const answer = await route.fetch(); const json = await answer.json();
+      json[0].integration = { id: 99, tool: 'pihole', name: '', every: 5, owner: 'admin', paused: false, error: '',
+        devices: [device('10.0.0.10', '<b>tv</b>', true, false), device('10.0.0.9', 'nas', true, true), device('10.0.0.1', '', false, false)] };
+      await route.fulfill({ response: answer, json });
+    });
+    await page.reload(); await page.waitForSelector('.sys-window'); await page.click('.sys-window'); await page.waitForSelector('.sys-devices');
+    const listed = await page.$$eval('.sys-run', all => all.map(d => d.open + ' ' + d.querySelector('summary').textContent + ': ' + [...d.querySelectorAll('tbody tr')].map(r => r.cells[0].textContent + ' ' + r.cells[1].textContent).join(', ')));
+    ok('systems: a Pi-hole lists who has which address', listed.join(' | ') === 'true Address from Pi-hole’s DHCP (2): 10.0.0.9 (reserved) nas, 10.0.0.10 <b>tv</b> | false Other devices Pi-hole has seen (1): 10.0.0.1 –', listed.join(' | '));
+    await page.setViewportSize({ width: 375, height: 800 });
+    ok('systems: the device list scrolls by itself on a phone', await page.evaluate(() => document.documentElement.scrollWidth <= 375));
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.unroute('**/api/systems');
     await page.goto(BASE + '/#systems/gone'); await page.waitForTimeout(300);
     ok('systems: an unknown system says so', (await page.textContent('#systems-root')).includes('any more'));
     await report([{ fingerprint: 'lists', title: 'Lists are old', severity: 'medium' }]);

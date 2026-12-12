@@ -24,7 +24,8 @@ SOURCES = ("pihole-dns", "pihole", "pihole-devices")
 RUNS = None
 TAKES_PORT = False
 WILL = ("Test whether it answers DNS and reaches the internet",
-        "Read its status, blocklists, query counts, warnings, version and the devices on your network")
+        "Read its status, blocklists, query counts, warnings and version",
+        "Read its DHCP setup and the devices on your network, with their addresses")
 WONT = ("Change its settings or turn blocking on or off",
         "See which websites anyone visited")
 SECRET = "App password"
@@ -113,7 +114,12 @@ def updates(version: dict) -> list:
 def read_api(base: str, password: str) -> dict:
     sid = call(base, "auth", method="POST", body={"password": password})["session"]["sid"]
     try:
-        return {"blocking": call(base, "dns/blocking", sid),
+        try:
+            dhcp = call(base, "config/dhcp", sid)["config"]["dhcp"]
+        except urllib.error.HTTPError:
+            dhcp = {}   # only for showing: never worth failing the checks
+        return {"dhcp": dhcp,
+                "blocking": call(base, "dns/blocking", sid),
                 "summary": call(base, "stats/summary", sid),
                 "version": call(base, "info/version", sid)["version"],
                 "messages": call(base, "info/messages", sid)["messages"],
@@ -175,11 +181,24 @@ def api_facts(state: dict, now: float) -> list:
     return [[label, value] for label, value in rows if value]
 
 
+def dhcp_facts(state: dict) -> list:
+    """Its DHCP setup, for the Systems page. Empty if it couldn't be read."""
+    dhcp = state.get("dhcp") or {}
+    if not isinstance(dhcp.get("active"), bool):
+        return []
+    if not dhcp["active"]:
+        return [["DHCP server", "Off: something else, often the router, hands out addresses"]]
+    rows = [("DHCP server", "On"), ("Address range", f"{dhcp.get('start')} to {dhcp.get('end')}"),
+            ("Router it gives", dhcp.get("router")), ("Lease time", dhcp.get("leaseTime") or "Pi-hole's default"),
+            ("Addresses given out", str(len(state["leases"]))), ("Reserved addresses", str(len(dhcp.get("hosts") or [])))]
+    return [[label, str(value)[:200]] for label, value in rows if value]
+
+
 def check_api(host: str, base: str, password: str) -> tuple:
-    """(findings, devices, facts), with devices None when the API couldn't be read."""
+    """(findings, devices, facts, DHCP facts), with devices None when the API couldn't be read."""
     try:
         state = read_api(base, password)
-        return judge(host, state, time.time()), devices(state), api_facts(state, time.time())
+        return judge(host, state, time.time()), devices(state), api_facts(state, time.time()), dhcp_facts(state)
     except (OSError, ValueError, KeyError, TypeError) as exc:
         if isinstance(exc, urllib.error.HTTPError) and exc.code == 401:
             reason = "It refused the password (the app password)."
@@ -189,13 +208,13 @@ def check_api(host: str, base: str, password: str) -> tuple:
             reason = "It didn't answer as expected."
         return [finding("api", "high", f"[{host}] Can't read Pi-hole's status",
                         f"{reason} DNS is checked separately. Until this works, nobody is watching blocking, "
-                        f"blocklists, updates, warnings and new devices.\n\nChecked: {base}/api")], None, []
+                        f"blocklists, updates, warnings and new devices.\n\nChecked: {base}/api")], None, [], []
 
 
 # -------------------------------------------------------------------- devices
 
 def devices(state: dict) -> dict:
-    """Every device Pi-hole knows, by MAC address: {"name", "ip", "vendor", "dhcp"}.
+    """Every device Pi-hole knows, by MAC address: {"name", "ip", "vendor", "dhcp", "reserved"}.
 
     The network table also has devices that set their own address and never ask DHCP."""
     found = {}
@@ -203,11 +222,12 @@ def devices(state: dict) -> dict:
         ips = device.get("ips") or [{}]
         found[device["hwaddr"].lower()] = {
             "name": next((ip["name"] for ip in ips if ip.get("name")), ""),
-            "ip": ips[0].get("ip") or "", "vendor": device.get("macVendor") or "", "dhcp": False}
+            "ip": ips[0].get("ip") or "", "vendor": device.get("macVendor") or "", "dhcp": False, "reserved": False}
+    reserved = " ".join((state.get("dhcp") or {}).get("hosts") or []).lower()   # "<mac>,<ip>,<name>" each
     for lease in state["leases"]:
         mac = lease["hwaddr"].lower()
         name = "" if lease.get("name") in (None, "*") else lease["name"]
-        found[mac] = {"vendor": "", **found.get(mac, {}), "ip": lease["ip"], "dhcp": True}
+        found[mac] = {"vendor": "", **found.get(mac, {}), "ip": lease["ip"], "dhcp": True, "reserved": mac in reserved}
         found[mac]["name"] = name or found[mac].get("name", "")
     return {mac: device for mac, device in found.items()
             if MAC.fullmatch(mac) and mac != "00:00:00:00:00:00"}
@@ -250,7 +270,7 @@ def run(address: str, secret: str, folder: Path, port: int = 53) -> tuple:
     if not secret or down:   # one alert for a dead Pi-hole, not two
         return reports, None
     host = f"[{address}]" if ":" in address else address
-    found, seen, facts = check_api(address, f"http://{host}", secret)
+    found, seen, facts, dhcp = check_api(address, f"http://{host}", secret)
     reports["pihole"] = {"findings": found, "complete": seen is not None, "facts": facts}
     if seen is None:
         return reports, None
@@ -262,6 +282,7 @@ def run(address: str, secret: str, folder: Path, port: int = 53) -> tuple:
     # Never complete: a device that leaves again still needs its review. The first run only remembers.
     # Sent without findings too, so cards still open count on the Systems page.
     reports["pihole-devices"] = {
-        "complete": False, "facts": [["Devices known", str(len(seen))]],
+        "complete": False, "facts": [*dhcp, ["Devices known", str(len(seen))]],
+        "devices": [{"mac": mac, **device} for mac, device in seen.items()],
         "findings": [device_finding(address, mac, device) for mac, device in new.items()] if known else []}
     return reports, lambda: add_known(path, new)

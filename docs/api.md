@@ -550,7 +550,7 @@ both.
 | `ok` | none of these. |
 
 A system connected on the Systems page also has `integration` (else `null`):
-`{"id", "tool", "name", "every", "owner_id", "owner", "paused", "error"}`, and its `state` can be
+`{"id", "tool", "name", "every", "owner_id", "owner", "paused", "error", "devices"}`, and its `state` can be
 `waiting` (no report yet) or `paused`. To manage them (admins, signed in with a password):
 
 | | |

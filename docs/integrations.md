@@ -30,6 +30,11 @@ checked.
 
 Cards close by themselves when a problem is gone.
 
+**DHCP and devices.** Its page shows the DHCP setup (on or off, address range, router, lease
+time) and lists every device: first those that have an address from Pi-hole's DHCP, with
+reserved ones marked, then others Pi-hole has seen. If your router hands out the addresses,
+DHCP shows as off and only the second list is filled. Homebase only reads this.
+
 **New devices.** The first check remembers every device Pi-hole already knows and
 reports none. From then on each new one gets a single card: **Dismiss** it if it's
 yours, accept it if you want to look into it. Phones can use a made-up MAC address

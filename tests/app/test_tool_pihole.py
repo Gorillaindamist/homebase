@@ -110,11 +110,31 @@ def network(mac, ip='10.0.0.9', name=None, vendor=''):
 def test_devices_come_from_dhcp_and_the_network_table():
     found = cp.devices({'leases': [LEASE, {'hwaddr': 'aa:aa:aa:aa:aa:aa', 'ip': '10.0.0.6', 'name': '*'}],
                         'network': [network('b8:27:eb:11:22:33', vendor='Raspberry Pi'), network('cc:cc:cc:cc:cc:cc'),
-                                    network('00:00:00:00:00:00'), network('ip-10.0.0.7')]})
+                                    network('00:00:00:00:00:00'), network('ip-10.0.0.7')],
+                        'dhcp': {'hosts': ['B8:27:EB:11:22:33,10.0.0.5,kitchen-pi']}})
     assert found == {
-        'b8:27:eb:11:22:33': {'name': 'kitchen-pi', 'ip': '10.0.0.5', 'vendor': 'Raspberry Pi', 'dhcp': True},
-        'cc:cc:cc:cc:cc:cc': {'name': '', 'ip': '10.0.0.9', 'vendor': '', 'dhcp': False},
-        'aa:aa:aa:aa:aa:aa': {'name': '', 'ip': '10.0.0.6', 'vendor': '', 'dhcp': True}}
+        'b8:27:eb:11:22:33': {'name': 'kitchen-pi', 'ip': '10.0.0.5', 'vendor': 'Raspberry Pi', 'dhcp': True, 'reserved': True},
+        'cc:cc:cc:cc:cc:cc': {'name': '', 'ip': '10.0.0.9', 'vendor': '', 'dhcp': False, 'reserved': False},
+        'aa:aa:aa:aa:aa:aa': {'name': '', 'ip': '10.0.0.6', 'vendor': '', 'dhcp': True, 'reserved': False}}
+
+
+def test_the_dhcp_setup_is_shown():
+    on = {'active': True, 'start': '10.0.0.50', 'end': '10.0.0.200', 'router': '10.0.0.1', 'leaseTime': '', 'hosts': ['x']}
+    assert cp.dhcp_facts({'dhcp': on, 'leases': [LEASE]}) == [
+        ['DHCP server', 'On'], ['Address range', '10.0.0.50 to 10.0.0.200'], ['Router it gives', '10.0.0.1'],
+        ['Lease time', "Pi-hole's default"], ['Addresses given out', '1'], ['Reserved addresses', '1']]
+    assert cp.dhcp_facts({'dhcp': {'active': False}, 'leases': []})[0][1].startswith('Off')
+    assert cp.dhcp_facts({'dhcp': {}, 'leases': []}) == []   # couldn't be read
+
+
+def test_a_refused_dhcp_setup_never_fails_the_checks(monkeypatch):
+    def call(base, path, sid=None, method='GET', body=None):
+        if path == 'config/dhcp':
+            raise urllib.error.HTTPError('u', 403, 'no', {}, None)
+        return {'session': {'sid': 's'}, 'version': {}, 'messages': [], 'leases': [LEASE], 'devices': []}
+    monkeypatch.setattr(cp, 'call', call)
+    state = cp.read_api('http://x', 'pw')
+    assert state['dhcp'] == {} and state['leases'] == [LEASE]
 
 
 def test_each_new_device_is_reported_once_and_kept_until_it_is_handed_over(dns, monkeypatch, tmp_path):

@@ -144,7 +144,7 @@ Homebase.systems = (function () {
 
   function duration(seconds) { return seconds < 90 ? seconds + ' s' : Math.round(seconds / 60) + ' min'; }
 
-  let opened = {};   // playbooks opened or closed by hand, so a redraw keeps them that way
+  let opened = {};   // playbooks and lists opened or closed by hand, so a redraw keeps them that way
 
   function playbooks(system) {
     const it = system.integration;
@@ -174,6 +174,48 @@ Homebase.systems = (function () {
       row.append(head, list);
       box.append(row);
     });
+    return box;
+  }
+
+  // ---- Devices on the network, read from a Pi-hole ----
+
+  // By address, so 192.168.1.9 comes before 192.168.1.10.
+  function byAddress(a, b) { return a.ip.localeCompare(b.ip, undefined, { numeric: true }); }
+
+  function deviceTable(heading, devices, key, startOpen) {
+    const box = el('details', 'sys-run');
+    box.open = key in opened ? opened[key] : startOpen;
+    const head = el('summary');
+    head.append(el('strong', '', heading + ' (' + devices.length + ')'));
+    head.addEventListener('click', function () { opened[key] = !box.open; });
+    const scroll = el('div', 'sys-devices');
+    const table = el('table');
+    const titles = el('tr');
+    ['Address', 'Name', 'Manufacturer', 'MAC address'].forEach(function (text) {
+      const cell = el('th', '', text);
+      cell.scope = 'col';
+      titles.append(cell);
+    });
+    table.createTHead().append(titles);
+    const body = table.createTBody();
+    devices.sort(byAddress).forEach(function (device) {
+      const row = el('tr');
+      row.append(el('td', '', device.ip + (device.reserved ? ' (reserved)' : '')), el('td', '', device.name || '–'),
+        el('td', '', device.vendor || '–'), el('td', '', device.mac));
+      body.append(row);
+    });
+    scroll.append(table);
+    box.append(head, scroll);
+    return box;
+  }
+
+  function devices(it) {
+    const box = el('section', 'sys-check');
+    const leased = it.devices.filter(function (d) { return d.dhcp; });
+    const others = it.devices.filter(function (d) { return !d.dhcp; });
+    box.append(el('h3', 'auto-section-title', 'Devices'));
+    if (leased.length) box.append(deviceTable('Address from Pi-hole’s DHCP', leased, it.id + ' dhcp', true));
+    if (others.length) box.append(deviceTable('Other devices Pi-hole has seen', others, it.id + ' others', !leased.length));
     return box;
   }
 
@@ -260,6 +302,7 @@ Homebase.systems = (function () {
       system.state === 'ok' ? 'No alerts.' : system.state === 'waiting' ? 'The first check hasn’t come in yet.' : 'Nothing open, but it isn’t being checked right now.'));
     system.checks.filter(function (c) { return c.facts.length; }).forEach(function (c) { box.append(check(c)); });
     if (system.integration && system.integration.runs) box.append(playbooks(system));
+    if (system.integration && system.integration.devices.length) box.append(devices(system.integration));
     if (system.integration) box.append(connection(system));
     return box;
   }
