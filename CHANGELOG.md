@@ -10,6 +10,7 @@ Newest first. Dates are when the work was done.
 | Dialogs | Clicking a card, idea, table row, calendar entry or card on Home **morphs** it into its dialog; closing or saving morphs it back. Browsers without View Transitions, and devices set to reduce motion, open it as before. |
 | Spacing | One spacing standard (CONTRIBUTING.md, Spacing), checked by a test: every page has the same margin on a given screen size, and cards, panels, buttons and lists share one set of sizes. On phones the × no longer covers what's under a dialog's heading (Themes, Activity log, Profile, cards). |
 | Alignment | Every page starts at the same left edge, so titles no longer jump sideways between pages, and fills the screen: Automation, the Attic, Settings, achievements and the calendar's Day and Agenda lay their cards out in as many columns as fit, and Kanban's columns widen. Kanban columns and the month calendar reach down to the page's bottom margin. |
+| Fixes | Refreshing Home no longer opens it scrolled down a little, with the greeting under the top bar. In the Table, a card's status and dates stay on one line. |
 
 ## 2.0.0 (2026-12-10)
 

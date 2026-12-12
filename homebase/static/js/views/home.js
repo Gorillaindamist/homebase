@@ -48,7 +48,7 @@ Homebase.home = (function () {
     return node;
   }
 
-  function root() { return document.getElementById('home'); }
+  function root() { return document.getElementById('home-root'); }
   function visible() {
     const view = document.getElementById('view-home');
     return view && !view.hidden;

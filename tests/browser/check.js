@@ -47,7 +47,10 @@ const checks = {
     }
     ok('desktop: every page fills a 1440p screen', new Set(Object.values(gaps)).size === 1, JSON.stringify(gaps));
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto(BASE + '/#home'); await page.waitForTimeout(150);
+    await page.goto(BASE + '/#table'); await page.waitForTimeout(250);
+    ok('desktop: table status and dates stay on one line', await page.$$eval('.card-table tbody :is(.cell-status, .cell-due) > span', els => els.length > 0 && els.every(e => e.getClientRects().length === 1 && e.offsetHeight < 26)));
+    await page.goto(BASE + '/#home'); await page.reload(); await page.waitForSelector('.home-tile'); await page.waitForTimeout(600);
+    ok('desktop: refreshing Home stays at the top', (await page.evaluate(() => scrollY)) === 0);
     ok('desktop: active tab marked', await page.$eval('#tab-home', e => e.classList.contains('is-active') && e.getAttribute('aria-selected') === 'true'));
     ok('desktop: no Attic or Settings in sidebar', !(await page.$('.sidebar #menu-attic, #side-settings')));
     await page.click('#user-menu-button'); await page.click('#menu-attic'); await page.waitForTimeout(200);
@@ -632,11 +635,11 @@ const checks = {
     ok('hall: gold, silver and bronze medals, each with the trophy',
       (await page.$$eval('.hall-counter', els => els.map(e => e.className.replace('hall-counter ', '') + ':' + !!e.querySelector('.hall-trophy')).join())) === 'is-gold:true,is-silver:true,is-bronze:true');
     ok('hall: bronze counts ideas turned into cards', /^\d+$/.test(await page.$eval('#hall-ideas-count', e => e.textContent)));
-    // Reopening the card takes one off each counter.
+    // Reopening the card takes it off the cards; a finished epic stays counted.
     await page.evaluate(async (ids) => { await Homebase.api.moveCard(ids.card, { status: 'todo', position: 0 }); await Homebase.refresh(); }, ids);
     await page.goto(BASE + '/#home'); await page.goto(BASE + '/#hall'); await page.waitForSelector('.hall-achievement'); await page.waitForTimeout(900);
     const after = await counters();
-    ok('hall: a reopened card comes off the counters', after[0] === epicsDone - 1 && after[1] === cardsDone - 1, after.join(' / '));
+    ok('hall: a reopened card comes off the counters', after[0] === epicsDone && after[1] === cardsDone - 1, after.join(' / '));
     await page.evaluate(async (ids) => { await Homebase.api.request('DELETE', '/api/cards/' + ids.card); await Homebase.api.request('DELETE', '/api/epics/' + ids.epic); }, ids);
     ok('hall: no page errors', page.errors.length === 0, page.errors.join('; '));
     await page.context().close();

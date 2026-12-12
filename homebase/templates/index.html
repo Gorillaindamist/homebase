@@ -186,7 +186,8 @@
 
   <main class="views">
     <section id="view-home" class="view" role="tabpanel" aria-labelledby="tab-home">
-      <div id="home" class="home-wrap" aria-live="polite">
+      <!-- Not id="home": the browser would scroll to it on #home. -->
+      <div id="home-root" class="home-wrap" aria-live="polite">
         <div class="board-loading">Loading&hellip;</div>
       </div>
     </section>
