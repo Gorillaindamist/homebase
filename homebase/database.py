@@ -154,7 +154,8 @@ CREATE TABLE IF NOT EXISTS automation_systems (
     source       TEXT PRIMARY KEY,
     system       TEXT NOT NULL,
     facts        TEXT NOT NULL,
-    reported_at  TEXT NOT NULL
+    reported_at  TEXT NOT NULL,
+    address      TEXT NOT NULL DEFAULT ''
 );
 
 -- Private reminders (see reminders.py): each user sees only their own. The bell
@@ -482,6 +483,10 @@ def _migrate(conn: sqlite3.Connection) -> None:
     if "permissions" not in key_columns:
         # NULL: a key from before permissions, which keeps all it could do (see api_keys.py).
         conn.execute("ALTER TABLE api_keys ADD COLUMN permissions TEXT")
+
+    system_columns = {row["name"] for row in conn.execute("PRAGMA table_info(automation_systems)")}
+    if "address" not in system_columns:
+        conn.execute("ALTER TABLE automation_systems ADD COLUMN address TEXT NOT NULL DEFAULT ''")
 
     reminder_columns = {row["name"] for row in conn.execute("PRAGMA table_info(reminders)")}
     if "repeat" not in reminder_columns:

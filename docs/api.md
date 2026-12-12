@@ -498,8 +498,9 @@ curl -X POST http://localhost:8080/api/automation/report \
 | `complete` | default `true`: this is everything the source sees now, so open cards missing from it get one "no longer reported" comment. They stay open unless you send `close_fixed`. |
 | `close_fixed` | default `false`. `true`: an open card missing from a complete report moves to Done instead, and its owner (or the report's `owner`) is told it's fixed. For checks with a clear yes or no, such as "does DNS answer". The card goes back to the reporting account, so if the problem returns it rings as a finding again. |
 | `expect_within` | minutes, default none. A promise to report at least this often: if Homebase hears nothing for longer, it adds a "has stopped reporting" card, which closes on the source's next report. Each report replaces the promise; one without it ends it. Nothing new in such a report means no Activity log entry. |
-| `system` | default none. The tool this source watches, such as `Pi-hole 192.168.1.2` (at most 50 characters). Puts it on the **Systems** page and Home's widget, also when it's healthy. Several sources can name the same system. Nothing new in such a report means no Activity log entry. |
-| `facts` | what the Systems page shows about it: at most 30 `[label, value]` pairs of text, `[["Blocking", "On"], ["Version", "v6.6"]]`. Needs `system`. Each report replaces the source's last ones. |
+| `system` | default none. The tool this source watches, such as `Pi-hole` (at most 50 characters). Puts it on the **Systems** page and Home's widget, also when it's healthy. Several sources can name the same system. Nothing new in such a report means no Activity log entry. |
+| `address` | the system's IP address or name, shown with it (at most 100 characters). Needs `system`. The same tool at two addresses is two systems. |
+| `facts` | what the Systems page shows about it: at most 30 `[label, value]` pairs of text, `[["Blocking", "On"], ["Version", "v6.6"]]`. Needs `system`. Put the two most useful first: they show in the system's window. Each report replaces the source's last ones. |
 | `remind_after_days` | default 30; `null` turns reminders off. |
 
 What happens to each finding:
@@ -538,7 +539,7 @@ moves it to Done and stops later scans reopening it. The Automation tab uses
 both.
 
 `GET /api/systems` (admins only) lists the systems:
-`[{"system", "state", "reported_at", "checks": [{"source", "reported_at", "facts"}], "findings": [{"card_id", "title", "severity", "first_seen"}]}]`.
+`[{"system", "address", "state", "reported_at", "checks": [{"source", "reported_at", "facts"}], "findings": [{"card_id", "title", "severity", "first_seen"}]}]`.
 `state` is the first that fits:
 
 | `state` | |

@@ -19,7 +19,7 @@ Homebase.shell = (function () {
   function icon(name) {
     return '<svg class="icon" aria-hidden="true"><use href="#i-' + name + '"></use></svg>';
   }
-  function current() { return (location.hash || '').replace(/^#\/?/, ''); }
+  function current() { return (location.hash || '').replace(/^#\/?/, '').split('/')[0]; }
 
   function go(view) {
     if (view === 'epics') { Homebase.epics.open(); return; }

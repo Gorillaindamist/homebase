@@ -733,18 +733,29 @@ const checks = {
     const page = await login(browser, { width: 1440, height: 900 });
     const report = findings => page.evaluate(async body => (await fetch('/api/automation/report', { method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': Homebase.csrfToken }, body: JSON.stringify(body) })).status,
-      { source: 'pihole 10.0.0.2', system: 'Pi-hole 10.0.0.2', close_fixed: true, findings, facts: [['Blocking', 'On']] });
+      { source: 'pihole 10.0.0.2', system: 'Pi-hole', address: '10.0.0.2', close_fixed: true, findings, facts: [['Blocking', 'On']] });
     const light = async () => {
       await page.goto(BASE + '/#home'); await page.reload(); await page.waitForSelector('.sys-row');
       return page.$eval('.sys-row', e => e.querySelector('.sys-icon').className.replace('sys-icon is-', '') + ' | ' + e.querySelector('.home-note').textContent);
     };
     ok('systems: healthy on Home', (await light()) === 'ok | Healthy · no alerts', await light());
     await page.click('.sys-row'); await page.waitForSelector('.sys-fact');
-    ok('systems: clicking opens the page', await shown(page, 'systems') && (await hash(page)) === '#systems');
+    ok('systems: clicking on Home opens its own page', await shown(page, 'systems') && (await hash(page)) === '#systems/Pi-hole%2010.0.0.2', await hash(page));
     ok('systems: the page shows the facts', (await page.$$('.sys-fact')).length === 5);
     ok('systems: the page says no alerts', (await page.textContent('#systems-root')).includes('No alerts.'));
     await page.reload(); await page.waitForSelector('.sys-fact');
     ok('systems: the page survives a reload', await shown(page, 'systems'));
+    const fromHome = await page.textContent('#systems-root');
+    await page.click('#tab-systems'); await page.waitForSelector('.sys-window');
+    const tile = await page.textContent('.sys-window');
+    ok('systems: the tab shows a window with state, address and two facts', /Pi-hole.*Healthy.*10\.0\.0\.2.*Blocking.*On.*Blocklists updated/.test(tile)
+      && (await page.$$('.sys-window .sys-line')).length === 3 && !(await page.$('.sys-fact')), tile);
+    await page.click('.sys-window'); await page.waitForSelector('.sys-fact');
+    ok('systems: the window opens the same page as Home', (await page.textContent('#systems-root')) === fromHome);
+    await page.click('.sys-back'); await page.waitForSelector('.sys-window');
+    ok('systems: All systems goes back to the windows', (await hash(page)) === '#systems' && await visible(page, '#systems-intro'));
+    await page.goto(BASE + '/#systems/gone'); await page.waitForTimeout(300);
+    ok('systems: an unknown system says so', (await page.textContent('#systems-root')).includes('any more'));
     await report([{ fingerprint: 'lists', title: 'Lists are old', severity: 'medium' }]);
     ok('systems: yellow with an alert', (await light()) === 'warning | Needs attention: Lists are old', await light());
     await page.click('.sys-row'); await page.waitForSelector('#systems-root .auto-item');

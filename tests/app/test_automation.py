@@ -519,6 +519,15 @@ def test_a_healthy_system_shows_with_the_facts_of_its_latest_report(ctx):
     assert systems(client, admin) == []   # a report without it takes it off
 
 
+def test_the_same_tool_at_two_addresses_is_two_systems(ctx):
+    client, admin, ai = ctx
+    pihole(client, ai, address='10.0.0.3', source='b')
+    pihole(client, ai, [finding('dns')], address='10.0.0.2', source='a')
+    listed = client.get('/api/systems', headers=bearer(admin)).json
+    assert [(s['system'], s['address'], s['state']) for s in listed] == [
+        ('Pi-hole', '10.0.0.2', 'critical'), ('Pi-hole', '10.0.0.3', 'ok')]
+
+
 def test_a_system_is_as_bad_as_its_worst_open_finding(ctx):
     client, admin, ai = ctx
     pihole(client, ai)
@@ -569,7 +578,8 @@ def test_status_reports_with_nothing_new_stay_out_of_the_activity_log(app, ctx):
 
 
 @pytest.mark.parametrize('extra', [
-    {'system': ''}, {'system': 5}, {'system': 'x' * 51}, {'facts': [['a', 'b']]}, {'system': 'x', 'facts': {'a': 'b'}},
+    {'system': ''}, {'system': 5}, {'system': 'x' * 51}, {'facts': [['a', 'b']]}, {'address': '10.0.0.2'},
+    {'system': 'x', 'address': 5}, {'system': 'x', 'facts': {'a': 'b'}},
     {'system': 'x', 'facts': ['ab']}, {'system': 'x', 'facts': [['a', 5]]}, {'system': 'x', 'facts': [['a', 'b']] * 31}])
 def test_bad_system_fields_are_refused(ctx, extra):
     client, admin, ai = ctx

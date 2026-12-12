@@ -26,9 +26,10 @@ A source that sends `expect_within` (minutes) promises to keep reporting. When
 it goes quiet for longer, flag_silent (run by the background worker) adds a
 "has stopped reporting" card; its next report closes that card.
 
-A source that sends `system` (the tool it watches, like "Pi-hole 192.168.1.2")
-puts that tool on the Systems page, healthy ones included, with the `facts` of
-its latest report. Several sources can watch one system; see list_systems.
+A source that sends `system` (the tool it watches, like "Pi-hole") and maybe its
+`address` puts that tool on the Systems page, healthy ones included, with the
+`facts` of its latest report. Several sources can watch one system (the same
+name and address); see list_systems.
 
 New cards wait in the Automation tab (`reviewed_at` is NULL) until someone
 accepts them onto the board or dismisses them.
@@ -68,6 +69,7 @@ FINDINGS_MAX = 200
 REMIND_AFTER_DAYS_DEFAULT = 30
 EXPECT_WITHIN_MAX = 60 * 24 * 366   # minutes
 SYSTEM_MAX_LENGTH = 50
+ADDRESS_MAX_LENGTH = 100
 FACTS_MAX = 30
 FACT_LABEL_MAX_LENGTH = 40
 FACT_VALUE_MAX_LENGTH = 200
@@ -148,8 +150,11 @@ def validate_report(conn: sqlite3.Connection, data: dict) -> dict:
     if system is not None:
         system = _text(system, "system", SYSTEM_MAX_LENGTH)
     facts = _facts(data.get("facts", []))
-    if facts and system is None:
-        raise ValidationError("facts need a system: the tool they are about.")
+    address = data.get("address") or ""
+    if address:
+        address = _text(address, "address", ADDRESS_MAX_LENGTH)
+    if (facts or address) and system is None:
+        raise ValidationError("facts and address need a system: the tool they are about.")
     remind = data.get("remind_after_days", REMIND_AFTER_DAYS_DEFAULT)
     if remind is not None and (isinstance(remind, bool) or not isinstance(remind, int) or remind < 1):
         raise ValidationError("remind_after_days must be a positive integer, or null for no reminders.")
@@ -179,7 +184,7 @@ def validate_report(conn: sqlite3.Connection, data: dict) -> dict:
     category = card_repo._validate_category(conn, data.get("category"))
     return {"source": source, "findings": clean, "complete": complete,
             "close_fixed": close_fixed, "expect_within": expect,
-            "system": system, "facts": facts,
+            "system": system, "address": address, "facts": facts,
             "remind_after_days": remind, "owner": owner, "category": category}
 
 
@@ -265,8 +270,9 @@ def apply_report(conn: sqlite3.Connection, report: dict, actor_id: int,
                 (report["source"], iso(now), report["expect_within"], actor_id, report["owner"]))
         conn.execute("DELETE FROM automation_systems WHERE source = ?", (report["source"],))
         if report["system"]:
-            conn.execute("INSERT INTO automation_systems (source, system, facts, reported_at) VALUES (?, ?, ?, ?)",
-                         (report["source"], report["system"], json.dumps(report["facts"]), iso(now)))
+            conn.execute("INSERT INTO automation_systems (source, system, address, facts, reported_at) "
+                         "VALUES (?, ?, ?, ?, ?)",
+                         (report["source"], report["system"], report["address"], json.dumps(report["facts"]), iso(now)))
         return _apply(conn, report, actor_id, now)
 
 
@@ -282,7 +288,7 @@ def list_systems(conn: sqlite3.Connection) -> list[dict]:
     """
     sources = conn.execute(
         "SELECT s.*, src.flagged_at FROM automation_systems s LEFT JOIN automation_sources src USING (source) "
-        "ORDER BY s.system COLLATE NOCASE, s.source").fetchall()
+        "ORDER BY s.system COLLATE NOCASE, s.address, s.source").fetchall()
     findings: dict[str, list] = {}
     for row in conn.execute(
             """
@@ -294,11 +300,12 @@ def list_systems(conn: sqlite3.Connection) -> list[dict]:
         findings.setdefault(row["source"], []).append(row)
 
     done = workflow.done_status()
-    systems: dict[str, dict] = {}
+    systems: dict[tuple, dict] = {}
     retired = set()
     for source in sources:
-        system = systems.setdefault(source["system"], {
-            "system": source["system"], "state": "ok", "reported_at": "", "checks": [], "findings": []})
+        key = (source["system"], source["address"])
+        system = systems.setdefault(key, {
+            "system": source["system"], "address": source["address"], "state": "ok", "reported_at": "", "checks": [], "findings": []})
         system["reported_at"] = max(system["reported_at"], source["reported_at"])
         system["checks"].append({"source": source["source"], "reported_at": source["reported_at"],
                                  "facts": json.loads(source["facts"])})
@@ -307,7 +314,7 @@ def list_systems(conn: sqlite3.Connection) -> list[dict]:
         for row in findings.get(source["source"], []):
             ignored = bool(row["dismissed_at"] or row["deleted_at"])
             if row["fingerprint"] == SILENT_FINGERPRINT and source["flagged_at"] and ignored:
-                retired.add(source["system"])
+                retired.add(key)
             still_critical = row["severity"] == "critical" and row["last_seen"] == source["reported_at"]
             if still_critical if ignored else row["status"] != done:
                 system["findings"].append({"card_id": row["card_id"], "title": row["title"],
@@ -316,7 +323,7 @@ def list_systems(conn: sqlite3.Connection) -> list[dict]:
         system["findings"].sort(key=lambda found: SEVERITIES.index(found["severity"]))
         if system["state"] != "silent" and system["findings"]:
             system["state"] = "critical" if system["findings"][0]["severity"] == "critical" else "warning"
-    return [system for name, system in systems.items() if name not in retired]
+    return [system for key, system in systems.items() if key not in retired]
 
 
 def flag_silent(conn: sqlite3.Connection, since: datetime, now: Optional[datetime] = None) -> int:

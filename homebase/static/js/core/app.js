@@ -496,7 +496,7 @@ Homebase.TABS = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation', '
 let firstView = 'home';   // where the app opens: the first tab in your order
 
 function viewFromHash() {
-  let name = (location.hash || '').replace(/^#\/?/, '');
+  let name = (location.hash || '').replace(/^#\/?/, '').split('/')[0];   // "systems/Pi-hole" is in systems
   if (name === 'archive') name = 'attic';
   return VIEWS.indexOf(name) !== -1 ? name : firstView;
 }
@@ -551,7 +551,7 @@ function wireTabs() {
     if (!tab || tab.dataset.wired === 'true') continue;
     tab.dataset.wired = 'true';
     tab.addEventListener('click', function () {
-      if (viewFromHash() !== name) {
+      if (location.hash !== '#' + name) {
         location.hash = name; // the hashchange listener performs the switch
       } else {
         switchView(name);

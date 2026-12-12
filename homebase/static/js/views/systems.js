@@ -1,14 +1,17 @@
 /* Systems: the tools your scanners watch and whether they're healthy
-   (GET /api/systems, admins only). Home's Systems widget shows one line each;
-   clicking it opens the page (#systems) with the open alerts and the facts from
-   the latest reports. Both are redrawn every minute while on screen. */
+   (GET /api/systems, admins only). Home's Systems widget shows one line each and
+   the Systems tab (#systems) one window each. Clicking either opens that system's
+   own page (#systems/<name>): its open alerts and the facts from the latest
+   reports. All are redrawn every minute while on screen. */
 window.Homebase = window.Homebase || {};
 
 Homebase.systems = (function () {
   const REFRESH_MS = 60 * 1000;
+  const QUICK_FACTS = 2;   // in a window
   const STATES = { ok: 'Healthy', warning: 'Needs attention', critical: 'Critical', silent: 'Not reporting' };
 
   let systems = null;   // null until the first answer
+  let drawn = '';       // the page now in #systems-root: "systems" or "systems/<name>"
   let failed = '';      // why the last fetch failed
 
   function el(tag, className, text) {
@@ -21,6 +24,18 @@ Homebase.systems = (function () {
   function admin() { return Boolean(Homebase.state.user && Homebase.state.user.role === 'admin'); }
   function shown(name) { return !document.getElementById('view-' + name).hidden; }
   function ago(ts) { return Homebase.notifications.relative(ts); }
+
+  function title(system) { return system.address ? system.system + ' ' + system.address : system.system; }
+  function link(system) { return 'systems/' + encodeURIComponent(title(system)); }
+
+  // Redraw without losing the keyboard's place: the same button, by position.
+  function redraw(box, draw, samePage) {
+    const at = Array.from(box.querySelectorAll('button')).indexOf(document.activeElement);
+    box.innerHTML = '';
+    draw(box);
+    const button = box.querySelectorAll('button')[samePage ? at : 0];
+    if (at !== -1 && button) button.focus({ preventScroll: true });
+  }
 
   function light(system) {
     const icon = el('span', 'sys-icon is-' + system.state);
@@ -39,15 +54,14 @@ Homebase.systems = (function () {
   // ---- Home's widget ----
 
   function fill(box) {
-    box.innerHTML = '';
     if (failed) box.append(el('p', 'home-empty', 'Could not check your systems: ' + failed));
     for (const system of failed ? [] : systems || []) {
       const row = el('button', 'sys-row');
       row.type = 'button';
       const body = el('span', 'home-item-body');
-      body.append(el('strong', '', system.system), el('span', 'home-note', summary(system)));
+      body.append(el('strong', '', title(system)), el('span', 'home-note', summary(system)));
       row.append(light(system), body, el('span', 'home-time', ago(system.reported_at)));
-      row.addEventListener('click', function () { location.hash = 'systems'; });
+      row.addEventListener('click', function () { location.hash = link(system); });
       box.append(row);
     }
   }
@@ -89,27 +103,80 @@ Homebase.systems = (function () {
     return box;
   }
 
+  // The first facts of a check from the latest run. A Pi-hole that is down gets only
+  // its DNS check, so "Blocking: On" from before doesn't show.
+  function quickFacts(system) {
+    const latest = Date.parse(system.reported_at);
+    const fresh = system.checks.find(function (c) {
+      return c.facts.length && latest - Date.parse(c.reported_at) < REFRESH_MS;
+    });
+    return fresh ? fresh.facts.slice(0, QUICK_FACTS) : [];
+  }
+
+  function line(label, value) {
+    const row = el('span', 'sys-line');
+    row.append(el('span', '', label), el('b', '', value));
+    return row;
+  }
+
+  function systemWindow(system) {
+    const box = el('button', 'sys-window');
+    box.type = 'button';
+    const head = el('span', 'sys-head');
+    const name = el('span', 'home-item-body');
+    name.append(el('strong', '', system.system), el('span', 'home-note', STATES[system.state]));
+    head.append(light(system), name);
+    box.append(head);
+    if (system.address) box.append(line('Address', system.address));
+    quickFacts(system).forEach(function (fact) { box.append(line(fact[0], fact[1])); });
+    if (system.findings.length) box.append(el('span', 'sys-alert', system.findings[0].title
+      + (system.findings.length > 1 ? ' and ' + (system.findings.length - 1) + ' more' : '')));
+    box.append(el('span', 'home-note sys-checked', 'Last report ' + ago(system.reported_at)));
+    box.addEventListener('click', function () { location.hash = link(system); });
+    return box;
+  }
+
+  function details(system) {
+    const box = el('section');
+    const head = el('header', 'sys-head');
+    const name = el('div', 'home-item-body');
+    name.append(el('h2', '', title(system)), el('span', 'home-note', STATES[system.state] + ' · last report ' + ago(system.reported_at)));
+    head.append(light(system), name);
+    box.append(head, el('h3', 'auto-section-title', 'Alerts (' + system.findings.length + ')'));
+    box.append(system.findings.length ? alerts(system) : el('p', 'auto-empty',
+      system.state === 'silent' ? 'Nothing open, but nobody is checking right now.' : 'No alerts.'));
+    system.checks.filter(function (c) { return c.facts.length; }).forEach(function (c) { box.append(check(c)); });
+    return box;
+  }
+
   function drawPage() {
+    const wanted = location.hash.replace(/^#\/?/, '');
+    const one = wanted.indexOf('systems/') === 0;
+    document.getElementById('systems-intro').hidden = one;
     const root = document.getElementById('systems-root');
-    root.innerHTML = '';
-    if (!admin()) { root.append(el('p', 'auto-empty', 'Only admins can see the systems.')); return; }
-    if (failed) { root.append(el('p', 'auto-empty', 'Could not check your systems: ' + failed)); return; }
-    if (!systems.length) {
-      root.append(el('p', 'auto-empty', 'No system reports here yet. To watch a Pi-hole, see scanners/README.md.'));
-      return;
-    }
-    for (const system of systems) {
-      const box = el('section', 'sys-system');
-      const head = el('header', 'sys-head');
-      const title = el('div', 'home-item-body');
-      title.append(el('h3', '', system.system), el('span', 'home-note', STATES[system.state] + ' · last report ' + ago(system.reported_at)));
-      head.append(light(system), title);
-      box.append(head, el('h4', 'auto-section-title', 'Alerts (' + system.findings.length + ')'));
-      box.append(system.findings.length ? alerts(system) : el('p', 'auto-empty',
-        system.state === 'silent' ? 'Nothing open, but nobody is checking right now.' : 'No alerts.'));
-      system.checks.filter(function (c) { return c.facts.length; }).forEach(function (c) { box.append(check(c)); });
-      root.append(box);
-    }
+    redraw(root, function () {
+      if (!admin()) { root.append(el('p', 'auto-empty', 'Only admins can see the systems.')); return; }
+      if (one) {
+        const back = el('button', 'btn sys-back', '← All systems');
+        back.type = 'button';
+        back.addEventListener('click', function () { location.hash = 'systems'; });
+        root.append(back);
+      }
+      if (failed) { root.append(el('p', 'auto-empty', 'Could not check your systems: ' + failed)); return; }
+      if (one) {
+        const system = systems.find(function (s) { return link(s) === wanted; });
+        root.append(system ? details(system) : el('p', 'auto-empty', 'This system isn’t reporting to Homebase any more.'));
+        return;
+      }
+      if (!systems.length) {
+        root.append(el('p', 'auto-empty', 'No system reports here yet. To watch a Pi-hole, see scanners/README.md.'));
+        return;
+      }
+      const grid = el('div', 'sys-windows');
+      systems.forEach(function (system) { grid.append(systemWindow(system)); });
+      root.append(grid);
+    }, drawn === wanted);
+    drawn = wanted;
   }
 
   // ---- Loading ----
@@ -127,6 +194,7 @@ Homebase.systems = (function () {
   // The page, with fresh cards too: its alerts have the Automation tab's buttons.
   async function show() {
     if (!Homebase.state.user) return;   // boot calls again once it knows who is signed in
+    if (systems) drawPage();   // what we know now; then the latest
     await load();
     drawPage();
   }
@@ -134,10 +202,9 @@ Homebase.systems = (function () {
   async function tick() {
     if (document.visibilityState !== 'visible' || !admin() || !(shown('home') || shown('systems'))) return;
     await load();
-    // Not under someone's keyboard focus: redrawing would lose their place.
     const widget = document.querySelector('.sys-rows');
-    if (widget && !widget.contains(document.activeElement)) fill(widget);
-    if (shown('systems') && !document.getElementById('systems-root').contains(document.activeElement)) drawPage();
+    if (widget) redraw(widget, fill, true);
+    if (shown('systems')) drawPage();
   }
 
   function wire() {

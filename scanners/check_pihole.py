@@ -249,7 +249,7 @@ def device_finding(host: str, mac: str, device: dict) -> dict:
 
 def build_reports(args, password: str) -> tuple:
     """(reports to send, new devices to remember once they are sent)."""
-    common = {"owner": args.owner, "close_fixed": True, "system": f"Pi-hole {args.host}"}
+    common = {"owner": args.owner, "close_fixed": True, "system": "Pi-hole", "address": args.host}
     if args.category:
         common["category"] = args.category
     dns = check_dns(args.host, args.port, args.lookup)

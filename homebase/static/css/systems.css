@@ -29,9 +29,37 @@
 .sys-row:hover strong { color: var(--accent); }
 .sys-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
 
-.sys-system + .sys-system { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--border); }
+/* The Systems tab: one window per system. */
+.sys-windows { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--panel-gap); }
+.sys-window {
+  display: flex; flex-direction: column; gap: 8px;
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.88rem;
+  text-align: left;
+  box-shadow: var(--shadow-card);
+  cursor: pointer;
+  transition: box-shadow 0.15s ease;
+}
+.sys-window:hover { border-color: var(--border-hover); box-shadow: var(--shadow-lift); }
+.sys-window:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sys-window .sys-head { margin-bottom: 4px; }
+.sys-window strong { font-size: 1.05rem; overflow-wrap: anywhere; }
+.sys-line { display: flex; justify-content: space-between; gap: 12px; }
+.sys-line span { flex: none; color: var(--text-muted); }
+.sys-line b { min-width: 0; font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+.sys-alert { padding: 8px 12px; border-radius: 8px; background: var(--badge-medium-bg); color: var(--medium); overflow-wrap: anywhere; }
+.sys-checked { margin-top: auto; }   /* at the bottom, also in a taller row */
+
+/* One system's own page. */
+.sys-back { margin-bottom: 16px; }
 .sys-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
-.sys-head h3 { margin: 0; font-size: 1.15rem; }
+.sys-head h2 { margin: 0; font-size: 1.15rem; }
 .sys-check { margin-top: 20px; }
 .sys-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; margin: 8px 0 0; }
 .sys-fact {

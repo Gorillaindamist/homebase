@@ -448,7 +448,7 @@ Homebase.home = (function () {
   function systemsSection() {
     const rows = Homebase.systems.rows();
     if (!rows) return null;
-    const box = section('systems', 'Systems', 0, ['Details', function () { go('systems'); }]);
+    const box = section('systems', 'Systems', 0, ['All systems', function () { go('systems'); }]);
     box.append(rows);
     return box;
   }

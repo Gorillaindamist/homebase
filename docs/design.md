@@ -1029,8 +1029,10 @@ them and must match):
 * **Active epics** with their progress.
 * **Systems** (admins, once a scanner names a `system`): a light per watched
   tool: green, yellow (an alert), red (critical) or grey (stopped reporting).
-  Clicking one opens the Systems page (`#systems`, a tab for admins; `views/systems.js`,
-  `automation.list_systems`). Both update every minute.
+  Clicking one opens its own page (`#systems/<name>`). The **Systems** tab
+  (`#systems`, admins) has a window per system with its address and two facts,
+  which opens the same page (`views/systems.js`, `automation.list_systems`).
+  All update every minute.
 * **Automation inbox:** findings waiting for review.
 * **Ideas:** your open ones.
 * **Recent activity:** unread notifications, and what other people did to
