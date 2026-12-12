@@ -13,7 +13,7 @@ from homebase import database
 from homebase.common import sealed
 from homebase.common.exchange import write
 from homebase.features import playbooks
-from homebase.tools import ansible, ansible_callback
+from homebase.tools import ansible, ansible_callback, server
 
 
 def host(result='ok', changed=0, task=''):
@@ -148,28 +148,47 @@ def test_only_the_latest_playbooks_are_kept(site, monkeypatch):
 
 
 def test_up_means_the_machine_answers(tmp_path, monkeypatch):
-    with socket.create_server(('127.0.0.1', 0)) as server:
-        port = server.getsockname()[1]
-        assert ansible.up('127.0.0.1', port)
-    assert ansible.up('127.0.0.1', port)   # refused: nothing listens, but the machine is on
+    with socket.create_server(('127.0.0.1', 0)) as listening:
+        port = listening.getsockname()[1]
+        assert server.knock('127.0.0.1', port) == 'Open'
+    assert server.knock('127.0.0.1', port) == 'Closed'
+    for answers, up in (({22: 'Open'}, True), ({22: 'No answer', 445: 'Closed'}, True), ({}, False)):
+        monkeypatch.setattr(server, 'knock', lambda _, port: answers.get(port, 'No answer'))
+        for tool, kind in ((server, 'server'), (ansible, 'ansible')):
+            report = tool.run('10.0.0.5', '', tmp_path)[0][kind]
+            assert report['facts'][0] == ['Server', 'Up' if up else 'Down']
+            assert [f['severity'] for f in report['findings']] == ([] if up else ['critical'])
 
-    def dead(*_):
-        raise TimeoutError
-    monkeypatch.setattr(socket, 'create_connection', dead)
-    reports, _ = ansible.run('10.0.0.5', '', tmp_path)
-    assert reports['ansible']['findings'][0]['severity'] == 'critical' and reports['ansible']['facts'] == [['Server', 'Down']]
+
+@pytest.mark.parametrize('answers, title', [
+    ({8080: 'Open'}, None), ({8080: 'Open', 22: 'Open'}, None),
+    ({22: 'Open'}, 'Nothing answers on port 8080'), ({8080: 'Closed'}, 'Nothing answers on port 8080'),
+    ({}, "The machine doesn't answer")])
+def test_a_port_means_the_application(tmp_path, monkeypatch, answers, title):
+    monkeypatch.setattr(server, 'knock', lambda _, port: answers.get(port, 'No answer'))
+    report = server.run('10.0.0.5:8080', '', tmp_path)[0]['server']
+    assert [f['title'] for f in report['findings']] == ([f'[10.0.0.5:8080] {title}'] if title else [])
+    assert report['facts'][0] == ['Port 8080', answers.get(8080, 'No answer')]
+
+
+def test_ipv6_addresses_are_read_right(tmp_path, monkeypatch):
+    asked = set()
+    monkeypatch.setattr(server, 'knock', lambda host, port: asked.add((host, port)) or 'Open')
+    server.run('fd00::2', '', tmp_path)
+    server.run('[fd00::3]:81', '', tmp_path)
+    assert {host for host, _ in asked} == {'fd00::2', 'fd00::3'} and ('fd00::3', 81) in asked
 
 
 def test_the_setup_script_connects_the_server(site, tmp_path):
     """The real script in a real shell, against the real app."""
-    server = make_server('127.0.0.1', 0, site.app, threaded=True)
-    threading.Thread(target=server.serve_forever, daemon=True).start()
+    web = make_server('127.0.0.1', 0, site.app, threaded=True)
+    threading.Thread(target=web.serve_forever, daemon=True).start()
     try:
-        script = site.setup.replace('HOMEBASE_URL', f'http://127.0.0.1:{server.server_port}')
+        script = site.setup.replace('HOMEBASE_URL', f'http://127.0.0.1:{web.server_port}')
         done = subprocess.run(['bash', '-c', script], env={'HOME': str(tmp_path), 'PATH': '/usr/bin:/bin'},
                               capture_output=True, text=True, timeout=30)
     finally:
-        server.shutdown()
+        web.shutdown()
     assert 'Connected to Homebase as Ansible 10.0.0.5' in done.stdout, done.stderr
     assert (tmp_path / '.config/homebase/ansible.json').stat().st_mode & 0o777 == 0o600
     assert site.setup.startswith(' ') and site.system()['integration']['connected'] is True

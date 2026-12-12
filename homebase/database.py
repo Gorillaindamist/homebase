@@ -164,6 +164,7 @@ CREATE TABLE IF NOT EXISTS integrations (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     tool        TEXT    NOT NULL,
     address     TEXT    NOT NULL,
+    name        TEXT    NOT NULL DEFAULT '',   -- '': the tool's
     sealed      TEXT    NOT NULL,
     every       INTEGER NOT NULL,
     owner_id    INTEGER NOT NULL REFERENCES users(id),
@@ -518,6 +519,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
     integration_columns = {row["name"] for row in conn.execute("PRAGMA table_info(integrations)")}
     if "api_key_id" not in integration_columns:
         conn.execute("ALTER TABLE integrations ADD COLUMN api_key_id INTEGER REFERENCES api_keys(id) ON DELETE SET NULL")
+    if "name" not in integration_columns:
+        conn.execute("ALTER TABLE integrations ADD COLUMN name TEXT NOT NULL DEFAULT ''")
 
     reminder_columns = {row["name"] for row in conn.execute("PRAGMA table_info(reminders)")}
     if "repeat" not in reminder_columns:

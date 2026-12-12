@@ -6,44 +6,31 @@ with a key that can do nothing else (see features/playbooks.py).
 """
 
 import json
-import socket
 from pathlib import Path
+
+from homebase.tools import server
 
 NAME = "Ansible"
 SOURCES = ("ansible",)
 RUNS = "ansible-runs"
-WILL = ("Check that the server answers on your network (port 22, without signing in)",
+TAKES_PORT = False
+WILL = ("Check that the server answers on your network, without signing in",
         "Receive the result of each playbook it runs: the playbook's name, its hosts, and the task that failed")
 WONT = ("Sign in to the server or to the machines it manages",
         "Start or change playbooks",
         "Receive task output, variables or passwords")
 SECRET = SECRET_HELP = ""
-PORT = 22
-TIMEOUT = 3
-TRIES = 3
-
-
-def up(host: str, port: int = PORT) -> bool:
-    for _ in range(TRIES):
-        try:
-            socket.create_connection((host, port), TIMEOUT).close()
-            return True
-        except ConnectionRefusedError:
-            return True   # nothing listens there, but the machine answered
-        except OSError:
-            pass
-    return False
 
 
 def run(address: str, secret: str, folder: Path) -> tuple:
     """One round of checks; see homebase/tools/__init__.py."""
-    answers = up(address)
-    findings = [] if answers else [{
+    up = server.is_up(server.probe(address))
+    findings = [] if up else [{
         "fingerprint": "up", "severity": "critical", "title": f"[{address}] The Ansible server can't be reached",
-        "description": f"No answer on port {PORT} after {TRIES} tries. Scheduled playbooks may not be running.\n\n"
-                       "Check that the machine is on and connected. If a firewall on it drops that port for "
-                       "Homebase's server, allow it."}]
-    return {"ansible": {"findings": findings, "complete": True, "facts": [["Server", "Up" if answers else "Down"]]}}, None
+        "description": "No answer after several tries. Scheduled playbooks may not be running.\n\n"
+                       "Check that the machine is on and connected, and that its firewall lets Homebase's server "
+                       "reach port 22."}]
+    return {"ansible": {"findings": findings, "complete": True, "facts": [["Server", "Up" if up else "Down"]]}}, None
 
 
 def setup(settings: dict) -> str:

@@ -17,7 +17,7 @@ def _or_404(integration_id: int) -> dict:
 
 
 def _name(row: dict) -> str:
-    return f"{TOOLS[row['tool']].NAME} {row['address']}"
+    return f"{integrations.label(row)} {row['address']}"
 
 
 @bp.get("/systems")
@@ -33,13 +33,13 @@ def tools():
     """What can be connected, and whether the checks container runs."""
     return jsonify(running=integrations.running(), tools=[
         {"key": key, "name": tool.NAME, "will": tool.WILL, "wont": tool.WONT,
-         "secret": tool.SECRET, "secret_help": tool.SECRET_HELP, "sets_up": bool(tool.RUNS)} for key, tool in TOOLS.items()])
+         "secret": tool.SECRET, "secret_help": tool.SECRET_HELP, "sets_up": bool(tool.RUNS), "takes_port": tool.TAKES_PORT} for key, tool in TOOLS.items()])
 
 
 @bp.post("/integrations")
 @admin_required
 def create():
-    """{"tool", "address", "secret", "every", "owner"}"""
+    """{"tool", "address", "name", "secret", "every", "owner"}"""
     row = integrations.create(g.conn, json_object())
     activity.record("integration.create", name=_name(row))
     return jsonify(id=row["id"]), 201
@@ -48,10 +48,10 @@ def create():
 @bp.patch("/integrations/<int:integration_id>")
 @admin_required
 def update(integration_id: int):
-    """Any of {"secret", "every", "owner", "paused"}."""
+    """Any of {"name", "secret", "every", "owner", "paused"}."""
     row, data = _or_404(integration_id), json_object()
     new = integrations.update(g.conn, row, data)
-    changes = {field: [row[field], new[field]] for field in ("every", "owner_id", "paused") if row[field] != new[field]}
+    changes = {field: [row[field], new[field]] for field in ("name", "every", "owner_id", "paused") if row[field] != new[field]}
     if "secret" in data:
         changes["key"] = ["", "replaced"]
     if changes:

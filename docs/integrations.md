@@ -57,8 +57,7 @@ itself is down, nothing here can alert you.
 Shows whether the server is up and how its playbooks went.
 
 1. In Homebase: **Systems > +**, choose **Ansible**, enter the server's address, **Connect**.
-   Homebase checks that it answers on port 22, without signing in. Any answer counts,
-   also "nothing here"; a firewall that silently drops the port makes it look down.
+   Homebase checks that it answers, the same way as [any other server](#watch-any-server-or-application).
 2. Copy the script Homebase then shows, and paste it in a terminal on that server, as the
    user that runs the playbooks (scheduled ones too). It needs no admin rights and answers
    *Connected to Homebase*.
@@ -87,6 +86,22 @@ never output or variables, so keep secrets out of task names. The two files it a
 `~/.config/homebase/ansible.json` (with the key, readable only by that user) and
 `~/.ansible/plugins/callback/homebase.py`. Delete them to stop it. Run the script from **New
 key** again if Homebase's address or certificate changes.
+
+## Watch any server or application
+
+Says whether a machine is on, or whether an application on it answers. **Systems > +**, choose **Server**, give it a
+name and its address, and for an application its port. Several applications on one machine
+are several connections. It works for anything with a fixed address: servers, a NAS, a printer.
+
+**With a port**, something has to accept connections there. If it doesn't, the alert says
+whether the machine itself is still on. This notices an application that stopped, not one
+that accepts connections but shows errors.
+
+**Without one**, Homebase knocks on ports 22 (SSH), 80 and 443 (web), 445 and 3389 (Windows) and never
+signs in. Any answer counts, also "nothing here": only a machine that is on can refuse.
+After three tries without any answer the machine is **down**, a critical alert that closes by
+itself. So a machine whose firewall silently drops all five looks down: allow one of them for
+Homebase's server. A machine caught during a restart alerts too.
 
 ## How it's kept apart
 

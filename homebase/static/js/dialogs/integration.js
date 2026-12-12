@@ -119,10 +119,21 @@ Homebase.integration = (function () {
 
     const kind = select(info.tools.map(function (t) { return [t.key, t.name]; }),
       existing ? existing.tool : info.tools[0].key);
+    const name = el('input');
+    name.autocomplete = 'off';
+    name.maxLength = 40;
+    name.value = existing ? existing.name : '';
     const address = el('input');
     address.placeholder = '192.168.1.2';
     address.autocomplete = 'off';
     address.maxLength = 63;
+    const port = el('input');
+    port.type = 'number';
+    port.min = 1;
+    port.max = 65535;
+    port.placeholder = '8080';
+    const portField = field('integration-port', 'Port (optional)', port);
+    portField.append(el('p', 'home-note', 'Empty: is the machine on? With a port: does an application answer there?'));
     const secret = el('input');
     secret.type = 'password';
     secret.autocomplete = 'new-password';
@@ -140,9 +151,17 @@ Homebase.integration = (function () {
     secretField.append(help);
 
     function tool() { return info.tools.find(function (t) { return t.key === kind.value; }); }
+    // "host" or "host:port"; an IPv6 address gets brackets then.
+    function target() {
+      const host = address.value.trim();
+      if (!tool().takes_port || !port.value) return host;
+      return (host.indexOf(':') >= 0 ? '[' + host + ']' : host) + ':' + port.value;
+    }
     function describe() {
       const t = tool();
-      const where = existing ? system.address : address.value.trim();
+      const where = existing ? system.address : target();
+      name.placeholder = t.name;
+      portField.hidden = !t.takes_port;
       secretField.hidden = !t.secret;
       secretField.querySelector('label').textContent = t.secret;
       help.textContent = t.secret_help;
@@ -151,10 +170,11 @@ Homebase.integration = (function () {
         list('Homebase will', 'is-will', t.will), list('Homebase won’t', 'is-wont', t.wont),
         el('p', 'home-note', t.secret ? 'The password is locked so that only the checks container on this server can open it. '
           + 'Nobody can see it here again, and a backup can’t open it. Removing the integration deletes it.'
-          : 'Homebase stores no password for it. After connecting you get a script that makes it send its results.'));
+          : 'Homebase stores no password for it.' + (t.sets_up ? ' After connecting you get a script that makes it send its results.' : '')));
     }
     kind.addEventListener('change', describe);
     address.addEventListener('input', describe);
+    port.addEventListener('input', describe);
 
     const result = el('div', 'integration-result');
     result.setAttribute('aria-live', 'polite');
@@ -180,7 +200,7 @@ Homebase.integration = (function () {
       tryIt.disabled = true;
       say('Testing… this can take a minute if it doesn’t answer.');
       try {
-        const answer = await test({ tool: kind.value, address: address.value, secret: secret.value },
+        const answer = await test({ tool: kind.value, address: target(), secret: secret.value },
           function () { return form.isConnected; });
         if (answer.error) say('It didn’t work.', 'bad', [answer.error]);
         else if (answer.problems.length) say('The test found a problem:', 'warn', answer.problems);
@@ -196,14 +216,15 @@ Homebase.integration = (function () {
 
     form.addEventListener('submit', async function (event) {
       event.preventDefault();
-      const body = { every: Number(every.value), owner: Number(owner.value) };
-      if (!existing) Object.assign(body, { tool: kind.value, address: address.value, secret: secret.value });
+      const body = { name: name.value, every: Number(every.value), owner: Number(owner.value) };
+      if (!existing) Object.assign(body, { tool: kind.value, address: target(), secret: secret.value });
       else if (secret.value) body.secret = secret.value;
       save.disabled = true;
       try {
         const saved = await Homebase.api.request(existing ? 'PATCH' : 'POST', '/api/integrations' + (existing ? '/' + existing.id : ''), body);
         frame.close();
         Homebase.toast(existing ? 'Saved.' : 'Connected. The first check runs in a few seconds.');
+        if (existing && name.value.trim() !== existing.name) location.hash = 'systems';   // its page is named after it
         Homebase.systems.show();
         if (!existing && tool().sets_up) setup(saved);
       } catch (error) {
@@ -212,8 +233,8 @@ Homebase.integration = (function () {
       }
     });
 
-    if (!existing) form.append(field('integration-tool', 'Tool', kind), field('integration-address', 'Address', address));
-    form.append(secretField, field('integration-every', 'Check every', every),
+    if (!existing) form.append(field('integration-tool', 'Tool', kind), field('integration-address', 'Address', address), portField);
+    form.append(field('integration-name', 'Name (optional)', name), secretField, field('integration-every', 'Check every', every),
       field('integration-owner', 'Who gets the alerts', owner), terms, result, actions);
     frame.dialog.append(heading, form);
     describe();

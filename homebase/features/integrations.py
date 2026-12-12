@@ -31,9 +31,11 @@ logger = logging.getLogger("homebase")
 
 ACCOUNT = "integrations"    # owns the cards until someone accepts them
 SECRET_MAX_LENGTH = 1000
+NAME_MAX_LENGTH = 40
 EVERY_MAX = 24 * 60         # minutes
 ALIVE_SECONDS = 120
 HOSTNAME = re.compile(r"[a-z0-9]([a-z0-9.-]{0,61}[a-z0-9])?")
+WITH_PORT = re.compile(r"(?:\[([0-9a-f:.]+)\]|([^:\[\]]+)):([0-9]{1,5})")
 TOKEN = re.compile(r"[0-9a-f]{32}")
 
 
@@ -67,8 +69,14 @@ def hand_out(conn: sqlite3.Connection) -> None:
 
 # --------------------------------------------------------------------- validation
 
-def _address(value) -> str:
+def _address(value, tool: str) -> str:
     text = value.strip().lower() if isinstance(value, str) else ""
+    with_port = WITH_PORT.fullmatch(text) if TOOLS[tool].TAKES_PORT else None
+    if with_port:
+        host, port = _address(with_port[1] or with_port[2], tool), int(with_port[3])
+        if not 1 <= port <= 65535:
+            raise ValidationError("the port must be from 1 to 65535.")
+        return f"[{host}]:{port}" if ":" in host else f"{host}:{port}"
     try:
         return str(ipaddress.ip_address(text))
     except ValueError:
@@ -76,6 +84,17 @@ def _address(value) -> str:
     if not HOSTNAME.fullmatch(text):
         raise ValidationError("address must be an IP address or a host name, without http:// or a port.")
     return text
+
+
+def _name(conn, value, address: str, row_id: int | None, tool: str) -> str:
+    """A name of its own ('': the tool's). With the address it is how a system is told apart."""
+    if not isinstance(value, str) or len(value.strip()) > NAME_MAX_LENGTH:
+        raise ValidationError(f"name must be text of at most {NAME_MAX_LENGTH} characters.")
+    name = " ".join(value.split())
+    for other in conn.execute("SELECT * FROM integrations WHERE address = ?", (address,)):
+        if other["id"] != row_id and label(other).casefold() == (name or TOOLS[tool].NAME).casefold():
+            raise ValidationError(f"{label(other)} at {address} is already connected.")
+    return name
 
 
 def _secret(value) -> str:
@@ -105,31 +124,38 @@ def _tool(value) -> str:
 
 # ------------------------------------------------------------------------ changes
 
+def label(row) -> str:
+    return row["name"] or TOOLS[row["tool"]].NAME
+
+
 def get(conn: sqlite3.Connection, integration_id: int) -> dict | None:
     row = conn.execute("SELECT * FROM integrations WHERE id = ?", (integration_id,)).fetchone()
     return dict(row) if row else None
 
 
 def create(conn: sqlite3.Connection, data: dict) -> dict:
-    tool, address = _tool(data.get("tool")), _address(data.get("address"))
+    tool, address = _tool(data.get("tool")), data.get("address")
+    address = _address(address, tool)
     every, owner = _every(data.get("every", 5)), _owner(conn, data.get("owner"))
     text = _seal(tool, address, _secret(data.get("secret", "")))
     with database.transaction(conn):
         if conn.execute("SELECT 1 FROM integrations WHERE tool = ? AND address = ?", (tool, address)).fetchone():
             raise ValidationError(f"{TOOLS[tool].NAME} at {address} is already connected.")
+        name = _name(conn, data.get("name", ""), address, None, tool)
         new_id = conn.execute(
-            "INSERT INTO integrations (tool, address, sealed, every, owner_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
-            (tool, address, text, every, owner, utcnow_iso())).lastrowid
+            "INSERT INTO integrations (tool, address, name, sealed, every, owner_id, created_at) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (tool, address, name, text, every, owner, utcnow_iso())).lastrowid
         _account(conn)
     hand_out(conn)
     return get(conn, new_id)
 
 
 def update(conn: sqlite3.Connection, row: dict, data: dict) -> dict:
-    """Change the key, how often, who is told, or pause it. Another address is another integration."""
-    unknown = set(data) - {"secret", "every", "owner", "paused"}
+    """Change the name, the key, how often, who is told, or pause it. Another address is another integration."""
+    unknown = set(data) - {"name", "secret", "every", "owner", "paused"}
     if not data or unknown:
-        raise ValidationError("Provide secret, every, owner or paused.")
+        raise ValidationError("Provide name, secret, every, owner or paused.")
     new = dict(row)
     if "secret" in data:
         new["sealed"] = _seal(row["tool"], row["address"], _secret(data["secret"]))
@@ -143,8 +169,12 @@ def update(conn: sqlite3.Connection, row: dict, data: dict) -> dict:
             raise ValidationError("paused must be true or false.")
         new["paused"] = int(data["paused"])
     with database.transaction(conn):
-        conn.execute("UPDATE integrations SET sealed = ?, every = ?, owner_id = ?, paused = ?, error = ? WHERE id = ?",
-                     (new["sealed"], new["every"], new["owner_id"], new["paused"], new["error"], row["id"]))
+        if "name" in data:
+            new["name"] = _name(conn, data["name"], row["address"], row["id"], row["tool"])
+            conn.executemany("UPDATE automation_systems SET system = ? WHERE source = ?",
+                             [(label(new), s) for s in _sources(row)])
+        conn.execute("UPDATE integrations SET name = ?, sealed = ?, every = ?, owner_id = ?, paused = ?, error = ? "
+                     "WHERE id = ?", (new["name"], new["sealed"], new["every"], new["owner_id"], new["paused"], new["error"], row["id"]))
         if new["paused"]:   # it won't report, and that's fine
             conn.executemany("DELETE FROM automation_sources WHERE source = ?", [(s,) for s in _sources(row)])
     hand_out(conn)
@@ -187,7 +217,8 @@ def _account(conn) -> int:
 
 def start_test(data: dict) -> str:
     """Have the container try these settings once; returns the token to ask for the answer with."""
-    text = _seal(_tool(data.get("tool")), _address(data.get("address")), _secret(data.get("secret", "")))
+    tool = _tool(data.get("tool"))
+    text = _seal(tool, _address(data.get("address"), tool), _secret(data.get("secret", "")))
     if not running():
         raise ConflictError("The checks container isn't running. On the server, run: docker compose up -d")
     token = secrets.token_hex(16)
@@ -236,16 +267,20 @@ def _apply(conn, row: dict, result: dict) -> str:
             if kind not in result["reports"]:
                 continue
             sent = result["reports"][kind]
+            findings = sent["findings"]
+            if row["name"]:   # the container knows only the address
+                findings = [{**found, "title": found["title"].replace(
+                    f"[{row['address']}]", f"[{row['name']} {row['address']}]")} for found in findings]
             report = automation.validate_report(conn, {
-                "findings": sent["findings"], "complete": sent["complete"], "facts": sent["facts"],
-                "source": f"{kind} {row['address']}", "system": tool.NAME, "address": row["address"],
+                "findings": findings, "complete": sent["complete"], "facts": sent["facts"],
+                "source": f"{kind} {row['address']}", "system": label(row), "address": row["address"],
                 "owner": owner, "close_fixed": True,
                 # Three missed rounds, and never on one slow one.
                 "expect_within": max(15, 3 * row["every"]) if kind == tool.SOURCES[0] else None})
             with database.transaction(conn):
                 applied = automation.apply_report(conn, report, _account(conn))
             automation.log_report(conn, report, applied, user=ACCOUNT, via="checks")
-    except (ValidationError, KeyError, TypeError) as exc:
+    except (ValidationError, KeyError, TypeError, AttributeError) as exc:
         logger.warning("Integration %s sent a bad report: %s", row["id"], exc)
         return "Its last report was not valid."
     return ""
@@ -280,7 +315,7 @@ def take_run(conn: sqlite3.Connection, row: dict, data: dict) -> tuple[dict, dic
         tool = TOOLS[row["tool"]]
         report = automation.validate_report(conn, {
             "findings": playbooks.findings(playbooks.latest(conn, row["id"])), "close_fixed": True,
-            "source": f"{tool.RUNS} {row['address']}", "system": tool.NAME, "address": row["address"],
+            "source": f"{tool.RUNS} {row['address']}", "system": label(row), "address": row["address"],
             "owner": _told(conn, row)})
         return report, automation.apply_report(conn, report, _account(conn))
 
@@ -293,10 +328,10 @@ def with_systems(conn: sqlite3.Connection, systems: list[dict]) -> list[dict]:
     found = {(system["system"], system["address"]): {**system, "integration": None} for system in systems}
     for row in conn.execute("SELECT i.*, k.last_used_at, COALESCE(NULLIF(u.name, ''), u.username) AS owner FROM integrations i "
                             "JOIN users u ON u.id = i.owner_id LEFT JOIN api_keys k ON k.id = i.api_key_id ORDER BY i.id"):
-        key = (TOOLS[row["tool"]].NAME, row["address"])
+        key = (label(row), row["address"])
         system = found.setdefault(key, {"system": key[0], "address": key[1], "state": "waiting", "reported_at": "",
                                         "checks": [], "findings": []})
-        system["integration"] = {"id": row["id"], "tool": row["tool"], "every": row["every"], "owner_id": row["owner_id"],
+        system["integration"] = {"id": row["id"], "tool": row["tool"], "name": row["name"], "every": row["every"], "owner_id": row["owner_id"],
                                  "owner": row["owner"], "paused": bool(row["paused"]), "error": row["error"]}
         if TOOLS[row["tool"]].RUNS:   # connected: its key was used at least once
             system["integration"].update(connected=bool(row["last_used_at"]), runs=playbooks.latest(conn, row["id"]))

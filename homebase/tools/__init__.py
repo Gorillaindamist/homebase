@@ -3,10 +3,11 @@
 They run in the checks container (homebase/system/checks.py), never in the web
 app, which only reads the descriptions. A module has:
 
-- NAME: the tool's name, also its `system` in reports.
+- NAME: the tool's name, shown for an integration that has none of its own.
 - SOURCES: the kinds of report it makes. The first one is in every run, so it is
   the one whose silence raises a card.
 - WILL, WONT: what the connection can and can't do, shown before saving.
+- TAKES_PORT: whether its address may end in ":port".
 - SECRET, SECRET_HELP: what its key is called, and how to make one. Empty without a key.
 - RUNS: the kind of report made from the playbook results it sends itself, or None.
   With it, setup(settings) is the script that makes it send them.
@@ -15,6 +16,6 @@ app, which only reads the descriptions. A module has:
   handed over. `folder` is the integration's own, for what must outlast a run.
 """
 
-from homebase.tools import ansible, pihole
+from homebase.tools import ansible, pihole, server
 
-TOOLS = {"pihole": pihole, "ansible": ansible}
+TOOLS = {"pihole": pihole, "ansible": ansible, "server": server}

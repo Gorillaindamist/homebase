@@ -21,7 +21,7 @@ def found(fingerprint, severity='medium'):
 class FakeTool:
     """Stands in for tools/pihole.py: says what it is told to, and remembers how it was called."""
     NAME, SOURCES, WILL, WONT, SECRET, SECRET_HELP = 'Pi-hole', ('pihole-dns', 'pihole'), (), (), '', ''
-    RUNS = None
+    RUNS, TAKES_PORT = None, False
 
     def __init__(self):
         self.calls, self.findings, self.remembered = [], [], 0
@@ -258,7 +258,7 @@ def test_without_the_container_it_says_so(site, monkeypatch, tmp_path):
 @pytest.mark.parametrize('change', [
     {'tool': 'x'}, {'tool': None}, {'address': ''}, {'address': 'http://10.0.0.2'}, {'address': '10.0.0.2:80'},
     {'address': '10.0.0.2/admin'}, {'address': 'a@b'}, {'address': 'a' * 64}, {'secret': 5}, {'secret': 'x' * 1001},
-    {'every': 0}, {'every': 1441}, {'every': True}, {'owner': 99}, {'owner': 'admin'}])
+    {'name': 5}, {'name': 'x' * 41}, {'every': 0}, {'every': 1441}, {'every': True}, {'owner': 99}, {'owner': 'admin'}])
 def test_bad_settings_are_refused(site, change):
     assert site.browser.post('/api/integrations', json={**GOOD, **change}).status_code == 400
     assert site.systems() == []
@@ -269,6 +269,34 @@ def test_one_integration_per_address(site):
     again = site.browser.post('/api/integrations', json=GOOD)
     assert again.status_code == 400 and 'already connected' in again.json['error']
     add(site, address='fd00::2')
+
+
+@pytest.mark.parametrize('address, stored', [
+    ('10.0.0.9', '10.0.0.9'), ('10.0.0.9:08080', '10.0.0.9:8080'), ('NAS.lan:443', 'nas.lan:443'),
+    ('[fd00:0::2]:80', '[fd00::2]:80'), ('fd00::2', 'fd00::2'),
+    ('10.0.0.9:0', None), ('10.0.0.9:65536', None), ('10.0.0.9:', None), ('10.0.0.9:80/x', None), ('a@b:80', None),
+    ('[10.0.0.9:80', None), (':80', None)])
+def test_a_server_may_have_a_port(site, address, stored):
+    response = site.browser.post('/api/integrations', json={**GOOD, 'tool': 'server', 'address': address})
+    assert response.status_code == (201 if stored else 400), response.json
+    assert [s['address'] for s in site.systems()] == ([stored] if stored else [])
+
+
+def test_a_name_of_its_own(site, tool):
+    """Shown instead of the tool's, also in alerts, and can be changed."""
+    new = add(site, name='  kitchen   pi ')
+    tool.findings = [{**found('dns', 'critical'), 'title': '[10.0.0.2] is down'}]
+    site.go()
+    assert [s['system'] for s in site.systems()] == ['kitchen pi']
+    assert site.systems()[0]['findings'][0]['title'] == '[kitchen pi 10.0.0.2] is down'
+    assert site.browser.patch(f'/api/integrations/{new}', json={'name': 'attic'}).status_code == 200
+    assert [(s['system'], s['state']) for s in site.systems()] == [('attic', 'critical')]   # at once
+    site.go()
+    assert site.systems()[0]['findings'][0]['title'] == '[attic 10.0.0.2] is down'
+    same = site.browser.post('/api/integrations', json={**GOOD, 'tool': 'server', 'name': 'Attic'})
+    assert same.status_code == 400   # they would share one window
+    add(site, tool='server', name='attic machine')
+    assert len(site.systems()) == 2
 
 
 def test_the_reporting_account_cannot_sign_in(site):
