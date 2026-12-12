@@ -47,9 +47,11 @@
   text-align: left;
   box-shadow: var(--shadow-card);
   cursor: pointer;
-  transition: box-shadow 0.15s ease;
+  transition: var(--lift-transition);
 }
-.sys-window:hover { border-color: var(--border-hover); box-shadow: var(--shadow-lift); }
+@media (hover: hover) {
+  .sys-window:hover { border-color: var(--border-lift); box-shadow: var(--shadow-lift); translate: 0 -2px; }
+}
 .sys-window:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sys-window .sys-head { margin-bottom: 4px; }
 .sys-window strong { font-size: 1.05rem; overflow-wrap: anywhere; }

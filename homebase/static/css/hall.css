@@ -7,7 +7,10 @@
 .hall-counter.is-bronze { --medal: #d9915a; --medal-deep: #44281a; --medal-rgb: 217, 145, 90; }
 
 .hall-celebrate { text-align: center; }
-.hall-badge { position: relative; width: 120px; margin: 4px auto 12px; }
+.hall-badge { position: relative; width: 120px; margin: 32px auto 40px; }
+.hall-ring { position: absolute; top: 50%; left: 50%; width: 176px; translate: -50% -50%; rotate: -90deg; fill: none; stroke-width: 4; }
+.hall-ring circle { stroke: rgba(var(--medal-rgb), 0.18); }
+.hall-ring .hall-ring-fill { stroke: var(--medal); stroke-linecap: round; stroke-dasharray: 1; }
 .hall-badge::before { content: ""; position: absolute; inset: -18px; border-radius: 50%; background: radial-gradient(circle, rgba(var(--medal-rgb), 0.28), transparent 65%); }
 .hall-trophy { position: relative; display: block; width: 100%; height: auto; }
 .hall-shield { fill: var(--medal-deep); stroke: var(--medal); stroke-width: 3; }
@@ -30,7 +33,11 @@
 .hall-confetti i:nth-child(3n + 1) { background: #fff4d6; }
 @media (prefers-reduced-motion: no-preference) {
   .hall-confetti i { animation: hall-burst 1.6s ease-out forwards; }
+  .hall-ring-fill { animation: hall-ring 0.9s 0.15s ease-in-out both; }
+  .hall-badge .hall-trophy { animation: hall-pop 0.5s 0.95s ease-out; }
 }
+@keyframes hall-ring { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes hall-pop { 40% { scale: 1.12; } }
 @keyframes hall-burst {
   0% { opacity: 0; translate: 0 0; }
   15% { opacity: 1; }

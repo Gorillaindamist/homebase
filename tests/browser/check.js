@@ -600,6 +600,72 @@ const checks = {
     ok('bar: no page errors', page.errors.length === 0, page.errors.join('; '));
     await page.context().close();
   },
+  async motion(browser) {
+    for (const reducedMotion of ['no-preference', 'reduce']) {
+      const still = reducedMotion === 'reduce';
+      const says = still ? 'motion off: ' : 'motion: ';
+      const page = await login(browser, { width: 1440, height: 900 }, { reducedMotion });
+      await page.click('#tab-kanban');
+      // Runs a change and the refresh after it; returns what is moving on the board right then.
+      const change = (method, path, body) => page.evaluate(async ([method, path, body]) => {
+        const made = await Homebase.api.request(method, path, body);
+        await Homebase.refresh();
+        const id = made && made.id;
+        const card = id && document.querySelector('#board .card[data-id="' + id + '"]');
+        return { id, own: card ? card.getAnimations().map(a => a.effect.getKeyframes()[0].transform || a.animationName) : [],
+          check: Boolean(card && card.querySelector('.done-mark')), leaving: document.querySelectorAll('.card-leaving').length };
+      }, [method, path, body]);
+      const settled = () => page.waitForFunction(() => !document.querySelector('.done-mark, .card-leaving') && !document.querySelector('.is-completed'));
+
+      const made = await change('POST', '/api/cards', { title: 'Motion check' });
+      ok(says + 'a new card slides in', made.own.includes('translateY(16px)') === !still, JSON.stringify(made));
+      await page.waitForTimeout(400);
+      const moved = await change('PATCH', '/api/cards/' + made.id, { status: 'in_progress', position: 0 });
+      ok(says + 'a card glides to another column, without a check', moved.own.some(t => /^translate\(-/.test(t)) === !still && !moved.check, JSON.stringify(moved));
+      await page.waitForTimeout(400);
+      const done = await change('PATCH', '/api/cards/' + made.id, { status: 'done', position: 0 });
+      ok(says + 'a finished card gets a check and glows', done.check === !still && done.own.includes('done-glow') === !still, JSON.stringify(done));
+      await settled();
+      const same = await page.evaluate(async () => { await Homebase.refresh(); return document.querySelectorAll('.done-mark').length
+        + [...document.querySelectorAll('#board .card')].filter(c => c.getAnimations().length).length; });
+      ok(says + 'nothing moves when nothing changed', same === 0, String(same));
+      await page.evaluate(() => { const q = document.getElementById('card-search'); q.value = 'Motion check'; q.dispatchEvent(new Event('input')); });
+      await page.waitForTimeout(400);
+      const cleared = await page.evaluate(async () => { const q = document.getElementById('card-search'); q.value = ''; q.dispatchEvent(new Event('input'));
+        await Homebase.refresh(); return document.querySelectorAll('.card-leaving').length; });
+      ok(says + 'searching is not a change', cleared === 0, String(cleared));
+      const gone = await change('DELETE', '/api/cards/' + made.id);
+      ok(says + 'a deleted card folds up', gone.leaving === (still ? 0 : 1), JSON.stringify(gone));
+      await settled();
+      ok(says + 'and leaves nothing behind', (await page.$$('body > .card')).length === 0);
+
+      // Through the dialog, as people do it: the save waits for the morph back, then the card gets its check.
+      const viaDialog = await change('POST', '/api/cards', { title: 'Finish me' });
+      await page.waitForTimeout(400);
+      await page.click('#board .card[data-id="' + viaDialog.id + '"]'); await page.waitForSelector('#field-status');
+      await page.waitForTimeout(400);
+      await page.selectOption('#field-status', 'done'); await page.click('.modal .btn-primary');
+      await page.waitForSelector('.card-list[data-status="done"] .card[data-id="' + viaDialog.id + '"]');
+      ok(says + 'finishing it in its dialog too', Boolean(await page.$('.card[data-id="' + viaDialog.id + '"] .done-mark')) === !still);
+      await settled();
+      await page.mouse.move(0, 0);
+      const border = () => page.$eval('#board .card', e => getComputedStyle(e).borderLeftColor + getComputedStyle(e).translate);
+      const top = () => page.$eval('#board .card', e => getComputedStyle(e).borderTopColor);
+      const [plain, stripe] = [await border(), await top()];
+      await page.hover('#board .card'); await page.waitForTimeout(250);
+      ok(says + 'a card under the pointer rises with a brighter border, and keeps its stripe', (await border()) !== plain
+        && (await border()).endsWith('0px -2px') && (await top()) === stripe, plain + ' ' + await border());
+
+      await page.click('#tab-home'); await page.waitForSelector('.rem-row');
+      const rows = (await page.$$('.home-reminders .rem-row')).length;
+      await page.click('.rem-row .home-check');
+      if (!still) ok(says + 'a finished reminder gets a check', Boolean(await page.waitForSelector('.rem-row .done-mark', { timeout: 2000 }).catch(() => null)));
+      await page.waitForSelector('.toast:has-text("Done")');
+      ok(says + 'then it is done', (await page.$$('.home-reminders .rem-row .home-check:checked')).length === 0, String(rows));
+      ok(says + 'no page errors', page.errors.length === 0, page.errors.join('; '));
+      await page.context().close();
+    }
+  },
   async hall(browser) {
     const page = await login(browser, { width: 1440, height: 900 });
     // A new epic with one open card, finished the way a drag does it (move, then refresh).

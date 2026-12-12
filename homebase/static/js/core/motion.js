@@ -1,0 +1,97 @@
+/* Small animations that show what just changed: a card that is new, moved, done
+   or gone, and a reminder that is done. Nothing moves with reduced motion.
+
+   The board is redrawn after every change, whoever made it, so there is one place
+   to look: before() notes where the cards are, after() compares. */
+window.Homebase = window.Homebase || {};
+
+Homebase.motion = (function () {
+  const STILL = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const MOVE = { duration: 320, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
+  const DONE_MS = 1000;   // the whole effect (motion.css)
+  const CHECK_MS = 600;   // until the check is drawn
+  const SHADOW = '-40px'; // room around a card for its shadow
+
+  // A check draws itself on `element`, which glows. `at`: something inside it to put the
+  // check on, instead of the middle. Resolves once the check is drawn.
+  function complete(element, at) {
+    if (STILL.matches) return Promise.resolve();
+    const mark = document.createElement('span');
+    mark.className = 'done-mark';
+    mark.setAttribute('aria-hidden', 'true');
+    mark.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9" pathLength="1"/></svg>';
+    element.classList.add('is-completed');
+    if (at) {
+      mark.classList.add('is-small');
+      mark.style.left = at.offsetLeft + at.offsetWidth / 2 + 'px';
+      mark.style.top = at.offsetTop + at.offsetHeight / 2 + 'px';
+    }
+    element.append(mark);
+    setTimeout(function () { mark.remove(); element.classList.remove('is-completed'); }, DONE_MS);
+    return new Promise(function (resolve) { setTimeout(resolve, CHECK_MS); });
+  }
+
+  // ---- The board ----
+
+  let known = null;         // card id -> its column at the last after(); null before the first
+  let places = new Map();   // card id -> { card, box } for the visible cards, at the last before()
+
+  function visible(board) {
+    const found = new Map();
+    board.querySelectorAll('.card').forEach(function (card) {
+      const box = card.getBoundingClientRect();
+      if (box.width) found.set(card.dataset.id, { card: card, box: box });
+    });
+    return found;
+  }
+
+  function onScreen(box) { return box.bottom > 0 && box.top < window.innerHeight; }
+
+  // The old element folds up where it was, while the cards below move into its place.
+  function leave(old) {
+    const ghost = old.card;
+    ghost.removeAttribute('data-id');
+    ghost.inert = true;
+    ghost.classList.add('card-leaving');
+    ['left', 'top', 'width', 'height'].forEach(function (side) { ghost.style[side] = old.box[side] + 'px'; });
+    document.body.append(ghost);
+    ghost.animate([
+      { opacity: 1, clipPath: 'inset(' + SHADOW + ')' },
+      { opacity: 0, clipPath: 'inset(' + SHADOW + ' ' + SHADOW + ' 100% ' + SHADOW + ')' },
+    ], { duration: MOVE.duration, easing: MOVE.easing, fill: 'forwards' }).finished
+      .finally(function () { ghost.remove(); });
+  }
+
+  function before(board) { places = visible(board); }
+
+  // Once the board is drawn and filtered. `done` is the last column's status.
+  function after(board, done) {
+    const was = known;
+    const old = places;
+    places = new Map();   // don't keep the old elements
+    known = new Map();
+    board.querySelectorAll('.card').forEach(function (card) {
+      known.set(card.dataset.id, card.closest('.card-list').dataset.status);
+    });
+    if (!was || STILL.matches || !board.clientWidth) return;   // the first time, or another view is showing
+    visible(board).forEach(function (now, id) {
+      const from = old.get(id);
+      if (!was.has(id)) {
+        now.card.animate([{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], MOVE);
+      } else if (from && (onScreen(from.box) || onScreen(now.box))) {
+        const x = from.box.left - now.box.left;
+        const y = from.box.top - now.box.top;
+        // More than the 2px a card under the pointer is raised.
+        if (Math.abs(x) + Math.abs(y) > 3) {
+          const front = x ? 1 : 0;   // changing column: over the cards it passes
+          now.card.animate([{ transform: 'translate(' + x + 'px, ' + y + 'px)', zIndex: front },
+            { transform: 'none', zIndex: front }], MOVE);
+        }
+      }
+      if (was.has(id) && was.get(id) !== done && known.get(id) === done) complete(now.card);
+    });
+    old.forEach(function (from, id) { if (!known.has(id) && onScreen(from.box)) leave(from); });
+  }
+
+  return { complete: complete, before: before, after: after };
+})();

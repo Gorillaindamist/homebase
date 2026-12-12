@@ -35,10 +35,12 @@
   font: inherit;
   text-align: left;
   box-shadow: var(--shadow-card);
-  transition: box-shadow 0.15s ease;
+  transition: var(--lift-transition);
 }
 button.home-tile { cursor: pointer; }
-button.home-tile:hover { border-color: var(--border-hover); box-shadow: var(--shadow-lift); }
+@media (hover: hover) {
+  button.home-tile:hover { border-color: var(--border-lift); box-shadow: var(--shadow-lift); translate: 0 -2px; }
+}
 button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .home-tile:last-child { background: var(--panel2); }
 .home-tile b { font-size: 1.85rem; letter-spacing: -0.04em; line-height: 1.1; }

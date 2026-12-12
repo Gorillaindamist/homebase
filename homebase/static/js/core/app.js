@@ -258,7 +258,8 @@ Homebase.confirm = function (options) {
 };
 
 Homebase.refresh = async function () {
-  const [cards, epics] = await Promise.all([Homebase.api.getCards(), Homebase.api.getEpics()]);
+  // Also waits for a dialog that is still shrinking back into its card: redrawing would cut that off.
+  const [cards, epics] = await Promise.all([Homebase.api.getCards(), Homebase.api.getEpics(), Homebase.morphing]);
   Homebase.state.cards = cards;
   const epicsBefore = Homebase.state.epics;
   Homebase.state.epics = epics;           // progress changes as cards move
@@ -279,6 +280,7 @@ Homebase.refresh = async function () {
   if (Homebase.filters.anyActive()) {
     Homebase.board.applyFilter(filters.query, filters.ownerId);
   }
+  Homebase.motion.after(document.getElementById('board'), (Homebase.state.workflows.slice(-1)[0] || {}).status);
   if (Homebase.archive) Homebase.archive.refreshIfVisible();
   if (Homebase.attic) Homebase.attic.refreshTrashIfVisible();
   Homebase.table.render(shown, filters.query, filters.ownerId);
@@ -630,6 +632,7 @@ async function boot() {
     Homebase.automation.render(cards);
     const shown = Homebase.automation.onBoard(cards);
     Homebase.board.render(workflows, shown);
+    Homebase.motion.after(document.getElementById('board'));   // from now on changes are animated
     Homebase.table.render(shown);
     Homebase.calendar.render(shown);
     Homebase.home.render();
