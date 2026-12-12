@@ -15,9 +15,7 @@
 .ideas-add-private { display: flex; align-items: center; gap: 4px; font-size: 0.85rem; color: var(--text-muted); white-space: nowrap; }
 
 /* The free canvas for open ideas (see ideas.js): tiles sit where they were
-   dragged. The page is wider than other list pages so there's room to spread
-   out. A tile is TILE_W (ideas.js) wide. */
-#view-ideas .auto-wrap { max-width: 1600px; }
+   dragged. A tile is TILE_W (ideas.js) wide. */
 .idea-canvas { position: relative; list-style: none; margin: 0 0 20px; padding: 0; min-height: 320px; }
 .idea-canvas > .idea-tile {
   position: absolute;

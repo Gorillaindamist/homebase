@@ -39,6 +39,14 @@ const checks = {
       });
     }
     ok('desktop: every page starts at the same left edge', new Set(Object.values(lefts)).size === 1, JSON.stringify(lefts));
+    await page.setViewportSize({ width: 2560, height: 1300 });
+    const gaps = {};
+    for (const [v, sel] of [['home', '.home-grid'], ['kanban', '.column:last-child'], ['table', '.table-card'], ['calendar', '.calendar-card'], ['ideas', '.idea-canvas'], ['automation', '.auto-list'], ['hall', '.hall-counters'], ['settings', '.settings-item:last-child']]) {
+      await page.goto(BASE + '/#' + v); await page.waitForTimeout(250);
+      gaps[v] = await page.$eval('#view-' + v + ' ' + sel, e => Math.round(innerWidth - e.getBoundingClientRect().right));
+    }
+    ok('desktop: every page fills a 1440p screen', new Set(Object.values(gaps)).size === 1, JSON.stringify(gaps));
+    await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(BASE + '/#home'); await page.waitForTimeout(150);
     ok('desktop: active tab marked', await page.$eval('#tab-home', e => e.classList.contains('is-active') && e.getAttribute('aria-selected') === 'true'));
     ok('desktop: no Attic or Settings in sidebar', !(await page.$('.sidebar #menu-attic, #side-settings')));

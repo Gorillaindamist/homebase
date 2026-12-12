@@ -94,9 +94,10 @@ Keep new screens consistent with these, so the app feels like one thing:
   A new page gets its margin from its wrapper (`.auto-wrap`), not its own rule.
   In a dialog, put the heading first, as an `h2` or an `.activity-header`: on
   phones that row makes room for the ×.
-- **Alignment:** every page starts at the same left edge (`--page-pad`); limit how
-  wide its content gets with `max-width`, don't centre it. Only from 1800px up are
-  narrower pages centred (undecided: to be tried on a wide monitor). A panel that
+- **Alignment:** every page starts at the same left edge (`--page-pad`) and
+  fills the screen at any width: no `max-width` on a page. Lists of cards flow into
+  more columns (`repeat(auto-fill, minmax(min(100%, 420px), 1fr))`); only running
+  text is limited (80ch). A panel that
   fills the window uses `min-height: var(--page-fill)`, never a counted-out
   `100vh - Npx`. Keep a component's rules, with its screen-size variants, in one file.
 - **The shell** (`css/shell.css`, `js/core/shell.js`): the sidebar holds only

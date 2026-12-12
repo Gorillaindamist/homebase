@@ -38,7 +38,7 @@
 }
 
 /* The Hall page: three medal cards (gold epics, silver cards, bronze ideas), then the achievements. */
-.hall-counters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; max-width: 720px; }
+.hall-counters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--panel-gap); }
 .hall-counter { position: relative; display: grid; justify-items: center; gap: 2px; padding: 24px 16px 20px; overflow: hidden; text-align: center;
   background: linear-gradient(180deg, rgba(var(--medal-rgb), 0.10), transparent 70%), var(--surface);
   border: 1px solid rgba(var(--medal-rgb), 0.35); border-top: 3px solid var(--medal); border-radius: var(--radius); box-shadow: var(--shadow-card); }

@@ -150,7 +150,7 @@ html.sidebar-collapsed .sidebar .tab-count { position: absolute; top: 3px; right
 .theme-swatches span { height: 24px; border-radius: 6px; border: 1px solid rgba(128, 128, 128, 0.25); }
 
 /* ---- Settings view ---- */
-.settings-list { display: grid; gap: 12px; max-width: 640px; }
+.settings-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 12px; }
 .settings-item {
   display: flex;
   flex-direction: column;

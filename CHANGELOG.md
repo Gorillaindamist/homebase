@@ -9,7 +9,7 @@ Newest first. Dates are when the work was done.
 | Look | Cards, Home's tiles and widgets, dialogs, menus and other popups have more depth: a softer, deeper shadow and a lit top edge, in every theme. Kanban cards, ideas and Home's clickable tiles rise when you point at them. |
 | Dialogs | Clicking a card, idea, table row, calendar entry or card on Home **morphs** it into its dialog; closing or saving morphs it back. Browsers without View Transitions, and devices set to reduce motion, open it as before. |
 | Spacing | One spacing standard (CONTRIBUTING.md, Spacing), checked by a test: every page has the same margin on a given screen size, and cards, panels, buttons and lists share one set of sizes. On phones the × no longer covers what's under a dialog's heading (Themes, Activity log, Profile, cards). |
-| Alignment | Every page starts at the same left edge, so titles no longer jump sideways between pages (screens 1800px and wider are unchanged). Kanban columns and the month calendar reach down to the page's bottom margin. |
+| Alignment | Every page starts at the same left edge, so titles no longer jump sideways between pages, and fills the screen: Automation, the Attic, Settings, achievements and the calendar's Day and Agenda lay their cards out in as many columns as fit, and Kanban's columns widen. Kanban columns and the month calendar reach down to the page's bottom margin. |
 
 ## 2.0.0 (2026-12-10)
 

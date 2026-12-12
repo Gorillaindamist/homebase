@@ -15,11 +15,11 @@
   vertical-align: 1px;
 }
 .tab-count[hidden] { display: none; }
-/* Starts at the same left edge as every page; centred only on wide monitors. */
-.auto-wrap { max-width: 960px; padding: var(--page-pad); }
-@media (min-width: 1800px) { .auto-wrap { margin: 0 auto; } }
+.auto-wrap { padding: var(--page-pad); }
 .auto-intro h2 { margin: 0 0 4px; font-size: 1.15rem; }
 .auto-intro p { margin: 0 0 16px; color: var(--text-muted); font-size: 0.9rem; }
+/* Text stays readable on a wide page; the cards are what fills it. */
+.auto-intro p, .auto-empty { max-width: 80ch; }
 /* A page heading with a switch beside it (Ideas: Mine/All; Attic: Archived/Trash). */
 .intro-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
 .intro-row { margin-bottom: 16px; }
@@ -31,7 +31,7 @@
 .auto-section-title { font-size: 0.95rem; font-weight: 600; margin: 0 0 8px; }
 details.auto-section > summary { cursor: pointer; }
 .auto-empty { color: var(--text-muted); font-size: 0.875rem; margin: 0; }
-.auto-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.auto-list { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 420px), 1fr)); gap: 12px; }
 .auto-item {
   background: var(--surface);
   border: 1px solid var(--border);
