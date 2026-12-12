@@ -9,9 +9,15 @@ checked. Pi-hole is the first tool.
 
 1. In Pi-hole: **Settings > Web interface / API > Configure app password**. Without
    one, only DNS is checked.
-2. In Homebase: **Systems > +**. Enter the Pi-hole's IP address (a name needs DNS,
+2. Recommended: on the same page, untick **Permit destructive actions via API** (Pi-hole
+   has it on by default) and save. Homebase doesn't need it. Pi-hole then refuses to
+   restart DNS or flush its logs and network table through the API, which includes the
+   buttons for those in its own web page. Also leave `webserver.api.app_sudo` off, as it
+   is by default, so app passwords can't change settings. The password can still pause
+   blocking and edit lists: Pi-hole has no read-only ones.
+3. In Homebase: **Systems > +**. Enter the Pi-hole's IP address (a name needs DNS,
    which is what you want to be warned about) and the app password.
-3. Read what Homebase will and won't do with it, press **Test connection**, then **Connect**.
+4. Read what Homebase will and won't do with it, press **Test connection**, then **Connect**.
 
 | Problem | Severity |
 |---|---|

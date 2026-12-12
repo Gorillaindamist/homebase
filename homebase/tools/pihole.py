@@ -26,9 +26,10 @@ WILL = ("Test whether it answers DNS and reaches the internet",
 WONT = ("Change its settings or turn blocking on or off",
         "See which websites anyone visited")
 SECRET = "App password"
-SECRET_HELP = ("In Pi-hole: Settings > Web interface / API > Configure app password. Pi-hole has no read-only "
-               "passwords, so this one could do more than Homebase uses it for. It travels over your own network "
-               "unencrypted. Without one, only DNS is checked.")
+SECRET_HELP = ("In Pi-hole: Settings > Web interface / API > Configure app password. Recommended: on the same page, leave "
+               "\"Permit destructive actions via API\" unticked; Homebase doesn't need it. The password could still pause "
+               "blocking or edit lists, which Homebase never does. It travels over your own network unencrypted. "
+               "Without one, only DNS is checked.")
 
 TIMEOUT = 3
 TRIES = 3
