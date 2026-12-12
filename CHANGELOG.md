@@ -2,7 +2,7 @@
 
 Newest first. Dates are when the work was done.
 
-## Unreleased
+## 2.1.0 (2026-12-12)
 
 | Area | Change |
 |---|---|
