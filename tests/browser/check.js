@@ -164,6 +164,14 @@ const checks = {
     const box = await page.$eval('#modal-root .modal', e => { const r = e.getBoundingClientRect(); return [r.width, r.height]; });
     ok('sheets: card fills the phone screen', box[0] === 390 && box[1] === 844, box.join('x'));
     ok('sheets: × shown', await visible(page, '#modal-root .sheet-close'));
+    const underX = () => page.evaluate(() => {
+      const x = document.querySelector('#modal-root .sheet-close').getBoundingClientRect();
+      return [...document.querySelectorAll('#modal-root .modal :is(button, input, select, label, h2):not(.sheet-close)')].filter(e => {
+        const r = e.getBoundingClientRect();
+        return r.width && r.left < x.right && r.right > x.left && r.top < x.bottom && r.bottom > x.top;
+      }).map(e => e.tagName + '.' + e.className).join();
+    });
+    ok('sheets: nothing under the × on a card', (await underX()) === '', await underX());
     await page.goBack(); await page.waitForTimeout(300);
     ok('sheets: Back closes the card', !(await page.$('#modal-root .modal')));
     ok('sheets: Back keeps the view', (await hash(page)) === '#kanban' && await shown(page, 'kanban'), await hash(page));
@@ -181,6 +189,9 @@ const checks = {
     await page.click('#board .card'); await page.waitForTimeout(300);
     await page.click('#modal-root .sheet-close'); await page.waitForTimeout(300);
     ok('sheets: × closes', !(await page.$('#modal-root .modal')));
+    await page.evaluate(() => document.getElementById('menu-themes').click()); await page.waitForTimeout(400);
+    ok('sheets: nothing under the × in Themes', (await underX()) === '', await underX());
+    await page.click('#modal-root .sheet-close'); await page.waitForTimeout(300);
     await page.click('#mobile-tabs [data-view="home"]'); await page.waitForTimeout(200);
     await page.goBack(); await page.waitForTimeout(300);
     ok('sheets: Back after closing returns to the previous view', (await hash(page)) === '#kanban', await hash(page));

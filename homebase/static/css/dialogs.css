@@ -3,14 +3,14 @@
 /* Category badge on board cards / table rows */
 .badge-category { background: var(--badge-cat-bg); color: var(--badge-cat-text); }
 
-.btn-small { padding: 4px 10px; font-size: 0.8rem; }
+.btn-small { padding: 4px 12px; font-size: 0.8rem; }
 
 /* Category manager dialog */
 .category-add-form { display: flex; gap: 8px; }
 .category-add-form input {
   flex: 1;
   font: inherit;
-  padding: 8px 10px;
+  padding: 8px 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--input-bg);
@@ -25,7 +25,7 @@
 .category-empty { color: var(--text-muted); font-size: 0.85rem; }
 .category-list {
   list-style: none;
-  margin: 10px 0 0;
+  margin: 12px 0 0;
   padding: 0;
   display: flex;
   flex-direction: column;
@@ -36,8 +36,8 @@
 .category-item {
   display: flex;
   align-items: center;
-  gap: 10px;
-  padding: 9px 12px;
+  gap: 12px;
+  padding: 8px 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--input-bg);
@@ -85,14 +85,14 @@
 
 /* Activity log viewer */
 .modal.modal-wide { max-width: 760px; }
-.activity-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.activity-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
 .activity-header h2 { margin: 0; }
 .activity-filters { display: flex; gap: 8px; margin-bottom: 8px; flex-wrap: wrap; }
 .activity-filters .search-input { flex: 1; min-width: 160px; }
 .modal p.activity-status { font-size: 0.8rem; margin: 0 0 8px; }
 .activity-list {
   list-style: none;
-  margin: 0 0 14px;
+  margin: 0 0 16px;
   padding: 0;
   display: flex;
   flex-direction: column;
@@ -112,7 +112,7 @@
 .activity-user { font-weight: 600; }
 .activity-via {
   font-size: 0.7rem;
-  padding: 1px 7px;
+  padding: 1px 8px;
   border-radius: 999px;
   background: var(--badge-bg);
   color: var(--badge-text);
@@ -124,7 +124,7 @@
 .activity-changes {
   list-style: none;
   margin: 4px 0 0;
-  padding: 0 0 0 10px;
+  padding: 0 0 0 12px;
   border-left: 2px solid var(--border);
   font-size: 0.8rem;
   overflow-wrap: anywhere;
@@ -143,7 +143,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 10px 12px;
+  padding: 12px 12px;
   border: 1px solid var(--primary);
   border-radius: 8px;
   background: var(--today-bg);
@@ -186,7 +186,7 @@
 .badge-category[class*="cat-"] {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   background: var(--cat-bg);
   color: var(--cat-fg);
 }
@@ -236,7 +236,7 @@
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text);
-  padding: 7px 9px;
+  padding: 8px 8px;
   cursor: pointer;
   line-height: 1;
   display: inline-flex;
@@ -251,7 +251,7 @@
   right: -6px;
   min-width: 18px;
   height: 18px;
-  padding: 0 5px;
+  padding: 0 6px;
   border-radius: 999px;
   background: var(--danger);
   color: #fff;
@@ -287,7 +287,7 @@
   background: transparent;
   border: none;
   border-radius: 8px;
-  padding: 8px 10px 8px 18px;
+  padding: 8px 12px 8px 20px;
   cursor: pointer;
   display: flex;
   flex-direction: column;
@@ -332,7 +332,7 @@
 .modal p.comments-status { font-size: 0.83rem; margin: 0 0 8px; }
 .comment-list {
   list-style: none;
-  margin: 0 0 10px;
+  margin: 0 0 12px;
   padding: 0;
   display: flex;
   flex-direction: column;
@@ -341,13 +341,13 @@
   overflow-y: auto;
 }
 .comment {
-  padding: 8px 10px;
+  padding: 8px 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--input-bg);
   font-size: 0.86rem;
 }
-.comment-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 3px; }
+.comment-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
 .comment-author { font-weight: 600; }
 .comment-time { color: var(--text-muted); font-size: 0.75rem; }
 .comment-delete {
@@ -367,7 +367,7 @@
   font-weight: 600;
   background: var(--today-bg);
   border-radius: 4px;
-  padding: 0 3px;
+  padding: 0 4px;
 }
 .mention.is-me { background: var(--badge-medium-bg); color: var(--medium); }
 .comment-form { display: flex; flex-direction: column; gap: 6px; }
@@ -376,7 +376,7 @@
   width: 100%;
   box-sizing: border-box;
   font: inherit;
-  padding: 8px 10px;
+  padding: 8px 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--input-bg);
@@ -384,7 +384,7 @@
   resize: vertical;
 }
 .comment-input:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--primary); }
-.comment-actions { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
+.comment-actions { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
 .comments-hint { color: var(--text-muted); font-size: 0.75rem; }
 .mention-suggest {
   position: absolute;
@@ -416,7 +416,7 @@
 .badge-epic[class*="cat-"] {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   background: var(--cat-bg);
   color: var(--cat-fg);
   text-transform: none;
@@ -431,7 +431,7 @@
 .epic-done-toggle { font-size: 0.85rem; color: var(--text-muted); display: inline-flex; gap: 6px; align-items: center; }
 .epic-list { max-height: 60vh; }
 .epic-item {
-  padding: 10px 12px;
+  padding: 12px 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--input-bg);
@@ -446,7 +446,7 @@
 .epic-status {
   font-size: 0.7rem;
   font-weight: 600;
-  padding: 1px 7px;
+  padding: 1px 8px;
   border-radius: 999px;
   background: var(--badge-low-bg);
   color: var(--low);
@@ -454,7 +454,7 @@
 .modal p.epic-description { margin: 0; font-size: 0.85rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .epic-meta { font-size: 0.8rem; color: var(--text-muted); }
 .epic-overdue { color: var(--danger); font-weight: 600; }
-.epic-progress { display: flex; align-items: center; gap: 10px; }
+.epic-progress { display: flex; align-items: center; gap: 12px; }
 .epic-bar { flex: 1; height: 8px; border-radius: 999px; background: var(--badge-bg); overflow: hidden; }
 .epic-fill { height: 100%; background: var(--cat-dot); border-radius: 999px; }
 .epic-count { font-size: 0.78rem; color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -464,7 +464,7 @@
   flex-direction: column;
   gap: 8px;
   border-top: 1px dashed var(--border);
-  padding-top: 10px;
+  padding-top: 12px;
   margin-top: 4px;
 }
 .epic-edit-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 8px; }
@@ -488,12 +488,12 @@
 .epic-edit-actions { display: flex; justify-content: flex-end; gap: 8px; }
 
 /* Trash and undo */
-.modal p.trash-intro { font-size: 0.83rem; margin: 0 0 10px; }
+.modal p.trash-intro { font-size: 0.83rem; margin: 0 0 12px; }
 .trash-list { max-height: 55vh; }
-.activity-undo { margin-left: auto; padding: 2px 10px; font-size: 0.75rem; }
+.activity-undo { margin-left: auto; padding: 2px 12px; font-size: 0.75rem; }
 
 
 
 /* New card's Card | Epic switch (card-modal.js). */
-.card-kind { margin: 0 0 14px; }
+.card-kind { margin: 0 0 16px; }
 .card-kind .cal-mode { flex: 1; padding: 8px 0; }

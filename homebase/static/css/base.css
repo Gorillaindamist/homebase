@@ -23,6 +23,9 @@
   --shadow-lift: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 3px 0 rgba(37, 37, 61, 0.24), 0 8px 12px rgba(37, 37, 61, 0.2), 0 20px 36px rgba(37, 37, 61, 0.36);
   --shadow-pop: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 3px 0 rgba(37, 37, 61, 0.24), 0 10px 20px rgba(37, 37, 61, 0.26), 0 30px 64px rgba(37, 37, 61, 0.5);
   --radius: 12px;
+  /* Spacing (CONTRIBUTING.md, Spacing): the space around every page, and between its panels. */
+  --page-pad: 24px;
+  --panel-gap: 16px;
   --low: #217553;
   --medium: #9a600b;
   --high: #ac414b;
@@ -129,6 +132,9 @@
   --primary-hover: #F44336; --low: #86EFAC; --high: #FCA5A5;
 }
 
+@media (max-width: 1100px) { :root { --page-pad: 20px; } }
+@media (max-width: 700px) { :root { --page-pad: 16px; --panel-gap: 12px; } }
+
 * { box-sizing: border-box; }
 .login-container { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
 
@@ -169,7 +175,7 @@ body {
 
 .owner-filter {
   font: inherit;
-  padding: 8px 10px;
+  padding: 8px 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--input-bg);
@@ -210,7 +216,7 @@ body {
   border: none;
   background: transparent;
   color: var(--text-muted);
-  padding: 10px 12px;
+  padding: 12px 12px;
   margin-bottom: -1px;
   border-bottom: 2px solid transparent;
   cursor: pointer;
@@ -226,14 +232,14 @@ body {
 .view[hidden] { display: none; }
 
 /* The same tabs inside the User Mgmt dialog */
-.user-tabs { padding: 0; margin-bottom: 14px; }
+.user-tabs { padding: 0; margin-bottom: 16px; }
 
 
 /* "Homebase was updated" (api.js, Homebase.version): above everything, until reloaded. */
 .update-banner {
   position: fixed; left: 50%; top: 10px; transform: translateX(-50%); z-index: 1000;
-  display: flex; align-items: center; gap: 10px; max-width: calc(100% - 20px);
-  padding: 10px 14px; border-radius: 10px; font-size: 0.88rem;
+  display: flex; align-items: center; gap: 12px; max-width: calc(100% - 20px);
+  padding: 12px 16px; border-radius: 10px; font-size: 0.88rem;
   background: var(--surface, #fff); color: var(--text); border: 1px solid var(--primary);
   box-shadow: var(--shadow-pop);
 }

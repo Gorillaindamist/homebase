@@ -1,7 +1,7 @@
 .board {
   display: flex;
-  gap: 16px;
-  padding: 20px 24px;
+  gap: var(--panel-gap);
+  padding: var(--page-pad);
   /* Columns stretch to the tallest one, so every column is a drop target
      all the way down, even beside a long column. align-content keeps a
      "no matches" banner on its own line from taking a share of the height. */
@@ -15,14 +15,14 @@
 .board-loading { color: var(--text-muted); padding: 40px; }
 
 .board-error { padding: 40px; text-align: center; color: var(--text-muted); }
-.board-error .btn { margin-top: 14px; }
+.board-error .btn { margin-top: 16px; }
 
 .column {
   flex: 1 1 0;
   min-width: 240px;
   max-width: 420px;
   /* At least the visible board height (board min-height minus its padding). */
-  min-height: calc(100vh - 170px);
+  min-height: calc(100vh - 178px);
   display: flex;
   flex-direction: column;
   background: var(--column-bg);
@@ -75,7 +75,7 @@
   min-width: 0;
   min-height: 0;
   align-self: flex-start;
-  padding: 10px 12px;
+  padding: 12px 12px;
   cursor: pointer;
 }
 .column--collapsed .column-header { margin: 0; gap: 8px; }
@@ -103,14 +103,14 @@
   border: 1px solid var(--border);
   border-radius: 999px;
   font-size: 0.75rem;
-  padding: 2px 10px;
+  padding: 2px 12px;
   color: var(--text-muted);
 }
 
 .card-list {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 12px;
   min-height: 60px;
   /* Fill the rest of the column: the empty space below the last card is
      still part of the list, so a drop there appends to this column. */
@@ -121,7 +121,7 @@
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  padding: 12px 14px;
+  padding: 12px 16px;
   box-shadow: var(--shadow-card);
   cursor: grab;
   transition: box-shadow 0.15s ease;
@@ -162,7 +162,7 @@
 
 .badge {
   border-radius: 999px;
-  padding: 2px 10px;
+  padding: 2px 12px;
   font-weight: 600;
   text-transform: capitalize;
   background: var(--badge-bg);
@@ -182,7 +182,7 @@
   color: var(--text-muted);
   font-size: 0.8rem;
   text-align: center;
-  padding: 18px 8px;
+  padding: 20px 8px;
 }
 
 .board-no-results {
@@ -193,11 +193,11 @@
   color: var(--text-muted);
   font-size: 0.9rem;
   text-align: center;
-  padding: 18px 16px;
+  padding: 20px 16px;
 }
 
 /* Table view */
-.table-wrap { padding: 20px 24px; }
+.table-wrap { padding: var(--page-pad); }
 
 .table-card {
   background: var(--surface);
@@ -217,7 +217,7 @@
 .card-table th,
 .card-table td {
   text-align: left;
-  padding: 10px 14px;
+  padding: 12px 16px;
   border-bottom: 1px solid var(--border);
   vertical-align: top;
 }
@@ -241,7 +241,7 @@
 .cell-description { color: var(--text-muted); }
 
 /* Calendar view */
-.calendar-wrap { padding: 20px 24px; }
+.calendar-wrap { padding: var(--page-pad); }
 
 .calendar-card {
   background: var(--surface);
@@ -254,15 +254,15 @@
 .calendar-toolbar {
   display: flex;
   align-items: center;
-  gap: 10px;
-  margin-bottom: 14px;
+  gap: 12px;
+  margin-bottom: 16px;
 }
 
 .calendar-nav { display: flex; gap: 6px; }
 
 .cal-nav {
   width: 34px;
-  padding: 7px 0;
+  padding: 8px 0;
   line-height: 1;
   text-align: center;
   font-size: 1rem;
@@ -313,7 +313,7 @@
   .calendar-card:has(> .calendar-grid:not([hidden])) {
     display: flex;
     flex-direction: column;
-    min-height: calc(100vh - 170px);   /* the window less the header, tabs and padding, like the board's columns */
+    min-height: calc(100vh - 178px);   /* the window less the header, tabs and padding, like the board's columns */
   }
   .calendar-card:has(> .calendar-grid:not([hidden])) > .calendar-grid {
     flex: 1;
@@ -351,7 +351,7 @@
   font: inherit;
   font-size: 0.72rem;
   text-align: left;
-  padding: 3px 8px;
+  padding: 4px 8px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-left: 3px solid var(--border);
@@ -481,7 +481,7 @@ button.cal-daynum:focus-visible { outline: 2px solid var(--accent); outline-offs
 .cal-item-title { font-size: 0.8rem; font-weight: 600; overflow-wrap: anywhere; }
 .cal-item-overdue .cal-item-title, .cal-item-overdue .cal-item-when { color: var(--danger); }
 .cal-item-meta { display: flex; flex-wrap: wrap; gap: 4px; font-size: 0.65rem; }
-.cal-item-meta .badge { padding: 1px 7px; }
+.cal-item-meta .badge { padding: 1px 8px; }
 .cal-item-when { font-size: 0.68rem; color: var(--text-muted); }
 .cal-item-desc {
   font-size: 0.75rem;
@@ -497,7 +497,7 @@ button.cal-daynum:focus-visible { outline: 2px solid var(--accent); outline-offs
 .cal-add {
   font: inherit;
   font-size: 0.75rem;
-  padding: 5px 8px;
+  padding: 6px 8px;
   background: transparent;
   border: 1px dashed var(--border);
   border-radius: 6px;
@@ -508,12 +508,12 @@ button.cal-daynum:focus-visible { outline: 2px solid var(--accent); outline-offs
 .cal-add:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* Day: one roomier list. */
-.cal-dayview { display: flex; flex-direction: column; gap: 10px; max-width: 760px; margin: 0 auto; }
-.cal-dayview .cal-item { padding: 10px 12px; gap: 6px; }
+.cal-dayview { display: flex; flex-direction: column; gap: 12px; max-width: 760px; margin: 0 auto; }
+.cal-dayview .cal-item { padding: 12px 12px; gap: 6px; }
 .cal-dayview .cal-item-title { font-size: 0.95rem; }
 .cal-dayview .cal-item-meta { font-size: 0.72rem; }
 .cal-dayview .cal-item-when { font-size: 0.78rem; }
-.cal-dayview .cal-add { align-self: flex-start; padding: 7px 12px; }
+.cal-dayview .cal-add { align-self: flex-start; padding: 8px 12px; }
 
 /* SortableJS drag states */
 .sortable-ghost { opacity: 0.4; }
@@ -532,8 +532,8 @@ button.cal-daynum:focus-visible { outline: 2px solid var(--accent); outline-offs
     flex-wrap: wrap;
     align-items: center;
     gap: 6px 8px;
-    margin-bottom: 10px;
-    padding: 12px 14px;
+    margin-bottom: 12px;
+    padding: 12px 16px;
     background: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius);
@@ -560,13 +560,13 @@ button.cal-daynum:focus-visible { outline: 2px solid var(--accent); outline-offs
 }
 
 /* Calendar Agenda mode (ticket 08): the days with something planned, as a list. */
-.cal-agenda { display: flex; flex-direction: column; gap: 14px; max-width: 760px; margin: 0 auto; }
+.cal-agenda { display: flex; flex-direction: column; gap: 16px; max-width: 760px; margin: 0 auto; }
 .cal-agenda-day { display: flex; flex-direction: column; gap: 6px; }
 .cal-agenda-head { justify-content: flex-start; text-align: left; font-size: 0.85rem; font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em; }
 .cal-agenda-day--today .cal-agenda-head { color: var(--accent); }
 .cal-agenda-day--overdue .cal-agenda-head { color: var(--danger); margin: 0; }
-.cal-agenda .cal-item { padding: 10px 12px; gap: 6px; }
-.cal-agenda-more { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-top: 4px; }
+.cal-agenda .cal-item { padding: 12px 12px; gap: 6px; }
+.cal-agenda-more { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 4px; }
 
 /* Kanban on phones and narrow tablets (ticket 10): one column at a time in a
    sideways strip that snaps, with status chips above to jump between them
@@ -576,7 +576,7 @@ button.cal-daynum:focus-visible { outline: 2px solid var(--accent); outline-offs
   .board-strip {
     display: flex;
     gap: 6px;
-    padding: 12px 14px 0;
+    padding: 12px var(--page-pad) 0;
     overflow-x: auto;
     scrollbar-width: none;
   }
@@ -584,7 +584,7 @@ button.cal-daynum:focus-visible { outline: 2px solid var(--accent); outline-offs
   .board-strip button {
     flex: none;
     min-height: 36px;
-    padding: 6px 14px;
+    padding: 6px 16px;
     border: 1px solid var(--border);
     border-radius: 999px;
     background: var(--surface);
@@ -603,10 +603,10 @@ button.cal-daynum:focus-visible { outline: 2px solid var(--accent); outline-offs
     justify-content: flex-start;
     gap: 12px;
     min-height: 0;
-    padding: 12px 14px 16px;
+    padding: 12px var(--page-pad) var(--page-pad);
     overflow-x: auto;
     scroll-snap-type: x mandatory;
-    scroll-padding: 0 14px;
+    scroll-padding: 0 var(--page-pad);
     overscroll-behavior-x: contain;
     scrollbar-width: none;
   }

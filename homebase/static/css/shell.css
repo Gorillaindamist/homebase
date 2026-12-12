@@ -40,7 +40,7 @@ html.sidebar-collapsed .app-shell { grid-template-columns: 78px minmax(0, 1fr); 
   overflow-y: auto;
   scrollbar-width: none;
 }
-.brand { display: flex; align-items: center; gap: 10px; margin: 0 0 14px 4px; font-size: 1.15rem; font-weight: 750; letter-spacing: -0.5px; }
+.brand { display: flex; align-items: center; gap: 12px; margin: 0 0 16px 4px; font-size: 1.15rem; font-weight: 750; letter-spacing: -0.5px; }
 .brand-logo {
   display: grid; place-items: center;
   flex: none;
@@ -69,7 +69,7 @@ html.sidebar-collapsed .app-shell { grid-template-columns: 78px minmax(0, 1fr); 
   width: 100%;
   min-height: 46px;
   margin: 0;
-  padding: 10px 12px;
+  padding: 12px 12px;
   border: 0;
   border-radius: 10px;
   background: transparent;
@@ -87,12 +87,12 @@ html.sidebar-collapsed .app-shell { grid-template-columns: 78px minmax(0, 1fr); 
 .sidebar .tab-count { margin-left: auto; }
 
 /* Folded: icons only, names kept for screen readers; the count rides on the icon's corner. */
-html.sidebar-collapsed .sidebar { align-items: center; padding: 20px 10px; }
+html.sidebar-collapsed .sidebar { align-items: center; padding: 20px 12px; }
 html.sidebar-collapsed .brand { margin-left: 0; }
 html.sidebar-collapsed .brand-name, html.sidebar-collapsed .sidebar .tab-label {
   position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap;
 }
-html.sidebar-collapsed .sidebar .tab, html.sidebar-collapsed .sidebar-toggle { justify-content: center; padding: 10px; }
+html.sidebar-collapsed .sidebar .tab, html.sidebar-collapsed .sidebar-toggle { justify-content: center; padding: 12px; }
 html.sidebar-collapsed .sidebar-toggle .icon { transform: scaleX(-1); }
 html.sidebar-collapsed .sidebar .tab-count { position: absolute; top: 3px; right: 6px; margin: 0; }
 
@@ -107,7 +107,7 @@ html.sidebar-collapsed .sidebar .tab-count { position: absolute; top: 3px; right
   align-items: center;
   gap: 12px;
   min-height: 66px;
-  padding: 12px 28px;
+  padding: 12px var(--page-pad);
   background: var(--bg);
   border-bottom: 1px solid var(--border);
 }
@@ -123,7 +123,7 @@ html.sidebar-collapsed .sidebar .tab-count { position: absolute; top: 3px; right
 .header-search .search-input { flex: 1 1 220px; max-width: 420px; min-width: 0; }
 .header-search .btn { white-space: nowrap; }
 #new-card-button { margin-left: auto; font-weight: 600; }
-.header-actions { display: flex; align-items: center; gap: 10px; }
+.header-actions { display: flex; align-items: center; gap: 12px; }
 
 .notif-button { border: 0; background: transparent; width: 38px; height: 38px; padding: 0; display: grid; place-items: center; border-radius: 10px; }
 .notif-icon { width: 19px; height: 19px; }
@@ -145,7 +145,7 @@ html.sidebar-collapsed .sidebar .tab-count { position: absolute; top: 3px; right
 .user-menu-pop { min-width: 180px; }
 /* Themes picker (theme.js): a card per theme with four swatches. */
 .theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
-.theme-card { display: grid; gap: 10px; padding: 12px; text-align: left; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-card); }
+.theme-card { display: grid; gap: 12px; padding: 12px; text-align: left; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-card); }
 .theme-card:hover { border-color: var(--border-hover); box-shadow: var(--shadow-lift); }
 .theme-card[aria-pressed="true"] { border: 2px solid var(--accent); padding: 11px; }
 .theme-card-name { display: flex; justify-content: space-between; font-weight: 600; }
@@ -154,13 +154,13 @@ html.sidebar-collapsed .sidebar .tab-count { position: absolute; top: 3px; right
 .theme-swatches span { height: 24px; border-radius: 6px; border: 1px solid rgba(128, 128, 128, 0.25); }
 
 /* ---- Settings view ---- */
-.settings-list { display: grid; gap: 10px; max-width: 640px; }
+.settings-list { display: grid; gap: 12px; max-width: 640px; }
 .settings-item {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
-  padding: 16px 18px;
+  padding: 16px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
   background: var(--surface);
@@ -178,7 +178,7 @@ html.sidebar-collapsed .sidebar .tab-count { position: absolute; top: 3px; right
 /* Quick "new idea" dialog */
 .quick-idea { display: flex; flex-direction: column; gap: 12px; }
 .quick-idea input[type="text"] {
-  font: inherit; padding: 9px 12px; border: 1px solid var(--border); border-radius: 8px;
+  font: inherit; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px;
   background: var(--input-bg); color: var(--text);
 }
 
@@ -191,12 +191,11 @@ html.sidebar-collapsed .sidebar .tab-count { position: absolute; top: 3px; right
 @media (max-width: 1100px) {
   .app-shell { grid-template-columns: 190px minmax(0, 1fr); }
   html.sidebar-collapsed .app-shell { grid-template-columns: 64px minmax(0, 1fr); }
-  html.sidebar-collapsed .sidebar { padding: 16px 7px; }
+  html.sidebar-collapsed .sidebar { padding: 16px 8px; }
   /* One row: the search box gives up room before the buttons wrap. */
   .header-search { flex-wrap: nowrap; }
   .header-search .search-input { flex-basis: 120px; min-width: 140px; }
   .new-card-label { display: none; }   /* the button's aria-label still says New card */
-  .app-header { padding: 12px 20px; }
 }
 
 @media (max-width: 700px) {
@@ -207,8 +206,8 @@ html.sidebar-collapsed .sidebar .tab-count { position: absolute; top: 3px; right
     flex-wrap: wrap;
     gap: 8px;
     min-height: 58px;
-    padding: 9px 14px;
-    padding-top: calc(9px + env(safe-area-inset-top));
+    padding: 8px var(--page-pad);
+    padding-top: calc(8px + env(safe-area-inset-top));
   }
   .mobile-brand {
     display: flex; align-items: center; gap: 8px;
@@ -240,7 +239,7 @@ html.sidebar-collapsed .sidebar .tab-count { position: absolute; top: 3px; right
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 3px;
+    gap: 4px;
     min-height: 52px;
     min-width: 0;
     border: 0;
@@ -283,9 +282,9 @@ html.sidebar-collapsed .sidebar .tab-count { position: absolute; top: 3px; right
     position: relative;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     min-height: 48px;
-    padding: 10px 12px;
+    padding: 12px 12px;
     border: 0;
     border-radius: 10px;
     background: var(--panel2);
@@ -335,9 +334,10 @@ html.sidebar-collapsed .sidebar .tab-count { position: absolute; top: 3px; right
   }
   /* The inbox has its own × in its heading. */
   #modal-root .notif-sheet > .sheet-close { display: none; }
-  #modal-root .modal h2 { margin-right: 48px; }
-  /* Epics and Categories: the add row starts below the ×, not under it. */
-  #modal-root .category-add-form { clear: right; padding-top: 20px; }   /* the sticky × sits 6px lower than its float */
+  /* The heading row is as tall as the × beside it, so nothing after it slides under. */
+  #modal-root .modal > h2:not(.hall-title), #modal-root .modal > .activity-header {
+    display: flex; align-items: center; min-height: 40px; margin-right: 48px;
+  }
 }
 @keyframes sheet-up { from { transform: translateY(24px); opacity: 0.6; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { #modal-root .modal { animation: none; } }
@@ -354,21 +354,21 @@ html.sidebar-collapsed .sidebar .tab-count { position: absolute; top: 3px; right
 }
 .search-item {
   display: grid; gap: 2px;
-  padding: 8px 10px; border-radius: 8px; cursor: pointer;
+  padding: 8px 12px; border-radius: 8px; cursor: pointer;
 }
 .search-item:hover, .search-item[aria-selected="true"] { background: var(--panel2); }
 .search-title { font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search-meta { font-size: 0.8rem; color: var(--text-muted); }
-.search-empty { padding: 8px 10px; font-size: 0.85rem; color: var(--text-muted); }
+.search-empty { padding: 8px 12px; font-size: 0.85rem; color: var(--text-muted); }
 /* The card picked from the search, on the board. */
 @keyframes search-found { 0%, 60% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 3px transparent; } }
 .card.search-found { animation: search-found 2.4s ease-out; }
 
 /* Edit bottom bar (More on phones): pick two views. */
-.edit-bar-list { display: grid; gap: 8px; margin: 10px 0 4px; }
+.edit-bar-list { display: grid; gap: 8px; margin: 12px 0 4px; }
 .edit-bar-item {
   display: flex; align-items: center; gap: 12px;
-  min-height: 48px; padding: 8px 14px;
+  min-height: 48px; padding: 8px 16px;
   border: 1px solid var(--border); border-radius: 10px;
   background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer;
 }

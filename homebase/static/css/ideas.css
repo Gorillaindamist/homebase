@@ -52,7 +52,7 @@
   border: 1px solid var(--border);
   border-radius: var(--radius);
   box-shadow: var(--shadow-card);
-  padding: 12px 14px;
+  padding: 12px 16px;
   min-width: 0;
 }
 .idea-tile { cursor: pointer; }
@@ -69,13 +69,13 @@
   overflow: hidden;
   overflow-wrap: anywhere;
 }
-.idea-meta { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; font-size: 0.78rem; color: var(--text-muted); }
+.idea-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; font-size: 0.78rem; color: var(--text-muted); }
 /* Same placement as .form-actions (controls.css): Delete left, Start it right. */
 .idea-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; align-items: center; justify-content: flex-end; }
 .idea-delete { margin-right: auto; }
 .idea-gone { font-size: 0.8rem; color: var(--text-muted); }
 .ideas-fold { margin-top: 8px; }
-.ideas-fold > summary { margin-bottom: 10px; }
+.ideas-fold > summary { margin-bottom: 12px; }
 .ideas-fold .idea-tile { opacity: 0.85; }
 
 /* Search and the category filter: tiles that don't match fade away. On the
@@ -105,14 +105,14 @@
 }
 
 /* Start it: a card or an epic (see start() in ideas.js). */
-.idea-start-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.idea-start-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .idea-start-choice {
   display: flex;
   flex-direction: column;
   gap: 4px;
   text-align: left;
   font: inherit;
-  padding: 12px 14px;
+  padding: 12px 16px;
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);

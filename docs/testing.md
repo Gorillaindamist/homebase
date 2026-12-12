@@ -18,7 +18,7 @@ There are three layers:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt   # once
-.venv/bin/python -m pytest -q                          # everything (620 tests, about half a minute)
+.venv/bin/python -m pytest -q                          # everything (621 tests, about half a minute)
 .venv/bin/python -m pytest -q tests/app/test_activity.py   # one file
 .venv/bin/python -m pytest -q -k reset                 # tests whose name matches
 ```
@@ -48,6 +48,7 @@ scanner example (the `*_script.py` files below).
 | `test_archive.py` | 15 | Archiving hides but keeps cards, deleting an archived card (back to the Attic from the trash), the board, Attic and trash returning the same card fields, Done only, restore and move-to-restore, dense positions, 30-day auto-archive (logged as system, throttled, can be off), search and paging, export-then-purge (JSON and CSV contents, files listed and downloadable, logged), nothing written when nothing qualifies, admin-only and path checks, recurring findings leave the archive, upgrading an older database |
 | `test_automation.py` | 34 | Scan reports: a report up to 1.2 MB while other requests keep 64 KB, all-or-nothing in one commit, two sent at once, one card per fingerprint, no duplicate or noise on repeats, kept previous title and description (truncated to fit when long), the AI owning a card until it's accepted (quiet updates, the report's owner told about new, reopened and reminded cards, accepting hands it over unless already reassigned), severity changes, the default Security category (created once, backfilled, never overriding a chosen one), separate sources, "no longer reported" once and never auto-closing, partial reports, done cards reopening into the inbox, monthly reminders, review and dismiss, trash suppression, whole-report validation, logging, upgrading an older database |
 | `test_report_script.py` | 3 | `scanners/report_findings.py`: JSON out of a chatty AI answer, fingerprints, severity aliases and threshold, duplicates and warnings, the sample file |
+| `test_spacing.py` | 1 | Every margin, padding and gap in the CSS is on the spacing scale (CONTRIBUTING.md) |
 | `test_start_date.py` | 6 | An empty start date filled with today on drag, edit or create into In Progress; set dates kept; other moves, reorders and a cleared date left alone; the configured time zone and its UTC fallback |
 | `test_archive_epics.py` | 8 | Archiving an epic with its cards and restoring both, refused unless all are in Done, no cards added to an archived epic, the epic returns with any of its cards, logging, upgrading an older database |
 | `test_status.py` | 10 | Admin-only, card counts through archive, trash and purge, where the installed commit is read from, the update check with a stubbed GitHub (current, behind, unpublished, errors, turned off) |

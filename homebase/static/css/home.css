@@ -1,7 +1,7 @@
 /* Home tab (see home.js): number tiles, then columns of panels. Four columns on
    wide monitors (≥1800px), three on desktop, two below 1100px, one on phones (≤700px); home.js picks which panels
    go in each column. */
-.home-wrap { max-width: 2400px; margin: 0 auto; padding: 26px 30px 40px; }
+.home-wrap { max-width: 2400px; margin: 0 auto; padding: var(--page-pad); }
 .home-intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
 .home-intro h2 { margin: 0 0 4px; font-size: 1.9rem; letter-spacing: -0.04em; line-height: 1.15; }
 .home-intro p { margin: 0; color: var(--text-muted); font-size: 0.95rem; }
@@ -23,11 +23,11 @@
 .home-quick .btn { font-size: 0.85rem; color: var(--text-muted); }
 .home-quick .btn:hover { color: var(--text); }
 
-.home-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin-bottom: 18px; }
+.home-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--panel-gap); margin-bottom: var(--panel-gap); }
 .home-tile {
   display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
   min-width: 0;
-  padding: 14px 16px;
+  padding: 16px 16px;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 15px;
@@ -47,41 +47,37 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
 .home-tile small { color: var(--text-muted); font-size: 0.78rem; }
 .home-eyebrow { font-size: 0.68rem; font-weight: 750; letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-muted); }
 
-.home-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
-.home-col { display: grid; gap: 14px; min-width: 0; }
+.home-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--panel-gap); align-items: start; }
+.home-col { display: grid; gap: var(--panel-gap); min-width: 0; }
 /* Wide monitors (27" and up): a fourth column, so the page fills the screen. */
 @media (min-width: 1800px) {
   .home-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 
 @media (max-width: 1100px) {
-  .home-wrap { padding: 22px 20px 36px; }
   .home-intro h2 { font-size: 1.75rem; }
-  .home-tiles { gap: 9px; }
-  .home-tile { padding: 11px 12px; }
+  .home-tile { padding: 12px 12px; }
   .home-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 700px) {
-  .home-wrap { padding: 18px 14px 28px; }
-  .home-intro { margin-bottom: 14px; align-items: flex-start; }
+  .home-intro { margin-bottom: 16px; align-items: flex-start; }
   .home-intro h2 { font-size: 1.6rem; }
   .home-quick { display: none; }   /* the bottom bar's + does this */
-  .home-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 12px; }
+  .home-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .home-tile b { font-size: 1.6rem; }
-  .home-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-  .home-col { gap: 12px; }
+  .home-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 .home-section {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 15px;
-  padding: 16px 17px;
+  padding: 16px 16px;
   min-width: 0;
   box-shadow: var(--shadow-card);
 }
 .home-section.home-epics { background: var(--panel2); }
-.home-section-title { display: flex; align-items: center; gap: 10px; }
+.home-section-title { display: flex; align-items: center; gap: 12px; }
 .home-head-link {
   flex: none;
   margin-left: auto;
@@ -97,7 +93,7 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
 }
 .home-head-link:hover { text-decoration: underline; }
 .home-head-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
-.home-more { display: block; margin: 10px 0 0; }
+.home-more { display: block; margin: 12px 0 0; }
 .home-add-wrap { margin-top: 12px; }
 .home-add-wrap > summary { display: inline-block; list-style: none; margin: 0 0 8px; }
 .home-add-wrap > summary::-webkit-details-marker { display: none; }
@@ -116,7 +112,7 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
 }
 .home-item.is-unread { background: var(--today-bg); border-radius: 8px; padding-left: 8px; padding-right: 8px; }
 
-.home-epic { padding: 10px 0; }
+.home-epic { padding: 12px 0; }
 .home-epic + .home-epic { border-top: 1px solid var(--border); }
 .home-epic-link { display: block; width: 100%; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
 .home-epic-link:hover strong { color: var(--accent); }
@@ -125,7 +121,7 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
 .home-epic-line span { color: var(--text-muted); font-size: 0.78rem; white-space: nowrap; }
 .home-progress { display: block; height: 6px; margin-top: 8px; border-radius: 6px; background: var(--surface); overflow: hidden; }
 .home-progress i { display: block; height: 100%; border-radius: 6px; background: var(--accent); }
-.home-section-title { margin: 0 0 10px; font-size: 1rem; }
+.home-section-title { margin: 0 0 12px; font-size: 1rem; }
 .home-toggle {
   display: flex;
   align-items: center;
@@ -149,14 +145,14 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
   flex: none;
   width: 7px;
   height: 7px;
-  margin: 0 3px 3px 2px;
+  margin: 0 4px 4px 2px;
   border-right: 2px solid var(--text-muted);
   border-bottom: 2px solid var(--text-muted);
   transform: rotate(45deg);
   transition: transform 0.15s;
 }
 .home-section.is-collapsed .home-chevron { transform: rotate(-45deg); margin-bottom: 0; }
-.home-section.is-collapsed { padding-top: 10px; padding-bottom: 10px; }
+.home-section.is-collapsed { padding-top: 12px; padding-bottom: 12px; }
 .home-section.is-collapsed .home-section-title { margin: 0; }
 .home-section.is-collapsed > :not(.home-section-title) { display: none; }
 .home-count {
@@ -174,18 +170,18 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
 .home-group.is-overdue { color: var(--high); }
 .home-empty { margin: 0 0 4px; color: var(--text-muted); font-size: 0.875rem; }
 
-.home-list { list-style: none; margin: 0 0 10px; padding: 0; }
+.home-list { list-style: none; margin: 0 0 12px; padding: 0; }
 .home-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 12px;
   min-height: 48px;
-  padding: 9px 0;
+  padding: 8px 0;
   border-bottom: 1px solid var(--border);
   font-size: 0.88rem;
 }
 .home-item:last-child { border-bottom: none; }
-.home-item.is-overdue { box-shadow: inset 3px 0 0 var(--danger); padding-left: 10px; }
+.home-item.is-overdue { box-shadow: inset 3px 0 0 var(--danger); padding-left: 12px; }
 .home-item-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .home-item-title, .home-link { overflow-wrap: anywhere; }
 .home-note { color: var(--text-muted); font-size: 0.8rem; overflow-wrap: anywhere; }
@@ -193,7 +189,7 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
 .home-item.is-overdue .home-date, .home-due.is-overdue { color: var(--danger); font-weight: 600; }
 .home-icon { flex: none; width: 18px; text-align: center; color: var(--text-muted); }
 .home-check { flex: none; width: 18px; height: 18px; margin: 0; cursor: pointer; }
-.home-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 0.8rem; color: var(--text-muted); }
+.home-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 0.8rem; color: var(--text-muted); }
 
 .home-link, .home-notif, .home-remove {
   font: inherit;
@@ -206,7 +202,7 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
 }
 .home-link { font-weight: 600; }
 .home-link:hover { color: var(--accent); text-decoration: underline; }
-.home-notif { flex: 1; min-width: 0; display: flex; justify-content: space-between; gap: 10px; }
+.home-notif { flex: 1; min-width: 0; display: flex; justify-content: space-between; gap: 12px; }
 .home-notif:hover .notif-text { color: var(--accent); }
 .home-activity { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .home-activity .home-link { display: inline; }
@@ -218,7 +214,7 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
 .home-add input {
   font: inherit;
   font-size: 0.875rem;
-  padding: 6px 10px;
+  padding: 6px 12px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--input-bg);
@@ -278,7 +274,7 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
 .home-add select {
   font: inherit;
   font-size: 0.85rem;
-  padding: 5px 8px;
+  padding: 6px 8px;
   border: 1px solid var(--border);
   border-radius: 8px;
   background: var(--input-bg);
@@ -328,7 +324,7 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
 .rem-tick { flex: none; width: 18px; text-align: center; color: var(--low); }
 
 /* "My reminders" in the card dialog, above comments. */
-.card-reminders { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+.card-reminders { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
 .card-reminders .home-list[hidden] { display: none; }
 
 /* Snooze under a reminder notice in the bell or on Home. */
@@ -345,15 +341,15 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
   align-items: stretch; margin-top: 0; box-shadow: var(--shadow-pop); }
 
 /* Watchers in the card dialog (see dialogs/watchers.js). */
-.card-watchers { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }
+.card-watchers { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border); }
 .card-watchers[hidden] { display: none; }
 .watch-hint { margin: -4px 0 8px; color: var(--text-muted); font-size: 0.8rem; }
-.watch-chips { list-style: none; margin: 0 0 10px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.watch-chips { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
 .watch-chip {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  padding: 2px 4px 2px 10px;
+  padding: 2px 4px 2px 12px;
   border-radius: 999px;
   background: var(--badge-bg);
   color: var(--badge-text);
@@ -404,8 +400,8 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
    easy to drag, with a dashed outline and move arrows; columns show as drop areas. */
 .home-arrange[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); }
 .home-arrange-bar {
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
-  margin: 0 0 14px; padding: 10px 14px;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  margin: 0 0 16px; padding: 12px 16px;
   border: 1px solid var(--accent); border-radius: var(--radius);
   background: var(--panel2);
 }
@@ -446,7 +442,7 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
 }
 
 /* Momentum (home.js): this week's finished cards, one bar per day. */
-.momentum-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.momentum-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
 .momentum-head strong { display: block; font-size: 1rem; }
 .momentum-head span { color: var(--text-muted); font-size: 0.82rem; }
 .momentum-head .momentum-flame svg { display: block; width: 26px; height: 26px; fill: none; stroke: var(--medium); stroke-width: 2; stroke-linejoin: round; }

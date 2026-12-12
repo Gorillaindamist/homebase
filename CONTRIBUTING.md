@@ -78,6 +78,22 @@ Keep new screens consistent with these, so the app feels like one thing:
   860px and 640px (the Ideas canvas, page headings) move to the two widths as
   they're touched. Check a
   change at a phone, a tablet and a desktop width.
+- **Spacing:** every margin, padding and gap is one of **2, 4, 6, 8, 12, 16, 20,
+  24, 32, 40, 48px** (`tests/app/test_spacing.py` fails on anything else).
+
+  | Where | Space |
+  |---|---|
+  | Around a page, and the top bar's sides | `var(--page-pad)`: 24px, tablet 20px, phone 16px |
+  | Between panels or columns | `var(--panel-gap)`: 16px, phone 12px |
+  | Inside a panel or Home widget | 16px |
+  | Inside a card | 12px top and bottom, 16px at the sides |
+  | Between cards in a list, and between buttons | 12px |
+  | Inside a button or field | 8px top and bottom, 12 or 16px at the sides |
+  | Between an icon or label and what it belongs to | 4, 6 or 8px |
+
+  A new page gets its margin from its wrapper (`.auto-wrap`), not its own rule.
+  In a dialog, put the heading first, as an `h2` or an `.activity-header`: on
+  phones that row makes room for the ×.
 - **The shell** (`css/shell.css`, `js/core/shell.js`): the sidebar holds only
   the main tabs (keep their `tab-<name>` ids and `.tab-label`) and its Collapse
   toggle (`html.sidebar-collapsed`, localStorage `homebase.sidebar`, applied by
