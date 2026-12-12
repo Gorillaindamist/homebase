@@ -46,8 +46,8 @@ scanner example (the `*_script.py` files below).
 | `test_comments.py` | 10 | Comments, @mention parsing (trailing punctuation, emails, inactive users), who gets notified and never yourself, notification privacy and read status, delete permissions, trash hiding, pruning, logging |
 | `test_epics.py` | 9 | Anyone creates and edits, only admins delete, validation, linking cards and progress counts, deleting keeps cards, list order, colors, owner notifications, logging, upgrading an older database |
 | `test_archive.py` | 15 | Archiving hides but keeps cards, deleting an archived card (back to the Attic from the trash), the board, Attic and trash returning the same card fields, Done only, restore and move-to-restore, dense positions, 30-day auto-archive (logged as system, throttled, can be off), search and paging, export-then-purge (JSON and CSV contents, files listed and downloadable, logged), nothing written when nothing qualifies, admin-only and path checks, recurring findings leave the archive, upgrading an older database |
-| `test_automation.py` | 45 | Scan reports: a report up to 1.2 MB while other requests keep 64 KB, all-or-nothing in one commit, two sent at once, one card per fingerprint, no duplicate or noise on repeats, kept previous title and description (truncated to fit when long), the AI owning a card until it's accepted (quiet updates, the report's owner told about new, reopened and reminded cards, accepting hands it over unless already reassigned), severity changes, the default Security category (created once, backfilled, never overriding a chosen one), separate sources, "no longer reported" once and never auto-closing, partial reports, done cards reopening into the inbox, monthly reminders, `close_fixed` closing cards and ringing again if the problem returns, a source that stops reporting, frequent reports kept out of the Activity log, review and dismiss, trash suppression, whole-report validation, logging, upgrading an older database |
-| `test_check_pihole.py` | 17 | `scanners/check_pihole.py`: the DNS test against a small fake server, one alert for a dead Pi-hole, a wrong password never hiding DNS, what counts as a problem in the API's answers, new devices reported once and not lost when Homebase is down |
+| `test_automation.py` | 58 | Scan reports: a report up to 1.2 MB while other requests keep 64 KB, all-or-nothing in one commit, two sent at once, one card per fingerprint, no duplicate or noise on repeats, kept previous title and description (truncated to fit when long), the AI owning a card until it's accepted (quiet updates, the report's owner told about new, reopened and reminded cards, accepting hands it over unless already reassigned), severity changes, the default Security category (created once, backfilled, never overriding a chosen one), separate sources, "no longer reported" once and never auto-closing, partial reports, done cards reopening into the inbox, monthly reminders, `close_fixed` closing cards and ringing again if the problem returns, a source that stops reporting, frequent reports kept out of the Activity log, the Systems page (health from the worst open finding, a dismissed critical one, silence, retiring), review and dismiss, trash suppression, whole-report validation, logging, upgrading an older database |
+| `test_check_pihole.py` | 18 | `scanners/check_pihole.py`: the DNS test against a small fake server, one alert for a dead Pi-hole, a wrong password never hiding DNS, what counts as a problem in the API's answers, the facts for the Systems page, new devices reported once and not lost when Homebase is down |
 | `test_report_script.py` | 3 | `scanners/report_findings.py`: JSON out of a chatty AI answer, fingerprints, severity aliases and threshold, duplicates and warnings, the sample file |
 | `test_spacing.py` | 1 | Every margin, padding and gap in the CSS is on the spacing scale (CONTRIBUTING.md) |
 | `test_start_date.py` | 6 | An empty start date filled with today on drag, edit or create into In Progress; set dates kept; other moves, reorders and a cleared date left alone; the configured time zone and its UTC fallback |
@@ -182,9 +182,9 @@ writes, at most every 5 minutes per key.
 
 ### Browser checks (`tests/browser/`)
 
-`check.js` drives a real Chromium through the app: about 260 checks in groups
+`check.js` drives a real Chromium through the app: about 270 checks in groups
 `desktop`, `phone`, `sheets`, `home`, `calendar`, `kanban`, `arrange`, `search`,
-`bar`, `stale`, `hall`, `achievements`, `keys` and `avatar` (the sidebar and top bar, the avatar menu and
+`bar`, `stale`, `hall`, `achievements`, `keys`, `avatar` and `systems` (the sidebar and top bar, the avatar menu and
 Themes, Momentum, the epic celebration, the Hall and achievements, phone sheets and Back, Home's Reset, the card morph, page edges up to a 1440p screen, the card dialog's unsaved-edits
 question, search, the bottom bar, and more). It runs by hand, not in CI. Run it
 after any frontend change, before deploying.
@@ -197,7 +197,7 @@ node check.js              # everything; or a few groups: node check.js search b
 
 - `serve.sh` seeds a new throwaway database (`seed.py`: admin `admin` /
   `password-12345` named Spencer, user `jamie`, categories, epics, 13 cards,
-  reminders, ideas, a mention, 3 automation findings) in
+  reminders, ideas, a mention, 3 automation findings, a healthy Pi-hole) in
   `$SANDBOX` (default `/tmp/homebase-browser-checks`). The checks change that
   data as they run, so restart `serve.sh` for a clean slate, and after any
   template or Python change (Flask caches templates).

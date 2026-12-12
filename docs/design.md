@@ -635,6 +635,7 @@ GET    /api/archive/exports/<name>  download one                                
 POST   /api/automation/report scan findings (see api.md)
 POST   /api/automation/cards/<id>/review   accept a finding onto the board
 POST   /api/automation/cards/<id>/dismiss  dismiss a finding, or undo it
+GET    /api/systems           watched tools and their health                      admin
 
 GET    /api/epics             all epics with progress (card_count, done_count, finished_at)
 GET    /api/achievements      your hidden achievements, and the Hall's counts
@@ -1026,6 +1027,10 @@ them and must match):
 * **My open cards**, by column.
 * **Watching:** cards you watch but don't own.
 * **Active epics** with their progress.
+* **Systems** (admins, once a scanner names a `system`): a light per watched
+  tool: green, yellow (an alert), red (critical) or grey (stopped reporting).
+  Clicking one opens the Systems page (`#systems`, no tab; `views/systems.js`,
+  `automation.list_systems`). Both update every minute.
 * **Automation inbox:** findings waiting for review.
 * **Ideas:** your open ones.
 * **Recent activity:** unread notifications, and what other people did to

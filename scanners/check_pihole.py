@@ -20,6 +20,8 @@ Devices already seen are kept in known-devices-<host>.txt in the current folder
 (--known to change it). The first run fills it without reporting anything. Each
 new device is reported once; delete its line to hear about it again.
 
+Homebase's Systems page also gets the numbers (queries, blocklist size, version).
+
 Cards close by themselves once the problem is gone, and Homebase adds a card if
 these reports stop. One run checks one Pi-hole; run it again for a second one.
 """
@@ -118,7 +120,7 @@ def read_api(base: str, password: str) -> dict:
     sid = call(base, "auth", method="POST", body={"password": password})["session"]["sid"]
     try:
         return {"blocking": call(base, "dns/blocking", sid),
-                "lists_updated": call(base, "stats/summary", sid)["gravity"]["last_update"],
+                "summary": call(base, "stats/summary", sid),
                 "version": call(base, "info/version", sid)["version"],
                 "messages": call(base, "info/messages", sid)["messages"],
                 "leases": call(base, "dhcp/leases", sid)["leases"],
@@ -141,7 +143,7 @@ def judge(host: str, state: dict, now: float) -> list:
         found.append(finding("blocking", "high", f"[{host}] Pi-hole blocking is off",
                              f"Pi-hole reports blocking as {blocking['blocking']} with no timer to turn it "
                              "back on, so ads and trackers get through.\n\nTurn it on: pihole enable."))
-    updated = state["lists_updated"]
+    updated = state["summary"]["gravity"]["last_update"]
     if now - updated > LISTS_MAX_AGE_DAYS * 86400:
         when = time.strftime("%Y-%m-%d", time.gmtime(updated)) if updated else "never"
         found.append(finding("blocklists", "medium", f"[{host}] Pi-hole blocklists are out of date",
@@ -159,11 +161,31 @@ def judge(host: str, state: dict, now: float) -> list:
     return found
 
 
+def api_facts(state: dict, now: float) -> list:
+    """What the Systems page shows. A number this Pi-hole doesn't give is left out."""
+    blocking, summary, version = state["blocking"], state["summary"], state["version"]
+    queries, gravity = summary.get("queries") or {}, summary["gravity"]
+    status = {"enabled": "On", "disabled": "Off"}.get(blocking["blocking"], str(blocking["blocking"]).capitalize())
+    if blocking["blocking"] == "disabled" and blocking.get("timer"):
+        status = "Paused, comes back by itself"
+    days = int((now - gravity["last_update"]) // 86400)
+    updated = "never" if not gravity["last_update"] else "today" if days < 1 else f"{days} day{'s' * (days > 1)} ago"
+    installed = (version.get("docker") or {}).get("local") or ((version.get("core") or {}).get("local") or {}).get("version")
+    rows = [("Blocking", status), ("Blocklists updated", updated), ("Version", installed),
+            ("Updates", "Available" if updates(version) else "Up to date")]
+    for label, number, form in (("Domains blocked", gravity.get("domains_being_blocked"), "{:,}"),
+                                ("Queries, last 24 hours", queries.get("total"), "{:,}"),
+                                ("Queries blocked", queries.get("percent_blocked"), "{:.1f}%"),
+                                ("Active devices", (summary.get("clients") or {}).get("active"), "{:,}")):
+        rows.append((label, form.format(number) if isinstance(number, (int, float)) else None))
+    return [[label, value] for label, value in rows if value]
+
+
 def check_api(host: str, base: str, password: str) -> tuple:
-    """(findings, devices), with devices None when the API couldn't be read."""
+    """(findings, devices, facts), with devices None when the API couldn't be read."""
     try:
         state = read_api(base, password)
-        return judge(host, state, time.time()), devices(state)
+        return judge(host, state, time.time()), devices(state), api_facts(state, time.time())
     except (OSError, ValueError, KeyError, TypeError) as exc:
         if isinstance(exc, urllib.error.HTTPError) and exc.code == 401:
             reason = "It refused the password (PIHOLE_PASSWORD)."
@@ -173,7 +195,7 @@ def check_api(host: str, base: str, password: str) -> tuple:
             reason = "It didn't answer as expected."
         return [finding("api", "high", f"[{host}] Can't read Pi-hole's status",
                         f"{reason} DNS is checked separately. Until this works, nobody is watching blocking, "
-                        f"blocklists, updates, warnings and new devices.\n\nChecked: {base}/api")], None
+                        f"blocklists, updates, warnings and new devices.\n\nChecked: {base}/api")], None, []
 
 
 # -------------------------------------------------------------------- devices
@@ -227,24 +249,31 @@ def device_finding(host: str, mac: str, device: dict) -> dict:
 
 def build_reports(args, password: str) -> tuple:
     """(reports to send, new devices to remember once they are sent)."""
-    common = {"owner": args.owner, "close_fixed": True}
+    common = {"owner": args.owner, "close_fixed": True, "system": f"Pi-hole {args.host}"}
     if args.category:
         common["category"] = args.category
     dns = check_dns(args.host, args.port, args.lookup)
     down = any(f["fingerprint"] == "dns" for f in dns)
     reports = [{**common, "source": f"pihole-dns {args.host}", "findings": dns, "complete": not down,
-                "expect_within": args.expect_within}]
+                "expect_within": args.expect_within,
+                "facts": [["DNS", "Not answering" if down else "Answering"],
+                          ["Internet lookups", "Failing" if dns else "Working"]]}]
     if password and not down:   # one alert for a dead Pi-hole, not two
-        found, seen = check_api(args.host, args.api or f"http://{args.host}", password)
+        found, seen, facts = check_api(args.host, args.api or f"http://{args.host}", password)
         reports.append({**common, "source": f"pihole {args.host}", "findings": found,
-                        "complete": seen is not None})
+                        "complete": seen is not None, "facts": facts})
+        if seen is None:
+            return reports, {}
         known = read_known(args.known)
-        new = {mac: device for mac, device in (seen or {}).items() if mac not in known}
-        if new and known:
+        new = {mac: device for mac, device in seen.items() if mac not in known}
+        if known:
             new = dict(list(new.items())[:REPORT_MAX])   # any more come with the next run
-            # Never complete: a device that leaves again still needs its review.
-            reports.append({**common, "source": f"pihole-devices {args.host}", "complete": False,
-                            "findings": [device_finding(args.host, mac, device) for mac, device in new.items()]})
+        # Never complete: a device that leaves again still needs its review. The first run only remembers.
+        # Sent without findings too, so cards still open count on the Systems page.
+        reports.append({**common, "source": f"pihole-devices {args.host}", "complete": False,
+                        "facts": [["Devices known", str(len(seen))]],
+                        "findings": [device_finding(args.host, mac, device) for mac, device in new.items()]
+                        if known else []})
         return reports, new
     return reports, {}
 

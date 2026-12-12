@@ -81,6 +81,7 @@ POLICY = {
     ('POST', '/api/automation/report'): SIGNED_IN,
     ('POST', '/api/automation/cards/<int:card_id>/review'): SIGNED_IN,
     ('POST', '/api/automation/cards/<int:card_id>/dismiss'): SIGNED_IN,
+    ('GET', '/api/systems'): ADMIN,
     # Ideas (each route also checks whose idea it is: see test_ideas.py)
     ('GET', '/api/ideas'): SIGNED_IN,
     ('POST', '/api/ideas'): SIGNED_IN,

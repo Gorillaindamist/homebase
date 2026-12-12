@@ -59,4 +59,8 @@ ok(app.test_client(use_cookies=False).post('/api/automation/report', headers={'A
        {'fingerprint': 'upd-1', 'title': '2 servers have pending updates', 'severity': 'medium'},
        {'fingerprint': 'bk-1', 'title': 'Backup verification warning', 'severity': 'high'},
        {'fingerprint': 'tls-1', 'title': 'Certificate expires in 14 days', 'severity': 'low'}]}))
+ok(app.test_client(use_cookies=False).post('/api/automation/report', headers={'Authorization': f'Bearer {key}'},
+   json={'source': 'pihole 10.0.0.2', 'system': 'Pi-hole 10.0.0.2', 'close_fixed': True, 'findings': [],
+         'facts': [['Blocking', 'On'], ['Blocklists updated', '2 days ago'], ['Version', 'v6.6'],
+                   ['Queries, last 24 hours', '45,210'], ['Queries blocked', '18.2%']]}))
 print('seeded', db)

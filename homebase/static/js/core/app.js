@@ -284,6 +284,7 @@ Homebase.refresh = async function () {
   Homebase.table.render(shown, filters.query, filters.ownerId);
   Homebase.calendar.render(shown, filters.query, filters.ownerId);
   Homebase.home.render();
+  if (viewFromHash() === 'systems') Homebase.systems.show();
   return cards;
 };
 
@@ -488,8 +489,8 @@ function wireSearch() {
 // and the browser back button land on the view the user was looking at.
 // ---------------------------------------------------------------------------
 
-// 'attic', 'hall' and 'settings' have no tab: the avatar menu opens them (and More, for Attic and Hall). Old #archive links land in the Attic.
-const VIEWS = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'attic', 'hall', 'settings'];
+// 'systems' has no tab: Home's Systems widget opens it. Neither do 'attic', 'hall' and 'settings': the avatar menu opens them (and More, for Attic and Hall). Old #archive links land in the Attic.
+const VIEWS = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'attic', 'hall', 'settings', 'systems'];
 // The main tabs in their default order (preferences.TABS on the server).
 Homebase.TABS = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation'];
 let firstView = 'home';   // where the app opens: the first tab in your order
@@ -538,6 +539,7 @@ function switchView(name) {
   Homebase.shell.markActive(name);
   if (name === 'attic' && Homebase.attic) Homebase.attic.show();
   if (name === 'hall') Homebase.hall.show();
+  if (name === 'systems') { window.scrollTo(0, 0); Homebase.systems.show(); }   // opened from further down Home
   if (name === 'ideas' && Homebase.ideas) Homebase.ideas.load();
   if (name === 'home' && Homebase.home) Homebase.home.load();
 }
@@ -596,6 +598,7 @@ async function boot() {
     Homebase.activity.wire();
     Homebase.attic.wire();
     Homebase.hall.wire();
+    Homebase.systems.wire();
     Homebase.status.wire();
     Homebase.notifications.wire();
     Homebase.push.wire();
@@ -629,6 +632,7 @@ async function boot() {
     const opened = viewFromHash();
     if (opened === 'attic') Homebase.attic.show();
     if (opened === 'hall') Homebase.hall.show();
+    if (opened === 'systems') Homebase.systems.show();
     Homebase.hall.checkAchievements();   // found since last time (another device, or before this release)
     if (opened === 'ideas') Homebase.ideas.load();
     Homebase.push.handleLaunch();   // opened from a phone notification

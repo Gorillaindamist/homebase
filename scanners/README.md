@@ -45,6 +45,10 @@ by themselves when a problem is gone.
    */5 * * * *  cd /opt/pihole-check && . ./pihole.env && ./check_pihole.py 192.168.1.2 --owner admin >> check.log 2>&1
    ```
 
+**Is it healthy?** Admins see a light for the Pi-hole on Home, under **Systems**:
+green, yellow (it works, but something needs a look), red (critical) or grey (the
+checks stopped). Click it for the open alerts and the Pi-hole's numbers.
+
 **New devices.** The first run remembers every device Pi-hole already knows in
 `known-devices-<host>.txt` and reports none of them, so look through that file
 once. From then on each new one gets a single card with its name, address and

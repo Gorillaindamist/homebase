@@ -31,7 +31,7 @@ const checks = {
       ok(`desktop: sidebar tab ${v} opens its view`, await shown(page, v) && (await hash(page)) === '#' + v);
     }
     const lefts = {};
-    for (const v of ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'attic', 'hall', 'settings']) {
+    for (const v of ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'attic', 'hall', 'settings', 'systems']) {
       await page.goto(BASE + '/#' + v); await page.waitForTimeout(200);
       lefts[v] = await page.$eval('#view-' + v, e => {
         const wrap = e.querySelector('.board') || e.firstElementChild;
@@ -246,11 +246,11 @@ const checks = {
       const page = await login(browser, { width: w, height: 900 });
       await page.waitForSelector('.home-grid');
       ok(`home ${w}: ${cols} column(s)`, (await page.$$('.home-col')).length === cols);
-      ok(`home ${w}: 8 panels`, (await page.$$('.home-section')).length === 8);
+      ok(`home ${w}: 9 panels`, (await page.$$('.home-section')).length === 9);
       ok(`home ${w}: 4 tiles`, (await page.$$('.home-tile')).length === 4);
       if (w === 390) {
         const order = await page.$$eval('.home-section', els => els.map(e => e.className.match(/home-(\w+)$/)[1]).join());
-        ok('home phone: panel order', order === 'momentum,reminders,automation,cards,epics,activity,ideas,watching', order);
+        ok('home phone: panel order', order === 'momentum,reminders,systems,automation,cards,epics,activity,ideas,watching', order);
       }
       await page.context().close();
     }
@@ -416,7 +416,7 @@ const checks = {
     ok('arrange: stays on Home, no dialog', !(await page.$('#modal-root .modal')) && await visible(page, '.home-arrange-bar'));
     ok('arrange: widgets show move arrows', await visible(page, '[data-widget="activity"] .home-move-btn[data-move="up"]'));
     ok('arrange: no left/right on phones', !(await visible(page, '[data-widget="activity"] .home-move-btn[data-move="left"]')));
-    for (let i = 0; i < 4; i += 1) await page.click('[data-widget="activity"] .home-move-btn[data-move="up"]');
+    for (let i = 0; i < 5; i += 1) await page.click('[data-widget="activity"] .home-move-btn[data-move="up"]');
     await page.click('.home-arrange-bar .btn-primary'); await page.waitForTimeout(500);
     const phone = (await widgets(page))[0].join();
     ok('arrange: phone shows the new order', phone.startsWith('momentum,activity,attention'), phone);
@@ -727,6 +727,35 @@ const checks = {
     // Put it back.
     await page.evaluate(() => Homebase.api.updatePreferences({ avatar_text: null, avatar_color: null }));
     ok('avatar: no page errors', page.errors.length === 0, page.errors.join('; '));
+    await page.context().close();
+  },
+  async systems(browser) {
+    const page = await login(browser, { width: 1440, height: 900 });
+    const report = findings => page.evaluate(async body => (await fetch('/api/automation/report', { method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': Homebase.csrfToken }, body: JSON.stringify(body) })).status,
+      { source: 'pihole 10.0.0.2', system: 'Pi-hole 10.0.0.2', close_fixed: true, findings, facts: [['Blocking', 'On']] });
+    const light = async () => {
+      await page.goto(BASE + '/#home'); await page.reload(); await page.waitForSelector('.sys-row');
+      return page.$eval('.sys-row', e => e.querySelector('.sys-icon').className.replace('sys-icon is-', '') + ' | ' + e.querySelector('.home-note').textContent);
+    };
+    ok('systems: healthy on Home', (await light()) === 'ok | Healthy · no alerts', await light());
+    await page.click('.sys-row'); await page.waitForSelector('.sys-fact');
+    ok('systems: clicking opens the page', await shown(page, 'systems') && (await hash(page)) === '#systems');
+    ok('systems: the page shows the facts', (await page.$$('.sys-fact')).length === 5);
+    ok('systems: the page says no alerts', (await page.textContent('#systems-root')).includes('No alerts.'));
+    await page.reload(); await page.waitForSelector('.sys-fact');
+    ok('systems: the page survives a reload', await shown(page, 'systems'));
+    await report([{ fingerprint: 'lists', title: 'Lists are old', severity: 'medium' }]);
+    ok('systems: yellow with an alert', (await light()) === 'warning | Needs attention: Lists are old', await light());
+    await page.click('.sys-row'); await page.waitForSelector('#systems-root .auto-item');
+    await page.click('#systems-root .auto-actions .btn:has-text("Dismiss")'); await page.click('#confirm-root .btn:has-text("Dismiss")');
+    await page.waitForFunction(() => document.querySelector('#systems-root').textContent.includes('No alerts.'));
+    ok('systems: dismissing the alert turns it healthy', await page.$('#systems-root .sys-icon.is-ok') !== null);
+    await report([{ fingerprint: 'dns', title: 'DNS is down', severity: 'critical' }]);
+    ok('systems: red when critical', (await light()) === 'critical | Critical: DNS is down', await light());
+    await report([]);
+    ok('systems: green again once fixed', (await light()).startsWith('ok'));
+    ok('systems: no page errors', page.errors.length === 0, page.errors.join());
     await page.context().close();
   },
 };

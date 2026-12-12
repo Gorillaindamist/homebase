@@ -215,6 +215,7 @@ Homebase.api = (function () {
     moveIdea: function (id, x, y) { return request('PUT', '/api/ideas/' + id + '/position', { x: x, y: y }); },
     startIdea: function (id, kind) { return request('POST', '/api/ideas/' + id + '/start', { as: kind || 'card' }); },
     // Automated findings (Automation tab).
+    getSystems: function () { return request('GET', '/api/systems'); },   // admins only
     reviewFinding: function (cardId) { return request('POST', '/api/automation/cards/' + cardId + '/review'); },
     dismissFinding: function (cardId, dismissed) { return request('POST', '/api/automation/cards/' + cardId + '/dismiss', { dismissed: dismissed }); },
     deleteCategory: function (id) { return request('DELETE', '/api/categories/' + id); },

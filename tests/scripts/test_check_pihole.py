@@ -12,7 +12,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scanners'))
 import check_pihole as cp
 
 NOW = 1_797_100_000
-HEALTHY = {'blocking': {'blocking': 'enabled', 'timer': None}, 'lists_updated': NOW - 86400,
+HEALTHY = {'blocking': {'blocking': 'enabled', 'timer': None},
+           'summary': {'gravity': {'last_update': NOW - 86400, 'domains_being_blocked': 1234567},
+                       'queries': {'total': 45210, 'percent_blocked': 18.24}, 'clients': {'active': 23}},
            'version': {'core': {'local': {'version': 'v6.6'}, 'remote': {'version': 'v6.6'}},
                        'docker': {'local': None, 'remote': None}},
            'messages': []}
@@ -82,7 +84,7 @@ def test_an_unreadable_api_never_hides_dns(dns, monkeypatch):
     ({'blocking': {'blocking': 'disabled', 'timer': None}}, ['blocking']),
     ({'blocking': {'blocking': 'disabled', 'timer': 60}}, []),      # paused, comes back by itself
     ({'blocking': {'blocking': 'unknown', 'timer': None}}, []),     # while lists load
-    ({'lists_updated': NOW - 15 * 86400}, ['blocklists']),
+    ({'summary': {'gravity': {'last_update': NOW - 15 * 86400}}}, ['blocklists']),
     ({'version': {'ftl': {'local': {'version': 'v6.8'}, 'remote': {'version': 'v6.9'}}}}, ['updates']),
     # In Docker the parts can't be updated one by one; only the image counts.
     ({'version': {'ftl': {'local': {'version': 'v6.8'}, 'remote': {'version': 'v6.9'}},
@@ -92,6 +94,18 @@ def test_an_unreadable_api_never_hides_dns(dns, monkeypatch):
 ])
 def test_judging_the_api(change, expected):
     assert checks(cp.judge('h', {**HEALTHY, **change}, NOW)) == expected
+
+
+def test_facts_for_the_systems_page():
+    assert cp.api_facts(HEALTHY, NOW) == [
+        ['Blocking', 'On'], ['Blocklists updated', '1 day ago'], ['Version', 'v6.6'], ['Updates', 'Up to date'],
+        ['Domains blocked', '1,234,567'], ['Queries, last 24 hours', '45,210'], ['Queries blocked', '18.2%'],
+        ['Active devices', '23']]
+    # Numbers a version doesn't give are left out, and never fail the check.
+    bare = {**HEALTHY, 'version': {}, 'summary': {'gravity': {'last_update': 0}},
+            'blocking': {'blocking': 'disabled', 'timer': 60}}
+    assert cp.api_facts(bare, NOW) == [['Blocking', 'Paused, comes back by itself'], ['Blocklists updated', 'never'],
+                                       ['Updates', 'Up to date']]
 
 
 LEASE = {'hwaddr': 'B8:27:EB:11:22:33', 'ip': '10.0.0.5', 'name': 'kitchen-pi'}
@@ -112,7 +126,7 @@ def test_devices_come_from_dhcp_and_the_network_table():
 
 
 def test_each_new_device_is_reported_once_and_kept_until_it_is_sent(dns, monkeypatch, tmp_path, capsys):
-    state = {**HEALTHY, 'lists_updated': cp.time.time(), 'leases': [LEASE], 'network': []}
+    state = {**HEALTHY, 'summary': {'gravity': {'last_update': cp.time.time()}}, 'leases': [LEASE], 'network': []}
     sent = []
     monkeypatch.setattr(cp, 'read_api', lambda *_: state)
     monkeypatch.setattr(cp.report_findings, 'send', lambda report: sent.append(report) or {})

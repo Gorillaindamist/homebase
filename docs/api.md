@@ -238,7 +238,7 @@ its default. Unknown settings or bad values answer `400` and change nothing.
 | Setting | |
 |---|---|
 | `tab_order` | The main tabs in your order: `home`, `kanban`, `table`, `calendar`, `ideas`, `automation`. The first is where the app opens. Tabs you leave out follow, in the default order. |
-| `home_layout` | Where Home's widgets go, one arrangement per column count (`"1"` to `"4"`), each a list of that many columns of widget names: `{"3": [["attention"], ["cards"], ["epics"]]}`. The widgets: `momentum`, `attention`, `automation`, `cards`, `epics`, `activity`, `ideas`, `watching`. Only the column counts you send change; `null` for one (`{"3": null}`) puts just that one back to the default. |
+| `home_layout` | Where Home's widgets go, one arrangement per column count (`"1"` to `"4"`), each a list of that many columns of widget names: `{"3": [["attention"], ["cards"], ["epics"]]}`. The widgets: `momentum`, `attention`, `systems`, `automation`, `cards`, `epics`, `activity`, `ideas`, `watching`. Only the column counts you send change; `null` for one (`{"3": null}`) puts just that one back to the default. |
 | `avatar_text` | What the round avatar in the top bar says: 1 to 3 letters or digits (`"S"`, `"SJ"`), saved in capitals. Unset (`null`): the first letter of your name. |
 | `avatar_color` | The avatar's colour, `"#rrggbb"`. Unset (`null`): the theme's colour. |
 
@@ -498,6 +498,8 @@ curl -X POST http://localhost:8080/api/automation/report \
 | `complete` | default `true`: this is everything the source sees now, so open cards missing from it get one "no longer reported" comment. They stay open unless you send `close_fixed`. |
 | `close_fixed` | default `false`. `true`: an open card missing from a complete report moves to Done instead, and its owner (or the report's `owner`) is told it's fixed. For checks with a clear yes or no, such as "does DNS answer". The card goes back to the reporting account, so if the problem returns it rings as a finding again. |
 | `expect_within` | minutes, default none. A promise to report at least this often: if Homebase hears nothing for longer, it adds a "has stopped reporting" card, which closes on the source's next report. Each report replaces the promise; one without it ends it. Nothing new in such a report means no Activity log entry. |
+| `system` | default none. The tool this source watches, such as `Pi-hole 192.168.1.2` (at most 50 characters). Puts it on the **Systems** page and Home's widget, also when it's healthy. Several sources can name the same system. Nothing new in such a report means no Activity log entry. |
+| `facts` | what the Systems page shows about it: at most 30 `[label, value]` pairs of text, `[["Blocking", "On"], ["Version", "v6.6"]]`. Needs `system`. Each report replaces the source's last ones. |
 | `remind_after_days` | default 30; `null` turns reminders off. |
 
 What happens to each finding:
@@ -534,6 +536,17 @@ hands it to whoever accepted it;
 `POST /api/automation/cards/<id>/dismiss` (`{"dismissed": false}` to undo)
 moves it to Done and stops later scans reopening it. The Automation tab uses
 both.
+
+`GET /api/systems` (admins only) lists the systems:
+`[{"system", "state", "reported_at", "checks": [{"source", "reported_at", "facts"}], "findings": [{"card_id", "title", "severity", "first_seen"}]}]`.
+`state` is the first that fits:
+
+| `state` | |
+|---|---|
+| `silent` | a source that sends `expect_within` stopped reporting. Dismissing its "has stopped reporting" card, for a scanner you retired, takes the system off the list until it reports again. |
+| `critical` | a critical finding is open. Dismissed ones count while the scanner still sees them. |
+| `warning` | another finding is open. |
+| `ok` | none of these. |
 
 A ready-made sender for the homelab pipeline is in `scanners/` (see its
 README).

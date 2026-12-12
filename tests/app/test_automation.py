@@ -492,3 +492,87 @@ def test_bad_frequent_check_fields_are_refused(ctx, extra):
     client, _admin, ai = ctx
     body = {'source': 'x', 'findings': [], **extra}
     assert client.post('/api/automation/report', json=body, headers=bearer(ai)).status_code == 400
+
+
+# ------------------------------------------- the Systems page
+
+def systems(client, admin):
+    response = client.get('/api/systems', headers=bearer(admin))
+    assert response.status_code == 200, response.json
+    return [(s['system'], s['state'], [f['title'] for f in s['findings']]) for s in response.json]
+
+
+def pihole(client, ai, findings=(), source='pihole-dns', **extra):
+    return report(client, ai, list(findings), source=source, system='Pi-hole', close_fixed=True, **extra)
+
+
+def test_a_healthy_system_shows_with_the_facts_of_its_latest_report(ctx):
+    client, admin, ai = ctx
+    report(client, ai, [])   # no system: not listed
+    pihole(client, ai, facts=[['Blocking', 'Off']])
+    pihole(client, ai, facts=[['Blocking', 'On'], ['Version', 'v6.6']])
+    [system] = client.get('/api/systems', headers=bearer(admin)).json
+    assert (system['system'], system['state'], system['findings']) == ('Pi-hole', 'ok', [])
+    assert [(c['source'], c['facts']) for c in system['checks']] == [
+        ('pihole-dns', [['Blocking', 'On'], ['Version', 'v6.6']])]
+    report(client, ai, [], source='pihole-dns')
+    assert systems(client, admin) == []   # a report without it takes it off
+
+
+def test_a_system_is_as_bad_as_its_worst_open_finding(ctx):
+    client, admin, ai = ctx
+    pihole(client, ai)
+    [medium] = pihole(client, ai, [finding('lists', 'medium')], source='pihole')['created']
+    assert systems(client, admin) == [('Pi-hole', 'warning', ['lists problem'])]
+    pihole(client, ai, [finding('dns')])
+    assert systems(client, admin) == [('Pi-hole', 'critical', ['dns problem', 'lists problem'])]
+    pihole(client, ai)   # fixed
+    client.post(f'/api/automation/cards/{medium}/review', headers=bearer(admin))
+    assert systems(client, admin) == [('Pi-hole', 'warning', ['lists problem'])]   # accepted is still open
+    client.post(f'/api/automation/cards/{medium}/dismiss', json={}, headers=bearer(admin))
+    assert systems(client, admin) == [('Pi-hole', 'ok', [])]
+
+
+def test_a_dismissed_critical_problem_still_shows_until_it_is_gone(ctx):
+    client, admin, ai = ctx
+    [card_id] = pihole(client, ai, [finding('dns')])['created']
+    client.post(f'/api/automation/cards/{card_id}/dismiss', json={}, headers=bearer(admin))
+    pihole(client, ai, [finding('dns')])
+    assert systems(client, admin) == [('Pi-hole', 'critical', ['dns problem'])]
+    # A moment later: in the same second, the finding would look just as fresh.
+    conn = database.connect(client.application.config['DATABASE_PATH'])
+    conn.execute("UPDATE automation_findings SET last_seen = '2020-01-01T00:00:00Z'")
+    conn.commit()
+    conn.close()
+    pihole(client, ai)
+    assert systems(client, admin) == [('Pi-hole', 'ok', [])]
+
+
+def test_a_silent_system_is_not_healthy_and_dismissing_that_retires_it(app, ctx):
+    client, admin, ai = ctx
+    now = datetime.now(timezone.utc)
+    pihole(client, ai, expect_within=15)
+    run_silent(app, now, now + timedelta(hours=1))
+    silent = [('Pi-hole', 'silent', ['[pihole-dns] has stopped reporting'])]
+    assert systems(client, admin) == silent
+    card_id = scans(client, admin)[0]['id']
+    client.post(f'/api/automation/cards/{card_id}/dismiss', json={}, headers=bearer(admin))
+    assert systems(client, admin) == []
+    pihole(client, ai, expect_within=15)   # it reports again after all
+    assert systems(client, admin) == [('Pi-hole', 'ok', [])]
+
+
+def test_status_reports_with_nothing_new_stay_out_of_the_activity_log(app, ctx):
+    client, _admin, ai = ctx
+    pihole(client, ai)
+    assert [e['action'] for e in activity_log(app)].count('automation.report') == 0
+
+
+@pytest.mark.parametrize('extra', [
+    {'system': ''}, {'system': 5}, {'system': 'x' * 51}, {'facts': [['a', 'b']]}, {'system': 'x', 'facts': {'a': 'b'}},
+    {'system': 'x', 'facts': ['ab']}, {'system': 'x', 'facts': [['a', 5]]}, {'system': 'x', 'facts': [['a', 'b']] * 31}])
+def test_bad_system_fields_are_refused(ctx, extra):
+    client, admin, ai = ctx
+    body = {'source': 'x', 'findings': [], **extra}
+    assert client.post('/api/automation/report', json=body, headers=bearer(ai)).status_code == 400
+    assert systems(client, admin) == []

@@ -9,7 +9,7 @@ from homebase.features import preferences
 
 NO_AVATAR = {'avatar_text': None, 'avatar_color': None}
 DEFAULT = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation']
-WIDGETS = ['momentum', 'attention', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching']
+WIDGETS = ['momentum', 'attention', 'systems', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching']
 
 
 @pytest.fixture

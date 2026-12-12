@@ -148,6 +148,15 @@ CREATE TABLE IF NOT EXISTS automation_sources (
     flagged_at     TEXT
 );
 
+-- The tool each source watches, with what its latest report said about it: the
+-- Systems page and Home's Systems widget (see automation.list_systems).
+CREATE TABLE IF NOT EXISTS automation_systems (
+    source       TEXT PRIMARY KEY,
+    system       TEXT NOT NULL,
+    facts        TEXT NOT NULL,
+    reported_at  TEXT NOT NULL
+);
+
 -- Private reminders (see reminders.py): each user sees only their own. The bell
 -- gets one notification when remind_on arrives; notified_at records that.
 -- A repeating one (repeat set) moves to its next date instead of finishing;

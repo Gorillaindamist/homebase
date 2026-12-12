@@ -169,5 +169,10 @@ Homebase.automation = (function () {
   // Findings waiting in Needs review, most severe first (Home's Automation inbox).
   function inbox(cards) { return (cards || []).filter(needsReview).sort(bySeverity); }
 
-  return { render: render, onBoard: onBoard, inbox: inbox };
+  // One open finding with its buttons, for the Systems page.
+  function findingItem(card) {
+    return item(card, card.automation_dismissed_at ? 'closed' : needsReview(card) ? 'inbox' : 'open');
+  }
+
+  return { render: render, onBoard: onBoard, inbox: inbox, findingItem: findingItem };
 })();
