@@ -341,6 +341,18 @@ def list_systems(conn: sqlite3.Connection) -> list[dict]:
     return [system for key, system in systems.items() if key not in retired]
 
 
+def forget_system(conn: sqlite3.Connection, system: str, address: str) -> bool:
+    """Take a system off the Systems page, and stop expecting its reports. Its cards stay.
+
+    Its next report, if its script still runs, brings it back."""
+    with database.transaction(conn):
+        sources = conn.execute("SELECT source FROM automation_systems WHERE system = ? AND address = ?",
+                               (system, address)).fetchall()
+        for table in ("automation_sources", "automation_systems"):
+            conn.executemany(f"DELETE FROM {table} WHERE source = ?", [(row["source"],) for row in sources])
+    return bool(sources)
+
+
 def flag_silent(conn: sqlite3.Connection, since: datetime, now: Optional[datetime] = None) -> int:
     """Add a card for each source that is overdue with its report. Returns how many.
 

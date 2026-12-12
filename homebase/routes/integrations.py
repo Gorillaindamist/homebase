@@ -2,7 +2,7 @@
 
 No response ever holds a tool's key: see features/integrations.py."""
 
-from flask import Blueprint, abort, current_app, g, jsonify
+from flask import Blueprint, abort, current_app, g, jsonify, request
 
 from homebase.common.requests import json_object
 from homebase.features import activity, automation, integrations
@@ -25,6 +25,17 @@ def _name(row: dict) -> str:
 def systems():
     """The watched tools and their health. Admins only: facts describe the network."""
     return jsonify(integrations.with_systems(g.conn, automation.list_systems(g.conn)))
+
+
+@bp.delete("/systems")
+@admin_required
+def forget_system():
+    """?system=&address=: one a script of your own reports. DELETE /integrations/<id> is for connected ones."""
+    system, address = request.args.get("system", ""), request.args.get("address", "")
+    if not automation.forget_system(g.conn, system, address):
+        abort(404, description="System not found.")
+    activity.record("integration.delete", name=f"{system} {address}".strip())
+    return "", 204
 
 
 @bp.get("/integrations/tools")

@@ -82,6 +82,7 @@ POLICY = {
     ('POST', '/api/automation/cards/<int:card_id>/review'): SIGNED_IN,
     ('POST', '/api/automation/cards/<int:card_id>/dismiss'): SIGNED_IN,
     ('GET', '/api/systems'): ADMIN,
+    ('DELETE', '/api/systems'): ADMIN,
     ('GET', '/api/integrations/tools'): ADMIN,
     ('POST', '/api/integrations'): ADMIN,
     ('PATCH', '/api/integrations/<int:integration_id>'): ADMIN,

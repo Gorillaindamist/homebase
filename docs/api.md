@@ -559,6 +559,7 @@ A system connected on the Systems page also has `integration` (else `null`):
 | `POST /api/integrations` | `{"tool": "pihole"\|"ansible"\|"server", "address", "name", "secret", "every": minutes, "owner": user id}` |
 | `PATCH /api/integrations/<id>` | any of `name`, `secret`, `every`, `owner`, `paused` |
 | `DELETE /api/integrations/<id>` | forget it and its key |
+| `DELETE /api/systems?system=&address=` | forget one a script reports, until its next report |
 | `POST /api/integrations/test` | try `tool`, `address` and `secret` once; answers a `token` |
 | `GET /api/integrations/test/<token>` | `{"waiting": true}`, then once `{"error", "problems", "facts"}` |
 | `POST /api/integrations/<id>/key` | Ansible: a new key for sending results, inside the `setup` script (shown once) |

@@ -108,6 +108,12 @@ After three tries without any answer the machine is **down**, a critical alert t
 itself. So a machine whose firewall silently drops all five looks down: allow one of them for
 Homebase's server. A machine caught during a restart alerts too.
 
+## Delete one
+
+Open it on the Systems tab and press **Delete**. Homebase forgets it with its key; cards it
+made stay. A system that a script of your own reports comes back with the script's next report,
+so turn that off too.
+
 ## How it's kept apart
 
 The checks run in a second container, `homebase-checks`, from the same image. It

@@ -224,6 +224,19 @@ def test_remove_forgets_the_key_everywhere(site):
     assert site.browser.delete(f'/api/integrations/{new}').status_code == 404
 
 
+def test_a_system_a_script_reports_can_be_deleted_too(site):
+    add(site)
+    report = {'source': 'nas', 'system': 'NAS', 'address': '10.0.0.7', 'expect_within': 5, 'findings': [found('x')]}
+    site.browser.post('/api/automation/report', json=report)
+    assert len(site.systems()) == 2
+    assert site.browser.delete('/api/systems?system=NAS&address=10.0.0.7').status_code == 204
+    assert [s['system'] for s in site.systems()] == ['Pi-hole'] and len(site.browser.get('/api/cards').json) == 1
+    conn = database.connect(site.app.config['DATABASE_PATH'])
+    assert conn.execute("SELECT COUNT(*) FROM automation_sources WHERE source = 'nas'").fetchone()[0] == 0
+    conn.close()
+    assert site.browser.delete('/api/systems?system=NAS&address=10.0.0.7').status_code == 404
+
+
 def test_alerts_go_to_an_admin_when_the_owner_is_gone(site, tool):
     jamie = site.browser.post('/api/users', json={'username': 'jamie', 'password': 'a-secure-password', 'role': 'user'})
     add(site, owner=jamie.json['id'])

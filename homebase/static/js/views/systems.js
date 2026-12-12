@@ -233,6 +233,28 @@ Homebase.systems = (function () {
     show();
   }
 
+  function deleteButton(system) {
+    const it = system.integration;
+    const button = el('button', 'btn btn-danger sys-delete', 'Delete');
+    button.type = 'button';
+    button.setAttribute('aria-label', 'Delete ' + title(system));
+    button.addEventListener('click', function () {
+      Homebase.confirm({
+        title: 'Delete ' + title(system) + '?',
+        message: (it ? 'Homebase stops watching it and deletes its key and results.'
+          : 'A script of yours reports this one. It comes back with the next report, so turn that script off too.')
+          + ' Cards it made stay.' + (it && it.runs && it.connected ? ' Its server keeps two small files: see docs/integrations.md.' : ''),
+        confirmLabel: 'Delete',
+        onConfirm: function () {
+          location.hash = 'systems';
+          return change(Homebase.api.request('DELETE', it ? '/api/integrations/' + it.id
+            : '/api/systems?' + new URLSearchParams({ system: system.system, address: system.address })), 'Deleted.');
+        },
+      });
+    });
+    return button;
+  }
+
   // How Homebase is connected to it, for tools added with the + (not for a script's own reports).
   function connection(system) {
     const it = system.integration;
@@ -253,17 +275,7 @@ Homebase.systems = (function () {
       });
     }]] : []).concat([[it.paused ? 'Resume' : 'Pause', function () {
       change(Homebase.api.request('PATCH', path, { paused: !it.paused }), it.paused ? 'Checking again.' : 'Paused.');
-    }], ['Change', function () { Homebase.integration.open(system); }], ['Remove', function () {
-      Homebase.confirm({
-        title: 'Remove ' + title(system) + '?',
-        message: 'Homebase stops checking it and deletes its key. Cards it made stay.',
-        confirmLabel: 'Remove',
-        onConfirm: function () {
-          location.hash = 'systems';
-          return change(Homebase.api.request('DELETE', path), 'Removed.');
-        },
-      });
-    }]]).forEach(function (pair) {
+    }], ['Change', function () { Homebase.integration.open(system); }]]).forEach(function (pair) {
       const button = el('button', 'btn', pair[0]);
       button.type = 'button';
       button.addEventListener('click', pair[1]);
@@ -296,7 +308,7 @@ Homebase.systems = (function () {
     const head = el('header', 'sys-head');
     const name = el('div', 'home-item-body');
     name.append(el('h2', '', title(system)), el('span', 'home-note', STATES[system.state] + (system.reported_at ? ' · ' + lastReport(system) : '')));
-    head.append(light(system), name);
+    head.append(light(system), name, deleteButton(system));
     box.append(head, el('h3', 'auto-section-title', 'Alerts (' + system.findings.length + ')'));
     box.append(system.findings.length ? alerts(system) : el('p', 'auto-empty',
       system.state === 'ok' ? 'No alerts.' : system.state === 'waiting' ? 'The first check hasn’t come in yet.' : 'Nothing open, but it isn’t being checked right now.'));

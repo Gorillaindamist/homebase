@@ -771,9 +771,9 @@ const checks = {
     await page.selectOption('#integration-every', '60'); await page.click('.integration .btn-primary'); await page.waitForTimeout(400);
     await page.click('.sys-check .btn:has-text("Resume")'); await page.waitForSelector('#systems-root:has-text("every 60 minutes")');
     ok('systems: how often it is checked can change', true);
-    await page.click('.sys-check .btn:has-text("Remove")'); await page.click('#confirm-root .btn:has-text("Remove")');
+    await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
     await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 1);
-    ok('systems: removing it goes back to the windows', (await hash(page)) === '#systems');
+    ok('systems: deleting it goes back to the windows', (await hash(page)) === '#systems');
     await page.click('#systems-add'); await page.waitForSelector('.integration');
     await page.selectOption('#integration-tool', 'server'); await page.fill('#integration-name', 'Lab box'); await page.fill('#integration-address', '127.0.0.3');
     await page.click('.integration .btn:has-text("Test connection")'); await page.waitForSelector('.integration-result.is-good', { timeout: 30000 });
@@ -785,7 +785,7 @@ const checks = {
     await page.click('.sys-window:has-text("Lab box")'); await page.click('.sys-check .btn:has-text("Change")'); await page.waitForSelector('#integration-name');
     await page.fill('#integration-name', 'Rack box'); await page.click('.integration .btn-primary'); await page.waitForSelector('.sys-window:has-text("Rack box")');
     ok('systems: a server has its own name, which can change', !(await page.textContent('#systems-root')).includes('Lab box'));
-    await page.click('.sys-window:has-text("Rack box")'); await page.click('.sys-check .btn:has-text("Remove")'); await page.click('#confirm-root .btn:has-text("Remove")');
+    await page.click('.sys-window:has-text("Rack box")'); await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
     await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 1);
     await page.click('#systems-add'); await page.waitForSelector('.integration');
     await page.selectOption('#integration-tool', 'ansible'); await page.fill('#integration-address', '127.0.0.2');
@@ -803,7 +803,7 @@ const checks = {
     await page.click('.sys-window:has-text("127.0.0.2")'); await page.waitForSelector('.sys-run[open]');
     ok('systems: its page says which host failed, and at what', (await page.textContent('.sys-hosts')).startsWith('dbFailed at “Install it”webWorked, 2 changed'), await page.textContent('.sys-hosts'));
     await sendRun({ web: { result: 'ok', changed: 0, task: '' }, db: { result: 'ok', changed: 0, task: '' } });
-    await page.click('.sys-check .btn:has-text("Remove")'); await page.click('#confirm-root .btn:has-text("Remove")');
+    await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
     await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 1);
     const device = (ip, name, dhcp, reserved) => ({ ip, name, dhcp, reserved, vendor: 'Raspberry Pi Trading Ltd', mac: 'b8:27:eb:00:00:' + ip.split('.')[3].padStart(2, '0') });
     await page.route('**/api/systems', async route => {
@@ -831,6 +831,10 @@ const checks = {
     ok('systems: red when critical', (await light()) === 'critical | Critical: DNS is down', await light());
     await report([]);
     ok('systems: green again once fixed', (await light()).startsWith('ok'));
+    await page.goto(BASE + '/#systems'); await page.waitForSelector('.sys-window'); await page.click('.sys-window'); await page.click('.sys-delete');
+    ok('systems: deleting a script’s system says it can come back', (await page.textContent('#confirm-root')).includes('comes back'));
+    await page.click('#confirm-root .btn:has-text("Delete")'); await page.waitForSelector('#systems-root:has-text("Nothing connected yet")');
+    ok('systems: a script’s system can be deleted', true);
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const other = await ctx.newPage();
     other.on('pageerror', e => page.errors.push(e.message));
