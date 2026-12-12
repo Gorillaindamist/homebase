@@ -68,12 +68,12 @@ Homebase.ideas = (function () {
     li.addEventListener('click', function (event) {
       if (event.target.closest('button, a')) return;   // its own buttons do their own thing
       if (li.dataset.dragged) return;                   // the end of a drag, not a click
-      open(idea);
+      Homebase.morph(li, function () { open(idea); });
     });
     li.addEventListener('keydown', function (event) {
       if (event.target !== li || (event.key !== 'Enter' && event.key !== ' ')) return;
       event.preventDefault();
-      open(idea);
+      Homebase.morph(li, function () { open(idea); });
     });
     li.append(el('h3', 'idea-title', idea.title));
     if (idea.notes) li.append(el('p', 'idea-notes', idea.notes));
@@ -288,7 +288,7 @@ Homebase.ideas = (function () {
       save.disabled = true;
       try {
         await persist();
-        close();
+        close({});
         await load();
       } catch (error) {
         Homebase.toast(error.message, 'error');

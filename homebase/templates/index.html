@@ -47,6 +47,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/ideas.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/status.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/home.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/systems.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/hall.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/shell.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/accent.css') }}"><!-- last: see the file -->
@@ -61,6 +62,7 @@
       <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></symbol>
       <symbol id="i-ideas" viewBox="0 0 24 24"><path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z"/></symbol>
       <symbol id="i-automation" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
+      <symbol id="i-systems" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01M11 7.5h6M11 16.5h6"/></symbol>
       <symbol id="i-epics" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/></symbol>
       <symbol id="i-hall" viewBox="0 0 24 24"><path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8M9 17h6v3H9z"/></symbol>
       <symbol id="i-attic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v11h14V9M10 13h4"/></symbol>
@@ -93,6 +95,9 @@
       <button class="tab" id="tab-automation" type="button" role="tab" title="Automation"
               aria-selected="false" aria-controls="view-automation"><svg class="icon" aria-hidden="true"><use href="#i-automation"></use></svg><span class="tab-label">Automation</span>
         <span id="automation-count" class="tab-count" hidden></span></button>
+      <!-- Admins only: app.js shows it, or removes it for everyone else. -->
+      <button class="tab" id="tab-systems" type="button" role="tab" title="Systems" hidden
+              aria-selected="false" aria-controls="view-systems"><svg class="icon" aria-hidden="true"><use href="#i-systems"></use></svg><span class="tab-label">Systems</span></button>
     </nav>
     <button id="sidebar-toggle" class="sidebar-toggle" type="button" aria-expanded="true"
             title="Show icons only"><svg class="icon" aria-hidden="true"><use href="#i-sidebar"></use></svg><span
@@ -186,7 +191,8 @@
 
   <main class="views">
     <section id="view-home" class="view" role="tabpanel" aria-labelledby="tab-home">
-      <div id="home" class="home-wrap" aria-live="polite">
+      <!-- Not id="home": the browser would scroll to it on #home. -->
+      <div id="home-root" class="home-wrap" aria-live="polite">
         <div class="board-loading">Loading&hellip;</div>
       </div>
     </section>
@@ -374,6 +380,21 @@
       </div>
     </section>
 
+    <!-- The watched tools (systems.js). Admins only. -->
+    <section id="view-systems" class="view" role="tabpanel" aria-labelledby="tab-systems" hidden>
+      <div class="auto-wrap">
+        <header id="systems-intro" class="auto-intro">
+          <div class="sys-title">
+            <h2>Systems</h2>
+            <button id="systems-add" class="btn btn-primary btn-small" type="button" title="Add an integration"
+                    aria-label="Add an integration" aria-haspopup="dialog" hidden>+</button>
+          </div>
+          <p>The tools Homebase watches: whether they're healthy, what needs a look, and what they last reported.</p>
+        </header>
+        <div id="systems-root"><p class="auto-empty">Loading&hellip;</p></div>
+      </div>
+    </section>
+
     <section id="view-settings" class="view" aria-labelledby="settings-heading" hidden>
       <div class="auto-wrap settings-wrap">
         <header class="auto-intro">
@@ -428,6 +449,7 @@
   <script src="{{ url_for('static', filename='js/dialogs/card-modal.js') }}"></script>
   <script src="{{ url_for('static', filename='js/dialogs/categories.js') }}"></script>
   <script src="{{ url_for('static', filename='js/dialogs/profile.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/dialogs/api-keys.js') }}"></script>
   <script src="{{ url_for('static', filename='js/dialogs/users.js') }}"></script>
   <script src="{{ url_for('static', filename='js/dialogs/activity.js') }}"></script>
   <script src="{{ url_for('static', filename='js/dialogs/comments.js') }}"></script>
@@ -438,6 +460,8 @@
   <script src="{{ url_for('static', filename='js/core/notifications.js') }}"></script>
   <script src="{{ url_for('static', filename='js/core/push.js') }}"></script>
   <script src="{{ url_for('static', filename='js/views/automation.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/dialogs/integration.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/views/systems.js') }}"></script>
   <script src="{{ url_for('static', filename='js/views/archive.js') }}"></script>
   <script src="{{ url_for('static', filename='js/views/attic.js') }}"></script>
   <script src="{{ url_for('static', filename='js/views/hall.js') }}"></script>

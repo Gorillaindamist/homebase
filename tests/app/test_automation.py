@@ -403,3 +403,186 @@ def test_report_commits_once(app, ctx):
         conn.close()
     assert result['created'] and result['updated'] and result['missing']
     assert [s for s in statements if s.startswith('COMMIT')] == ['COMMIT']
+
+
+# ------------------------------------------- frequent checks: closing and silence
+
+def run_silent(app, since, now):
+    conn = database.connect(app.config['DATABASE_PATH'])
+    try:
+        return automation.flag_silent(conn, since, now)
+    finally:
+        conn.close()
+
+
+def scans(client, key):
+    return [c for c in client.get('/api/cards', headers=bearer(key)).json if c['automation_source']]
+
+
+def test_close_fixed_finishes_the_card_tells_its_owner_and_rings_again_if_it_returns(ctx):
+    client, admin, ai = ctx
+    card_id = report(client, ai, [finding()])['created'][0]
+    client.post(f'/api/automation/cards/{card_id}/review', headers=bearer(admin))
+    assert report(client, ai, [], close_fixed=True)['closed'] == [card_id]
+    c = card(client, admin, card_id)
+    assert c['status'] == 'done' and c['owner_name'] == 'local-ai'
+    assert comments(client, admin, card_id)[-1].startswith('Fixed:')
+    assert bell(client, admin)['items'][0]['detail'] == 'fixed'
+    assert report(client, ai, [], close_fixed=True)['closed'] == []   # said once
+
+    assert report(client, ai, [finding()], close_fixed=True)['reopened'] == [card_id]
+    item = bell(client, admin)['items'][0]
+    assert (item['kind'], item['detail']) == ('automation', 'reopened')
+
+
+def test_close_fixed_clears_an_unreviewed_card_out_of_the_inbox(ctx):
+    client, admin, ai = ctx
+    card_id = report(client, ai, [finding()])['created'][0]
+    report(client, ai, [])   # already marked missing by an older kind of report
+    assert report(client, ai, [], close_fixed=True)['closed'] == [card_id]
+    c = card(client, admin, card_id)
+    assert c['automation_reviewed_at'] and c['automation_missing_since'] is None
+
+
+def test_close_fixed_leaves_partial_and_dismissed_alone(ctx):
+    client, _admin, ai = ctx
+    card_id = report(client, ai, [finding()])['created'][0]
+    assert report(client, ai, [], close_fixed=True, complete=False)['closed'] == []
+    client.post(f'/api/automation/cards/{card_id}/dismiss', json={}, headers=bearer(ai))
+    assert report(client, ai, [], close_fixed=True)['closed'] == []
+
+
+def test_a_source_that_goes_quiet_gets_one_card_until_it_reports(app, ctx):
+    client, admin, ai = ctx
+    start = datetime.now(timezone.utc)
+    report(client, ai, [], expect_within=15)
+    assert run_silent(app, start, start + timedelta(minutes=14)) == 0
+    assert run_silent(app, start, start + timedelta(minutes=17)) == 1
+    assert run_silent(app, start, start + timedelta(minutes=30)) == 0   # once
+    [c] = scans(client, admin)
+    assert c['title'] == '[ansible] has stopped reporting'
+    assert bell(client, admin)['items'][0]['kind'] == 'automation'
+    # Even a partial report proves it's back.
+    assert report(client, ai, [], complete=False, expect_within=15)['closed'] == [c['id']]
+    # Quiet again: the same card comes back.
+    assert run_silent(app, start, start + timedelta(hours=1)) == 1
+    assert [(x['id'], x['status']) for x in scans(client, admin)] == [(c['id'], 'todo')]
+
+
+def test_silence_is_counted_from_homebases_start_and_only_when_promised(app, ctx):
+    client, _admin, ai = ctx
+    now = datetime.now(timezone.utc) + timedelta(days=1)
+    report(client, ai, [], expect_within=15)
+    # Homebase was off all day and has just started: nobody could report.
+    assert run_silent(app, now - timedelta(minutes=5), now) == 0
+    report(client, ai, [])   # a report without expect_within ends the promise
+    assert run_silent(app, now - timedelta(days=1), now) == 0
+
+
+def test_frequent_reports_with_nothing_new_stay_out_of_the_activity_log(app, ctx):
+    client, _admin, ai = ctx
+    for _ in range(3):
+        report(client, ai, [finding()], expect_within=15)
+    assert [e['action'] for e in activity_log(app)].count('automation.report') == 1
+
+
+@pytest.mark.parametrize('extra', [{'close_fixed': 'yes'}, {'expect_within': 0}, {'expect_within': True},
+                                   {'expect_within': '15'}, {'expect_within': 10**9}])
+def test_bad_frequent_check_fields_are_refused(ctx, extra):
+    client, _admin, ai = ctx
+    body = {'source': 'x', 'findings': [], **extra}
+    assert client.post('/api/automation/report', json=body, headers=bearer(ai)).status_code == 400
+
+
+# ------------------------------------------- the Systems page
+
+def systems(client, admin):
+    response = client.get('/api/systems', headers=bearer(admin))
+    assert response.status_code == 200, response.json
+    return [(s['system'], s['state'], [f['title'] for f in s['findings']]) for s in response.json]
+
+
+def pihole(client, ai, findings=(), source='pihole-dns', **extra):
+    return report(client, ai, list(findings), source=source, system='Pi-hole', close_fixed=True, **extra)
+
+
+def test_a_healthy_system_shows_with_the_facts_of_its_latest_report(ctx):
+    client, admin, ai = ctx
+    report(client, ai, [])   # no system: not listed
+    pihole(client, ai, facts=[['Blocking', 'Off']])
+    pihole(client, ai, facts=[['Blocking', 'On'], ['Version', 'v6.6']])
+    [system] = client.get('/api/systems', headers=bearer(admin)).json
+    assert (system['system'], system['state'], system['findings']) == ('Pi-hole', 'ok', [])
+    assert [(c['source'], c['facts']) for c in system['checks']] == [
+        ('pihole-dns', [['Blocking', 'On'], ['Version', 'v6.6']])]
+    report(client, ai, [], source='pihole-dns')
+    assert systems(client, admin) == []   # a report without it takes it off
+
+
+def test_the_same_tool_at_two_addresses_is_two_systems(ctx):
+    client, admin, ai = ctx
+    pihole(client, ai, address='10.0.0.3', source='b')
+    pihole(client, ai, [finding('dns')], address='10.0.0.2', source='a')
+    listed = client.get('/api/systems', headers=bearer(admin)).json
+    assert [(s['system'], s['address'], s['state']) for s in listed] == [
+        ('Pi-hole', '10.0.0.2', 'critical'), ('Pi-hole', '10.0.0.3', 'ok')]
+
+
+def test_a_system_is_as_bad_as_its_worst_open_finding(ctx):
+    client, admin, ai = ctx
+    pihole(client, ai)
+    [medium] = pihole(client, ai, [finding('lists', 'medium')], source='pihole')['created']
+    assert systems(client, admin) == [('Pi-hole', 'warning', ['lists problem'])]
+    pihole(client, ai, [finding('dns')])
+    assert systems(client, admin) == [('Pi-hole', 'critical', ['dns problem', 'lists problem'])]
+    pihole(client, ai)   # fixed
+    client.post(f'/api/automation/cards/{medium}/review', headers=bearer(admin))
+    assert systems(client, admin) == [('Pi-hole', 'warning', ['lists problem'])]   # accepted is still open
+    client.post(f'/api/automation/cards/{medium}/dismiss', json={}, headers=bearer(admin))
+    assert systems(client, admin) == [('Pi-hole', 'ok', [])]
+
+
+def test_a_dismissed_critical_problem_still_shows_until_it_is_gone(ctx):
+    client, admin, ai = ctx
+    [card_id] = pihole(client, ai, [finding('dns')])['created']
+    client.post(f'/api/automation/cards/{card_id}/dismiss', json={}, headers=bearer(admin))
+    pihole(client, ai, [finding('dns')])
+    assert systems(client, admin) == [('Pi-hole', 'critical', ['dns problem'])]
+    # A moment later: in the same second, the finding would look just as fresh.
+    conn = database.connect(client.application.config['DATABASE_PATH'])
+    conn.execute("UPDATE automation_findings SET last_seen = '2020-01-01T00:00:00Z'")
+    conn.commit()
+    conn.close()
+    pihole(client, ai)
+    assert systems(client, admin) == [('Pi-hole', 'ok', [])]
+
+
+def test_a_silent_system_is_not_healthy_and_dismissing_that_retires_it(app, ctx):
+    client, admin, ai = ctx
+    now = datetime.now(timezone.utc)
+    pihole(client, ai, expect_within=15)
+    run_silent(app, now, now + timedelta(hours=1))
+    silent = [('Pi-hole', 'silent', ['[pihole-dns] has stopped reporting'])]
+    assert systems(client, admin) == silent
+    card_id = scans(client, admin)[0]['id']
+    client.post(f'/api/automation/cards/{card_id}/dismiss', json={}, headers=bearer(admin))
+    assert systems(client, admin) == []
+    pihole(client, ai, expect_within=15)   # it reports again after all
+    assert systems(client, admin) == [('Pi-hole', 'ok', [])]
+
+
+def test_status_reports_with_nothing_new_stay_out_of_the_activity_log(app, ctx):
+    client, _admin, ai = ctx
+    pihole(client, ai)
+    assert [e['action'] for e in activity_log(app)].count('automation.report') == 0
+
+
+@pytest.mark.parametrize('extra', [
+    {'system': ''}, {'system': 5}, {'system': 'x' * 51}, {'facts': [['a', 'b']]}, {'address': '10.0.0.2'},
+    {'system': 'x', 'address': 5}, {'system': 'x', 'facts': {'a': 'b'}},
+    {'system': 'x', 'facts': ['ab']}, {'system': 'x', 'facts': [['a', 5]]}, {'system': 'x', 'facts': [['a', 'b']] * 31}])
+def test_bad_system_fields_are_refused(ctx, extra):
+    client, admin, ai = ctx
+    body = {'source': 'x', 'findings': [], **extra}
+    assert client.post('/api/automation/report', json=body, headers=bearer(ai)).status_code == 400
+    assert systems(client, admin) == []

@@ -27,13 +27,32 @@ flask --app app:create_app revoke-api-key hb_AbC1234   # the prefix list-api-key
 
 ### From the web UI
 
-Administrators can also do this without the CLI. In **User Mgmt**, each user
-shows their key status, and a **Create API key** / **Reset API key** button.
-A reset deletes every key that user has and creates one new key named after
-them. The old keys stop working immediately. The new key is shown once, with
-a Copy button. Put it in `~/.config/homebase/keys.env` and restart the AI that
-uses it. The reset is recorded in the activity log (key prefixes only).
-API: `POST /api/users/<id>/api-key` (admin signed in with a password; API keys get 403) → `201 {"token", "name", "prefix", "revoked"}`.
+Administrators can do this without the CLI, and choose what a key may do:
+**User Mgmt** → **API keys** on an account. An account can have several keys, so
+give each program its own, with a name that says what it's for. The new key is
+shown once, with a Copy button. **Change** renames a key or changes its
+permissions from its next request on; **Revoke** stops that one key at once. All
+three are recorded in the activity log (key prefixes only).
+
+| Permission | The key can |
+|---|---|
+| `read` | read everything its account can see: the board, its own ideas and reminders |
+| `cards` | add and change cards, comments and watchers, archive cards, accept or dismiss findings |
+| `epics` | add, change and archive epics |
+| `ideas` | add and change its account's ideas (starting one also needs `cards` or `epics`) |
+| `reminders` | add and change its account's reminders (making a card from one also needs `cards`) |
+| `reports` | send `POST /api/automation/report`, and nothing else |
+
+Anything not chosen gets `403`, with the missing permission named. Changing
+something returns it, so `cards` without `read` still shows the cards it changes.
+Keys from before permissions, and keys made with `create-api-key`, can do all of
+this until an administrator chooses their permissions. A notification shows the
+key's name when it differs from the account's: "local-ai (pihole) flagged…".
+
+API (admin signed in with a password; API keys get 403):
+`GET /api/users/<id>/api-keys` → `{"keys", "permissions"}`,
+`POST /api/users/<id>/api-keys` `{"name", "permissions": ["reports"]}` → `201 {"token", "name", "prefix", "permissions"}`,
+`PATCH /api/api-keys/<id>` `{"name"?, "permissions"?}`, `DELETE /api/api-keys/<id>` → `204`.
 
 Deactivating a user deletes all their API keys, and activating them again does
 not bring the keys back. A deactivated user can't be given a key (`400`).
@@ -218,8 +237,8 @@ its default. Unknown settings or bad values answer `400` and change nothing.
 
 | Setting | |
 |---|---|
-| `tab_order` | The main tabs in your order: `home`, `kanban`, `table`, `calendar`, `ideas`, `automation`. The first is where the app opens. Tabs you leave out follow, in the default order. |
-| `home_layout` | Where Home's widgets go, one arrangement per column count (`"1"` to `"4"`), each a list of that many columns of widget names: `{"3": [["attention"], ["cards"], ["epics"]]}`. The widgets: `momentum`, `attention`, `automation`, `cards`, `epics`, `activity`, `ideas`, `watching`. Only the column counts you send change; `null` for one (`{"3": null}`) puts just that one back to the default. |
+| `tab_order` | The main tabs in your order: `home`, `kanban`, `table`, `calendar`, `ideas`, `automation`, `systems` (shown to admins only). The first is where the app opens. Tabs you leave out follow, in the default order. |
+| `home_layout` | Where Home's widgets go, one arrangement per column count (`"1"` to `"4"`), each a list of that many columns of widget names: `{"3": [["attention"], ["cards"], ["epics"]]}`. The widgets: `momentum`, `attention`, `systems`, `automation`, `cards`, `epics`, `activity`, `ideas`, `watching`. Only the column counts you send change; `null` for one (`{"3": null}`) puts just that one back to the default. |
 | `avatar_text` | What the round avatar in the top bar says: 1 to 3 letters or digits (`"S"`, `"SJ"`), saved in capitals. Unset (`null`): the first letter of your name. |
 | `avatar_color` | The avatar's colour, `"#rrggbb"`. Unset (`null`): the theme's colour. |
 
@@ -476,7 +495,12 @@ curl -X POST http://localhost:8080/api/automation/report \
 | `findings` | required list (may be empty, at most 200; the whole report at most 1.2 MB, while other requests are limited to 64 KB). Each: `fingerprint` (stable id of the issue, e.g. `host:check`), `title`, `severity` (`critical`, `high`, `medium`, `low`), optional `description`, `due_date`. |
 | `owner` | username or id of who hears about new cards. A new card is owned by the reporting account (the AI) until someone accepts it, so background updates don't ring anyone; `owner` still gets a bell for a new finding, a card reopening and the reminders. Accepting hands the card to whoever accepted it (unless someone already reassigned it), and from then on its comments ring their bell. |
 | `category` | existing category for new cards. Default: **Security** (created automatically, in red, the first time it's needed). Finding cards with no category get Security on the next report; a category someone picked by hand is kept. |
-| `complete` | default `true`: this is everything the source sees now, so open cards missing from it get one "no longer reported" comment. They are never closed automatically. |
+| `complete` | default `true`: this is everything the source sees now, so open cards missing from it get one "no longer reported" comment. They stay open unless you send `close_fixed`. |
+| `close_fixed` | default `false`. `true`: an open card missing from a complete report moves to Done instead, and its owner (or the report's `owner`) is told it's fixed. For checks with a clear yes or no, such as "does DNS answer". The card goes back to the reporting account, so if the problem returns it rings as a finding again. |
+| `expect_within` | minutes, default none. A promise to report at least this often: if Homebase hears nothing for longer, it adds a "has stopped reporting" card, which closes on the source's next report. Each report replaces the promise; one without it ends it. Nothing new in such a report means no Activity log entry. |
+| `system` | default none. The tool this source watches, such as `Pi-hole` (at most 50 characters). Puts it on the **Systems** page and Home's widget, also when it's healthy. Several sources can name the same system. Nothing new in such a report means no Activity log entry. |
+| `address` | the system's IP address or name, shown with it (at most 100 characters). Needs `system`. The same tool at two addresses is two systems. |
+| `facts` | what the Systems page shows about it: at most 30 `[label, value]` pairs of text, `[["Blocking", "On"], ["Version", "v6.6"]]`. Needs `system`. Put the two most useful first: they show in the system's window. Each report replaces the source's last ones. |
 | `remind_after_days` | default 30; `null` turns reminders off. |
 
 What happens to each finding:
@@ -500,7 +524,7 @@ What happens to each finding:
 * **Dismissed, or in the trash**: left alone (`suppressed`).
 
 The response lists card ids under `created`, `updated`, `reopened`, `reminded`,
-`unchanged`, `missing` and `suppressed`. The whole report is validated first; a
+`unchanged`, `missing`, `closed` and `suppressed`. The whole report is validated first; a
 `400` means nothing was changed. A report is applied completely or not at all, so
 after any error it's safe to send it again.
 
@@ -513,6 +537,39 @@ hands it to whoever accepted it;
 `POST /api/automation/cards/<id>/dismiss` (`{"dismissed": false}` to undo)
 moves it to Done and stops later scans reopening it. The Automation tab uses
 both.
+
+`GET /api/systems` (admins only) lists the systems:
+`[{"system", "address", "state", "reported_at", "checks": [{"source", "reported_at", "facts"}], "findings": [{"card_id", "title", "severity", "first_seen"}]}]`.
+`state` is the first that fits:
+
+| `state` | |
+|---|---|
+| `silent` | a source that sends `expect_within` stopped reporting. Dismissing its "has stopped reporting" card, for a scanner you retired, takes the system off the list until it reports again. |
+| `critical` | a critical finding is open. Dismissed ones count while the scanner still sees them. |
+| `warning` | another finding is open. |
+| `ok` | none of these. |
+
+A system connected on the Systems page also has `integration` (else `null`):
+`{"id", "tool", "name", "every", "owner_id", "owner", "paused", "error", "devices"}`, and its `state` can be
+`waiting` (no report yet) or `paused`. To manage them (admins, signed in with a password):
+
+| | |
+|---|---|
+| `GET /api/integrations/tools` | what can be connected, and whether the checks container is `running` |
+| `POST /api/integrations` | `{"tool": "pihole"\|"ansible"\|"server", "address", "name", "secret", "every": minutes, "owner": user id}` |
+| `PATCH /api/integrations/<id>` | any of `name`, `secret`, `every`, `owner`, `paused` |
+| `DELETE /api/integrations/<id>` | forget it and its key |
+| `DELETE /api/systems?system=&address=` | forget one a script reports, until its next report |
+| `POST /api/integrations/test` | try `tool`, `address` and `secret` once; answers a `token` |
+| `GET /api/integrations/test/<token>` | `{"waiting": true}`, then once `{"error", "problems", "facts"}` |
+| `POST /api/integrations/<id>/key` | Ansible: a new key for sending results, inside the `setup` script (shown once) |
+
+`POST /api/integrations/runs` takes one playbook's result, only with that key:
+`{"playbook", "check", "limited", "seconds", "hosts": {"web": {"result": "ok|failed|unreachable", "changed": 0, "task": ""}}}`.
+A host may add `"updates": {"security": ["openssl"], "other": [], "reboot": false}`.
+An Ansible system's `integration` also has `connected`, `runs` (each playbook's latest result) and `updates` (by server).
+
+Apart from that script no answer ever holds a key. See [integrations.md](integrations.md).
 
 A ready-made sender for the homelab pipeline is in `scanners/` (see its
 README).
@@ -551,6 +608,7 @@ All errors are JSON with the message under `error`:
 400  {"error": "category 'Work' does not exist; create it first ..."}
 401  {"error": "Invalid API key."}
 403  {"error": "Administrator actions need a browser sign-in. API keys can’t do them."}
+403  {"error": "This API key isn’t allowed to do this. It needs the “cards” permission: ..."}
 404  {"error": "Card not found."}
 409  {"error": "Not saved: someone else changed this card's description after you opened it."}
 500  {"error": "Something went wrong. Please try again."}

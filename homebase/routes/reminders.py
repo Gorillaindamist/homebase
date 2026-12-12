@@ -11,7 +11,7 @@ from flask import Blueprint, abort, g, jsonify, request
 
 from homebase.common.errors import ValidationError
 from homebase.common.requests import json_object
-from homebase.features import activity
+from homebase.features import activity, auth
 from homebase.features import momentum as momentum_repo
 from homebase.features import reminders as reminder_repo
 from homebase.routes import cards as card_routes
@@ -70,6 +70,7 @@ def reminder_to_card(reminder_id: int):
     The reminder is then done (a repeating one moves to its next date) and
     links to the new card. Returns {"card", "reminder"}.
     """
+    auth.require_key_permission("cards")   # besides reminders
     reminder = reminder_repo.get(g.conn, g.user["id"], reminder_id)
     if reminder is None:
         abort(404, description="Reminder not found.")

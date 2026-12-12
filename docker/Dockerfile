@@ -12,7 +12,7 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 
 RUN useradd --create-home appuser \
-    && mkdir -p /app/data \
+    && mkdir -p /app/data /app/checks /app/checks-keys \
     && chown -R appuser:appuser /app
 
 USER appuser

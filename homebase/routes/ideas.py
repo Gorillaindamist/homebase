@@ -3,7 +3,7 @@
 from flask import Blueprint, abort, g, jsonify, request
 
 from homebase.common.requests import json_object
-from homebase.features import activity, ideas
+from homebase.features import activity, auth, ideas
 from homebase.routes.epics import _changes as epic_changes   # the same log entry as POST /api/epics
 
 bp = Blueprint("ideas", __name__)
@@ -80,6 +80,7 @@ def start_idea(idea_id: int):
     Returns {"idea": ..., "card": ...} or {"idea": ..., "epic": ...}."""
     data = request.get_json(silent=True)
     kind = data.get("as", "card") if isinstance(data, dict) else "card"
+    auth.require_key_permission('epics' if kind == "epic" else 'cards')   # besides ideas
     idea, made = ideas.start_idea(g.conn, _own_or_403(idea_id), g.user["id"], kind)
     if kind == "epic":
         _log("idea.start", idea, epic_id=made["id"])

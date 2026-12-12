@@ -21,7 +21,7 @@ from typing import Optional
 from homebase import database
 from homebase.common.clock import today_local, utcnow_iso
 from homebase.common.errors import ValidationError
-from homebase.features import watchers
+from homebase.features import activity, watchers
 
 COMMENT_MAX_LENGTH = 2000
 # Each user keeps at most this many notifications; older ones are pruned.
@@ -103,10 +103,11 @@ def _notify(conn: sqlite3.Connection, user_id, actor_id, kind: str, card_id,
     conn.execute(
         """
         INSERT INTO notifications (user_id, actor_id, kind, card_id, comment_id, epic_id, detail,
-                                   created_at, reminder_id)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                                   created_at, reminder_id, actor_key)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """,
-        (user_id, actor_id, kind, card_id, comment_id, epic_id, detail, utcnow_iso(), reminder_id),
+        (user_id, actor_id, kind, card_id, comment_id, epic_id, detail, utcnow_iso(), reminder_id,
+         activity.actor_key() if actor_id is not None else None),
     )
     still_due = (date.fromisoformat(today_local()) - timedelta(days=DUE_LOOKBACK_DAYS)).isoformat()
     conn.execute(
@@ -198,7 +199,7 @@ def list_notifications(conn: sqlite3.Connection, user_id: int, limit: int) -> di
         """
         SELECT n.id, n.kind, n.card_id, n.comment_id, n.epic_id, n.detail, n.created_at, n.read_at,
                n.reminder_id, r.repeat AS reminder_repeat,
-               a.username AS actor, a.name AS actor_name,
+               a.username AS actor, a.name AS actor_name, n.actor_key,
                k.title AS card_title, e.title AS epic_title,
                SUBSTR(c.body, 1, 160) AS excerpt
         FROM notifications n

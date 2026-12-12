@@ -25,7 +25,7 @@ import os
 from pathlib import Path
 from typing import Optional
 
-from flask import current_app, g
+from flask import current_app, g, has_app_context
 
 from homebase import config
 from homebase.common.clock import utcnow_iso
@@ -35,6 +35,13 @@ logger = logging.getLogger("homebase")
 # Card fields that never carry a user-visible change.
 _IGNORED_FIELDS = {"id", "created_at", "updated_at", "created_by", "creator_name", "comment_count",
                    "watcher_ids"}
+
+
+def actor_key() -> Optional[str]:
+    """The name of the API key making this change, if it says more than the account's name."""
+    user = g.get("user") if has_app_context() else None
+    name = user["api_key_name"] if user and "api_key_name" in user.keys() else None
+    return name if name and name.casefold() != user["username"].casefold() else None
 
 
 def log_path() -> Path:

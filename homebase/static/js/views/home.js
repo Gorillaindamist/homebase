@@ -3,6 +3,7 @@
    due plus private reminders, by Overdue / Today / Coming up) and Watching;
    Active epics and My open cards; the Automation inbox, Ideas, and Recent
    activity (notifications and other people's changes to their cards, merged).
+   Admins whose scanners watch something also get Systems (systems.js).
    Cards, epics and findings come from Homebase.state; reminders,
    notifications, activity and ideas are fetched when Home is shown. */
 window.Homebase = window.Homebase || {};
@@ -48,7 +49,7 @@ Homebase.home = (function () {
     return node;
   }
 
-  function root() { return document.getElementById('home'); }
+  function root() { return document.getElementById('home-root'); }
   function visible() {
     const view = document.getElementById('view-home');
     return view && !view.hidden;
@@ -127,7 +128,7 @@ Homebase.home = (function () {
     const button = el('button', 'home-link', card.title);
     button.type = 'button';
     button.title = 'Open card';
-    button.addEventListener('click', function () { Homebase.modal.openEdit(card); });
+    button.addEventListener('click', function () { Homebase.morph(button, function () { Homebase.modal.openEdit(card); }); });
     return button;
   }
 
@@ -442,6 +443,16 @@ Homebase.home = (function () {
     return box;
   }
 
+  // ---- Systems: the health of what your scanners watch (systems.js) ----
+
+  function systemsSection() {
+    const rows = Homebase.systems.rows();
+    if (!rows) return null;
+    const box = section('systems', 'Systems', 0, ['All systems', function () { go('systems'); }]);
+    box.append(rows);
+    return box;
+  }
+
   // ---- Ideas: the open ones ----
 
   function ideasSection() {
@@ -585,6 +596,8 @@ Homebase.home = (function () {
       momentum: momentumSection(), attention: attentionSection(), watching: watchingSection(), epics: epicsSection(), cards: cardsSection(),
       automation: automationSection(), ideas: ideasSection(), activity: activitySection(),
     };
+    const systems = systemsSection();
+    if (systems) panels.systems = systems;
     Object.keys(panels).forEach(function (name) { panels[name].dataset.widget = name; });
     const grid = el('div', 'home-grid');
     const columns = [];
@@ -594,14 +607,14 @@ Homebase.home = (function () {
   }
 
   // Home's widgets in the default order; preferences.WIDGETS on the server must match.
-  const WIDGETS = ['momentum', 'attention', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching'];
+  const WIDGETS = ['momentum', 'attention', 'systems', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching'];
 
   // The default layout for each number of columns (in the order people check things).
   const DEFAULTS = {
-    1: [['momentum', 'attention', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching']],
-    2: [['momentum', 'attention', 'cards', 'watching'], ['automation', 'epics', 'ideas', 'activity']],
-    3: [['attention', 'watching'], ['momentum', 'epics', 'cards'], ['automation', 'ideas', 'activity']],
-    4: [['attention', 'watching'], ['momentum', 'epics', 'cards'], ['automation', 'ideas'], ['activity']],
+    1: [['momentum', 'attention', 'systems', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching']],
+    2: [['momentum', 'attention', 'cards', 'watching'], ['systems', 'automation', 'epics', 'ideas', 'activity']],
+    3: [['attention', 'watching'], ['momentum', 'epics', 'cards'], ['systems', 'automation', 'ideas', 'activity']],
+    4: [['attention', 'watching'], ['momentum', 'epics', 'cards'], ['systems', 'automation', 'ideas'], ['activity']],
   };
 
   // Where you put them for this many columns (the cog), or the default; then any
@@ -615,7 +628,7 @@ Homebase.home = (function () {
         if (panels[name] && !placed[name] && columns[i]) { columns[i].append(panels[name]); placed[name] = true; }
       });
     });
-    WIDGETS.filter(function (name) { return !placed[name]; }).forEach(function (name, i) {
+    WIDGETS.filter(function (name) { return panels[name] && !placed[name]; }).forEach(function (name, i) {
       const measured = columns[0].offsetParent !== null;
       const target = measured
         ? columns.reduce(function (a, b) { return b.offsetHeight < a.offsetHeight ? b : a; })
@@ -805,6 +818,7 @@ Homebase.home = (function () {
       Homebase.api.getHomeActivity(15),
       Homebase.api.getIdeas('mine'),
       Homebase.api.getMomentum(),
+      Homebase.systems.load(),
     ]).then(function (results) {
       const all = results[0] || [];
       reminders = all.filter(function (r) { return !r.done_at; });

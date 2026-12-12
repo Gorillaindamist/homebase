@@ -74,6 +74,9 @@ PUSH_DIR = DATABASE_PATH.parent / "push"
 # The background worker (due reminders on time, sending pushes). HOMEBASE_SCHEDULER=0 turns it off.
 SCHEDULER = os.getenv("HOMEBASE_SCHEDULER", "1").strip().lower() not in {"0", "false", "no", "off"}
 
+# The folder shared with the checks container (see common/exchange.py).
+CHECKS_DIR = Path(os.getenv("CHECKS_DIR") or DATABASE_PATH.parent / "checks")
+
 # Field limits shared by the API layer and the repository.
 TITLE_MAX_LENGTH = 200
 DESCRIPTION_MAX_LENGTH = 5000

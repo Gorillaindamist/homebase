@@ -2,6 +2,23 @@
 
 Newest first. Dates are when the work was done.
 
+## 2.1.0 (2026-12-12)
+
+| Area | Change |
+|---|---|
+| API keys | An account can have **several API keys**, each with a name and only the permissions you tick (read, cards, epics, ideas, reminders, automation reports): **User Mgmt → API keys**. Add, change or revoke one without touching the others. Existing keys keep working as they did until you change them. Alerts name the key that sent them, such as "local-ai (pihole)". **Reset API key** is gone: add a new key, then revoke the old one. |
+| Integrations | **Connect a tool from the Systems tab** with the **+**: pick it, enter its address and key, read what Homebase will and won't do, test, connect. Pause, change or delete it on its page. The checks run in a small **second container** (`homebase-checks`), the only place that can open the keys; it starts and updates with Homebase (docs/integrations.md). |
+| Pi-hole | The first integration: whether DNS answers and reaches the internet, blocking, blocklists, updates, its own warnings, and **new devices** on the network, one card each to review. Its page also shows the **DHCP setup** and which device has which address. |
+| Ansible | Connect an Ansible server: whether it's up, and how each playbook went, host by host, with one card for a playbook that failed or couldn't reach a host. Playbooks that run `apt list --upgradable` also show **each server's pending updates**, with a card for security updates and needed restarts. The server sends the results itself after you paste one script there, with a key that can do nothing else. Homebase can't sign in to it or start playbooks. |
+| Server | Watch any machine (is it on?) or application (does its port answer?). Needs only an address, no password. Every connection can have a name of its own. |
+| Systems | Home has a **Systems** widget for admins: one light per system. Green is healthy with no alerts, yellow works but has an alert, red is a critical problem, grey has stopped reporting. The new **Systems** tab shows each tool as a window with its state, address and two facts. Clicking a tool opens its page: open alerts with their buttons, and what the tool last reported (for a Pi-hole: blocking, blocklists, version, queries, devices). Your own scanners join by sending `system`, `address` and `facts`. |
+| Automation | Reports can send `close_fixed` (cards close by themselves when the problem is gone, and you're told) and `expect_within` (Homebase adds a card when a scanner stops reporting). Findings are sent to phones as urgent, so they aren't held back while the phone sleeps. |
+| Look | Cards, Home's tiles and widgets, dialogs, menus and other popups have more depth: a softer, deeper shadow and a lit top edge, in every theme. Kanban cards, ideas and Home's clickable tiles rise when you point at them. |
+| Dialogs | Clicking a card, idea, table row, calendar entry or card on Home **morphs** it into its dialog; closing or saving morphs it back. Browsers without View Transitions, and devices set to reduce motion, open it as before. |
+| Spacing | One spacing standard (CONTRIBUTING.md, Spacing), checked by a test: every page has the same margin on a given screen size, and cards, panels, buttons and lists share one set of sizes. On phones the × no longer covers what's under a dialog's heading (Themes, Activity log, Profile, cards). |
+| Alignment | Every page starts at the same left edge, so titles no longer jump sideways between pages, and fills the screen: Automation, the Attic, Settings, achievements and the calendar's Day and Agenda lay their cards out in as many columns as fit, and Kanban's columns widen. Kanban columns and the month calendar reach down to the page's bottom margin. |
+| Fixes | Refreshing Home no longer opens it scrolled down a little, with the greeting under the top bar. In the Table, a card's status and dates stay on one line. |
+
 ## 2.0.0 (2026-12-10)
 
 | Area | Change |

@@ -51,7 +51,8 @@ step.
   an epic, and the **Hall of Accomplishments** with your totals and 14 hidden
   achievements. All private to you.
 - **Accounts:** admins and regular users. Give each AI its own regular account.
-- **API keys for AIs and scripts:** a plain REST API with Bearer keys
+- **API keys for AIs and scripts:** several per account, each allowed only what you
+  tick; a plain REST API with Bearer keys
   ([docs/api.md](docs/api.md)).
 - **Activity log** of every change (who, browser or which key, old and new
   values), with one-click **Revert**.
@@ -60,6 +61,10 @@ step.
   deleted cards can be restored.
 - **Automation inbox:** `POST /api/automation/report` turns findings from a
   script or AI into cards to review, without duplicates.
+- **Systems and integrations** for admins: a green, yellow or red light for each thing
+  you run. Connect a **Pi-hole**, an **Ansible** server, or any **server or application
+  port** from the Systems tab; problems become cards that close by themselves
+  ([docs/integrations.md](docs/integrations.md)).
 - **Server Status** for admins: size, counts, uptime and a check for new
   versions, plus **Restart app** in Docker. Optionally, an **Update now** button
   ([setup](docs/deployment.md#turn-on-update-now-optional)).
@@ -239,7 +244,8 @@ and asks about the rest:
 
 1. As admin, open **User Mgmt** from the account menu and create a **User**
    account for the AI, for example `claude`.
-2. Click **Create API key** and copy the key (it's shown once).
+2. Click **API keys** → **Add key**, tick what it may do, and copy the key (it's
+   shown once).
 3. Have the AI send it with every request:
 
 ```bash

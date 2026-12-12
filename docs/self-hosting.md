@@ -25,8 +25,9 @@ restore, admin password recovery). After a deploy, run the checks in
                                    activity.log    (+ .1, 20 MB cap)
 ```
 
-- **One container**, restarted automatically (`restart: unless-stopped`),
-  with a built-in health check.
+- **One container for the app**, restarted automatically (`restart: unless-stopped`),
+  with a built-in health check. A small second one, `homebase-checks`, watches the tools you
+  connect on the Systems tab ([integrations.md](integrations.md)).
 - **All data lives in one Docker volume.** Rebuilding or replacing the
   container never touches it.
 - **AIs never log in to the server.** They reach the board only through the
@@ -39,26 +40,26 @@ restore, admin password recovery). After a deploy, run the checks in
 | Install path | `/srv/homebase` (repo checkout, compose files at its root) |
 | Compose project name | `homebase` (pinned, so the volume is always `homebase_homebase-data`) |
 | URL | `http://SERVER_IP:8080`, or `https://SERVER_IP:9443` with [HTTPS on](deployment.md#turn-on-https-optional) (or a DNS name on your LAN) |
-| Container name | `homebase` |
+| Container names | `homebase`, `homebase-checks` |
 
 ---
 
 ## 1. Pick a version
 
 **Follow `main`** if you want `./update.sh` or **Update now** to do the updates.
-Skip the `git checkout v2.0.0` in step 3, and update with `./update.sh` in step 8.
+Skip the `git checkout v2.1.0` in step 3, and update with `./update.sh` in step 8.
 
 **Or run a fixed version**, so nothing changes until you choose it. Use a release
 tag (`git tag --list` shows them), or a specific commit. If you change the code yourself, run the tests first (`.venv/bin/python -m pytest -q`), try
 the change on a test copy, then tag it in your fork:
 
 ```bash
-git tag -a v2.0.0-custom.1 -m "My Homebase"
-git push origin v2.0.0-custom.1
+git tag -a v2.1.0-custom.1 -m "My Homebase"
+git push origin v2.1.0-custom.1
 ```
 
-Don't move or reuse a tag; a fix ships as a new one (`v2.0.1`). The examples
-below install `v2.0.0` and update to a later `v2.1.0`.
+Don't move or reuse a tag; a fix ships as a new one (`v2.1.1`). The examples
+below install `v2.1.0` and update to a later `v2.2.0`.
 
 ---
 
@@ -114,7 +115,7 @@ This applies to containers created afterwards, so do it before step 3.
 sudo mkdir -p /srv/homebase && sudo chown deploy: /srv/homebase
 git clone https://github.com/Gorillaindamist/homebase.git /srv/homebase
 cd /srv/homebase
-git checkout v2.0.0          # fixed version only; skip it to follow main
+git checkout v2.1.0          # fixed version only; skip it to follow main
 ```
 
 **If you follow `main`,** run `./setup.sh` now: it does the rest of this step, and can
@@ -129,7 +130,7 @@ recommended. To carry cards over from another Homebase, take a snapshot there
 with `./backup.sh`, copy it over, and restore it **before** `create-admin`,
 following "Restore the data" in [deployment.md](deployment.md). The snapshot
 brings that board's accounts, passwords and API keys with it, so afterwards
-reset every password and every API key from User Mgmt.
+reset every password and replace every API key from User Mgmt.
 
 ---
 
@@ -164,8 +165,9 @@ Sign in at `http://SERVER_IP:8080` as `admin`, then in **User Mgmt**:
 1. Create your own everyday account if you don't want to work as `admin`.
 2. Create one **User** (not Admin) account per AI helper, for example
    `claude` and `local-ai`.
-3. Use **Create API key** on each, and copy each key as it's shown. It's
-   displayed only once.
+3. Use **API keys** on each → **Add key**, tick what it may do, and copy the key as
+   it's shown. It's displayed only once. An assistant usually needs everything but
+   *Send automation reports*.
 
 **Store the keys in one file** on the machine that runs the AIs, readable
 only by you:
@@ -266,7 +268,7 @@ step 6.
 cd /srv/homebase
 ./backup.sh                                   # always, before an update
 git fetch --tags
-git checkout v2.1.0
+git checkout v2.2.0
 docker compose up -d --build                  # rebuilds; the volume is kept
 docker compose ps                             # wait for "healthy"
 ```
@@ -281,7 +283,7 @@ on startup.
 
 ```bash
 cd /srv/homebase
-git checkout v2.0.0
+git checkout v2.1.0
 docker compose up -d --build
 ```
 
@@ -300,7 +302,7 @@ against a newer schema, but don't rely on it.
 | Who changed what | account menu → **Activity Log**, or `docker exec homebase tail -n 50 /app/data/activity.log` |
 | Restart | `docker compose restart` |
 | API keys on the server | `docker exec homebase flask --app app:create_app list-api-keys` |
-| Reset an AI's key | User Mgmt → **Reset API key**, then update `keys.env` and restart that AI |
+| Replace an AI's key | User Mgmt → **API keys** → **Add key**, update `keys.env`, restart that AI, then **Revoke** the old one |
 | Disable an account | User Mgmt → **Deactivate** (keeps its history; deletes its API keys for good) |
 | Lost admin password | "Reset the admin password" in [deployment.md](deployment.md) |
 | Remove Homebase | `./uninstall.sh` (keeps your data unless you type `delete`; see [Uninstall](deployment.md#uninstall)). Remove the firewall rules from step 4 yourself |

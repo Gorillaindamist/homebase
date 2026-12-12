@@ -69,7 +69,7 @@ def register_cli(app):
         for key in keys:
             last_used = key['last_used_at'] or 'never'
             click.echo(f"{key['name']}  user={key['username']}  prefix={key['prefix']}…  "
-                       f"created={key['created_at']}  last_used={last_used}")
+                       f"created={key['created_at']}  last_used={last_used}  can={key['permissions'] or 'everything'}")
 
     @app.cli.command('revoke-api-key')
     @click.argument('prefix')
@@ -85,5 +85,5 @@ def register_cli(app):
             raise click.ClickException(f"No API key with prefix {prefix!r}. See list-api-keys.")
         if matches > 1:
             raise click.ClickException(f"{matches} keys have prefix {prefix!r}; none was revoked. "
-                                       "Reset that account's key in Users instead.")
+                                       "Revoke it by name in User Mgmt instead.")
         click.echo(f"API key {prefix} revoked.")

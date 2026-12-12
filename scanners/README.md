@@ -1,5 +1,10 @@
 # Scanners → Homebase Automation tab
 
+The weekly server scan below is a template to adapt. To watch a Pi-hole, connect
+it on the Systems page instead ([docs/integrations.md](../docs/integrations.md)).
+
+## Weekly server scan
+
 An optional example: send the results of a weekly server scan to Homebase,
 where they land as cards in the **Automation** tab for you to review. It's a
 template to adapt, not something that runs by itself. Any program that can
@@ -23,7 +28,7 @@ Ansible scan playbook → facts on disk → local AI (llm-prompt.md)
 ```bash
 export HOMEBASE_URL=http://<board>:8080        # with HTTPS: https://<board>:9443, and
                                                # export SSL_CERT_FILE=/path/to/homebase.crt
-export HOMEBASE_API_KEY=<a User account's API key>   # e.g. from ~/.config/homebase/keys.env
+export HOMEBASE_API_KEY=<a key that can send automation reports>   # e.g. from ~/.config/homebase/keys.env
 ./report_findings.py sample-findings.json --owner admin --dry-run   # see what would be sent
 ./report_findings.py sample-findings.json --owner admin             # send it
 ./report_findings.py sample-findings.json --owner admin             # again: nothing new

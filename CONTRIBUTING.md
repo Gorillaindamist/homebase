@@ -42,6 +42,7 @@ The browser always gets fresh CSS and JS (`Cache-Control: no-store`).
 | `homebase/features/` | Rules and SQL of each feature: cards, epics, comments, sign-in and so on |
 | `homebase/routes/` | HTTP endpoints (Flask blueprints) |
 | `homebase/system/` | Container start and health check (`serve.py`), HTTPS, restarts, updates, Server Status |
+| `homebase/tools/` | The tools people can connect, one module each. They run in the checks container (`system/checks.py`) |
 | `homebase/templates/` | The two HTML pages. They list the CSS and JavaScript files, and the order matters |
 | `homebase/static/js/` | `core/` (API client, startup, bell), `views/` (the tabs), `dialogs/` (the pop-ups) |
 | `homebase/static/css/` | Styles by area |
@@ -62,8 +63,17 @@ Keep new screens consistent with these, so the app feels like one thing:
 - **Anything that looks like a card** (Kanban cards, idea tiles, Automation
   findings, archived and trashed cards) gets the accent stripe:
   `Homebase.accentTop(element, category)` from `core/app.js`, styled in
-  `css/accent.css`. It's the category's color, or blue without one. Don't
+  `css/accent.css`. It's the category's color, or the theme's primary without one. Don't
   hand-roll a `border-top`.
+- **Depth** comes from three variables in `css/base.css`, never a shadow of your
+  own: `--shadow-card` (cards and panels), `--shadow-lift` (a clickable card,
+  pointed at) and `--shadow-pop` (dialogs, menus, popups).
+- **A card that opens a dialog** opens it through `Homebase.morph(element, open)`
+  (`core/dialog.js`), so it grows into the dialog. Give the element a `data-id`
+  so it can morph back after a save redraws it. `open` runs a frame later, so
+  don't rely on the dialog existing right after the call. Buttons inside a
+  dialog that dismiss or save call `close({})`; plain `close()` skips the morph
+  (deleted, archived, or another dialog follows).
 - **A page with a switch beside its heading** (Ideas: Mine / All; Attic:
   Archived / Trash) uses `<header class="auto-intro intro-row">` and the
   `.cal-modes` / `.cal-mode` buttons. The switch drops under the heading,
@@ -78,6 +88,29 @@ Keep new screens consistent with these, so the app feels like one thing:
   860px and 640px (the Ideas canvas, page headings) move to the two widths as
   they're touched. Check a
   change at a phone, a tablet and a desktop width.
+- **Spacing:** every margin, padding and gap is one of **2, 4, 6, 8, 12, 16, 20,
+  24, 32, 40, 48px** (`tests/app/test_spacing.py` fails on anything else).
+
+  | Where | Space |
+  |---|---|
+  | Around a page, and the top bar's sides | `var(--page-pad)`: 24px, tablet 20px, phone 16px |
+  | Between panels or columns | `var(--panel-gap)`: 16px, phone 12px |
+  | Inside a panel or Home widget | 16px |
+  | Inside a card | 12px top and bottom, 16px at the sides |
+  | Between cards in a list, and between buttons | 12px |
+  | Inside a table cell | 8px top and bottom, 12px at the sides |
+  | Inside a button or field | 8px top and bottom, 12 or 16px at the sides |
+  | Between an icon or label and what it belongs to | 4, 6 or 8px |
+
+  A new page gets its margin from its wrapper (`.auto-wrap`), not its own rule.
+  In a dialog, put the heading first, as an `h2` or an `.activity-header`: on
+  phones that row makes room for the ×.
+- **Alignment:** every page starts at the same left edge (`--page-pad`) and
+  fills the screen at any width: no `max-width` on a page. Lists of cards flow into
+  more columns (`repeat(auto-fill, minmax(min(100%, 420px), 1fr))`); only running
+  text is limited (80ch). A panel that
+  fills the window uses `min-height: var(--page-fill)`, never a counted-out
+  `100vh - Npx`. Keep a component's rules, with its screen-size variants, in one file.
 - **The shell** (`css/shell.css`, `js/core/shell.js`): the sidebar holds only
   the main tabs (keep their `tab-<name>` ids and `.tab-label`) and its Collapse
   toggle (`html.sidebar-collapsed`, localStorage `homebase.sidebar`, applied by

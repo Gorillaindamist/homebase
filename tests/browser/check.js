@@ -25,11 +25,32 @@ const shown = (page, view) => page.$eval('#view-' + view, e => !e.hidden);
 const checks = {
   async desktop(browser) {
     const page = await login(browser, { width: 1440, height: 900 });
-    for (const v of ['kanban', 'table', 'calendar', 'ideas', 'automation', 'home']) {
+    for (const v of ['kanban', 'table', 'calendar', 'ideas', 'automation', 'systems', 'home']) {
       await page.click('#tab-' + v);
       await page.waitForTimeout(150);
       ok(`desktop: sidebar tab ${v} opens its view`, await shown(page, v) && (await hash(page)) === '#' + v);
     }
+    const lefts = {};
+    for (const v of ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'attic', 'hall', 'settings', 'systems']) {
+      await page.goto(BASE + '/#' + v); await page.waitForTimeout(200);
+      lefts[v] = await page.$eval('#view-' + v, e => {
+        const wrap = e.querySelector('.board') || e.firstElementChild;
+        return Math.round(Math.min(...[...wrap.children].map(c => c.getBoundingClientRect()).filter(r => r.width > 2).map(r => r.left)));
+      });
+    }
+    ok('desktop: every page starts at the same left edge', new Set(Object.values(lefts)).size === 1, JSON.stringify(lefts));
+    await page.setViewportSize({ width: 2560, height: 1300 });
+    const gaps = {};
+    for (const [v, sel] of [['home', '.home-grid'], ['kanban', '.column:last-child'], ['table', '.table-card'], ['calendar', '.calendar-card'], ['ideas', '.idea-canvas'], ['automation', '.auto-list'], ['hall', '.hall-counters'], ['settings', '.settings-item:last-child']]) {
+      await page.goto(BASE + '/#' + v); await page.waitForTimeout(250);
+      gaps[v] = await page.$eval('#view-' + v + ' ' + sel, e => Math.round(innerWidth - e.getBoundingClientRect().right));
+    }
+    ok('desktop: every page fills a 1440p screen', new Set(Object.values(gaps)).size === 1, JSON.stringify(gaps));
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(BASE + '/#table'); await page.waitForTimeout(250);
+    ok('desktop: table status and dates stay on one line', await page.$$eval('.card-table tbody :is(.cell-status, .cell-due) > span', els => els.length > 0 && els.every(e => e.getClientRects().length === 1 && e.offsetHeight < 26)));
+    await page.goto(BASE + '/#home'); await page.reload(); await page.waitForSelector('.home-tile'); await page.waitForTimeout(600);
+    ok('desktop: refreshing Home stays at the top', (await page.evaluate(() => scrollY)) === 0);
     ok('desktop: active tab marked', await page.$eval('#tab-home', e => e.classList.contains('is-active') && e.getAttribute('aria-selected') === 'true'));
     ok('desktop: no Attic or Settings in sidebar', !(await page.$('.sidebar #menu-attic, #side-settings')));
     await page.click('#user-menu-button'); await page.click('#menu-attic'); await page.waitForTimeout(200);
@@ -115,7 +136,7 @@ const checks = {
     ok('phone: bar marks Kanban active', await page.$eval('#mobile-tabs [data-view="kanban"]', e => e.classList.contains('is-active')));
     await page.click('#mobile-more');
     ok('phone: More opens', await visible(page, '#more-menu'));
-    ok('phone: More lists the rest', (await page.$$eval('#more-menu [data-view]', els => els.map(e => e.dataset.view).join())) === 'calendar,ideas,automation,epics,attic,hall');
+    ok('phone: More lists the rest', (await page.$$eval('#more-menu [data-view]', els => els.map(e => e.dataset.view).join())) === 'calendar,ideas,automation,systems,epics,attic,hall');
     ok('phone: admin sees Categories in More', await visible(page, '#more-menu [data-action="categories"]'));
     ok('phone: automation count in More', (await page.$eval('#more-menu .js-automation-count', e => !e.hidden && e.textContent)) === '3');
     await page.click('#more-menu [data-view="calendar"]'); await page.waitForTimeout(200);
@@ -164,6 +185,14 @@ const checks = {
     const box = await page.$eval('#modal-root .modal', e => { const r = e.getBoundingClientRect(); return [r.width, r.height]; });
     ok('sheets: card fills the phone screen', box[0] === 390 && box[1] === 844, box.join('x'));
     ok('sheets: × shown', await visible(page, '#modal-root .sheet-close'));
+    const underX = () => page.evaluate(() => {
+      const x = document.querySelector('#modal-root .sheet-close').getBoundingClientRect();
+      return [...document.querySelectorAll('#modal-root .modal :is(button, input, select, label, h2):not(.sheet-close)')].filter(e => {
+        const r = e.getBoundingClientRect();
+        return r.width && r.left < x.right && r.right > x.left && r.top < x.bottom && r.bottom > x.top;
+      }).map(e => e.tagName + '.' + e.className).join();
+    });
+    ok('sheets: nothing under the × on a card', (await underX()) === '', await underX());
     await page.goBack(); await page.waitForTimeout(300);
     ok('sheets: Back closes the card', !(await page.$('#modal-root .modal')));
     ok('sheets: Back keeps the view', (await hash(page)) === '#kanban' && await shown(page, 'kanban'), await hash(page));
@@ -181,6 +210,9 @@ const checks = {
     await page.click('#board .card'); await page.waitForTimeout(300);
     await page.click('#modal-root .sheet-close'); await page.waitForTimeout(300);
     ok('sheets: × closes', !(await page.$('#modal-root .modal')));
+    await page.evaluate(() => document.getElementById('menu-themes').click()); await page.waitForTimeout(400);
+    ok('sheets: nothing under the × in Themes', (await underX()) === '', await underX());
+    await page.click('#modal-root .sheet-close'); await page.waitForTimeout(300);
     await page.click('#mobile-tabs [data-view="home"]'); await page.waitForTimeout(200);
     await page.goBack(); await page.waitForTimeout(300);
     ok('sheets: Back after closing returns to the previous view', (await hash(page)) === '#kanban', await hash(page));
@@ -195,11 +227,13 @@ const checks = {
     const desk = await login(browser, { width: 1440, height: 900 });
     await desk.click('#tab-kanban'); await desk.waitForTimeout(200);
     await desk.click('#board .card'); await desk.waitForTimeout(300);
+    ok('morph: the card is the dialog while open', await desk.$eval('#board .card', e => getComputedStyle(e).visibility) === 'hidden');
     const w = await desk.$eval('#modal-root .modal', e => e.getBoundingClientRect().width);
     ok('sheets: desktop keeps a centred modal', w <= 760, String(w));
     ok('sheets: no × on desktop', !(await visible(desk, '#modal-root .sheet-close')));
     await desk.keyboard.press('Escape'); await desk.waitForTimeout(300);
     ok('sheets: Escape closes on desktop', !(await desk.$('#modal-root .modal')));
+    ok('morph: the card is back after closing, with focus', await desk.$eval('#board .card', e => getComputedStyle(e).visibility === 'visible' && document.activeElement === e));
     ok('sheets: Escape leaves the view alone', (await hash(desk)) === '#kanban');
     await desk.click('#tab-table'); await desk.waitForTimeout(200);
     await desk.goBack(); await desk.waitForTimeout(300);
@@ -212,11 +246,11 @@ const checks = {
       const page = await login(browser, { width: w, height: 900 });
       await page.waitForSelector('.home-grid');
       ok(`home ${w}: ${cols} column(s)`, (await page.$$('.home-col')).length === cols);
-      ok(`home ${w}: 8 panels`, (await page.$$('.home-section')).length === 8);
+      ok(`home ${w}: 9 panels`, (await page.$$('.home-section')).length === 9);
       ok(`home ${w}: 4 tiles`, (await page.$$('.home-tile')).length === 4);
       if (w === 390) {
         const order = await page.$$eval('.home-section', els => els.map(e => e.className.match(/home-(\w+)$/)[1]).join());
-        ok('home phone: panel order', order === 'momentum,reminders,automation,cards,epics,activity,ideas,watching', order);
+        ok('home phone: panel order', order === 'momentum,reminders,systems,automation,cards,epics,activity,ideas,watching', order);
       }
       await page.context().close();
     }
@@ -382,7 +416,7 @@ const checks = {
     ok('arrange: stays on Home, no dialog', !(await page.$('#modal-root .modal')) && await visible(page, '.home-arrange-bar'));
     ok('arrange: widgets show move arrows', await visible(page, '[data-widget="activity"] .home-move-btn[data-move="up"]'));
     ok('arrange: no left/right on phones', !(await visible(page, '[data-widget="activity"] .home-move-btn[data-move="left"]')));
-    for (let i = 0; i < 4; i += 1) await page.click('[data-widget="activity"] .home-move-btn[data-move="up"]');
+    for (let i = 0; i < 5; i += 1) await page.click('[data-widget="activity"] .home-move-btn[data-move="up"]');
     await page.click('.home-arrange-bar .btn-primary'); await page.waitForTimeout(500);
     const phone = (await widgets(page))[0].join();
     ok('arrange: phone shows the new order', phone.startsWith('momentum,activity,attention'), phone);
@@ -601,11 +635,11 @@ const checks = {
     ok('hall: gold, silver and bronze medals, each with the trophy',
       (await page.$$eval('.hall-counter', els => els.map(e => e.className.replace('hall-counter ', '') + ':' + !!e.querySelector('.hall-trophy')).join())) === 'is-gold:true,is-silver:true,is-bronze:true');
     ok('hall: bronze counts ideas turned into cards', /^\d+$/.test(await page.$eval('#hall-ideas-count', e => e.textContent)));
-    // Reopening the card takes one off each counter.
+    // Reopening the card takes it off the cards; a finished epic stays counted.
     await page.evaluate(async (ids) => { await Homebase.api.moveCard(ids.card, { status: 'todo', position: 0 }); await Homebase.refresh(); }, ids);
     await page.goto(BASE + '/#home'); await page.goto(BASE + '/#hall'); await page.waitForSelector('.hall-achievement'); await page.waitForTimeout(900);
     const after = await counters();
-    ok('hall: a reopened card comes off the counters', after[0] === epicsDone - 1 && after[1] === cardsDone - 1, after.join(' / '));
+    ok('hall: a reopened card comes off the counters', after[0] === epicsDone && after[1] === cardsDone - 1, after.join(' / '));
     await page.evaluate(async (ids) => { await Homebase.api.request('DELETE', '/api/cards/' + ids.card); await Homebase.api.request('DELETE', '/api/epics/' + ids.epic); }, ids);
     ok('hall: no page errors', page.errors.length === 0, page.errors.join('; '));
     await page.context().close();
@@ -633,6 +667,46 @@ const checks = {
     ok('achievements: no page errors', page.errors.length === 0, page.errors.join('; '));
     await page.context().close();
   },
+  async keys(browser) {
+    for (const [where, size] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
+      const page = await login(browser, size);
+      const name = 'pihole ' + where;
+      const row = text => page.locator('.user-item', { hasText: text });
+      await page.goto(BASE + '/#settings'); await page.waitForTimeout(200);
+      await page.click('#menu-users');
+      await row('jamie (').getByRole('button', { name: 'API keys' }).click();
+      const dialog = page.getByRole('dialog', { name: 'API keys for jamie' });
+      await dialog.getByRole('button', { name: 'Add key' }).click();
+      await dialog.getByLabel('Key name').fill(name);
+      ok(`keys: ${where}: nothing is ticked for a new key`, await dialog.locator('input:checked').count() === 0);
+      await dialog.getByRole('button', { name: 'Create key' }).click();
+      ok(`keys: ${where}: a key that can do nothing is refused`, /at least one/.test(await dialog.getByRole('alert').textContent()));
+      await dialog.getByLabel('Send automation reports').check();
+      ok(`keys: ${where}: the form fits`, await dialog.evaluate(e => e.scrollWidth <= e.clientWidth));
+      await dialog.getByRole('button', { name: 'Create key' }).click();
+      const token = await dialog.locator('.api-key-value').inputValue();
+      ok(`keys: ${where}: the new key is shown once`, token.startsWith('hb_'));
+      const status = (method, path, body) => page.evaluate(async ([m, p, b, t]) => (await fetch(p, { method: m, credentials: 'omit',
+        headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: b && JSON.stringify(b) })).status, [method, path, body, token]);
+      ok(`keys: ${where}: it sends reports and can't read the board`,
+        await status('POST', '/api/automation/report', { source: 'browser-check', findings: [] }) === 200 && await status('GET', '/api/cards') === 403);
+      await dialog.locator('.user-item', { hasText: name }).getByRole('button', { name: 'Change' }).click();
+      ok(`keys: ${where}: Change shows what it can do`, await dialog.locator('input:checked').count() === 1 && await dialog.getByLabel('Send automation reports').isChecked());
+      await dialog.getByLabel('Read everything').check();
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      await page.waitForTimeout(300);
+      ok(`keys: ${where}: a change takes effect at once`, await status('GET', '/api/cards') === 200
+        && /Read, Automation reports/.test(await dialog.locator('.user-item', { hasText: name }).textContent()));
+      await dialog.getByRole('button', { name: 'Revoke ' + name }).click();
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke' }).click();
+      await page.waitForTimeout(300);
+      ok(`keys: ${where}: a revoked key stops working`, await status('GET', '/api/cards') === 401 && await dialog.locator('.user-item', { hasText: name }).count() === 0);
+      await dialog.getByRole('button', { name: 'Back to users' }).click();
+      ok(`keys: ${where}: Back returns to the accounts`, /No API key/.test(await row('jamie (').textContent()));
+      ok(`keys: ${where}: no page errors`, page.errors.length === 0, page.errors.join('; '));
+      await page.context().close();
+    }
+  },
   async avatar(browser) {
     const page = await login(browser, { width: 1440, height: 900 });
     const avatar = () => page.$eval('#user-avatar', e => [e.textContent, e.style.backgroundColor].join('|'));
@@ -651,6 +725,132 @@ const checks = {
     // Put it back.
     await page.evaluate(() => Homebase.api.updatePreferences({ avatar_text: null, avatar_color: null }));
     ok('avatar: no page errors', page.errors.length === 0, page.errors.join('; '));
+    await page.context().close();
+  },
+  async systems(browser) {
+    const page = await login(browser, { width: 1440, height: 900 });
+    const report = findings => page.evaluate(async body => (await fetch('/api/automation/report', { method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': Homebase.csrfToken }, body: JSON.stringify(body) })).status,
+      { source: 'pihole 10.0.0.2', system: 'Pi-hole', address: '10.0.0.2', close_fixed: true, findings, facts: [['Blocking', 'On']] });
+    const light = async () => {
+      await page.goto(BASE + '/#home'); await page.reload(); await page.waitForSelector('.sys-row');
+      return page.$eval('.sys-row', e => e.querySelector('.sys-icon').className.replace('sys-icon is-', '') + ' | ' + e.querySelector('.home-note').textContent);
+    };
+    ok('systems: healthy on Home', (await light()) === 'ok | Healthy · no alerts', await light());
+    await page.click('.sys-row'); await page.waitForSelector('.sys-fact');
+    ok('systems: clicking on Home opens its own page', await shown(page, 'systems') && (await hash(page)) === '#systems/Pi-hole%2010.0.0.2', await hash(page));
+    ok('systems: the page shows the facts', (await page.$$('.sys-fact')).length === 5);
+    ok('systems: the page says no alerts', (await page.textContent('#systems-root')).includes('No alerts.'));
+    await page.reload(); await page.waitForSelector('.sys-fact');
+    ok('systems: the page survives a reload', await shown(page, 'systems'));
+    const fromHome = await page.textContent('#systems-root');
+    await page.click('#tab-systems'); await page.waitForSelector('.sys-window');
+    const tile = await page.textContent('.sys-window');
+    ok('systems: the tab shows a window with state, address and two facts', /Pi-hole.*Healthy.*10\.0\.0\.2.*Blocking.*On.*Blocklists updated/.test(tile)
+      && (await page.$$('.sys-window .sys-line')).length === 3 && !(await page.$('.sys-fact')), tile);
+    await page.click('.sys-window'); await page.waitForSelector('.sys-fact');
+    ok('systems: the window opens the same page as Home', (await page.textContent('#systems-root')) === fromHome);
+    await page.click('.sys-back'); await page.waitForSelector('.sys-window');
+    ok('systems: All systems goes back to the windows', (await hash(page)) === '#systems' && await visible(page, '#systems-intro'));
+    await page.click('#systems-add');
+    await page.waitForSelector('#modal-root .integration');
+    ok('systems: + opens Add an integration', (await page.textContent('#modal-root .modal h2')) === 'Add an integration');
+    await page.fill('#integration-address', '127.0.0.1'); await page.fill('#integration-secret', 'an app password');
+    const terms = await page.textContent('.integration-terms');
+    ok('systems: it says what it connects, and what it will and won’t do', /Pi-hole at 127\.0\.0\.1.*Homebase will.*Homebase won’t/.test(terms), terms);
+    await page.click('.integration .btn:has-text("Test connection")');
+    await page.waitForSelector('.integration-result.is-warn', { timeout: 60000 });
+    ok('systems: the test reaches the checks process', (await page.textContent('.integration-result')).includes('not answering DNS'));
+    await page.click('.integration .btn-primary'); await page.waitForSelector('.sys-window:has-text("127.0.0.1")');
+    ok('systems: the new tool waits for its first report', (await page.textContent('.sys-window:has-text("127.0.0.1")')).includes('Waiting'));
+    await page.click('.sys-window:has-text("127.0.0.1")'); await page.waitForSelector('.sys-check .btn');
+    await page.click('.sys-check .btn:has-text("Pause")'); await page.waitForSelector('.sys-check .btn:has-text("Resume")');
+    ok('systems: it can be paused', (await page.textContent('#systems-root')).includes('Paused'));
+    await page.click('.sys-check .btn:has-text("Change")'); await page.waitForSelector('#integration-secret');
+    ok('systems: a saved password is never shown', (await page.inputValue('#integration-secret')) === '' && !(await page.$('#integration-address')));
+    await page.selectOption('#integration-every', '60'); await page.click('.integration .btn-primary'); await page.waitForTimeout(400);
+    await page.click('.sys-check .btn:has-text("Resume")'); await page.waitForSelector('#systems-root:has-text("every 60 minutes")');
+    ok('systems: how often it is checked can change', true);
+    await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
+    await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 1);
+    ok('systems: deleting it goes back to the windows', (await hash(page)) === '#systems');
+    await page.click('#systems-add'); await page.waitForSelector('.integration');
+    await page.selectOption('#integration-tool', 'server'); await page.fill('#integration-name', 'Lab box'); await page.fill('#integration-address', '127.0.0.3');
+    await page.click('.integration .btn:has-text("Test connection")'); await page.waitForSelector('.integration-result.is-good', { timeout: 30000 });
+    ok('systems: a plain server can be tested', (await page.textContent('.integration-result')).includes('Server: Up'));
+    await page.fill('#integration-port', '8092'); await page.click('.integration .btn:has-text("Test connection")');
+    await page.waitForSelector('.integration-result.is-warn', { timeout: 30000 });
+    ok('systems: a port with nothing on it is a problem', (await page.textContent('.integration-result')).includes('[127.0.0.3:8092] Nothing answers on port 8092'));
+    await page.click('.integration .btn-primary'); await page.waitForSelector('.sys-window:has-text("Lab box")');
+    await page.click('.sys-window:has-text("Lab box")'); await page.click('.sys-check .btn:has-text("Change")'); await page.waitForSelector('#integration-name');
+    await page.fill('#integration-name', 'Rack box'); await page.click('.integration .btn-primary'); await page.waitForSelector('.sys-window:has-text("Rack box")');
+    ok('systems: a server has its own name, which can change', !(await page.textContent('#systems-root')).includes('Lab box'));
+    await page.click('.sys-window:has-text("Rack box")'); await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
+    await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 1);
+    await page.click('#systems-add'); await page.waitForSelector('.integration');
+    await page.selectOption('#integration-tool', 'ansible'); await page.fill('#integration-address', '127.0.0.2');
+    ok('systems: Ansible asks for no password', !(await page.isVisible('#integration-secret')) && (await page.textContent('.integration-terms')).includes('Start or change playbooks'));
+    await page.click('.integration .btn-primary'); await page.waitForSelector('.integration-script');
+    const script = await page.inputValue('.integration-script');
+    ok('systems: connecting Ansible gives the script for its server', script.includes('"url": "' + BASE + '"'));
+    const runKey = /"key": "(hb_[^"]+)"/.exec(script)[1];
+    const sendRun = (hosts) => fetch(BASE + '/api/integrations/runs', { method: 'POST', headers: { Authorization: 'Bearer ' + runKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ playbook: 'playbooks/daily.yml', check: false, limited: false, seconds: 16, hosts }) });
+    await page.keyboard.press('Escape');
+    await sendRun({ web: { result: 'ok', changed: 2, task: '' }, db: { result: 'failed', changed: 0, task: 'Install it' } });
+    await page.reload(); await page.waitForSelector('.sys-window:has-text("127.0.0.2")');
+    ok('systems: its window counts failing playbooks', (await page.textContent('.sys-window:has-text("127.0.0.2")')).includes('1 of 1 failing'));
+    await page.click('.sys-window:has-text("127.0.0.2")'); await page.waitForSelector('.sys-run[open]');
+    ok('systems: its page says which host failed, and at what', (await page.textContent('.sys-hosts')).startsWith('dbFailed at “Install it”webWorked, 2 changed'), await page.textContent('.sys-hosts'));
+    await sendRun({ web: { result: 'ok', changed: 0, task: '', updates: { security: ['openssl', 'libc6'], other: ['tmux'], reboot: true } }, db: { result: 'ok', changed: 0, task: '', updates: { security: [], other: [], reboot: false } } });
+    await page.reload(); await page.waitForSelector('.sys-packages', { state: 'attached' });
+    const waiting = await page.$$eval('.sys-run', all => all.map(d => d.querySelector('summary').textContent));
+    ok('systems: its page lists each server’s updates', waiting[0].startsWith('web2 security · 1 other · needs a restart') && waiting[1].startsWith('dbUp to date'), waiting.join(' | '));
+    await page.click('.sys-run summary');
+    ok('systems: opening a server names the packages', (await page.textContent('.sys-run[open]')).includes('Securitylibc6, openssl'));
+    await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
+    await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 1);
+    const device = (ip, name, dhcp, reserved) => ({ ip, name, dhcp, reserved, vendor: 'Raspberry Pi Trading Ltd', mac: 'b8:27:eb:00:00:' + ip.split('.')[3].padStart(2, '0') });
+    await page.route('**/api/systems', async route => {
+      const answer = await route.fetch(); const json = await answer.json();
+      json[0].integration = { id: 99, tool: 'pihole', name: '', every: 5, owner: 'admin', paused: false, error: '',
+        devices: [device('10.0.0.10', '<b>tv</b>', true, false), device('10.0.0.9', 'nas', true, true), device('10.0.0.1', '', false, false)] };
+      await route.fulfill({ response: answer, json });
+    });
+    await page.reload(); await page.waitForSelector('.sys-window'); await page.click('.sys-window'); await page.waitForSelector('.sys-devices');
+    const listed = await page.$$eval('.sys-run', all => all.map(d => d.open + ' ' + d.querySelector('summary').textContent + ': ' + [...d.querySelectorAll('tbody tr')].map(r => r.cells[0].textContent + ' ' + r.cells[1].textContent).join(', ')));
+    ok('systems: a Pi-hole lists who has which address', listed.join(' | ') === 'true Address from Pi-hole’s DHCP (2): 10.0.0.9 (reserved) nas, 10.0.0.10 <b>tv</b> | false Other devices Pi-hole has seen (1): 10.0.0.1 –', listed.join(' | '));
+    await page.setViewportSize({ width: 375, height: 800 });
+    ok('systems: the device list scrolls by itself on a phone', await page.evaluate(() => document.documentElement.scrollWidth <= 375));
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.unroute('**/api/systems');
+    await page.goto(BASE + '/#systems/gone'); await page.waitForTimeout(300);
+    ok('systems: an unknown system says so', (await page.textContent('#systems-root')).includes('any more'));
+    await report([{ fingerprint: 'lists', title: 'Lists are old', severity: 'medium' }]);
+    ok('systems: yellow with an alert', (await light()) === 'warning | Needs attention: Lists are old', await light());
+    await page.click('.sys-row'); await page.waitForSelector('#systems-root .auto-item');
+    await page.click('#systems-root .auto-actions .btn:has-text("Dismiss")'); await page.click('#confirm-root .btn:has-text("Dismiss")');
+    await page.waitForFunction(() => document.querySelector('#systems-root').textContent.includes('No alerts.'));
+    ok('systems: dismissing the alert turns it healthy', await page.$('#systems-root .sys-icon.is-ok') !== null);
+    await report([{ fingerprint: 'dns', title: 'DNS is down', severity: 'critical' }]);
+    ok('systems: red when critical', (await light()) === 'critical | Critical: DNS is down', await light());
+    await report([]);
+    ok('systems: green again once fixed', (await light()).startsWith('ok'));
+    await page.goto(BASE + '/#systems'); await page.waitForSelector('.sys-window'); await page.click('.sys-window'); await page.click('.sys-delete');
+    ok('systems: deleting a script’s system says it can come back', (await page.textContent('#confirm-root')).includes('comes back'));
+    await page.click('#confirm-root .btn:has-text("Delete")'); await page.waitForSelector('#systems-root:has-text("Nothing connected yet")');
+    ok('systems: a script’s system can be deleted', true);
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const other = await ctx.newPage();
+    other.on('pageerror', e => page.errors.push(e.message));
+    await other.goto(BASE + '/login');
+    await other.fill('#username', 'jamie'); await other.fill('#password', 'a-secure-password');
+    await Promise.all([other.waitForURL(u => !String(u).includes('/login')), other.press('#password', 'Enter')]);
+    await other.waitForSelector('.home-grid'); await other.waitForTimeout(300);
+    ok('systems: no tab, menu entry or widget for a regular user',
+      !(await other.$('#tab-systems, [data-view="systems"], .home-systems')) && await visible(other, '#tab-automation'));
+    await ctx.close();
+    ok('systems: no page errors', page.errors.length === 0, page.errors.join());
     await page.context().close();
   },
 };

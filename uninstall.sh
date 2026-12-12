@@ -107,13 +107,16 @@ if [ -n "$(inspect '{{.Id}}')" ]; then
   docker stop "$CONTAINER" >/dev/null || true   # lets SQLite finish
   docker rm -f "$CONTAINER" >/dev/null
 fi
-if [ -n "$project" ]; then docker network rm "${project}_default" >/dev/null 2>&1 || true; fi
+docker rm -f homebase-checks >/dev/null 2>&1 || true
+if [ -n "$project" ]; then docker network rm "${project}_default" "${project}_checks" >/dev/null 2>&1 || true; fi
 if [ -n "$image" ]; then
   # "rollback" is the previous version, kept by update.sh.
   for tag in "$image" "${image%:latest}:rollback"; do docker image rm "$tag" >/dev/null 2>&1 || true; done
 fi
 if [ "$delete" = y ]; then
   docker volume rm "$volume" >/dev/null || die "The volume $volume could not be deleted. Homebase itself is removed."
+  # Connected tools' keys. Not in the backup.
+  docker volume rm "${project}_homebase-checks" "${project}_homebase-checks-keys" >/dev/null 2>&1 || true
 fi
 
 # Only used between the app and the update helper; setup.sh makes it again.

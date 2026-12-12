@@ -1,0 +1,163 @@
+# Integrations
+
+Admins connect tools on the **Systems** tab with the **+** beside the heading. Each
+tool then has a window there, a light on Home, and alerts as cards in **Automation**:
+green is healthy, yellow works but has an alert, red is critical, grey isn't being
+checked.
+
+## Connect a Pi-hole (version 6)
+
+1. In Pi-hole: **Settings > Web interface / API > Configure app password**. Without
+   one, only DNS is checked.
+2. Recommended: on the same page, untick **Permit destructive actions via API** (Pi-hole
+   has it on by default) and save. Homebase doesn't need it. Pi-hole then refuses to
+   restart DNS or flush its logs and network table through the API, which includes the
+   buttons for those in its own web page. Also leave `webserver.api.app_sudo` off, as it
+   is by default, so app passwords can't change settings. The password can still pause
+   blocking and edit lists: Pi-hole has no read-only ones.
+3. In Homebase: **Systems > +**. Enter the Pi-hole's IP address (a name needs DNS,
+   which is what you want to be warned about) and the app password.
+4. Read what Homebase will and won't do with it, press **Test connection**, then **Connect**.
+
+| Problem | Severity |
+|---|---|
+| It doesn't answer DNS, or can't look up internet names | critical |
+| Blocking is off (a pause with a timer doesn't count), or its status can't be read | high |
+| The checks stopped for three rounds, and at least 15 minutes | high |
+| Blocklists older than 14 days, or a warning in Pi-hole's diagnosis | medium |
+| A device it hasn't seen before joined the network | medium |
+| An update is available | low |
+
+Cards close by themselves when a problem is gone.
+
+**DHCP and devices.** Its page shows the DHCP setup (on or off, address range, router, lease
+time) and lists every device: first those that have an address from Pi-hole's DHCP, with
+reserved ones marked, then others Pi-hole has seen. If your router hands out the addresses,
+DHCP shows as off and only the second list is filled. Homebase only reads this.
+
+**New devices.** The first check remembers every device Pi-hole already knows and
+reports none. From then on each new one gets a single card: **Dismiss** it if it's
+yours, accept it if you want to look into it. Phones can use a made-up MAC address
+that changes now and then; such a phone shows up as new again, unless you turn that
+off for your own Wi-Fi. This notices devices, it doesn't block them.
+
+**Homebase must not depend on the Pi-hole it watches.** Phone alerts go out through
+Google, Apple or Mozilla, and Homebase has to look those names up. If its server uses
+the Pi-hole for DNS, the alert can't leave during an outage (the bell still has it).
+Give the container its own DNS server in a `docker-compose.override.yml` beside
+`docker-compose.yml`, then run `docker compose up -d`:
+
+```yaml
+services:
+  homebase:
+    dns: [1.1.1.1, 9.9.9.9]
+```
+
+If `.env` has a `COMPOSE_FILE` line (updates from the browser set one), add
+`:docker-compose.override.yml` to its end, or Docker ignores the new file. If Homebase
+itself is down, nothing here can alert you.
+
+## Connect an Ansible server
+
+Shows whether the server is up and how its playbooks went.
+
+1. In Homebase: **Systems > +**, choose **Ansible**, enter the server's address, **Connect**.
+   Homebase checks that it answers, the same way as [any other server](#watch-any-server-or-application).
+2. Copy the script Homebase then shows, and paste it in a terminal on that server, as the
+   user that runs the playbooks (scheduled ones too). It needs no admin rights and answers
+   *Connected to Homebase*.
+
+Every playbook that user runs is now reported, by hand or on a schedule. Your playbooks and
+`ansible.cfg` stay as they are, unless `ansible.cfg` sets `callback_plugins`: then add
+`~/.ansible/plugins/callback` to it.
+
+| Problem | Severity |
+|---|---|
+| The server doesn't answer | critical |
+| A playbook failed on a host, or couldn't reach it (one card per playbook) | high |
+| A server waits for security updates (one card per server) | high |
+| A server needs a restart, and nothing else | medium |
+
+**Updates.** If a playbook runs `apt list --upgradable` on your servers (Debian, Ubuntu, Proxmox),
+Homebase picks up the answer by itself and lists each server's pending updates. It also knows
+about a needed restart if the playbook looks at `/run/reboot-required`. Ordinary updates are
+listed without a card. The list is as fresh as that playbook's last run, and as the server's own
+package lists: after installing updates, run it again to close the cards.
+
+- The card closes when the playbook works on those hosts. After `--limit`, the other
+  hosts keep their last result; a full run that works drops hosts it no longer covers.
+- Runs with `--check` are listed, with how much would change, but never make a card.
+- Runs with `--tags`, `--skip-tags` or `--start-at-task` are listed separately.
+- Only each playbook's latest result is kept.
+- **Not reported:** a playbook that stops before it starts (a typo in the file) or is cancelled,
+  and a run that ends while Homebase is unreachable. Ansible then shows a warning and
+  carries on. Homebase doesn't notice when a scheduled playbook stops running.
+
+Homebase can't sign in to the server or start anything there. The server's key can only send
+these results, and only for itself. It sends names of playbooks, hosts, the task that failed
+and packages to update, never other output or variables, so keep secrets out of task names. The two files it adds are
+`~/.config/homebase/ansible.json` (with the key, readable only by that user) and
+`~/.ansible/plugins/callback/homebase.py`. Delete them to stop it. Run the script from **New
+key** again if Homebase's address or certificate changes.
+
+## Watch any server or application
+
+Says whether a machine is on, or whether an application on it answers. **Systems > +**, choose **Server**, give it a
+name and its address, and for an application its port. Several applications on one machine
+are several connections. It works for anything with a fixed address: servers, a NAS, a printer.
+
+**With a port**, something has to accept connections there. If it doesn't, the alert says
+whether the machine itself is still on. This notices an application that stopped, not one
+that accepts connections but shows errors.
+
+**Without one**, Homebase knocks on ports 22 (SSH), 80 and 443 (web), 445 and 3389 (Windows) and never
+signs in. Any answer counts, also "nothing here": only a machine that is on can refuse.
+After three tries without any answer the machine is **down**, a critical alert that closes by
+itself. So a machine whose firewall silently drops all five looks down: allow one of them for
+Homebase's server. A machine caught during a restart alerts too.
+
+## Delete one
+
+Open it on the Systems tab and press **Delete**. Homebase forgets it with its key; cards it
+made stay. A system that a script of your own reports comes back with the script's next report,
+so turn that off too.
+
+## How it's kept apart
+
+The checks run in a second container, `homebase-checks`, from the same image. It
+starts and updates with Homebase and is limited to 128 MB of memory.
+
+| | Web app (`homebase`) | Checks (`homebase-checks`) |
+|---|---|---|
+| Tools' keys | can save or replace one, can't read it | can open them |
+| The board, accounts, `.env` | yes | no |
+| Open port | yes | none |
+
+They share one folder (a Docker volume) and no login: the web app leaves locked work
+there, the checks leave reports. A key is locked together with the tool's address, so
+changing the address elsewhere can't send the key to another machine. A report only
+counts for its own integration.
+
+What this doesn't stop: someone with root or Docker access on the server can open the
+keys, and someone who controls the web app sees a key while it's being typed in. Give
+each tool the most limited key it offers.
+
+## Backups and moving
+
+A database backup holds the integrations with their keys locked. The key that opens
+them is in the volume `homebase-checks-keys` and is left out of the backup on purpose.
+On another server each integration says *Enter the key again*: open it, **Change**,
+and type it in.
+
+## Troubleshooting
+
+- **"The checks container isn't running":** `docker compose up -d` in Homebase's folder.
+- **A check failed:** `docker logs homebase-checks`.
+- **Without Docker:** run `python -m homebase.system.checks` beside the app, with
+  `CHECKS_DIR` (the same for both; default `data/checks`) and `CHECKS_KEYS_DIR` (a
+  folder of its own) set.
+
+## Adding a tool to the code
+
+Add a module to `homebase/tools/` and list it in its `__init__.py`, which explains what
+a module has. The form and the Systems page need no changes.

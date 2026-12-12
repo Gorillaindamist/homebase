@@ -50,7 +50,8 @@ CREATE TABLE IF NOT EXISTS api_keys (
     prefix       TEXT    NOT NULL,
     token_hash   TEXT    NOT NULL UNIQUE,
     created_at   TEXT    NOT NULL,
-    last_used_at TEXT
+    last_used_at TEXT,
+    permissions  TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_cards_status_position
@@ -134,6 +135,56 @@ CREATE TABLE IF NOT EXISTS automation_findings (
     reviewed_by      INTEGER REFERENCES users(id),
     dismissed_at     TEXT,
     UNIQUE (source, fingerprint)
+);
+
+-- Scanners that promised to report every `expect_within` minutes, so one that
+-- stops gets a card instead of looking healthy (see automation.flag_silent).
+CREATE TABLE IF NOT EXISTS automation_sources (
+    source         TEXT    PRIMARY KEY,
+    reported_at    TEXT    NOT NULL,
+    expect_within  INTEGER NOT NULL,
+    reporter_id    INTEGER NOT NULL REFERENCES users(id),
+    owner_id       INTEGER REFERENCES users(id),
+    flagged_at     TEXT
+);
+
+-- The tool each source watches, with what its latest report said about it: the
+-- Systems page and Home's Systems widget (see automation.list_systems).
+CREATE TABLE IF NOT EXISTS automation_systems (
+    source       TEXT PRIMARY KEY,
+    system       TEXT NOT NULL,
+    facts        TEXT NOT NULL,
+    reported_at  TEXT NOT NULL,
+    address      TEXT NOT NULL DEFAULT ''
+);
+
+-- Tools connected on the Systems page (see integrations.py). `sealed` holds the
+-- tool's key, which only the checks container can open. every: minutes.
+CREATE TABLE IF NOT EXISTS integrations (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    tool        TEXT    NOT NULL,
+    address     TEXT    NOT NULL,
+    name        TEXT    NOT NULL DEFAULT '',   -- '': the tool's
+    sealed      TEXT    NOT NULL,
+    devices     TEXT    NOT NULL DEFAULT '[]',  -- JSON: the network's devices, as last reported
+    every       INTEGER NOT NULL,
+    owner_id    INTEGER NOT NULL REFERENCES users(id),
+    paused      INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0, 1)),
+    error       TEXT    NOT NULL DEFAULT '',
+    created_at  TEXT    NOT NULL,
+    api_key_id  INTEGER REFERENCES api_keys(id) ON DELETE SET NULL,   -- it sends playbook results with this
+    UNIQUE (tool, address)
+);
+
+-- The latest result of each playbook a connected Ansible server ran (see playbooks.py).
+CREATE TABLE IF NOT EXISTS integration_runs (
+    integration_id INTEGER NOT NULL REFERENCES integrations(id) ON DELETE CASCADE,
+    playbook       TEXT    NOT NULL,
+    is_check       INTEGER NOT NULL CHECK (is_check IN (0, 1)),
+    hosts          TEXT    NOT NULL,
+    seconds        INTEGER NOT NULL,
+    ran_at         TEXT    NOT NULL,
+    PRIMARY KEY (integration_id, playbook, is_check)
 );
 
 -- Private reminders (see reminders.py): each user sees only their own. The bell
@@ -452,6 +503,27 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("UPDATE notifications SET push_queued_at = created_at")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_notifications_push_queue "
                  "ON notifications (push_queued_at) WHERE push_queued_at IS NULL")
+
+    if "actor_key" not in notification_columns:
+        # The API key the change came from, when it has a name of its own.
+        conn.execute("ALTER TABLE notifications ADD COLUMN actor_key TEXT")
+
+    key_columns = {row["name"] for row in conn.execute("PRAGMA table_info(api_keys)")}
+    if "permissions" not in key_columns:
+        # NULL: a key from before permissions, which keeps all it could do (see api_keys.py).
+        conn.execute("ALTER TABLE api_keys ADD COLUMN permissions TEXT")
+
+    system_columns = {row["name"] for row in conn.execute("PRAGMA table_info(automation_systems)")}
+    if "address" not in system_columns:
+        conn.execute("ALTER TABLE automation_systems ADD COLUMN address TEXT NOT NULL DEFAULT ''")
+
+    integration_columns = {row["name"] for row in conn.execute("PRAGMA table_info(integrations)")}
+    if "api_key_id" not in integration_columns:
+        conn.execute("ALTER TABLE integrations ADD COLUMN api_key_id INTEGER REFERENCES api_keys(id) ON DELETE SET NULL")
+    if "devices" not in integration_columns:
+        conn.execute("ALTER TABLE integrations ADD COLUMN devices TEXT NOT NULL DEFAULT '[]'")
+    if "name" not in integration_columns:
+        conn.execute("ALTER TABLE integrations ADD COLUMN name TEXT NOT NULL DEFAULT ''")
 
     reminder_columns = {row["name"] for row in conn.execute("PRAGMA table_info(reminders)")}
     if "repeat" not in reminder_columns:

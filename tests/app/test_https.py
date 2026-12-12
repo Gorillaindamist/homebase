@@ -336,7 +336,7 @@ def test_admins_are_reminded_once_per_stage(board):
         assert board.call('POST', '/api/users', username=username, password='password-12345',
                           role=role).status_code == 201
     users = {user['username']: user['id'] for user in board.call('GET', '/api/users').json}
-    key = board.call('POST', f'/api/users/{users["second"]}/api-key').json['token']
+    key = board.call('POST', f'/api/users/{users["second"]}/api-keys', name='k', permissions=['read']).json['token']
     assert bell(admin_session(board.app, 'alice')) == []
     assert bell({'Authorization': 'Bearer ' + key}) == []
     assert bell(admin_session(board.app, 'second')) == [['7', week, 'self-signed']]

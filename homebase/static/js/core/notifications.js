@@ -54,6 +54,11 @@ Homebase.notifications = (function () {
   }
 
   // "moved:Done;assigned:bob;due:2027-01-10" (see routes/cards.py) as words.
+  // "local-ai (pihole)": the key's name tells one account's programs apart.
+  function actorName(item) {
+    return (item.actor_name || item.actor || 'Someone') + (item.actor_key ? ' (' + item.actor_key + ')' : '');
+  }
+
   function watchChanges(detail) {
     return String(detail || '').split(';').filter(Boolean).map(function (part) {
       const at = part.indexOf(':');
@@ -102,7 +107,7 @@ Homebase.notifications = (function () {
       return line;
     }
     if (item.kind === 'watch' || item.kind === 'watch_added') {
-      const actor = el('strong', '', item.actor_name || item.actor || 'Someone');
+      const actor = el('strong', '', actorName(item));
       const title = el('strong', '', '“' + (item.card_title || 'a deleted card') + '”');
       if (item.kind === 'watch_added') {
         line.append(actor, ' added you as a watcher on ', title);
@@ -114,7 +119,7 @@ Homebase.notifications = (function () {
       line.append(el('span', 'notif-tag', 'watching'));
       return line;
     }
-    const who = el('strong', '', item.actor_name || item.actor || 'Someone');
+    const who = el('strong', '', actorName(item));
     const card = el('strong', '', '“' + (item.kind === 'epic_assigned'
       ? (item.epic_title || 'a deleted epic')
       : (item.card_title || 'a deleted card')) + '”');
@@ -124,7 +129,8 @@ Homebase.notifications = (function () {
       assigned: [' assigned you '],
       moved: [' moved your card ', ' to ' + (item.detail || 'another column')],
       epic_assigned: [' made you the owner of the epic '],
-      automation: [' flagged a ' + (item.detail || 'new') + ' finding: '],
+      automation: [item.detail === 'fixed' ? ' reports this fixed: '
+        : ' flagged a ' + (item.detail || 'new') + ' finding: '],
     };
     const parts = verbs[item.kind] || [' updated '];
     line.append(who, parts[0], card);

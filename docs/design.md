@@ -272,21 +272,21 @@ Card ordering should remain correct after refreshing the browser.
 
 # Search
 
-The header bar contains a search box, centered, with the filters, the **Epics** and **Categories** buttons, and **+ New Card** next to it.
+The top bar contains a search box with the filters, the **Epics** and **Categories** buttons, and **+ New Card** next to it.
 
 * Search matches a card's **title** or **description** (case-insensitive substring).
 * While a search is active, non-matching cards are hidden in every column and column counts show `n of m`.
 * If a search has no matches at all, a "no cards match" banner is shown above the columns.
 * Pressing **Esc** in the box (or clearing it) restores the full board.
 * Next to the search box, an **owner**, a **category** and an **epic** filter narrow the cards further. The category filter lists every category plus **No category** (cards without one). It keeps its selection when that category is renamed, and resets to **All categories** if it's deleted. The search box and the filters combine: a card must match all of them. Filters start fresh on every visit.
-* **On phones** (860px wide or less) the header is one row: search, a **Filters** button that shows how many filters are on, and **+**. Filters opens a panel from the bottom of the screen with the same Owner, Category and Epic pickers, **Clear filters**, and the Epics and Categories buttons (`static/js/core/filter-panel.js`). The panel moves the same `<select>` elements, so filtering works the same at any width.
+* **On phones** (700px wide or less) search and **Filters** are opened from **More** in the bottom bar. Filters opens a panel from the bottom of the screen with the same Owner, Category and Epic pickers and **Clear filters** (`static/js/core/filter-panel.js`). The panel moves the same `<select>` elements, so filtering works the same at any width.
 * The same search box also filters the [Table view](#table-view) and the [Calendar view](#calendar-view): matching rows/chips are the only ones shown.
 * Filtering is client-side: the board already holds every card, so results update instantly with no extra requests. Hidden cards stay in the DOM, so drag-and-drop still works during a search and positions are computed over the full column order.
 
 
 ## Minimizing columns
 
-* Each column header has a chevron button that **minimizes** the column to just its header row (chevron, name and card count), sized to fit and sitting at the top of the board, so the other columns get the space. Click the chevron or the header to expand it again. On small screens, where columns are stacked, the header row spans the full width.
+* Each column header has a chevron button that **minimizes** the column to just its header row (chevron, name and card count), sized to fit and sitting at the top of the board, so the other columns get the space. Click the chevron or the header to expand it again. At 860px and narrower, where the board shows one column at a time, columns have no chevron.
 * A minimized column still accepts drops: a card dragged onto the strip goes to the end of that column.
 * Which columns are minimized is remembered per browser (`localStorage` key `homebase.collapsedColumns`), not per account.
 
@@ -339,17 +339,18 @@ In the Table view:
 
 # Calendar View
 
-The **Calendar** tab has three views, picked with the **Month / Week / Day** switch in its toolbar (remembered in that browser). A card is planned on every day from its start date to its due date, or on its one date when only one is set:
+The **Calendar** tab has four views, picked with the **Month / Week / Day / Agenda** switch in its toolbar (remembered in that browser). A card is planned on every day from its start date to its due date, or on its one date when only one is set:
 
 * **Month** draws each card as a bar across the days it spans. Clicking a day's number opens that day in the Day view; clicking anywhere else in the day opens the create modal with that start date.
 * **Week** shows Sunday to Saturday as seven columns (one list on phones), each listing every card planned that day in full: title, status, priority and owner, and where the day sits in the card's span (Starts, Due, Ongoing). Clicking a day's heading opens it in the Day view.
-* **Day** lists every card planned that day, with its epic, category and description as well.
-* **‹ / ›** move by the month, week or day shown, and **Today** comes back to today. The label between them names the period (e.g. "August 2026", "Nov 29 – Dec 5, 2026", "Friday, December 4, 2026").
+* **Day** lists every card planned that day, with its epic, category and description as well, side by side where they fit.
+* **Agenda** covers four weeks from the day shown: only the days with something planned, each a list, side by side where they fit. A card spanning several days is listed once. When today is in the four weeks, open cards overdue from before come first, under **Overdue**.
+* **‹ / ›** move by the month, week, day or four weeks shown, and **Today** comes back to today. The label between them names the period (e.g. "August 2026", "Nov 29 – Dec 5, 2026", "Friday, December 4, 2026").
 * In Week and Day, each day has **+ Add card**, which opens the create modal with that start date.
 * Clicking a card opens the same edit modal as a board card. Today is highlighted; cards whose due date has passed are flagged as overdue.
 * The header search box and filters narrow every view with the same matching as the board; a search that matches nothing in the period shown says so.
 * Cards with neither a start nor a due date do not appear in the calendar.
-* The active view is stored in the URL hash (`#home` / `#kanban` / `#table` / `#calendar` / `#automation` / `#archive`), so reloading or using the browser back button lands on the view you were looking at. With no hash, Home opens.
+* The active view is stored in the URL hash (`#home` / `#kanban` / `#table` / `#calendar` / `#automation` / `#systems` / `#archive`), so reloading or using the browser back button lands on the view you were looking at. With no hash, Home opens.
 * All views always show the same data; a card created, edited, or deleted in one view appears (or disappears) in the others.
 
 ---
@@ -443,7 +444,7 @@ Example layout:
 +-------------------------------------------------------------+
 | Homebase             [ Search cards by title or description ]  + New Card |
 +-------------------------------------------------------------+
-| Home | Kanban | Table | Calendar | Ideas | Automation
+| Home | Kanban | Table | Calendar | Ideas | Automation | Systems (admins)
 +-------------------------------------------------------------+
 
 +----------------+----------------+----------------+
@@ -467,12 +468,23 @@ Avoid excessive UI complexity.
 
 **Accent stripe.** Anything that looks like a card (Kanban cards, idea tiles,
 Automation findings, archived and trashed cards)
-has a 4px colored bar across its top: its category's color, or the primary
-blue without a category. It comes from one place, `Homebase.accentTop(element,
+has a 4px colored bar across its top: its category's color, or the theme's
+primary color without a category. It comes from one place, `Homebase.accentTop(element,
 category)` in `app.js` with the styles in `css/accent.css`; use it for any new
-card-like element so they stay consistent. The other UI conventions (headings
-with a switch, screen sizes, personal settings) are in
-[CONTRIBUTING.md](../CONTRIBUTING.md#ui-conventions).
+card-like element so they stay consistent. The other UI conventions (spacing,
+alignment, depth, headings with a switch, screen sizes, personal settings) are
+in [CONTRIBUTING.md](../CONTRIBUTING.md#ui-conventions).
+
+**Depth.** Cards and panels look raised: a lit top edge, a solid lower edge and
+a soft shadow. A card you can click rises when pointed at, and dialogs, menus
+and other popups float highest. The three levels are set once per light and
+dark in `css/base.css`, so every theme has them.
+
+**Morph.** Clicking a card, idea, table row, calendar entry or a card on Home
+grows it into its dialog; closing or saving shrinks it back, into its new place
+if it moved (`Homebase.morph` in `core/dialog.js`, with the browser's View
+Transitions). Without browser support, or with reduced motion, the dialog just
+opens.
 
 ---
 
@@ -484,9 +496,11 @@ Desktop is the primary target.
 
 Reasonable tablet and mobile usability is desirable but does not need to be the main focus of the first version.
 
-Since then, phones get: stacked board columns, a sideways-scrolling tab strip,
-the filter panel (see [Search](#search)), Home sections that minimize, and a
-notification list pinned under the bell.
+Since then, phones (700px and narrower) get a bottom bar instead of the sidebar,
+dialogs that fill the screen, the Table as cards and the filter panel (see
+[Search](#search)). At 860px and narrower the board is a sideways strip, one
+column at a time. Wide monitors are filled too: every page uses the whole width,
+and lists of cards flow into as many columns as fit.
 
 ---
 
@@ -582,7 +596,10 @@ PATCH  /api/preferences       change some of them; null resets one
 GET    /api/users             all accounts, with API key status            admin
 POST   /api/users             create an account                            admin
 PATCH  /api/users/<id>        role, active, password, name, email          admin
-POST   /api/users/<id>/api-key  replace the user's API keys with a new one admin
+GET    /api/users/<id>/api-keys  the account's keys, and every permission  admin
+POST   /api/users/<id>/api-keys  add a key with a name and permissions     admin
+PATCH  /api/api-keys/<id>     rename a key or change its permissions       admin
+DELETE /api/api-keys/<id>     revoke one key                               admin
 GET    /api/users/active      id/username/name of active users (owner picker)
 
 GET    /api/activity          recent activity, newest first (?limit=1-1000) admin
@@ -618,6 +635,8 @@ GET    /api/archive/exports/<name>  download one                                
 POST   /api/automation/report scan findings (see api.md)
 POST   /api/automation/cards/<id>/review   accept a finding onto the board
 POST   /api/automation/cards/<id>/dismiss  dismiss a finding, or undo it
+GET    /api/systems           watched tools and their health                      admin
+*      /api/integrations      connect, test, change and remove tools (see api.md) admin
 
 GET    /api/epics             all epics with progress (card_count, done_count, finished_at)
 GET    /api/achievements      your hidden achievements, and the Hall's counts
@@ -751,8 +770,10 @@ The POST response omits `card_count` (it is 0 by definition). Category names fol
 The same API can be driven by machines (scripts, AI agents) with an API key
 instead of a browser session — no CSRF token required. Create, list, and
 revoke keys with `flask --app app:create_app create-api-key|list-api-keys|revoke-api-key` (revoke takes the key's prefix, since names can repeat),
-or, as an admin, with **Create API key** / **Reset API key** in User Mgmt (the
-new key is shown once). Each AI has its own regular-user account and key, so
+or, as an admin, with **API keys** in User Mgmt (the new key is shown once).
+An account can have several, each with its own permissions (`read`, `cards`, `epics`,
+`ideas`, `reminders`, `reports`; see `features/api_keys.py`). A change no permission
+covers is refused, so a new feature starts closed to them. Each AI has its own regular-user account and key, so
 its changes are attributed to it. A key never has administrator rights, so
 promoting an account doesn't promote its key. Each AI calls the API directly, loading its
 key from `~/.config/homebase/keys.env`. Full reference, including curl examples: see
@@ -819,7 +840,7 @@ before relying on them. Schema migration runs automatically on startup.
 3. Start the app and sign in. The last active administrator cannot be
    deactivated or demoted. From **User Mgmt** in the account menu, an
    administrator can create accounts, change roles, deactivate accounts, reset
-   passwords, and create or reset API keys. It opens on the **Active** tab;
+   passwords, and manage API keys. It opens on the **Active** tab;
    deactivated accounts are on the **Deactivated** tab, where they can be
    activated again.
 
@@ -1007,6 +1028,12 @@ them and must match):
 * **My open cards**, by column.
 * **Watching:** cards you watch but don't own.
 * **Active epics** with their progress.
+* **Systems** (admins, once a scanner names a `system`): a light per watched
+  tool: green, yellow (an alert), red (critical) or grey (stopped reporting).
+  Clicking one opens its own page (`#systems/<name>`). The **Systems** tab
+  (`#systems`, admins) has a window per system with its address and two facts,
+  which opens the same page (`views/systems.js`, `automation.list_systems`).
+  All update every minute.
 * **Automation inbox:** findings waiting for review.
 * **Ideas:** your open ones.
 * **Recent activity:** unread notifications, and what other people did to
@@ -1032,7 +1059,8 @@ any open dialog closes; confetti only without reduced motion). The **Hall of
 Accomplishments** (`#hall`, from the account menu and More) shows three
 medal cards with the trophy: gold for epics you finished, silver for cards you
 finished (credited like Momentum) and bronze for your ideas you started (as a
-card or an epic). The numbers are current, so a reopened card comes off them.
+card or an epic). A reopened card comes off the silver count; finished epics and started ideas
+stay counted, and deleting something never lowers a medal.
 Then your achievements. All of it is private to each person.
 
 **Hidden achievements** (`features/achievements.py`, one list in
@@ -1069,7 +1097,8 @@ trash), `card.restore`, `card.revert`, `card.purge` (deleted for good; keeps the
 card and its comments), `comment.create`, `comment.delete`, `epic.create`,
 `epic.update`, `epic.archive`, `epic.unarchive`, `epic.delete`,
 `category.create`, `category.rename`, `category.recolor`, `category.delete`, `apikey.reset`
-(an admin replaced a user's API key from User Mgmt; key prefixes only),
+(older entries: an admin replaced a user's API key), `apikey.create`, `apikey.update` and
+`apikey.revoke` (from User Mgmt; key names and prefixes only),
 `user.create` and `user.update` (accounts: role, active, name and email; a new password
 is noted but never logged), `apikey.remove` (a user's keys were deleted because the account was deactivated
 or activated; key prefixes only),

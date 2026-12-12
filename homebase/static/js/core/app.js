@@ -284,6 +284,7 @@ Homebase.refresh = async function () {
   Homebase.table.render(shown, filters.query, filters.ownerId);
   Homebase.calendar.render(shown, filters.query, filters.ownerId);
   Homebase.home.render();
+  if (viewFromHash() === 'systems') Homebase.systems.show();
   return cards;
 };
 
@@ -489,13 +490,13 @@ function wireSearch() {
 // ---------------------------------------------------------------------------
 
 // 'attic', 'hall' and 'settings' have no tab: the avatar menu opens them (and More, for Attic and Hall). Old #archive links land in the Attic.
-const VIEWS = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'attic', 'hall', 'settings'];
-// The main tabs in their default order (preferences.TABS on the server).
-Homebase.TABS = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation'];
+const VIEWS = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'systems', 'attic', 'hall', 'settings'];
+// The main tabs in their default order (preferences.TABS on the server). boot drops systems for non-admins.
+Homebase.TABS = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'systems'];
 let firstView = 'home';   // where the app opens: the first tab in your order
 
 function viewFromHash() {
-  let name = (location.hash || '').replace(/^#\/?/, '');
+  let name = (location.hash || '').replace(/^#\/?/, '').split('/')[0];   // "systems/Pi-hole" is in systems
   if (name === 'archive') name = 'attic';
   return VIEWS.indexOf(name) !== -1 ? name : firstView;
 }
@@ -504,6 +505,7 @@ function viewFromHash() {
 Homebase.applyTabOrder = function (order) {
   const bar = document.querySelector('.view-tabs');
   if (!bar || !order || !order.length) return;
+  order = order.filter(function (name) { return Homebase.TABS.indexOf(name) !== -1; });
   for (const name of order) {
     const tab = document.getElementById('tab-' + name);
     if (tab) bar.appendChild(tab);
@@ -538,6 +540,7 @@ function switchView(name) {
   Homebase.shell.markActive(name);
   if (name === 'attic' && Homebase.attic) Homebase.attic.show();
   if (name === 'hall') Homebase.hall.show();
+  if (name === 'systems') { window.scrollTo(0, 0); Homebase.systems.show(); }   // opened from further down Home
   if (name === 'ideas' && Homebase.ideas) Homebase.ideas.load();
   if (name === 'home' && Homebase.home) Homebase.home.load();
 }
@@ -548,7 +551,7 @@ function wireTabs() {
     if (!tab || tab.dataset.wired === 'true') continue;
     tab.dataset.wired = 'true';
     tab.addEventListener('click', function () {
-      if (viewFromHash() !== name) {
+      if (location.hash !== '#' + name) {
         location.hash = name; // the hashchange listener performs the switch
       } else {
         switchView(name);
@@ -576,6 +579,13 @@ async function boot() {
     Homebase.state.user = identity.user;
     Homebase.csrfToken = identity.csrf_token;
     Homebase.state.preferences = identity.preferences;
+    const admin = identity.user.role === 'admin';
+    const systemsTab = document.getElementById('tab-systems');
+    if (admin) systemsTab.hidden = false;
+    else if (systemsTab) {   // gone already when "Try again" runs this twice
+      systemsTab.remove();
+      Homebase.TABS = Homebase.TABS.filter(function (name) { return name !== 'systems'; });
+    }
     Homebase.applyTabOrder(identity.preferences && identity.preferences.tab_order);
     // Opened without a tab in the address: go to your first tab.
     if (!location.hash && firstView !== 'home') switchView(firstView);
@@ -587,7 +597,6 @@ async function boot() {
       if (menuLabel) menuLabel.textContent = 'Account: ' + displayName;
       Homebase.renderAvatar(document.getElementById('user-avatar'));
     }
-    const admin = identity.user.role === 'admin';
     document.getElementById('categories-button').hidden = !admin;
     document.getElementById('menu-users').hidden = !admin;
     document.getElementById('menu-activity').hidden = !admin;
@@ -596,6 +605,7 @@ async function boot() {
     Homebase.activity.wire();
     Homebase.attic.wire();
     Homebase.hall.wire();
+    Homebase.systems.wire();
     Homebase.status.wire();
     Homebase.notifications.wire();
     Homebase.push.wire();
@@ -629,6 +639,7 @@ async function boot() {
     const opened = viewFromHash();
     if (opened === 'attic') Homebase.attic.show();
     if (opened === 'hall') Homebase.hall.show();
+    if (opened === 'systems') Homebase.systems.show();
     Homebase.hall.checkAchievements();   // found since last time (another device, or before this release)
     if (opened === 'ideas') Homebase.ideas.load();
     Homebase.push.handleLaunch();   // opened from a phone notification

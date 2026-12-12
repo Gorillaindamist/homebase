@@ -1,0 +1,52 @@
+"""An Ansible server: is it up, and how did its playbooks go?
+
+Homebase never signs in to it. Whether it's up is seen from outside; the results
+are sent by the server itself, by ansible_callback.py in Ansible's plugin folder,
+with a key that can do nothing else (see features/playbooks.py).
+"""
+
+import json
+from pathlib import Path
+
+from homebase.tools import server
+
+NAME = "Ansible"
+SOURCES = ("ansible",)
+RUNS = "ansible-runs"
+TAKES_PORT = False
+WILL = ("Check that the server answers on your network, without signing in",
+        "Receive the result of each playbook it runs: the playbook's name, its hosts, and the task that failed",
+        "Receive which updates a server waits for, from playbooks that run “apt list --upgradable”")
+WONT = ("Sign in to the server or to the machines it manages",
+        "Start or change playbooks",
+        "Receive other task output, variables or passwords")
+SECRET = SECRET_HELP = ""
+
+
+def run(address: str, secret: str, folder: Path) -> tuple:
+    """One round of checks; see homebase/tools/__init__.py."""
+    up = server.is_up(server.probe(address))
+    findings = [] if up else [{
+        "fingerprint": "up", "severity": "critical", "title": f"[{address}] The Ansible server can't be reached",
+        "description": "No answer after several tries. Scheduled playbooks may not be running.\n\n"
+                       "Check that the machine is on and connected, and that its firewall lets Homebase's server "
+                       "reach port 22."}]
+    return {"ansible": {"findings": findings, "complete": True, "facts": [["Server", "Up" if up else "Down"]]}}, None
+
+
+def setup(settings: dict) -> str:
+    """What to paste into a terminal on the Ansible server. Starts with a space, which
+    keeps it (and the key) out of the shell's history on most systems."""
+    plugin = Path(__file__).with_name("ansible_callback.py").read_text()
+    return f""" (
+umask 077
+mkdir -p ~/.config/homebase ~/.ansible/plugins/callback
+rm -f ~/.config/homebase/ansible.json
+cat > ~/.config/homebase/ansible.json <<'END_OF_HOMEBASE'
+{json.dumps(settings, indent=1)}
+END_OF_HOMEBASE
+cat > ~/.ansible/plugins/callback/homebase.py <<'END_OF_HOMEBASE'
+{plugin}END_OF_HOMEBASE
+python3 ~/.ansible/plugins/callback/homebase.py
+)
+"""

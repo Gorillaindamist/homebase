@@ -244,7 +244,7 @@ def test_promoting_an_account_gives_its_key_no_admin_endpoint(app, promoted):
             checked.add((method, rule.rule))
     # The walk really found them, including the most sensitive ones.
     assert {('GET', '/api/users'), ('POST', '/api/users'), ('PATCH', '/api/users/<int:user_id>'),
-            ('POST', '/api/users/<int:user_id>/api-key'), ('DELETE', '/api/trash'),
+            ('POST', '/api/users/<int:user_id>/api-keys'), ('PATCH', '/api/api-keys/<int:key_id>'), ('DELETE', '/api/trash'),
             ('POST', '/api/archive/purge'), ('POST', '/api/status/update'),
             ('PUT', '/api/status/certificate'),
             ('POST', '/api/status/restart')} <= checked
@@ -257,7 +257,7 @@ def test_a_promoted_key_cannot_grant_itself_a_sign_in(app, promoted):
     for target in (1, user_id):
         assert client.patch(f'/api/users/{target}', headers=key,
                             json={'password': 'changed-password-1'}).status_code == 403
-        assert client.post(f'/api/users/{target}/api-key', headers=key).status_code == 403
+        assert client.post(f'/api/users/{target}/api-keys', headers=key).status_code == 403
     assert client.patch('/api/auth/me', headers=key, json={'role': 'admin'}).status_code == 400
     assert {u['username'] for u in client.get('/api/users', headers=admin).json} == {'admin', 'claude'}
     admin_session(app)   # the administrator's password is unchanged

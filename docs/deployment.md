@@ -34,9 +34,13 @@ Browser
 +--------------------------------------------------------------------+
 ```
 
-- **One container**, one published port (`8080`, or `HTTPS_PORT`).
+- **One published port** (`8080`, or `HTTPS_PORT`).
 - **One named volume** holds the database; rebuilding or replacing the
   container never touches it.
+- **A small second container**, `homebase-checks`, runs the checks of tools connected on
+  the Systems page. It uses the same image, has no port, and can't see the database or
+  `.env` ([how it's kept apart](integrations.md#how-its-kept-apart)). It has two volumes of
+  its own: `homebase-checks` and `homebase-checks-keys`.
 - Keep `.env` (which holds `SECRET_KEY`) and any separately saved credentials
   outside the image with `600` permissions.
 
@@ -606,10 +610,11 @@ Any other answer changes nothing.
 
 | What | What happens to it |
 |---|---|
-| Container, its network, the app's images | Removed |
+| Both containers, their networks, the app's images | Removed |
 | Update helper and nightly backups (systemd), and what they left in your home folder | Removed |
 | `update/` folder | Removed |
 | Data volume: cards, accounts, API keys, activity log, HTTPS certificates | **Kept**, unless you type `delete` |
+| The volumes of the checks container, with the key that opens connected tools' passwords | Same. They are never in a backup: enter the passwords again afterwards |
 | Lingering, `docker` group membership | Asks if they're on; kept unless you say yes. Not asked with rootless Docker |
 | The Homebase folder | Asks last; kept unless you say yes. Before deleting it, `backups/`, `.env` and any `data/`, `homelab/` or `admin-credentials.txt` are moved to `~/homebase-saved-<date>`. It names any changes not in git first, because those would be lost |
 | A crontab line for this folder | Kept, but it tells you |
@@ -650,7 +655,7 @@ docker compose up -d
 
 A wipe also deletes the AI accounts, their API keys and the activity log. Sign
 in, recreate the `claude` and `local-ai` regular-user accounts in User Mgmt,
-use **Create API key** for each, and put the new keys in
+add a key under **API keys** for each, and put the new keys in
 `~/.config/homebase/keys.env` on the machine that runs the AIs.
 
 ### Change the published port

@@ -1,0 +1,122 @@
+"""Integrations and the Systems page (mounted at /api by app.py). Administrators only.
+
+No response ever holds a tool's key: see features/integrations.py."""
+
+from flask import Blueprint, abort, current_app, g, jsonify, request
+
+from homebase.common.requests import json_object
+from homebase.features import activity, automation, integrations
+from homebase.features.auth import admin_required
+from homebase.tools import TOOLS
+
+bp = Blueprint("integrations", __name__)
+RUN_MAX_BYTES = 1024 * 1024   # 500 hosts with their pending updates
+
+
+def _or_404(integration_id: int) -> dict:
+    return integrations.get(g.conn, integration_id) or abort(404, description="Integration not found.")
+
+
+def _name(row: dict) -> str:
+    return f"{integrations.label(row)} {row['address']}"
+
+
+@bp.get("/systems")
+@admin_required
+def systems():
+    """The watched tools and their health. Admins only: facts describe the network."""
+    return jsonify(integrations.with_systems(g.conn, automation.list_systems(g.conn)))
+
+
+@bp.delete("/systems")
+@admin_required
+def forget_system():
+    """?system=&address=: one a script of your own reports. DELETE /integrations/<id> is for connected ones."""
+    system, address = request.args.get("system", ""), request.args.get("address", "")
+    if not automation.forget_system(g.conn, system, address):
+        abort(404, description="System not found.")
+    activity.record("integration.delete", name=f"{system} {address}".strip())
+    return "", 204
+
+
+@bp.get("/integrations/tools")
+@admin_required
+def tools():
+    """What can be connected, and whether the checks container runs."""
+    return jsonify(running=integrations.running(), tools=[
+        {"key": key, "name": tool.NAME, "will": tool.WILL, "wont": tool.WONT,
+         "secret": tool.SECRET, "secret_help": tool.SECRET_HELP, "sets_up": bool(tool.RUNS), "takes_port": tool.TAKES_PORT} for key, tool in TOOLS.items()])
+
+
+@bp.post("/integrations")
+@admin_required
+def create():
+    """{"tool", "address", "name", "secret", "every", "owner"}"""
+    row = integrations.create(g.conn, json_object())
+    activity.record("integration.create", name=_name(row))
+    return jsonify(id=row["id"]), 201
+
+
+@bp.patch("/integrations/<int:integration_id>")
+@admin_required
+def update(integration_id: int):
+    """Any of {"name", "secret", "every", "owner", "paused"}."""
+    row, data = _or_404(integration_id), json_object()
+    new = integrations.update(g.conn, row, data)
+    changes = {field: [row[field], new[field]] for field in ("name", "every", "owner_id", "paused") if row[field] != new[field]}
+    if "secret" in data:
+        changes["key"] = ["", "replaced"]
+    if changes:
+        activity.record("integration.update", name=_name(row), changes=changes)
+    return jsonify(id=row["id"])
+
+
+@bp.delete("/integrations/<int:integration_id>")
+@admin_required
+def delete(integration_id: int):
+    row = _or_404(integration_id)
+    integrations.remove(g.conn, row)
+    activity.record("integration.delete", name=_name(row))
+    return "", 204
+
+
+@bp.post("/integrations/<int:integration_id>/key")
+@admin_required
+def new_key(integration_id: int):
+    """The script that makes the tool send its results, with a new key in it. The one
+    before stops working. HOMEBASE_URL in it stands for the address the tool should use."""
+    row = _or_404(integration_id)
+    token = integrations.new_key(g.conn, row)
+    activity.record("integration.update", name=_name(row), changes={"key": ["", "replaced"]})
+    certificate = current_app.config["HTTPS_CERTIFICATE"]
+    return jsonify(setup=TOOLS[row["tool"]].setup({
+        "url": "HOMEBASE_URL", "key": token, "ca": (certificate or {}).get("trust", "").splitlines()})), 201
+
+
+@bp.post("/integrations/runs")
+def runs():
+    """One playbook's result, from a connected tool with its own key; {} only tests the key."""
+    request.max_content_length = RUN_MAX_BYTES
+    row = integrations.of_key(g.conn, g.user["api_key_id"]) if "api_key_id" in g.user.keys() else None
+    if row is None:
+        abort(403, description="Only a connected tool can send results, with the key Homebase made for it.")
+    data = json_object()
+    applied = integrations.take_run(g.conn, row, data) if data else None
+    if applied:
+        automation.log_report(g.conn, *applied)
+    return jsonify(name=_name(row))
+
+
+@bp.post("/integrations/test")
+@admin_required
+def start_test():
+    """Try {"tool", "address", "secret"} once without saving it."""
+    return jsonify(token=integrations.start_test(json_object())), 202
+
+
+@bp.get("/integrations/test/<token>")
+@admin_required
+def test_result(token: str):
+    """The answer, once; {"waiting": true} until there is one."""
+    result = integrations.test_result(token)
+    return jsonify(waiting=True) if result is None else jsonify(waiting=False, **result)

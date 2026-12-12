@@ -10,6 +10,7 @@ import re
 import pytest
 
 from helpers import admin_session, bearer, key_for
+from homebase.features.api_keys import PERMISSIONS
 from push_helpers import browser
 
 PUBLIC = 'public'        # no sign-in needed (writes still need the CSRF token)
@@ -80,6 +81,16 @@ POLICY = {
     ('POST', '/api/automation/report'): SIGNED_IN,
     ('POST', '/api/automation/cards/<int:card_id>/review'): SIGNED_IN,
     ('POST', '/api/automation/cards/<int:card_id>/dismiss'): SIGNED_IN,
+    ('GET', '/api/systems'): ADMIN,
+    ('DELETE', '/api/systems'): ADMIN,
+    ('GET', '/api/integrations/tools'): ADMIN,
+    ('POST', '/api/integrations'): ADMIN,
+    ('PATCH', '/api/integrations/<int:integration_id>'): ADMIN,
+    ('DELETE', '/api/integrations/<int:integration_id>'): ADMIN,
+    ('POST', '/api/integrations/test'): ADMIN,
+    ('POST', '/api/integrations/<int:integration_id>/key'): ADMIN,
+    ('POST', '/api/integrations/runs'): SIGNED_IN,   # and only an integration's own key: test_playbooks.py
+    ('GET', '/api/integrations/test/<token>'): ADMIN,
     # Ideas (each route also checks whose idea it is: see test_ideas.py)
     ('GET', '/api/ideas'): SIGNED_IN,
     ('POST', '/api/ideas'): SIGNED_IN,
@@ -102,7 +113,10 @@ POLICY = {
     ('GET', '/api/users'): ADMIN,
     ('POST', '/api/users'): ADMIN,
     ('PATCH', '/api/users/<int:user_id>'): ADMIN,
-    ('POST', '/api/users/<int:user_id>/api-key'): ADMIN,
+    ('GET', '/api/users/<int:user_id>/api-keys'): ADMIN,
+    ('POST', '/api/users/<int:user_id>/api-keys'): ADMIN,
+    ('PATCH', '/api/api-keys/<int:key_id>'): ADMIN,
+    ('DELETE', '/api/api-keys/<int:key_id>'): ADMIN,
     ('GET', '/api/activity'): ADMIN,
     # Server Status
     ('GET', '/api/status'): ADMIN,
@@ -125,6 +139,43 @@ POLICY = {
     ('PUT', '/api/push/preferences'): BROWSER,
     ('POST', '/api/push/subscribe'): BROWSER,
     ('POST', '/api/push/test'): BROWSER,
+}
+
+# What an API key needs for each change that keys can make (SIGNED_IN above).
+# None: no permission covers it, so only a key without chosen permissions can.
+# Every read needs 'read'.
+KEY_PERMISSION = {
+    ('POST', '/api/integrations/runs'): None,
+    ('POST', '/api/auth/logout'): None,
+    ('PATCH', '/api/auth/me'): None,
+    ('PATCH', '/api/preferences'): None,
+    ('POST', '/api/cards'): 'cards',
+    ('PUT', '/api/cards/<int:card_id>'): 'cards',
+    ('PATCH', '/api/cards/<int:card_id>'): 'cards',
+    ('DELETE', '/api/cards/<int:card_id>'): 'cards',
+    ('POST', '/api/cards/<int:card_id>/comments'): 'cards',
+    ('DELETE', '/api/comments/<int:comment_id>'): 'cards',
+    ('POST', '/api/notifications/read'): 'cards',
+    ('POST', '/api/cards/<int:card_id>/watchers'): 'cards',
+    ('DELETE', '/api/cards/<int:card_id>/watchers/<int:user_id>'): 'cards',
+    ('POST', '/api/cards/<int:card_id>/archive'): 'cards',
+    ('POST', '/api/archive/<int:card_id>/restore'): 'cards',
+    ('POST', '/api/epics'): 'epics',
+    ('PUT', '/api/epics/<int:epic_id>'): 'epics',
+    ('POST', '/api/epics/<int:epic_id>/archive'): 'epics',
+    ('POST', '/api/epics/<int:epic_id>/restore'): 'epics',
+    ('POST', '/api/automation/report'): 'reports',
+    ('POST', '/api/automation/cards/<int:card_id>/review'): 'cards',
+    ('POST', '/api/automation/cards/<int:card_id>/dismiss'): 'cards',
+    ('POST', '/api/ideas'): 'ideas',
+    ('PUT', '/api/ideas/<int:idea_id>'): 'ideas',
+    ('DELETE', '/api/ideas/<int:idea_id>'): 'ideas',
+    ('POST', '/api/ideas/<int:idea_id>/start'): 'ideas',        # and cards or epics: test_key_permissions.py
+    ('PUT', '/api/ideas/<int:idea_id>/position'): 'ideas',
+    ('POST', '/api/reminders'): 'reminders',
+    ('PATCH', '/api/reminders/<int:reminder_id>'): 'reminders',
+    ('DELETE', '/api/reminders/<int:reminder_id>'): 'reminders',
+    ('POST', '/api/reminders/<int:reminder_id>/card'): 'reminders',   # and cards
 }
 
 WRITES = ('POST', 'PUT', 'PATCH', 'DELETE')
@@ -213,4 +264,30 @@ def test_browser_endpoints_refuse_api_keys(app, user):
         response = client.open(url(rule), method=method, json={}, headers=key)
         if response.status_code != 403 or 'API keys' not in response.json['error']:
             wrong.append((method, rule, response.status_code))
+    assert wrong == []
+
+
+def test_a_key_does_only_what_its_permissions_say(app):
+    """Every endpoint, with one key per permission: refused unless it's the one."""
+    assert set(KEY_PERMISSION) == set(with_policy(SIGNED_IN, methods=WRITES)), 'decide which permission each needs'
+    admin_session(app)
+    client = app.test_client(use_cookies=False)
+    wrong = []
+    for permission in PERMISSIONS:
+        headers = bearer(key_for(app, 'admin', permission, permission))
+        for method, rule in POLICY:
+            response = client.open(url(rule), method=method, json={}, headers=headers)
+            refused = response.status_code == 403 and 'API key' in (response.json or {}).get('error', '')
+            policy = POLICY[method, rule]
+            if policy in (ADMIN, BROWSER):
+                allowed = False
+            elif method == 'GET':
+                allowed = permission == 'read'
+            else:
+                allowed = KEY_PERMISSION.get((method, rule)) == permission
+            # Starting an idea and making a card from a reminder need a second one.
+            if allowed and rule.endswith(('/start', '/<int:reminder_id>/card')):
+                allowed = False
+            if refused is allowed:
+                wrong.append((permission, method, rule, response.status_code))
     assert wrong == []

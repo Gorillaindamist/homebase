@@ -18,7 +18,7 @@ There are three layers:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt   # once
-.venv/bin/python -m pytest -q                          # everything (620 tests, about half a minute)
+.venv/bin/python -m pytest -q                          # everything (667 tests, about half a minute)
 .venv/bin/python -m pytest -q tests/app/test_activity.py   # one file
 .venv/bin/python -m pytest -q -k reset                 # tests whose name matches
 ```
@@ -34,10 +34,10 @@ scanner example (the `*_script.py` files below).
 
 | File | Tests | Covers |
 |---|---|---|
-| `test_access.py` | 7 | Who may call every endpoint, checked for all of them at once: each route must have a hand-written policy (public, signed in, admin, or browser-only), reads need a sign-in, writes need the CSRF token, admin endpoints refuse regular users, browser-only ones refuse API keys |
+| `test_access.py` | 8 | Who may call every endpoint, checked for all of them at once: each route must have a hand-written policy (public, signed in, admin, or browser-only), reads need a sign-in, writes need the CSRF token, admin endpoints refuse regular users, browser-only ones refuse API keys |
 | `test_auth.py` | 17 | Sign-in and CSRF, unknown usernames refused as slowly as wrong passwords, admin vs user permissions, last-admin protection, session invalidation on password/role changes, profile edits, schema migrations from older databases, card owners, `/api/users/active` |
 | `test_api_key.py` | 15 | Bearer-key auth without CSRF, only the hash stored, revoked and invalid keys rejected, role limits for user keys, `last_used` updated on writes only, at most every 5 minutes, and skipped when the database is busy, the key CLI commands (revoke by prefix, so a repeated name revokes only one key), `kb_` keys from before the rename still working, keys never getting admin rights when their account is promoted (every `admin_required` endpoint is found and tried) |
-| `test_api_key_reset.py` | 7 | User Mgmt key reset: all old keys revoked, the new key works and is attributed correctly, the token is never stored or logged, admin-only, CSRF required from the browser; deactivating a user deletes their keys for good, other account edits keep them |
+| `test_key_permissions.py` | 22 | An account's API keys: a new one leaving the others working, a reports key doing nothing else, refusals naming the missing permission, changes and revokes taking effect at once, two permissions for making a card from an idea or reminder, bad names and permissions, deactivated accounts, older keys unchanged by the upgrade |
 | `test_migrations.py` | 5 | Two worker processes migrating an old database or creating a new one at once, an interrupted migration leaving nothing half-done, completing a half-added column pair |
 | `test_hardening.py` | 15 | Login throttling (per username, per IP, expiry, pruning, known devices keeping their own count), SQLite WAL and foreign keys, atomic edits, dense card positions, concurrent creates, new cards landing in the chosen column, only icons cacheable |
 | `test_activity.py` | 12 | Account changes without passwords, Activity log attribution (browser vs each API key), old → new diffs, the 20 MB cap and rotation, four processes writing at once, write failures not blocking changes, the `/api/activity` endpoint, reading backwards across rotated files |
@@ -46,8 +46,12 @@ scanner example (the `*_script.py` files below).
 | `test_comments.py` | 10 | Comments, @mention parsing (trailing punctuation, emails, inactive users), who gets notified and never yourself, notification privacy and read status, delete permissions, trash hiding, pruning, logging |
 | `test_epics.py` | 9 | Anyone creates and edits, only admins delete, validation, linking cards and progress counts, deleting keeps cards, list order, colors, owner notifications, logging, upgrading an older database |
 | `test_archive.py` | 15 | Archiving hides but keeps cards, deleting an archived card (back to the Attic from the trash), the board, Attic and trash returning the same card fields, Done only, restore and move-to-restore, dense positions, 30-day auto-archive (logged as system, throttled, can be off), search and paging, export-then-purge (JSON and CSV contents, files listed and downloadable, logged), nothing written when nothing qualifies, admin-only and path checks, recurring findings leave the archive, upgrading an older database |
-| `test_automation.py` | 34 | Scan reports: a report up to 1.2 MB while other requests keep 64 KB, all-or-nothing in one commit, two sent at once, one card per fingerprint, no duplicate or noise on repeats, kept previous title and description (truncated to fit when long), the AI owning a card until it's accepted (quiet updates, the report's owner told about new, reopened and reminded cards, accepting hands it over unless already reassigned), severity changes, the default Security category (created once, backfilled, never overriding a chosen one), separate sources, "no longer reported" once and never auto-closing, partial reports, done cards reopening into the inbox, monthly reminders, review and dismiss, trash suppression, whole-report validation, logging, upgrading an older database |
+| `test_automation.py` | 61 | Scan reports: a report up to 1.2 MB while other requests keep 64 KB, all-or-nothing in one commit, two sent at once, one card per fingerprint, no duplicate or noise on repeats, kept previous title and description (truncated to fit when long), the AI owning a card until it's accepted (quiet updates, the report's owner told about new, reopened and reminded cards, accepting hands it over unless already reassigned), severity changes, the default Security category (created once, backfilled, never overriding a chosen one), separate sources, "no longer reported" once and never auto-closing, partial reports, done cards reopening into the inbox, monthly reminders, `close_fixed` closing cards and ringing again if the problem returns, a source that stops reporting, frequent reports kept out of the Activity log, the Systems page (health from the worst open finding, a dismissed critical one, silence, retiring), review and dismiss, trash suppression, whole-report validation, logging, upgrading an older database |
+| `test_tool_pihole.py` | 20 | `homebase/tools/pihole.py`: the DNS test against a small fake server, one alert for a dead Pi-hole, a wrong password never hiding DNS, what counts as a problem in the API's answers, the facts for the Systems page, new devices reported once and not lost |
+| `test_integrations.py` | 54 | Connecting a tool, with the web app and the checks process both running: the key never readable again (database, log, shared folder), locked to its address, a report counting only for its own integration, bad reports and links in the shared folder, pause, change, remove, a lost keys volume, trying settings, and no Homebase secrets in the container's setup |
+| `test_playbooks.py` | 36 | Server checks, with and without a port, and Ansible: results and their cards, `--limit` and `--check`, its key doing nothing else, bad and huge results, the setup script in a real shell, and the plugin with a stand-in for Ansible |
 | `test_report_script.py` | 3 | `scanners/report_findings.py`: JSON out of a chatty AI answer, fingerprints, severity aliases and threshold, duplicates and warnings, the sample file |
+| `test_spacing.py` | 1 | Every margin, padding and gap in the CSS is on the spacing scale (CONTRIBUTING.md) |
 | `test_start_date.py` | 6 | An empty start date filled with today on drag, edit or create into In Progress; set dates kept; other moves, reorders and a cleared date left alone; the configured time zone and its UTC fallback |
 | `test_archive_epics.py` | 8 | Archiving an epic with its cards and restoring both, refused unless all are in Done, no cards added to an archived epic, the epic returns with any of its cards, logging, upgrading an older database |
 | `test_status.py` | 10 | Admin-only, card counts through archive, trash and purge, where the installed commit is read from, the update check with a stubbed GitHub (current, behind, unpublished, errors, turned off) |
@@ -66,7 +70,7 @@ scanner example (the `*_script.py` files below).
 | `test_hall.py` | 3 | Finished epics: only when every card is Done (none yet, one open, a trashed one not blocking), who finished it, reopening making it unfinished, duration from the start date else creation, archived epics still counting, latest first |
 | `test_achievements.py` | 8 | Hidden achievements: nothing about unfound ones sent, found and announced once, kept after the card is reopened, each person's own, the card ones in local time (on time, late, slow burn, early bird, night owl, weekend, beating a week), five in a day without beating an empty week, epics (whoever moved the last card) and started ideas, the Hall's completed counts, which deleting or purging cards, epics and ideas never lowers and reopening a card does, unique keys |
 | `test_push.py` | 48 | Phone notifications API: the manifest and service worker served without signing in, a tapped notification surviving sign-in (`?next=`, never another site), on only with a usable `PUSH_CONTACT` (the signer's own rule), a signing failure reported as Homebase's and nothing sent, API keys refused, devices (add, re-add, rename, hide text, remove, limit), bad subscriptions, others' devices answering 404, CSRF on every write, rate limits, tests going only to the asking device, sign-out, another account on the same browser taking the device, deactivation and password or role changes removing devices, inactive accounts getting nothing, one Activity log line each time a device starts or stops getting alerts (with why) and none for re-registering or renaming |
-| `test_push_worker.py` | 57 | Sending: what an alert says (no title of its own) (and hidden text), its link, tag and badge, fresh VAPID claims per request, no transaction open during a request, partial failures, backoff with `Retry-After`, the attempt limit, permanent errors, 404/410 removing devices, nothing of the previous owner's sent to a device that moved mid-batch, the TTL, recovering a dead worker's sends, pruning, trashed cards; queueing: nothing from before a device, nothing old after an upgrade or while off; the worker: due reminders sent once without a poll, never started by `create_app()` or tests, started per gunicorn worker, one active process and another taking over when it's killed (real `flock`); the VAPID key made once by racing processes, `0600`/`0700`, reused and restorable; wording matching the bell; which kinds reach the phone (defaults, admins-only certificate alerts, bad choices, API keys and CSRF, turned-off kinds still in the bell, watched-card comments on and other changes off) |
+| `test_push_worker.py` | 59 | Sending: what an alert says (no title of its own) (and hidden text), its link, tag and badge, fresh VAPID claims per request, no transaction open during a request, partial failures, backoff with `Retry-After`, the attempt limit, permanent errors, 404/410 removing devices, nothing of the previous owner's sent to a device that moved mid-batch, the TTL, recovering a dead worker's sends, pruning, trashed cards; queueing: nothing from before a device, nothing old after an upgrade or while off; the worker: due reminders sent once without a poll, never started by `create_app()` or tests, started per gunicorn worker, one active process and another taking over when it's killed (real `flock`); the VAPID key made once by racing processes, `0600`/`0700`, reused and restorable; wording matching the bell; which kinds reach the phone (defaults, admins-only certificate alerts, bad choices, API keys and CSRF, turned-off kinds still in the bell, watched-card comments on and other changes off) |
 | `test_push_security.py` | 51 | Where pushes may go: only https on 443 at known push services, no user info or look-alike hosts; names resolving to private, loopback, link-local or reserved addresses refused before connecting; connecting to the checked address with TLS verifying the real name, time limits, redirects never followed; Retry-After in seconds and as a date |
 | `test_version.py` | 6 | Reloading after an update: a version that is the same in every worker and changes with each commit or edit, on every answer and in every page, changes from an old page refused (409) and nothing saved, reading and signing in and out still working, API keys never affected |
 | `test_watchers.py` | 8 | Creators watching new cards, watching yourself and adding others (who are notified), who may remove a watcher, watchers hearing about comments, moves, owner and due date changes but not their own or twice, mentions winning over watch notices, deactivated watchers skipped, watched cards in the Home activity feed, the one-time upgrade making creators watch their live cards |
@@ -180,10 +184,10 @@ writes, at most every 5 minutes per key.
 
 ### Browser checks (`tests/browser/`)
 
-`check.js` drives a real Chromium through the app: about 230 checks in groups
+`check.js` drives a real Chromium through the app: about 280 checks in groups
 `desktop`, `phone`, `sheets`, `home`, `calendar`, `kanban`, `arrange`, `search`,
-`bar`, `stale`, `hall`, `achievements` and `avatar` (the sidebar and top bar, the avatar menu and
-Themes, Momentum, the epic celebration, the Hall and achievements, phone sheets and Back, Home's Reset, the card dialog's unsaved-edits
+`bar`, `stale`, `hall`, `achievements`, `keys`, `avatar` and `systems` (the sidebar and top bar, the avatar menu and
+Themes, Momentum, the epic celebration, the Hall and achievements, phone sheets and Back, Home's Reset, the card morph, page edges up to a 1440p screen, the card dialog's unsaved-edits
 question, search, the bottom bar, and more). It runs by hand, not in CI. Run it
 after any frontend change, before deploying.
 
@@ -195,7 +199,7 @@ node check.js              # everything; or a few groups: node check.js search b
 
 - `serve.sh` seeds a new throwaway database (`seed.py`: admin `admin` /
   `password-12345` named Spencer, user `jamie`, categories, epics, 13 cards,
-  reminders, ideas, a mention, 3 automation findings) in
+  reminders, ideas, a mention, 3 automation findings, a healthy Pi-hole) in
   `$SANDBOX` (default `/tmp/homebase-browser-checks`). The checks change that
   data as they run, so restart `serve.sh` for a clean slate, and after any
   template or Python change (Flask caches templates).
@@ -222,9 +226,12 @@ test deployment:
 - [ ] With **HTTPS on**: sign-in works after the browser warning, **Restart app**
       reconnects, and sign-in works over HTTP again after turning it off.
 - [ ] A **narrow window** or phone: nothing is cut off, and buttons wrap. The
-      view tabs scroll sideways to the last one, the **Filters** panel opens,
-      filters and closes (Done, tapping outside, Escape), and Home sections
+      bottom bar and **More** reach every view, the **Filters** panel opens,
+      filters and closes (tapping outside, Escape), and Home sections
       minimize.
+- [ ] A **wide monitor** (2560px, or zoom out to 50%): pages fill the width.
+- [ ] **Depth and morph:** cards look raised in light and dark themes, and a
+      card grows into its dialog and back.
 - [ ] A **tablet width** (641-860px, e.g. an iPad held upright): headings with
       a switch beside them (Ideas, Attic) keep their text readable.
 - [ ] **Opened straight onto the page** (a refresh, or a link with `#ideas` or

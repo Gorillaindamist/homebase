@@ -28,13 +28,7 @@ def report():
     request.max_content_length = REPORT_MAX_BYTES
     report = automation.validate_report(g.conn, json_object())
     result = automation.apply_report(g.conn, report, g.user["id"])
-    for card_id in result["created"]:
-        card = card_repo.get_card(g.conn, card_id)
-        activity.record("card.create", card_id=card_id, title=card["title"],
-                        changes=activity.card_changes({}, card))
-    activity.record("automation.report", source=report["source"],
-                    findings=len(report["findings"]),
-                    **{key: ids for key, ids in result.items() if ids and key != "unchanged"})
+    automation.log_report(g.conn, report, result)
     return jsonify(source=report["source"], **result)
 
 

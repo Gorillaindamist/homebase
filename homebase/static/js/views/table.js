@@ -123,11 +123,11 @@ Homebase.table = (function () {
         if (pair[2]) pair[0].dataset.label = pair[2];
       });
 
-    row.addEventListener('click', function () { Homebase.modal.openEdit(card); });
+    row.addEventListener('click', function () { Homebase.morph(row, function () { Homebase.modal.openEdit(card); }); });
     row.addEventListener('keydown', function (event) {
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
-        Homebase.modal.openEdit(card);
+        Homebase.morph(row, function () { Homebase.modal.openEdit(card); });
       }
     });
 
