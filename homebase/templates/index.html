@@ -95,6 +95,9 @@
       <button class="tab" id="tab-automation" type="button" role="tab" title="Automation"
               aria-selected="false" aria-controls="view-automation"><svg class="icon" aria-hidden="true"><use href="#i-automation"></use></svg><span class="tab-label">Automation</span>
         <span id="automation-count" class="tab-count" hidden></span></button>
+      <!-- Admins only: app.js shows it, or removes it for everyone else. -->
+      <button class="tab" id="tab-systems" type="button" role="tab" title="Systems" hidden
+              aria-selected="false" aria-controls="view-systems"><svg class="icon" aria-hidden="true"><use href="#i-systems"></use></svg><span class="tab-label">Systems</span></button>
     </nav>
     <button id="sidebar-toggle" class="sidebar-toggle" type="button" aria-expanded="true"
             title="Show icons only"><svg class="icon" aria-hidden="true"><use href="#i-sidebar"></use></svg><span
@@ -377,11 +380,11 @@
       </div>
     </section>
 
-    <!-- The watched tools, opened from Home's Systems widget (systems.js). Admins only. -->
-    <section id="view-systems" class="view" aria-labelledby="systems-heading" hidden>
+    <!-- The watched tools (systems.js). Admins only. -->
+    <section id="view-systems" class="view" role="tabpanel" aria-labelledby="tab-systems" hidden>
       <div class="auto-wrap">
         <header class="auto-intro">
-          <h2 id="systems-heading">Systems</h2>
+          <h2>Systems</h2>
           <p>The tools your scanners watch: whether they're healthy, what needs a look, and what they last reported.</p>
         </header>
         <div id="systems-root"><p class="auto-empty">Loading&hellip;</p></div>

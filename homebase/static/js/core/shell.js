@@ -210,8 +210,8 @@ Homebase.shell = (function () {
   // Pick the three views in the bottom bar. They go first in your tab order, so the
   // first is also where Homebase opens; the sidebar on wider screens follows too.
   function editBar() {
-    const order = (Homebase.state.preferences && Homebase.state.preferences.tab_order) || Homebase.TABS.slice();
-    let picked = order.slice(0, BAR);
+    const order = (Homebase.state.preferences && Homebase.state.preferences.tab_order) || Homebase.TABS;
+    let picked = order.filter(function (name) { return Homebase.TABS.indexOf(name) !== -1; }).slice(0, BAR);
     const frame = Homebase.openDialog({ labelledBy: 'edit-bar-heading' });
     const heading = el('h2', '', 'Edit bottom bar');
     heading.id = 'edit-bar-heading';

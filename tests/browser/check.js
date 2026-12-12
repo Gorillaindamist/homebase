@@ -25,7 +25,7 @@ const shown = (page, view) => page.$eval('#view-' + view, e => !e.hidden);
 const checks = {
   async desktop(browser) {
     const page = await login(browser, { width: 1440, height: 900 });
-    for (const v of ['kanban', 'table', 'calendar', 'ideas', 'automation', 'home']) {
+    for (const v of ['kanban', 'table', 'calendar', 'ideas', 'automation', 'systems', 'home']) {
       await page.click('#tab-' + v);
       await page.waitForTimeout(150);
       ok(`desktop: sidebar tab ${v} opens its view`, await shown(page, v) && (await hash(page)) === '#' + v);
@@ -136,7 +136,7 @@ const checks = {
     ok('phone: bar marks Kanban active', await page.$eval('#mobile-tabs [data-view="kanban"]', e => e.classList.contains('is-active')));
     await page.click('#mobile-more');
     ok('phone: More opens', await visible(page, '#more-menu'));
-    ok('phone: More lists the rest', (await page.$$eval('#more-menu [data-view]', els => els.map(e => e.dataset.view).join())) === 'calendar,ideas,automation,epics,attic,hall');
+    ok('phone: More lists the rest', (await page.$$eval('#more-menu [data-view]', els => els.map(e => e.dataset.view).join())) === 'calendar,ideas,automation,systems,epics,attic,hall');
     ok('phone: admin sees Categories in More', await visible(page, '#more-menu [data-action="categories"]'));
     ok('phone: automation count in More', (await page.$eval('#more-menu .js-automation-count', e => !e.hidden && e.textContent)) === '3');
     await page.click('#more-menu [data-view="calendar"]'); await page.waitForTimeout(200);
@@ -755,6 +755,16 @@ const checks = {
     ok('systems: red when critical', (await light()) === 'critical | Critical: DNS is down', await light());
     await report([]);
     ok('systems: green again once fixed', (await light()).startsWith('ok'));
+    const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const other = await ctx.newPage();
+    other.on('pageerror', e => page.errors.push(e.message));
+    await other.goto(BASE + '/login');
+    await other.fill('#username', 'jamie'); await other.fill('#password', 'a-secure-password');
+    await Promise.all([other.waitForURL(u => !String(u).includes('/login')), other.press('#password', 'Enter')]);
+    await other.waitForSelector('.home-grid'); await other.waitForTimeout(300);
+    ok('systems: no tab, menu entry or widget for a regular user',
+      !(await other.$('#tab-systems, [data-view="systems"], .home-systems')) && await visible(other, '#tab-automation'));
+    await ctx.close();
     ok('systems: no page errors', page.errors.length === 0, page.errors.join());
     await page.context().close();
   },

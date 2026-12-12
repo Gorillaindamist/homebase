@@ -350,7 +350,7 @@ The **Calendar** tab has four views, picked with the **Month / Week / Day / Agen
 * Clicking a card opens the same edit modal as a board card. Today is highlighted; cards whose due date has passed are flagged as overdue.
 * The header search box and filters narrow every view with the same matching as the board; a search that matches nothing in the period shown says so.
 * Cards with neither a start nor a due date do not appear in the calendar.
-* The active view is stored in the URL hash (`#home` / `#kanban` / `#table` / `#calendar` / `#automation` / `#archive`), so reloading or using the browser back button lands on the view you were looking at. With no hash, Home opens.
+* The active view is stored in the URL hash (`#home` / `#kanban` / `#table` / `#calendar` / `#automation` / `#systems` / `#archive`), so reloading or using the browser back button lands on the view you were looking at. With no hash, Home opens.
 * All views always show the same data; a card created, edited, or deleted in one view appears (or disappears) in the others.
 
 ---
@@ -444,7 +444,7 @@ Example layout:
 +-------------------------------------------------------------+
 | Homebase             [ Search cards by title or description ]  + New Card |
 +-------------------------------------------------------------+
-| Home | Kanban | Table | Calendar | Ideas | Automation
+| Home | Kanban | Table | Calendar | Ideas | Automation | Systems (admins)
 +-------------------------------------------------------------+
 
 +----------------+----------------+----------------+
@@ -1029,7 +1029,7 @@ them and must match):
 * **Active epics** with their progress.
 * **Systems** (admins, once a scanner names a `system`): a light per watched
   tool: green, yellow (an alert), red (critical) or grey (stopped reporting).
-  Clicking one opens the Systems page (`#systems`, no tab; `views/systems.js`,
+  Clicking one opens the Systems page (`#systems`, a tab for admins; `views/systems.js`,
   `automation.list_systems`). Both update every minute.
 * **Automation inbox:** findings waiting for review.
 * **Ideas:** your open ones.

@@ -489,10 +489,10 @@ function wireSearch() {
 // and the browser back button land on the view the user was looking at.
 // ---------------------------------------------------------------------------
 
-// 'systems' has no tab: Home's Systems widget opens it. Neither do 'attic', 'hall' and 'settings': the avatar menu opens them (and More, for Attic and Hall). Old #archive links land in the Attic.
-const VIEWS = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'attic', 'hall', 'settings', 'systems'];
-// The main tabs in their default order (preferences.TABS on the server).
-Homebase.TABS = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation'];
+// 'attic', 'hall' and 'settings' have no tab: the avatar menu opens them (and More, for Attic and Hall). Old #archive links land in the Attic.
+const VIEWS = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'systems', 'attic', 'hall', 'settings'];
+// The main tabs in their default order (preferences.TABS on the server). boot drops systems for non-admins.
+Homebase.TABS = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'systems'];
 let firstView = 'home';   // where the app opens: the first tab in your order
 
 function viewFromHash() {
@@ -505,6 +505,7 @@ function viewFromHash() {
 Homebase.applyTabOrder = function (order) {
   const bar = document.querySelector('.view-tabs');
   if (!bar || !order || !order.length) return;
+  order = order.filter(function (name) { return Homebase.TABS.indexOf(name) !== -1; });
   for (const name of order) {
     const tab = document.getElementById('tab-' + name);
     if (tab) bar.appendChild(tab);
@@ -578,6 +579,13 @@ async function boot() {
     Homebase.state.user = identity.user;
     Homebase.csrfToken = identity.csrf_token;
     Homebase.state.preferences = identity.preferences;
+    const admin = identity.user.role === 'admin';
+    const systemsTab = document.getElementById('tab-systems');
+    if (admin) systemsTab.hidden = false;
+    else if (systemsTab) {   // gone already when "Try again" runs this twice
+      systemsTab.remove();
+      Homebase.TABS = Homebase.TABS.filter(function (name) { return name !== 'systems'; });
+    }
     Homebase.applyTabOrder(identity.preferences && identity.preferences.tab_order);
     // Opened without a tab in the address: go to your first tab.
     if (!location.hash && firstView !== 'home') switchView(firstView);
@@ -589,7 +597,6 @@ async function boot() {
       if (menuLabel) menuLabel.textContent = 'Account: ' + displayName;
       Homebase.renderAvatar(document.getElementById('user-avatar'));
     }
-    const admin = identity.user.role === 'admin';
     document.getElementById('categories-button').hidden = !admin;
     document.getElementById('menu-users').hidden = !admin;
     document.getElementById('menu-activity').hidden = !admin;

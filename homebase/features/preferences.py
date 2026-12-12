@@ -25,8 +25,8 @@ from typing import Any
 from homebase.common.errors import ValidationError
 
 # The main tabs, in the default order. Must match the tab-<name> buttons in
-# templates/index.html (test_preferences.py checks).
-TABS = ("home", "kanban", "table", "calendar", "ideas", "automation")
+# templates/index.html (test_preferences.py checks). The page shows systems to admins only.
+TABS = ("home", "kanban", "table", "calendar", "ideas", "automation", "systems")
 
 # Home's widgets, in the default order. Must match the panels in views/home.js.
 WIDGETS = ("momentum", "attention", "systems", "automation", "cards", "epics", "activity", "ideas", "watching")
