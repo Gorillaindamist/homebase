@@ -181,10 +181,10 @@ writes, at most every 5 minutes per key.
 
 ### Browser checks (`tests/browser/`)
 
-`check.js` drives a real Chromium through the app: about 230 checks in groups
+`check.js` drives a real Chromium through the app: about 235 checks in groups
 `desktop`, `phone`, `sheets`, `home`, `calendar`, `kanban`, `arrange`, `search`,
 `bar`, `stale`, `hall`, `achievements` and `avatar` (the sidebar and top bar, the avatar menu and
-Themes, Momentum, the epic celebration, the Hall and achievements, phone sheets and Back, Home's Reset, the card dialog's unsaved-edits
+Themes, Momentum, the epic celebration, the Hall and achievements, phone sheets and Back, Home's Reset, the card morph, page edges up to a 1440p screen, the card dialog's unsaved-edits
 question, search, the bottom bar, and more). It runs by hand, not in CI. Run it
 after any frontend change, before deploying.
 
@@ -223,9 +223,12 @@ test deployment:
 - [ ] With **HTTPS on**: sign-in works after the browser warning, **Restart app**
       reconnects, and sign-in works over HTTP again after turning it off.
 - [ ] A **narrow window** or phone: nothing is cut off, and buttons wrap. The
-      view tabs scroll sideways to the last one, the **Filters** panel opens,
-      filters and closes (Done, tapping outside, Escape), and Home sections
+      bottom bar and **More** reach every view, the **Filters** panel opens,
+      filters and closes (tapping outside, Escape), and Home sections
       minimize.
+- [ ] A **wide monitor** (2560px, or zoom out to 50%): pages fill the width.
+- [ ] **Depth and morph:** cards look raised in light and dark themes, and a
+      card grows into its dialog and back.
 - [ ] A **tablet width** (641-860px, e.g. an iPad held upright): headings with
       a switch beside them (Ideas, Attic) keep their text readable.
 - [ ] **Opened straight onto the page** (a refresh, or a link with `#ideas` or

@@ -62,8 +62,17 @@ Keep new screens consistent with these, so the app feels like one thing:
 - **Anything that looks like a card** (Kanban cards, idea tiles, Automation
   findings, archived and trashed cards) gets the accent stripe:
   `Homebase.accentTop(element, category)` from `core/app.js`, styled in
-  `css/accent.css`. It's the category's color, or blue without one. Don't
+  `css/accent.css`. It's the category's color, or the theme's primary without one. Don't
   hand-roll a `border-top`.
+- **Depth** comes from three variables in `css/base.css`, never a shadow of your
+  own: `--shadow-card` (cards and panels), `--shadow-lift` (a clickable card,
+  pointed at) and `--shadow-pop` (dialogs, menus, popups).
+- **A card that opens a dialog** opens it through `Homebase.morph(element, open)`
+  (`core/dialog.js`), so it grows into the dialog. Give the element a `data-id`
+  so it can morph back after a save redraws it. `open` runs a frame later, so
+  don't rely on the dialog existing right after the call. Buttons inside a
+  dialog that dismiss or save call `close({})`; plain `close()` skips the morph
+  (deleted, archived, or another dialog follows).
 - **A page with a switch beside its heading** (Ideas: Mine / All; Attic:
   Archived / Trash) uses `<header class="auto-intro intro-row">` and the
   `.cal-modes` / `.cal-mode` buttons. The switch drops under the heading,
@@ -88,6 +97,7 @@ Keep new screens consistent with these, so the app feels like one thing:
   | Inside a panel or Home widget | 16px |
   | Inside a card | 12px top and bottom, 16px at the sides |
   | Between cards in a list, and between buttons | 12px |
+  | Inside a table cell | 8px top and bottom, 12px at the sides |
   | Inside a button or field | 8px top and bottom, 12 or 16px at the sides |
   | Between an icon or label and what it belongs to | 4, 6 or 8px |
 
