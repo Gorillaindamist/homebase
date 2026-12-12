@@ -25,8 +25,9 @@ restore, admin password recovery). After a deploy, run the checks in
                                    activity.log    (+ .1, 20 MB cap)
 ```
 
-- **One container**, restarted automatically (`restart: unless-stopped`),
-  with a built-in health check.
+- **One container for the app**, restarted automatically (`restart: unless-stopped`),
+  with a built-in health check. A small second one, `homebase-checks`, watches the tools you
+  connect on the Systems tab ([integrations.md](integrations.md)).
 - **All data lives in one Docker volume.** Rebuilding or replacing the
   container never touches it.
 - **AIs never log in to the server.** They reach the board only through the
@@ -39,7 +40,7 @@ restore, admin password recovery). After a deploy, run the checks in
 | Install path | `/srv/homebase` (repo checkout, compose files at its root) |
 | Compose project name | `homebase` (pinned, so the volume is always `homebase_homebase-data`) |
 | URL | `http://SERVER_IP:8080`, or `https://SERVER_IP:9443` with [HTTPS on](deployment.md#turn-on-https-optional) (or a DNS name on your LAN) |
-| Container name | `homebase` |
+| Container names | `homebase`, `homebase-checks` |
 
 ---
 

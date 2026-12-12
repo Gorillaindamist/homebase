@@ -61,6 +61,10 @@ step.
   deleted cards can be restored.
 - **Automation inbox:** `POST /api/automation/report` turns findings from a
   script or AI into cards to review, without duplicates.
+- **Systems and integrations** for admins: a green, yellow or red light for each thing
+  you run. Connect a **Pi-hole**, an **Ansible** server, or any **server or application
+  port** from the Systems tab; problems become cards that close by themselves
+  ([docs/integrations.md](docs/integrations.md)).
 - **Server Status** for admins: size, counts, uptime and a check for new
   versions, plus **Restart app** in Docker. Optionally, an **Update now** button
   ([setup](docs/deployment.md#turn-on-update-now-optional)).
