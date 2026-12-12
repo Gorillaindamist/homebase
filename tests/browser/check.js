@@ -195,11 +195,13 @@ const checks = {
     const desk = await login(browser, { width: 1440, height: 900 });
     await desk.click('#tab-kanban'); await desk.waitForTimeout(200);
     await desk.click('#board .card'); await desk.waitForTimeout(300);
+    ok('morph: the card is the dialog while open', await desk.$eval('#board .card', e => getComputedStyle(e).visibility) === 'hidden');
     const w = await desk.$eval('#modal-root .modal', e => e.getBoundingClientRect().width);
     ok('sheets: desktop keeps a centred modal', w <= 760, String(w));
     ok('sheets: no × on desktop', !(await visible(desk, '#modal-root .sheet-close')));
     await desk.keyboard.press('Escape'); await desk.waitForTimeout(300);
     ok('sheets: Escape closes on desktop', !(await desk.$('#modal-root .modal')));
+    ok('morph: the card is back after closing, with focus', await desk.$eval('#board .card', e => getComputedStyle(e).visibility === 'visible' && document.activeElement === e));
     ok('sheets: Escape leaves the view alone', (await hash(desk)) === '#kanban');
     await desk.click('#tab-table'); await desk.waitForTimeout(200);
     await desk.goBack(); await desk.waitForTimeout(300);

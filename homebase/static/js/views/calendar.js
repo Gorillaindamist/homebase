@@ -175,7 +175,7 @@ Homebase.calendar = (function () {
     el.style.gridRow = String(Math.floor(segStart / 7) + 2);
     el.style.gridColumn = (segStart % 7) + 1 + ' / span ' + (segEnd - segStart + 1);
     el.style.marginTop = String(32 + lane * 24) + 'px';
-    el.addEventListener('click', function () { Homebase.modal.openEdit(card); });
+    el.addEventListener('click', function () { Homebase.morph(el, function () { Homebase.modal.openEdit(card); }); });
     return el;
   }
 
@@ -291,7 +291,7 @@ Homebase.calendar = (function () {
     item.className = 'cal-item' + (card.priority ? ' cal-item-' + card.priority : '');
     if (isOverdue(card)) item.classList.add('cal-item-overdue');
     item.setAttribute('aria-label', 'Edit card: ' + card.title + ' (' + rangeLabel(card) + ')');
-    item.addEventListener('click', function () { Homebase.modal.openEdit(card); });
+    item.addEventListener('click', function () { Homebase.morph(item, function () { Homebase.modal.openEdit(card); }); });
 
     const title = document.createElement('span');
     title.className = 'cal-item-title';

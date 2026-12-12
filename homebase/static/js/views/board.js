@@ -76,11 +76,11 @@ Homebase.board = (function () {
 
     if (meta.childNodes.length > 0) el.appendChild(meta);
 
-    el.addEventListener('click', function () { Homebase.modal.openEdit(card); });
+    el.addEventListener('click', function () { Homebase.morph(el, function () { Homebase.modal.openEdit(card); }); });
     el.addEventListener('keydown', function (event) {
       if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
-        Homebase.modal.openEdit(card);
+        Homebase.morph(el, function () { Homebase.modal.openEdit(card); });
       }
     });
 

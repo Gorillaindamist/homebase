@@ -89,6 +89,15 @@
   overscroll-behavior: contain;
 }
 
+/* A card morphing into its dialog and back (Homebase.morph, dialog.js). The
+   moving box has the dialog's surface and shadow, and clips both pictures. */
+.is-morphed { visibility: hidden; }   /* the card is the dialog while that's open */
+::view-transition { pointer-events: none; }
+::view-transition-group(*) { animation-duration: 0.3s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
+::view-transition-group(card-morph) {
+  overflow: clip; border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-pop);
+}
+
 /* The bell's list on phones: its own pop-up (notifications.js), not the drop-down. */
 /* The heading stays put; only the list scrolls. */
 .modal.notif-sheet { padding: 14px 12px 10px; display: flex; flex-direction: column; overflow: hidden; }

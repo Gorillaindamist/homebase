@@ -50,10 +50,34 @@ Homebase.dialogHistory = (function () {
   return { opened: opened, closed: closed };
 })();
 
+// Morphing: a clicked card grows into its dialog, and the dialog shrinks back into
+// the card (View Transitions; styles in controls.css). `open` runs a frame later.
+// Without browser support, or with reduced motion, the dialog just opens.
+let morphSource = null;   // the card whose dialog is being opened right now
+function canMorph() {
+  return Boolean(document.startViewTransition) && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+function morphTransition(update) {
+  const transition = document.startViewTransition(update);
+  transition.ready.catch(function () {});   // skipped (hidden tab, another one started): update still ran
+  return transition;
+}
+Homebase.morph = function (card, open) {
+  if (!canMorph()) { open(); return; }
+  card.style.viewTransitionName = 'card-morph';
+  morphTransition(function () {
+    card.style.viewTransitionName = '';
+    morphSource = card;
+    try { open(); } finally { morphSource = null; }
+  });
+};
+
 Homebase.openDialog = function (options) {
   const root = document.getElementById(options.rootId || 'modal-root');
   if (root.closeDialog) root.closeDialog();   // one at a time in each root
   const returnFocus = options.returnFocus || document.activeElement;
+  const origin = morphSource;
+  const originView = origin && origin.closest('.view');
 
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
@@ -64,6 +88,12 @@ Homebase.openDialog = function (options) {
   if (options.labelledBy) dialog.setAttribute('aria-labelledby', options.labelledBy);
   else dialog.setAttribute('aria-label', options.label);
 
+  if (origin) {
+    dialog.style.viewTransitionName = 'card-morph';
+    dialog.style.animation = 'none';   // instead of the phone sheet's slide-up
+    origin.classList.add('is-morphed');
+  }
+
   const closeButton = document.createElement('button');
   closeButton.type = 'button';
   closeButton.className = 'sheet-close';
@@ -71,6 +101,24 @@ Homebase.openDialog = function (options) {
   closeButton.textContent = '×';   // phones only (shell.css): a full-screen sheet has no outside to tap
   closeButton.addEventListener('click', function () { close({ ask: true }); });
 
+  function remove() {
+    overlay.remove();
+    if (origin) origin.classList.remove('is-morphed');
+    // Not when another dialog opened meanwhile (a morph removes this one a frame later).
+    if (!root.closeDialog && returnFocus && typeof returnFocus.focus === 'function') returnFocus.focus();
+  }
+  // Back into the card, or into its new element if saving redrew the view.
+  function morphBack() {
+    let card = null;
+    morphTransition(function () {
+      remove();
+      card = origin.isConnected ? origin
+        : originView && origin.dataset.id && originView.querySelector('[data-id="' + origin.dataset.id + '"]');
+      if (card) card.style.viewTransitionName = 'card-morph';
+    }).finished.finally(function () { if (card) card.style.viewTransitionName = ''; });
+  }
+
+  // `how` is given when the card stays (dismissed or saved), so the dialog can morph back.
   function close(how) {
     if (root.closeDialog !== close) return;   // already closed
     if (how && (how.fromBack || how.ask) && options.unsaved && options.unsaved()) {
@@ -79,15 +127,15 @@ Homebase.openDialog = function (options) {
         title: 'Discard your changes?',
         message: 'You have edits that are not saved.',
         confirmLabel: 'Discard',
-        onConfirm: function () { close(); },
+        onConfirm: function () { close({}); },
       });
       return;
     }
     root.closeDialog = null;
     document.removeEventListener('keydown', onKey);
-    root.innerHTML = '';
+    if (how && origin && canMorph()) morphBack();
+    else remove();
     if (options.onClose) options.onClose();
-    if (returnFocus && typeof returnFocus.focus === 'function') returnFocus.focus();
     Homebase.dialogHistory.closed();
   }
   function onKey(event) {

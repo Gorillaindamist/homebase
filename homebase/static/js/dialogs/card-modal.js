@@ -133,13 +133,13 @@ Homebase.modal = (function () {
       }
 
       const changes = editing ? Homebase.editedFields(value, opened, data) : data;
-      if (!changes) { close(); return; }
+      if (!changes) { close({}); return; }
 
       saveButton.disabled = true;
       conflict.hidden = true;
       Promise.resolve(options.onSubmit(changes))
         .then(function () {
-          close();
+          close({});
           if (typeof options.onSaved === 'function') options.onSaved();
         })
         .catch(function (error) {

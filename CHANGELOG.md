@@ -7,6 +7,7 @@ Newest first. Dates are when the work was done.
 | Area | Change |
 |---|---|
 | Look | Cards, Home's tiles and widgets, dialogs, menus and other popups have more depth: a softer, deeper shadow and a lit top edge, in every theme. Kanban cards, ideas and Home's clickable tiles rise when you point at them. |
+| Dialogs | Clicking a card, idea, table row, calendar entry or card on Home **morphs** it into its dialog; closing or saving morphs it back. Browsers without View Transitions, and devices set to reduce motion, open it as before. |
 
 ## 2.0.0 (2026-12-10)
 

@@ -127,7 +127,7 @@ Homebase.home = (function () {
     const button = el('button', 'home-link', card.title);
     button.type = 'button';
     button.title = 'Open card';
-    button.addEventListener('click', function () { Homebase.modal.openEdit(card); });
+    button.addEventListener('click', function () { Homebase.morph(button, function () { Homebase.modal.openEdit(card); }); });
     return button;
   }
 
