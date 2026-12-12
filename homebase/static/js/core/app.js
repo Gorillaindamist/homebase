@@ -216,6 +216,38 @@ Homebase.epicBadge = function (card) {
   return badge;
 };
 
+// An epic's progress, one segment per card: done, then started (past the first column), then
+// the rest. Above EPIC_SEGMENTS they'd be too thin to see, so each stands for several cards.
+const EPIC_SEGMENTS = 40;
+Homebase.epicBar = function (epic) {
+  const workflows = Homebase.state.workflows || [];
+  const open = workflows.slice(1, -1).map(function (w) { return w.status; });
+  const started = (Homebase.state.cards || []).filter(function (c) {
+    return c.epic_id === epic.id && open.indexOf(c.status) >= 0;
+  }).length;
+  const total = epic.card_count;
+  const bar = document.createElement('span');
+  const color = Homebase.CATEGORY_COLORS.indexOf(epic.color) >= 0 ? epic.color : 'blue';
+  bar.className = 'epic-bar cat-' + color + (total > 15 ? ' is-many' : '');
+  bar.setAttribute('role', 'progressbar');
+  bar.setAttribute('aria-valuemin', '0');
+  bar.setAttribute('aria-valuemax', String(total));
+  bar.setAttribute('aria-valuenow', String(epic.done_count));
+  bar.setAttribute('aria-label', epic.title + ' progress');
+  const text = [epic.done_count + ' done', started + ' started', total - epic.done_count - started + ' to do'].join(', ');
+  bar.setAttribute('aria-valuetext', text);
+  bar.title = text;
+  const shown = Math.min(total, EPIC_SEGMENTS);
+  const upTo = function (count) { return Math.floor(shown * count / total); };   // rounded down: full means finished
+  for (let i = 0; i < (shown || 1); i += 1) {
+    const segment = document.createElement('i');
+    if (i < upTo(epic.done_count)) segment.className = 'is-done';
+    else if (i < upTo(epic.done_count + started)) segment.className = 'is-started';
+    bar.append(segment);
+  }
+  return bar;
+};
+
 Homebase.confirm = function (options) {
   // Own root, so the confirm box can appear on top of an already-open dialog
   // (e.g. the Categories dialog) instead of replacing it.

@@ -121,8 +121,7 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
 .home-epic-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
 .home-epic-line { display: flex; justify-content: space-between; gap: 12px; font-size: 0.85rem; }
 .home-epic-line span { color: var(--text-muted); font-size: 0.78rem; white-space: nowrap; }
-.home-progress { display: block; height: 6px; margin-top: 8px; border-radius: 6px; background: var(--surface); overflow: hidden; }
-.home-progress i { display: block; height: 100%; border-radius: 6px; background: var(--accent); }
+.home-epic .epic-bar { margin-top: 8px; }
 .home-section-title { margin: 0 0 12px; font-size: 1rem; }
 .home-toggle {
   display: flex;

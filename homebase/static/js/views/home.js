@@ -317,16 +317,7 @@ Homebase.home = (function () {
       open.addEventListener('click', function () { Homebase.filters.showEpic(epic.id); go('kanban'); });
       const line = el('span', 'home-epic-line');
       line.append(el('strong', '', epic.title), el('span', '', epic.done_count + ' / ' + epic.card_count + ' cards'));
-      const bar = el('span', 'home-progress');
-      bar.setAttribute('role', 'progressbar');
-      bar.setAttribute('aria-valuemin', '0');
-      bar.setAttribute('aria-valuemax', String(epic.card_count));
-      bar.setAttribute('aria-valuenow', String(epic.done_count));
-      bar.setAttribute('aria-label', epic.title + ' progress');
-      const fill = el('i');
-      fill.style.width = Math.round(100 * epic.done_count / epic.card_count) + '%';
-      bar.append(fill);
-      open.append(line, bar);
+      open.append(line, Homebase.epicBar(epic));
       row.append(open);
       list.append(row);
     }

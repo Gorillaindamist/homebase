@@ -32,17 +32,7 @@ Homebase.epics = (function () {
 
   function progress(epic) {
     const wrap = el('div', 'epic-progress');
-    const bar = el('div', 'epic-bar');
-    const fill = el('div', 'epic-fill cat-' + epic.color);
-    const pct = epic.card_count ? Math.round((epic.done_count / epic.card_count) * 100) : 0;
-    fill.style.width = pct + '%';
-    bar.setAttribute('role', 'progressbar');
-    bar.setAttribute('aria-valuemin', '0');
-    bar.setAttribute('aria-valuemax', String(epic.card_count));
-    bar.setAttribute('aria-valuenow', String(epic.done_count));
-    bar.setAttribute('aria-label', epic.title + ' progress');
-    bar.appendChild(fill);
-    wrap.append(bar, el('span', 'epic-count',
+    wrap.append(Homebase.epicBar(epic), el('span', 'epic-count',
       epic.card_count ? epic.done_count + ' of ' + epic.card_count + ' done' : 'No cards yet'));
     return wrap;
   }

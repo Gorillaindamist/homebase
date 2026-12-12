@@ -272,7 +272,7 @@ const checks = {
     await page.waitForSelector('.home-grid');
     ok('home: greeting kept', (await page.$eval('.home-intro h2', e => e.textContent)).startsWith('Hi, '));
     ok('home: automation tile = 3', (await page.$eval('.home-tile:nth-child(3) b', e => e.textContent)) === '3');
-    ok('home: epics with progress', (await page.$$('.home-progress')).length === 2);
+    ok('home: epics with progress', (await page.$$('.home-epics .epic-bar')).length === 2);
     ok('home: Momentum counts the three seeded Done cards', /3 cards completed this week/.test(await page.$eval('.home-momentum', e => e.textContent)));
     ok('home: Momentum has seven days, today marked', (await page.$$('.momentum-day')).length === 7 && (await page.$$('.momentum-day.is-today')).length === 1);
     const mentions = await page.$$eval('.home-activity-list, .home-section.home-activity .home-item', els => els.filter(e => /jamie/.test(e.textContent) && /Review Homebase release notes/.test(e.textContent)).length);
@@ -665,6 +665,40 @@ const checks = {
       ok(says + 'no page errors', page.errors.length === 0, page.errors.join('; '));
       await page.context().close();
     }
+  },
+  async surfaces(browser) {
+    const page = await login(browser, { width: 1440, height: 900 });
+    await page.click('#tab-kanban');
+    const segments = (sel) => page.$$eval(sel, bars => bars.map(b => [...b.children].map(s => s.className.replace('is-', '')[0] || '-').join('')));
+    const epics = await page.evaluate(() => Homebase.state.epics.filter(e => e.card_count).map(e => [e.card_count, e.done_count]));
+    await page.click('#epics-button'); await page.waitForSelector('.modal .epic-bar');
+    const bars = await segments('.modal .epic-bar');
+    ok('surfaces: an epic has one segment per card, done ones first', epics.every(([all, done]) =>
+      bars.some(b => b.length === all && b.startsWith('d'.repeat(done)) && b.split('d').length - 1 === done)) && bars.some(b => /^d+s+-+$/.test(b)), bars.join());
+    const many = await page.evaluate(() => [[200, 199], [200, 200], [0, 0]].map(([card_count, done_count]) => {
+      const bar = Homebase.epicBar({ id: -1, title: 'x', color: 'red', card_count, done_count });
+      return [bar.children.length, bar.querySelectorAll('.is-done').length].join('/');
+    }).join());
+    ok('surfaces: a big epic shares segments, and is only full when finished', many === '40/39,40/40,1/0', many);
+    for (const theme of ['light', 'dark', 'slate', 'forest', 'ember', 'obsidian']) {
+      const seen = await page.evaluate(theme => {
+        Homebase.theme.apply(theme);
+        const pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+        const light = (color) => { pen.fillStyle = color; pen.fillRect(0, 0, 1, 1);
+          const [r, g, b] = [...pen.getImageData(0, 0, 1, 1).data].map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+        const is = (sel, what) => { const node = document.querySelector(sel); node.style.transition = 'none'; return light(getComputedStyle(node)[what]); };
+        const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        const [bg, column, card, modal] = ['body', '.column', '#board .card', '.modal'].map(s => is(s, 'backgroundColor'));
+        return { rising: bg < column && column < card && card < modal, apart: ratio(column, card),
+          text: Math.min(ratio(is('.card-description', 'color'), card), ratio(is('#board .due.overdue', 'color'), card), ratio(is('.epic-count', 'color'), modal),
+            ratio(is('.home-section .home-head-link', 'color'), is('.home-section:not(.home-epics)', 'backgroundColor'))) };
+      }, theme);
+      ok('surfaces: ' + theme + ' keeps cards apart from columns, and text readable',
+        (theme === 'light' || seen.rising) && seen.apart > 1.2 && seen.text >= 4.5, JSON.stringify(seen));
+    }
+    ok('surfaces: no page errors', page.errors.length === 0, page.errors.join('; '));
+    await page.context().close();
   },
   async hall(browser) {
     const page = await login(browser, { width: 1440, height: 900 });

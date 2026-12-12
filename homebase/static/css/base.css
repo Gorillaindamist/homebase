@@ -75,7 +75,6 @@
   --medium: #f0bd79;
   --high: #f7a0a8;
   --input-bg: #1b1a28;
-  --column-bg: #1c1a29;
   --cal-day-bg: #1d1b2b;
   --thead-bg: #1c1a29;
   --hover-bg: #2f2a44;
@@ -105,7 +104,7 @@
   --medium: var(--warning);
   --panel2: var(--surface-highlight);
   --input-bg: color-mix(in srgb, var(--bg) 60%, var(--surface));
-  --column-bg: color-mix(in srgb, var(--bg) 70%, var(--surface));
+  --column-bg: var(--surface);
   --cal-day-bg: color-mix(in srgb, var(--bg) 50%, var(--surface));
   --thead-bg: color-mix(in srgb, var(--bg) 70%, var(--surface));
   --hover-bg: var(--surface-highlight);
@@ -136,6 +135,38 @@
   --text: #F4F4F5; --text-muted: #A1A1AA; --surface-highlight: #382222; --warning: #FBBF24;
   --primary-hover: #F44336; --low: #86EFAC; --high: #FCA5A5;
 }
+
+/* Height. On dark colours a shadow hardly shows, so there the higher something is, the
+   lighter it is: the page (--bg), panels and columns (--surface), cards (--level-2),
+   dialogs and menus (--level-3). What is listed here gets its level as its --surface, with
+   lines, fills and badges to match, so a component keeps using var(--surface).
+   Light themes are white on grey and need none of this. */
+:root { --level-3: var(--surface); }
+[data-theme="dark"] {
+  --column-bg: var(--surface);
+  --level-tint: color-mix(in oklab, var(--text) 70%, var(--accent));
+  --level-muted: color-mix(in oklab, var(--text-muted) 70%, var(--text));
+  --level-accent: color-mix(in oklab, var(--accent) 72%, var(--text));
+  --level-danger: color-mix(in oklab, var(--danger) 65%, var(--text));
+  --level-2: color-mix(in oklab, var(--surface) 88%, var(--level-tint));
+  --level-3: color-mix(in oklab, var(--surface) 83%, var(--level-tint));
+}
+[data-theme="dark"] :is(.card, .idea-tile, .auto-item, .home-tile, .home-section, .sys-window, .sys-fact, .sys-run,
+  .settings-item, .hall-counter, .hall-achievement, .cal-bar, .cal-item, .board-strip button) { --surface: var(--level-2); }
+[data-theme="dark"] :is(.modal, .user-menu-pop, .notif-pop, .filter-panel, .search-results, .mobile-menu, .mention-suggest,
+  .rem-snooze-menu) { --surface: var(--level-3); }
+[data-theme="dark"] :is(.card, .idea-tile, .auto-item, .home-tile, .home-section, .sys-window, .sys-fact, .sys-run,
+  .settings-item, .hall-counter, .hall-achievement, .cal-bar, .cal-item, .board-strip button,
+  .modal, .user-menu-pop, .notif-pop, .filter-panel, .search-results, .mobile-menu, .mention-suggest, .rem-snooze-menu) {
+  --border: color-mix(in oklab, var(--surface) 84%, var(--level-tint));
+  --panel2: color-mix(in oklab, var(--surface) 91%, var(--primary));
+  --hover-bg: var(--panel2);
+  --badge-bg: var(--panel2);
+  --text-muted: var(--level-muted);   /* grey, accent and red text stay readable on a lighter surface */
+  --accent: var(--level-accent);
+}
+/* Not in dialogs: there red fills buttons with white text. */
+[data-theme="dark"] :is(.card, .home-section, .cal-bar, .cal-item) { --danger: var(--level-danger); }
 
 @media (max-width: 1100px) { :root { --page-pad: 20px; } }
 @media (max-width: 700px) { :root { --page-pad: 16px; --panel-gap: 12px; } }

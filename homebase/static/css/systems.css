@@ -95,7 +95,7 @@
 .integration-script { width: 100%; font-family: ui-monospace, monospace; font-size: 0.78rem; white-space: pre; resize: vertical; }
 
 /* Playbook results: one line each, its hosts when opened. */
-.sys-run { border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); margin-top: 8px; }
+.sys-run { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); margin-top: 8px; }
 .sys-run summary { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; align-items: center; padding: 12px 16px; cursor: pointer; }
 .sys-run summary strong { overflow-wrap: anywhere; }
 .sys-run.is-bad summary .home-note, .sys-hosts .is-bad dd { color: var(--high); }
