@@ -5,12 +5,15 @@ Belongs in ~/.ansible/plugins/callback/homebase.py, with its settings in
 test the connection.
 
 It sends the playbook's name, each host's result and the name of the task that
-failed. Never output, variables or passwords. It can't stop or slow a playbook
+failed. If a playbook runs "apt list --upgradable", also the names of those packages,
+and whether /run/reboot-required exists if it looks at that. Never other output,
+variables or passwords. It can't stop or slow a playbook
 beyond a few seconds: any problem is only a warning.
 """
 
 import json
 import os
+import re
 import ssl
 import time
 import urllib.error
@@ -31,6 +34,8 @@ description: Sends each playbook's result per host to Homebase.
 
 SETTINGS = "~/.config/homebase/ansible.json"
 TIMEOUT = 5
+# openssl/noble-updates,noble-security 3.0.13 amd64 [upgradable from: 3.0.12]
+PACKAGE = re.compile(r"^([^/\s]+)/(\S+) \S+ \S+ \[upgradable from: ")
 
 
 def send(data):
@@ -61,7 +66,7 @@ class CallbackModule(CallbackBase):
         path = os.path.abspath(playbook._file_name)
         # The folder too: many projects have a site.yml.
         self.name = os.path.join(os.path.basename(os.path.dirname(path)), os.path.basename(path))
-        self.started, self.tasks = time.time(), {}
+        self.started, self.tasks, self.updates = time.time(), {}, {}
 
     def _remember_task(self, result):
         host = getattr(result, "host", None) or result._host
@@ -74,6 +79,32 @@ class CallbackModule(CallbackBase):
 
     def v2_runner_on_unreachable(self, result):
         self._remember_task(result)
+
+    def v2_runner_on_ok(self, result):
+        try:
+            self._look_for_updates(result)
+        except Exception as error:
+            self._display.warning("Homebase couldn't read the updates: %s" % error)
+
+    def _look_for_updates(self, result):
+        data = result.result if hasattr(result, "result") else result._result
+        host = (getattr(result, "host", None) or result._host).get_name()
+        args = (getattr(result, "task", None) or result._task).args
+        command = data.get("cmd") or ""
+        command = command if isinstance(command, str) else " ".join(command)
+        found = {}
+        # grep answers 1 when nothing is upgradable; any other code says nothing.
+        if re.search(r"\bapt(-get)? list .*--upgrad[e]?able", command) and (
+                data.get("rc") == 0 or data.get("rc") == 1 and "grep" in command):
+            packages = [match for match in map(PACKAGE.match, data.get("stdout_lines") or ()) if match]
+            found["security"] = [match[1] for match in packages if "-security" in match[2]]
+            found["other"] = [match[1] for match in packages if "-security" not in match[2]]
+        elif "stat" in data and str(args.get("path", "")).endswith("run/reboot-required"):
+            found["reboot"] = bool(data["stat"].get("exists"))
+        elif re.search(r"(test|\[) -[ef] \S*run/reboot-required\s*\]?\s*$", command):
+            found["reboot"] = data.get("rc") == 0
+        if found:
+            self.updates.setdefault(host, {}).update(found)
 
     def v2_playbook_on_stats(self, stats):
         try:
@@ -93,6 +124,8 @@ class CallbackModule(CallbackBase):
             result = "unreachable" if count["unreachable"] else "failed" if count["failures"] else "ok"
             hosts[host] = {"result": result, "changed": count["changed"],
                            "task": "" if result == "ok" else self.tasks.get(host, "")}
+            if "security" in self.updates.get(host, {}):
+                hosts[host]["updates"] = {"reboot": False, **self.updates[host]}
         if not hosts:
             return
         options, name = context.CLIARGS, self.name

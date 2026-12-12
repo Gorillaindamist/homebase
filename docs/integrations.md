@@ -75,6 +75,14 @@ Every playbook that user runs is now reported, by hand or on a schedule. Your pl
 |---|---|
 | The server doesn't answer | critical |
 | A playbook failed on a host, or couldn't reach it (one card per playbook) | high |
+| A server waits for security updates (one card per server) | high |
+| A server needs a restart, and nothing else | medium |
+
+**Updates.** If a playbook runs `apt list --upgradable` on your servers (Debian, Ubuntu, Proxmox),
+Homebase picks up the answer by itself and lists each server's pending updates. It also knows
+about a needed restart if the playbook looks at `/run/reboot-required`. Ordinary updates are
+listed without a card. The list is as fresh as that playbook's last run, and as the server's own
+package lists: after installing updates, run it again to close the cards.
 
 - The card closes when the playbook works on those hosts. After `--limit`, the other
   hosts keep their last result; a full run that works drops hosts it no longer covers.
@@ -86,8 +94,8 @@ Every playbook that user runs is now reported, by hand or on a schedule. Your pl
   carries on. Homebase doesn't notice when a scheduled playbook stops running.
 
 Homebase can't sign in to the server or start anything there. The server's key can only send
-these results, and only for itself. It sends names of playbooks, hosts and the task that failed,
-never output or variables, so keep secrets out of task names. The two files it adds are
+these results, and only for itself. It sends names of playbooks, hosts, the task that failed
+and packages to update, never other output or variables, so keep secrets out of task names. The two files it adds are
 `~/.config/homebase/ansible.json` (with the key, readable only by that user) and
 `~/.ansible/plugins/callback/homebase.py`. Delete them to stop it. Run the script from **New
 key** again if Homebase's address or certificate changes.

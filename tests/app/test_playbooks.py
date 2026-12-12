@@ -96,6 +96,40 @@ def test_check_runs_are_shown_but_never_alert_or_hide_a_failure(site):
     assert [r['check'] for r in site.system()['integration']['runs']].count(True) == 2
 
 
+def updates(security=(), other=(), reboot=False):
+    return {'security': list(security), 'other': list(other), 'reboot': reboot}
+
+
+def test_servers_that_need_updates(site):
+    """One card per server for security updates and restarts; other updates are only shown."""
+    site.send(run({'pi': {**host(), 'updates': updates(['openssl', 'libc6'], ['tmux'], True)},
+                   'web': {**host(), 'updates': updates(other=['tmux'])}, 'db': {**host(), 'updates': updates(reboot=True)}}))
+    system = site.system()
+    assert {h: (len(u['security']), len(u['other']), u['reboot']) for h, u in system['integration']['updates'].items()} == {
+        'pi': (2, 1, True), 'web': (0, 1, False), 'db': (0, 0, True)}
+    assert [(f['title'], f['severity']) for f in system['findings']] == [
+        ('pi needs security updates and a restart', 'high'), ('db needs a restart', 'medium')]
+    assert 'libc6, openssl' in site.cards()['pi needs security updates and a restart'][1]
+
+    # A server it couldn't reach still waits for the same updates; a run that doesn't look changes nothing.
+    site.send(run({'pi': host('unreachable')}))
+    site.send(run({'pi': host(), 'db': host()}, playbook='playbooks/other.yml'))
+    site.send(run({'pi': {**host(), 'updates': updates()}}, check=True))
+    assert site.cards()['pi needs security updates and a restart'][0] == 'todo'
+    site.send(run({h: {**host(), 'updates': updates()} for h in ('pi', 'web', 'db')}, playbook='playbooks/audit.yml'))
+    assert site.system()['state'] == 'warning'   # only the playbook that didn't reach pi
+    site.send(run({h: {**host(), 'updates': updates()} for h in ('pi', 'web', 'db')}))
+    assert site.system()['state'] == 'ok' and {status for status, _ in site.cards().values()} == {'done'}
+
+
+def test_more_problems_than_a_report_holds_closes_nothing(site):
+    many = {f'h{n:03}': {**host(), 'updates': updates(['x'])} for n in range(250)}
+    assert site.send(run(many)).status_code == 200
+    assert len(site.cards()) == 200
+    site.send(run(many))
+    assert {status for status, _ in site.cards().values()} == {'todo'}
+
+
 def test_its_key_does_nothing_else_and_dies_with_it(site):
     send = site.app.test_client()
     report = {'source': 'pihole 10.0.0.2', 'findings': []}
@@ -128,7 +162,8 @@ def test_paused_keeps_results_without_alerting(site):
 
 @pytest.mark.parametrize('data', [
     run({}), run([]), run({'web': {}}), run({'web': host('great')}), run({'web': host(changed=-1)}), run({'': host()}),
-    run({'web': host()}, playbook=''), run({'web': host()}, check=1), run({'web': host()}, seconds=None),
+    run({'web': host()}, playbook=''), run({'web': host()}, check=1), run({'web': host()}, seconds=None), run({'web': {**host(), 'updates': {}}}),
+    run({'web': {**host(), 'updates': updates(['x'], [5])}}),
     run({str(n): host() for n in range(playbooks.HOSTS_MAX + 1)})])
 def test_bad_results_are_refused(site, data):
     assert site.send(data).status_code == 400 and site.system()['integration']['runs'] == []
@@ -192,6 +227,34 @@ def test_the_setup_script_connects_the_server(site, tmp_path):
     assert 'Connected to Homebase as Ansible 10.0.0.5' in done.stdout, done.stderr
     assert (tmp_path / '.config/homebase/ansible.json').stat().st_mode & 0o777 == 0o600
     assert site.setup.startswith(' ') and site.system()['integration']['connected'] is True
+
+
+LINES = ['Listing...', 'openssl/noble-updates,noble-security 3.0.13 amd64 [upgradable from: 3.0.12]',
+         'dbus/stable-security 1.16.6-0+deb13u1 amd64 [upgradable from: 1.16.2-2]',
+         'docker-ce/resolute 5:29.10.2-1~ubuntu.26.04~resolute amd64 [upgradable from: 5:29.10.1-1]', 'SECRET=1']
+
+
+@pytest.mark.parametrize('results, found', [
+    ([({'cmd': ['apt', 'list', '--upgradable'], 'rc': 0, 'stdout_lines': LINES}, {})], (['openssl', 'dbus'], ['docker-ce'], False)),
+    ([({'cmd': 'apt list --upgradable 2>/dev/null | grep upgradable', 'rc': 1, 'stdout_lines': []}, {}),
+      ({'stat': {'exists': True}}, {'path': '/var/run/reboot-required'})], ([], [], True)),
+    ([({'cmd': 'apt list --upgradeable', 'rc': 0, 'stdout_lines': []}, {}),
+      ({'cmd': ['test', '-f', '/run/reboot-required'], 'rc': 1}, {})], ([], [], False)),
+    ([({'cmd': ['apt', 'list', '--upgradable'], 'rc': 100, 'stdout_lines': []}, {})], None),
+    ([({'stat': {'exists': True}}, {'path': '/run/reboot-required'})], None),   # says nothing about updates
+    ([({'cmd': 'cat list', 'rc': 0, 'stdout_lines': LINES}, {}), ({'censored': 'no_log'}, {})], None)])
+def test_the_plugin_finds_pending_updates(monkeypatch, results, found):
+    sent = []
+    monkeypatch.setattr(ansible_callback, 'send', sent.append)
+    monkeypatch.setattr(ansible_callback, 'context', SimpleNamespace(CLIARGS={}))
+    plugin = ansible_callback.CallbackModule()
+    plugin.v2_playbook_on_start(SimpleNamespace(_file_name='/srv/lab/one.yml'))
+    named = SimpleNamespace(get_name=lambda: 'a')
+    for data, args in results:
+        plugin.v2_runner_on_ok(SimpleNamespace(_host=named, _task=SimpleNamespace(args=args), _result=data))
+    plugin.v2_playbook_on_stats(Stats({'a': {'ok': 1}}))
+    seen = sent[0]['hosts']['a'].get('updates')
+    assert (seen and (seen['security'], seen['other'], seen['reboot'])) == found
 
 
 class Stats:

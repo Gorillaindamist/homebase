@@ -566,7 +566,8 @@ A system connected on the Systems page also has `integration` (else `null`):
 
 `POST /api/integrations/runs` takes one playbook's result, only with that key:
 `{"playbook", "check", "limited", "seconds", "hosts": {"web": {"result": "ok|failed|unreachable", "changed": 0, "task": ""}}}`.
-An Ansible system's `integration` also has `connected` and `runs`, each playbook's latest result.
+A host may add `"updates": {"security": ["openssl"], "other": [], "reboot": false}`.
+An Ansible system's `integration` also has `connected`, `runs` (each playbook's latest result) and `updates` (by server).
 
 Apart from that script no answer ever holds a key. See [integrations.md](integrations.md).
 

@@ -10,6 +10,7 @@ from homebase.features.auth import admin_required
 from homebase.tools import TOOLS
 
 bp = Blueprint("integrations", __name__)
+RUN_MAX_BYTES = 1024 * 1024   # 500 hosts with their pending updates
 
 
 def _or_404(integration_id: int) -> dict:
@@ -95,6 +96,7 @@ def new_key(integration_id: int):
 @bp.post("/integrations/runs")
 def runs():
     """One playbook's result, from a connected tool with its own key; {} only tests the key."""
+    request.max_content_length = RUN_MAX_BYTES
     row = integrations.of_key(g.conn, g.user["api_key_id"]) if "api_key_id" in g.user.keys() else None
     if row is None:
         abort(403, description="Only a connected tool can send results, with the key Homebase made for it.")

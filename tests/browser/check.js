@@ -802,7 +802,12 @@ const checks = {
     ok('systems: its window counts failing playbooks', (await page.textContent('.sys-window:has-text("127.0.0.2")')).includes('1 of 1 failing'));
     await page.click('.sys-window:has-text("127.0.0.2")'); await page.waitForSelector('.sys-run[open]');
     ok('systems: its page says which host failed, and at what', (await page.textContent('.sys-hosts')).startsWith('dbFailed at “Install it”webWorked, 2 changed'), await page.textContent('.sys-hosts'));
-    await sendRun({ web: { result: 'ok', changed: 0, task: '' }, db: { result: 'ok', changed: 0, task: '' } });
+    await sendRun({ web: { result: 'ok', changed: 0, task: '', updates: { security: ['openssl', 'libc6'], other: ['tmux'], reboot: true } }, db: { result: 'ok', changed: 0, task: '', updates: { security: [], other: [], reboot: false } } });
+    await page.reload(); await page.waitForSelector('.sys-packages', { state: 'attached' });
+    const waiting = await page.$$eval('.sys-run', all => all.map(d => d.querySelector('summary').textContent));
+    ok('systems: its page lists each server’s updates', waiting[0].startsWith('web2 security · 1 other · needs a restart') && waiting[1].startsWith('dbUp to date'), waiting.join(' | '));
+    await page.click('.sys-run summary');
+    ok('systems: opening a server names the packages', (await page.textContent('.sys-run[open]')).includes('Securitylibc6, openssl'));
     await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
     await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 1);
     const device = (ip, name, dhcp, reserved) => ({ ip, name, dhcp, reserved, vendor: 'Raspberry Pi Trading Ltd', mac: 'b8:27:eb:00:00:' + ip.split('.')[3].padStart(2, '0') });

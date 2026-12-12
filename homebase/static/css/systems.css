@@ -109,3 +109,6 @@
 .sys-devices th { border-top: 0; color: var(--text-muted); font-weight: 600; }
 
 .sys-delete { margin-left: auto; }
+.sys-packages div { justify-content: flex-start; }
+.sys-packages dt { flex: 0 0 64px; }
+.sys-packages dd { text-align: left; }

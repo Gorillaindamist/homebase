@@ -177,6 +177,48 @@ Homebase.systems = (function () {
     return box;
   }
 
+  // ---- Pending updates, from a playbook that looks for them ----
+
+  function updatesSummary(it) {
+    const all = Object.values(it.updates);
+    const count = function (kind) { return all.reduce(function (sum, u) { return sum + u[kind].length; }, 0); };
+    const security = count('security');
+    return security + count('other') + ' waiting' + (security ? ', ' + security + ' security' : '');
+  }
+
+  function updates(it) {
+    const box = el('section', 'sys-check');
+    box.append(el('h3', 'auto-section-title', 'Updates'));
+    const need = function (host) { const u = it.updates[host]; return u.security.length ? 2 : u.reboot ? 1 : 0; };
+    Object.keys(it.updates).sort(function (a, b) { return need(b) - need(a) || a.localeCompare(b); }).forEach(function (host) {
+      const u = it.updates[host];
+      const total = u.security.length + u.other.length;
+      const row = el('details', 'sys-run' + (need(host) ? ' is-bad' : ''));
+      const key = it.id + ' updates ' + host;
+      row.open = Boolean(opened[key]);
+      const head = el('summary');
+      head.addEventListener('click', function () { opened[key] = !row.open; });
+      head.append(el('strong', '', host), el('span', 'home-note', [
+        u.security.length ? u.security.length + ' security' : '', u.other.length ? u.other.length + ' other' : '',
+        total ? '' : 'Up to date', u.reboot ? 'needs a restart' : '', 'checked ' + ago(u.seen_at)].filter(Boolean).join(' · ')));
+      const list = el('dl', 'sys-hosts sys-packages');
+      [['Security', u.security], ['Other', u.other]].forEach(function (kind) {
+        if (!kind[1].length) return;
+        const pair = el('div');
+        pair.append(el('dt', '', kind[0]), el('dd', '', kind[1].join(', ')));
+        list.append(pair);
+      });
+      if (!total) list.append(el('p', 'auto-empty', 'No updates waiting.'));
+      row.append(head, list);
+      box.append(row);
+    });
+    return box;
+  }
+
+  function hasUpdates(system) {
+    return Boolean(system.integration && system.integration.updates && Object.keys(system.integration.updates).length);
+  }
+
   // ---- Devices on the network, read from a Pi-hole ----
 
   // By address, so 192.168.1.9 comes before 192.168.1.10.
@@ -296,6 +338,7 @@ Homebase.systems = (function () {
     if (system.address) box.append(line('Address', system.address));
     quickFacts(system).forEach(function (fact) { box.append(line(fact[0], fact[1])); });
     if (system.integration && system.integration.runs) box.append(line('Playbooks', playbookSummary(system.integration)));
+    if (hasUpdates(system)) box.append(line('Updates', updatesSummary(system.integration)));
     if (system.findings.length) box.append(el('span', 'sys-alert', system.findings[0].title
       + (system.findings.length > 1 ? ' and ' + (system.findings.length - 1) + ' more' : '')));
     box.append(el('span', 'home-note sys-checked', lastReport(system)));
@@ -313,6 +356,7 @@ Homebase.systems = (function () {
     box.append(system.findings.length ? alerts(system) : el('p', 'auto-empty',
       system.state === 'ok' ? 'No alerts.' : system.state === 'waiting' ? 'The first check hasn’t come in yet.' : 'Nothing open, but it isn’t being checked right now.'));
     system.checks.filter(function (c) { return c.facts.length; }).forEach(function (c) { box.append(check(c)); });
+    if (hasUpdates(system)) box.append(updates(system.integration));
     if (system.integration && system.integration.runs) box.append(playbooks(system));
     if (system.integration && system.integration.devices.length) box.append(devices(system.integration));
     if (system.integration) box.append(connection(system));

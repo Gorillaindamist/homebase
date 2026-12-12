@@ -324,8 +324,11 @@ def take_run(conn: sqlite3.Connection, row: dict, data: dict) -> tuple[dict, dic
         if row["paused"]:
             return None
         tool = TOOLS[row["tool"]]
+        found = playbooks.findings(playbooks.latest(conn, row["id"]))
         report = automation.validate_report(conn, {
-            "findings": playbooks.findings(playbooks.latest(conn, row["id"])), "close_fixed": True,
+            # Not complete when cut off: what didn't fit isn't fixed.
+            "findings": found[:automation.FINDINGS_MAX], "complete": len(found) <= automation.FINDINGS_MAX,
+            "close_fixed": True,
             "source": f"{tool.RUNS} {row['address']}", "system": label(row), "address": row["address"],
             "owner": _told(conn, row)})
         return report, automation.apply_report(conn, report, _account(conn))
@@ -346,7 +349,8 @@ def with_systems(conn: sqlite3.Connection, systems: list[dict]) -> list[dict]:
                                  "owner": row["owner"], "paused": bool(row["paused"]), "error": row["error"],
                                  "devices": json.loads(row["devices"])}
         if TOOLS[row["tool"]].RUNS:   # connected: its key was used at least once
-            system["integration"].update(connected=bool(row["last_used_at"]), runs=playbooks.latest(conn, row["id"]))
+            runs = playbooks.latest(conn, row["id"])
+            system["integration"].update(connected=bool(row["last_used_at"]), runs=runs, updates=playbooks.updates(runs))
         if row["paused"]:
             system["state"] = "paused"
         elif row["error"]:
