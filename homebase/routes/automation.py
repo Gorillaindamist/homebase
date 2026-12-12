@@ -32,9 +32,13 @@ def report():
         card = card_repo.get_card(g.conn, card_id)
         activity.record("card.create", card_id=card_id, title=card["title"],
                         changes=activity.card_changes({}, card))
-    activity.record("automation.report", source=report["source"],
-                    findings=len(report["findings"]),
-                    **{key: ids for key, ids in result.items() if ids and key != "unchanged"})
+    changed = {key: ids for key, ids in result.items() if ids and key not in ("unchanged", "suppressed")}
+    # A scanner that reports every few minutes would fill the log with "nothing new".
+    if changed or not report["expect_within"]:
+        if result["suppressed"]:
+            changed["suppressed"] = result["suppressed"]
+        activity.record("automation.report", source=report["source"],
+                        findings=len(report["findings"]), **changed)
     return jsonify(source=report["source"], **result)
 
 

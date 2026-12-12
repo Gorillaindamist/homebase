@@ -476,7 +476,9 @@ curl -X POST http://localhost:8080/api/automation/report \
 | `findings` | required list (may be empty, at most 200; the whole report at most 1.2 MB, while other requests are limited to 64 KB). Each: `fingerprint` (stable id of the issue, e.g. `host:check`), `title`, `severity` (`critical`, `high`, `medium`, `low`), optional `description`, `due_date`. |
 | `owner` | username or id of who hears about new cards. A new card is owned by the reporting account (the AI) until someone accepts it, so background updates don't ring anyone; `owner` still gets a bell for a new finding, a card reopening and the reminders. Accepting hands the card to whoever accepted it (unless someone already reassigned it), and from then on its comments ring their bell. |
 | `category` | existing category for new cards. Default: **Security** (created automatically, in red, the first time it's needed). Finding cards with no category get Security on the next report; a category someone picked by hand is kept. |
-| `complete` | default `true`: this is everything the source sees now, so open cards missing from it get one "no longer reported" comment. They are never closed automatically. |
+| `complete` | default `true`: this is everything the source sees now, so open cards missing from it get one "no longer reported" comment. They stay open unless you send `close_fixed`. |
+| `close_fixed` | default `false`. `true`: an open card missing from a complete report moves to Done instead, and its owner (or the report's `owner`) is told it's fixed. For checks with a clear yes or no, such as "does DNS answer". The card goes back to the reporting account, so if the problem returns it rings as a finding again. |
+| `expect_within` | minutes, default none. A promise to report at least this often: if Homebase hears nothing for longer, it adds a "has stopped reporting" card, which closes on the source's next report. Each report replaces the promise; one without it ends it. Nothing new in such a report means no Activity log entry. |
 | `remind_after_days` | default 30; `null` turns reminders off. |
 
 What happens to each finding:
@@ -500,7 +502,7 @@ What happens to each finding:
 * **Dismissed, or in the trash**: left alone (`suppressed`).
 
 The response lists card ids under `created`, `updated`, `reopened`, `reminded`,
-`unchanged`, `missing` and `suppressed`. The whole report is validated first; a
+`unchanged`, `missing`, `closed` and `suppressed`. The whole report is validated first; a
 `400` means nothing was changed. A report is applied completely or not at all, so
 after any error it's safe to send it again.
 

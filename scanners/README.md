@@ -1,5 +1,77 @@
 # Scanners → Homebase Automation tab
 
+Two examples: [check_pihole.py](#watch-a-pi-hole) runs as it is; the weekly
+server scan below is a template to adapt.
+
+## Watch a Pi-hole
+
+`check_pihole.py` checks one Pi-hole (version 6) every few minutes. Cards close
+by themselves when a problem is gone.
+
+| Problem | Severity |
+|---|---|
+| It doesn't answer DNS, or can't look up internet names | critical |
+| Blocking is off (a pause with a timer doesn't count), or its status can't be read | high |
+| Blocklists older than 14 days, or a warning in Pi-hole's diagnosis | medium |
+| A device it hasn't seen before joined the network | medium |
+| An update is available | low |
+| These checks stopped running for 15 minutes (Homebase notices by itself) | high |
+
+1. Pick a machine that is always on and is **not** the Pi-hole; the server Homebase
+   runs on is a good choice (run it on the server itself, not in the container). Copy
+   `check_pihole.py` and `report_findings.py` there, into one folder.
+2. In Pi-hole, make an app password (Settings > Web interface / API). Without
+   one, only DNS is checked.
+3. Put the settings in a file only you can read (`chmod 600 pihole.env`):
+
+   ```bash
+   export HOMEBASE_URL=https://192.168.1.10:9443   # IP address, not a name: names need DNS.
+                                                   # On the same server too: the certificate may not
+                                                   # cover localhost
+   export SSL_CERT_FILE=/path/to/homebase.crt      # only with HTTPS
+   export HOMEBASE_API_KEY=hb_...                  # a User account's key, not your own:
+                                                   # you aren't alerted about your own reports
+   export PIHOLE_PASSWORD=...
+   ```
+4. Try it, then add it to cron:
+
+   ```bash
+   . ./pihole.env && ./check_pihole.py 192.168.1.2 --owner admin --dry-run
+   ```
+   ```cron
+   */5 * * * *  cd /opt/pihole-check && . ./pihole.env && ./check_pihole.py 192.168.1.2 --owner admin >> check.log 2>&1
+   ```
+
+**New devices.** The first run remembers every device Pi-hole already knows in
+`known-devices-<host>.txt` and reports none of them, so look through that file
+once. From then on each new one gets a single card with its name, address and
+manufacturer: **Dismiss** it if it's yours, accept it if you want to look into it.
+Devices come from Pi-hole's DHCP list and from its network table (which also has
+the ones that set their own address). Phones can use a made-up MAC address that
+changes now and then; such a phone shows up as new again, unless you turn off
+the changing address for your own Wi-Fi. This notices devices, it doesn't block
+them.
+
+**Homebase must not depend on the Pi-hole it watches.** Phone alerts go out
+through Google, Apple or Mozilla, and Homebase has to look those names up. If
+its server uses the Pi-hole for DNS, the alert can't leave during an outage, and
+after about 15 minutes of retries it's dropped (the bell still has it). Give the
+container its own DNS server in a `docker-compose.override.yml` beside
+`docker-compose.yml`, then run `docker compose up -d`:
+
+```yaml
+services:
+  homebase:
+    dns: [1.1.1.1, 9.9.9.9]
+```
+
+If `.env` has a `COMPOSE_FILE` line (updates from the browser set one), add
+`:docker-compose.override.yml` to its end, or Docker ignores the new file.
+
+If Homebase itself is down, nothing here can alert you.
+
+## Weekly server scan
+
 An optional example: send the results of a weekly server scan to Homebase,
 where they land as cards in the **Automation** tab for you to review. It's a
 template to adapt, not something that runs by itself. Any program that can

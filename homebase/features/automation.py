@@ -18,8 +18,13 @@ across runs, scoped by the report's `source` (e.g. "ansible"). For each one:
 - dismissed, or in the trash -> leave it alone (suppressed)
 
 A `complete` report (the default) is the full picture for its source, so an
-open card whose fingerprint is missing gets one "not detected" comment. It is
-never closed automatically: the person decides whether it's really fixed.
+open card whose fingerprint is missing gets one "not detected" comment. It
+stays open, so the person decides whether it's really fixed, unless the report
+says `close_fixed`: then the card moves to Done and its people are told.
+
+A source that sends `expect_within` (minutes) promises to keep reporting. When
+it goes quiet for longer, flag_silent (run by the background worker) adds a
+"has stopped reporting" card; its next report closes that card.
 
 New cards wait in the Automation tab (`reviewed_at` is NULL) until someone
 accepts them onto the board or dismisses them.
@@ -56,6 +61,8 @@ SOURCE_MAX_LENGTH = 50
 FINGERPRINT_MAX_LENGTH = 200
 FINDINGS_MAX = 200
 REMIND_AFTER_DAYS_DEFAULT = 30
+EXPECT_WITHIN_MAX = 60 * 24 * 366   # minutes
+SILENT_FINGERPRINT = "homebase:stopped-reporting"
 # Category for automation cards when a report doesn't name one. Created on
 # first use (by the server, so the reporting AI needs no admin rights).
 DEFAULT_CATEGORY = "Security"
@@ -109,6 +116,13 @@ def validate_report(conn: sqlite3.Connection, data: dict) -> dict:
     complete = data.get("complete", True)
     if not isinstance(complete, bool):
         raise ValidationError("complete must be true or false.")
+    close_fixed = data.get("close_fixed", False)
+    if not isinstance(close_fixed, bool):
+        raise ValidationError("close_fixed must be true or false.")
+    expect = data.get("expect_within")
+    if expect is not None and (isinstance(expect, bool) or not isinstance(expect, int)
+                               or not 1 <= expect <= EXPECT_WITHIN_MAX):
+        raise ValidationError(f"expect_within must be minutes, from 1 to {EXPECT_WITHIN_MAX}, or null.")
     remind = data.get("remind_after_days", REMIND_AFTER_DAYS_DEFAULT)
     if remind is not None and (isinstance(remind, bool) or not isinstance(remind, int) or remind < 1):
         raise ValidationError("remind_after_days must be a positive integer, or null for no reminders.")
@@ -137,6 +151,7 @@ def validate_report(conn: sqlite3.Connection, data: dict) -> dict:
     validate_owner(conn, owner)
     category = card_repo._validate_category(conn, data.get("category"))
     return {"source": source, "findings": clean, "complete": complete,
+            "close_fixed": close_fixed, "expect_within": expect,
             "remind_after_days": remind, "owner": owner, "category": category}
 
 
@@ -211,8 +226,67 @@ def apply_report(conn: sqlite3.Connection, report: dict, actor_id: int,
 
     `now` is injectable so tests can fast-forward to reminder time.
     """
+    now = now or datetime.now(timezone.utc)
     with database.transaction(conn):
-        return _apply(conn, report, actor_id, now or datetime.now(timezone.utc))
+        # Replaced on every report, so one without expect_within ends the promise.
+        conn.execute("DELETE FROM automation_sources WHERE source = ?", (report["source"],))
+        if report["expect_within"]:
+            conn.execute(
+                "INSERT INTO automation_sources (source, reported_at, expect_within, reporter_id, owner_id) "
+                "VALUES (?, ?, ?, ?, ?)",
+                (report["source"], iso(now), report["expect_within"], actor_id, report["owner"]))
+        return _apply(conn, report, actor_id, now)
+
+
+def flag_silent(conn: sqlite3.Connection, since: datetime, now: Optional[datetime] = None) -> int:
+    """Add a card for each source that is overdue with its report. Returns how many.
+
+    `since` is when Homebase started: nothing could report while it was off,
+    so every source gets its full time again from then.
+    """
+    now = now or datetime.now(timezone.utc)
+
+    def overdue() -> list:
+        return [row for row in conn.execute("SELECT * FROM automation_sources WHERE flagged_at IS NULL")
+                if now - max(parse_iso(row["reported_at"]), since) > timedelta(minutes=row["expect_within"])]
+
+    if not overdue():
+        return 0   # the usual case: nothing to write, so don't wait for the write lock
+    with database.transaction(conn):
+        rows = overdue()   # again under the lock: a report may just have arrived
+        for row in rows:
+            conn.execute("UPDATE automation_sources SET flagged_at = ? WHERE source = ?",
+                         (iso(now), row["source"]))
+            _apply(conn, {
+                "source": row["source"], "owner": row["owner_id"], "category": None,
+                "complete": False, "close_fixed": False, "remind_after_days": None,
+                "findings": [{
+                    "fingerprint": SILENT_FINGERPRINT, "severity": "high", "due_date": None,
+                    "title": f"[{row['source']}] has stopped reporting",
+                    "description": f"Homebase expects a report from {row['source']} at least every "
+                                   f"{row['expect_within']} minutes and the last one came at "
+                                   f"{row['reported_at']}. Until it reports again, problems it watches "
+                                   "for go unnoticed.\n\nCheck the machine and schedule it runs on. "
+                                   "This card closes by itself on the next report; if you retired the "
+                                   "scanner, dismiss it.",
+                }],
+            }, row["reporter_id"], now)
+    return len(rows)
+
+
+def _close(conn, report: dict, row: dict, actor_id: int, now_iso: str) -> None:
+    """Move a fixed finding's card to Done and say so.
+
+    The card goes back to the reporting account: nobody finished it by hand,
+    and if the problem returns it rings as a new finding, not as a comment."""
+    card = card_repo.get_card(conn, row["card_id"])
+    recipient = report["owner"] if card["owner_id"] in (None, actor_id) else card["owner_id"]
+    card_repo.update_card(conn, card["id"], {"status": workflow.done_status(), "owner": actor_id}, actor_id)
+    conn.execute(
+        "UPDATE automation_findings SET missing_since = NULL, reviewed_at = COALESCE(reviewed_at, ?) "
+        "WHERE id = ?", (now_iso, row["id"]))
+    _comment(conn, card["id"], actor_id, f"Fixed: no longer detected at {now_iso}, so this card is done.")
+    comment_repo.notify(conn, recipient, actor_id, "automation", card["id"], detail="fixed")
 
 
 def _apply(conn: sqlite3.Connection, report: dict, actor_id: int, now: datetime) -> dict:
@@ -223,7 +297,7 @@ def _apply(conn: sqlite3.Connection, report: dict, actor_id: int, now: datetime)
     existing = _finding_rows(conn, source)
     category = report["category"] or _default_category(conn)
     result = {key: [] for key in ("created", "updated", "reopened", "reminded",
-                                  "unchanged", "missing", "suppressed")}
+                                  "unchanged", "missing", "closed", "suppressed")}
     first_column = workflow.ordered_statuses()[0]
     done_column = workflow.done_status()
 
@@ -324,17 +398,23 @@ def _apply(conn: sqlite3.Connection, report: dict, actor_id: int, now: datetime)
         elif not (notes or changes):
             result["unchanged"].append(card_id)
 
-    if report["complete"]:
-        reported = {f["fingerprint"] for f in report["findings"]}
-        for fingerprint, row in existing.items():
-            if (fingerprint in reported or row["missing_since"] or row["dismissed_at"]
-                    or row["card_deleted_at"] or row["card_status"] == done_column):
-                continue
-            conn.execute("UPDATE automation_findings SET missing_since = ? WHERE id = ?",
-                         (now_iso, row["id"]))
-            _comment(conn, row["card_id"], actor_id,
-                     f"No longer reported by the scan on {today}. If it's fixed, move this card to Done.")
-            result["missing"].append(row["card_id"])
+    reported = {f["fingerprint"] for f in report["findings"]}
+    for fingerprint, row in existing.items():
+        silent = fingerprint == SILENT_FINGERPRINT   # any report at all proves that one fixed
+        if (fingerprint in reported or not (report["complete"] or silent) or row["dismissed_at"]
+                or row["card_deleted_at"] or row["card_status"] == done_column):
+            continue
+        if report["close_fixed"] or silent:
+            _close(conn, report, row, actor_id, now_iso)
+            result["closed"].append(row["card_id"])
+            continue
+        if row["missing_since"]:
+            continue
+        conn.execute("UPDATE automation_findings SET missing_since = ? WHERE id = ?",
+                     (now_iso, row["id"]))
+        _comment(conn, row["card_id"], actor_id,
+                 f"No longer reported by the scan on {today}. If it's fixed, move this card to Done.")
+        result["missing"].append(row["card_id"])
 
     return result
 

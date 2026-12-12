@@ -124,7 +124,8 @@ Homebase.notifications = (function () {
       assigned: [' assigned you '],
       moved: [' moved your card ', ' to ' + (item.detail || 'another column')],
       epic_assigned: [' made you the owner of the epic '],
-      automation: [' flagged a ' + (item.detail || 'new') + ' finding: '],
+      automation: [item.detail === 'fixed' ? ' reports this fixed: '
+        : ' flagged a ' + (item.detail || 'new') + ' finding: '],
     };
     const parts = verbs[item.kind] || [' updated '];
     line.append(who, parts[0], card);

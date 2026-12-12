@@ -403,3 +403,92 @@ def test_report_commits_once(app, ctx):
         conn.close()
     assert result['created'] and result['updated'] and result['missing']
     assert [s for s in statements if s.startswith('COMMIT')] == ['COMMIT']
+
+
+# ------------------------------------------- frequent checks: closing and silence
+
+def run_silent(app, since, now):
+    conn = database.connect(app.config['DATABASE_PATH'])
+    try:
+        return automation.flag_silent(conn, since, now)
+    finally:
+        conn.close()
+
+
+def scans(client, key):
+    return [c for c in client.get('/api/cards', headers=bearer(key)).json if c['automation_source']]
+
+
+def test_close_fixed_finishes_the_card_tells_its_owner_and_rings_again_if_it_returns(ctx):
+    client, admin, ai = ctx
+    card_id = report(client, ai, [finding()])['created'][0]
+    client.post(f'/api/automation/cards/{card_id}/review', headers=bearer(admin))
+    assert report(client, ai, [], close_fixed=True)['closed'] == [card_id]
+    c = card(client, admin, card_id)
+    assert c['status'] == 'done' and c['owner_name'] == 'local-ai'
+    assert comments(client, admin, card_id)[-1].startswith('Fixed:')
+    assert bell(client, admin)['items'][0]['detail'] == 'fixed'
+    assert report(client, ai, [], close_fixed=True)['closed'] == []   # said once
+
+    assert report(client, ai, [finding()], close_fixed=True)['reopened'] == [card_id]
+    item = bell(client, admin)['items'][0]
+    assert (item['kind'], item['detail']) == ('automation', 'reopened')
+
+
+def test_close_fixed_clears_an_unreviewed_card_out_of_the_inbox(ctx):
+    client, admin, ai = ctx
+    card_id = report(client, ai, [finding()])['created'][0]
+    report(client, ai, [])   # already marked missing by an older kind of report
+    assert report(client, ai, [], close_fixed=True)['closed'] == [card_id]
+    c = card(client, admin, card_id)
+    assert c['automation_reviewed_at'] and c['automation_missing_since'] is None
+
+
+def test_close_fixed_leaves_partial_and_dismissed_alone(ctx):
+    client, _admin, ai = ctx
+    card_id = report(client, ai, [finding()])['created'][0]
+    assert report(client, ai, [], close_fixed=True, complete=False)['closed'] == []
+    client.post(f'/api/automation/cards/{card_id}/dismiss', json={}, headers=bearer(ai))
+    assert report(client, ai, [], close_fixed=True)['closed'] == []
+
+
+def test_a_source_that_goes_quiet_gets_one_card_until_it_reports(app, ctx):
+    client, admin, ai = ctx
+    start = datetime.now(timezone.utc)
+    report(client, ai, [], expect_within=15)
+    assert run_silent(app, start, start + timedelta(minutes=14)) == 0
+    assert run_silent(app, start, start + timedelta(minutes=17)) == 1
+    assert run_silent(app, start, start + timedelta(minutes=30)) == 0   # once
+    [c] = scans(client, admin)
+    assert c['title'] == '[ansible] has stopped reporting'
+    assert bell(client, admin)['items'][0]['kind'] == 'automation'
+    # Even a partial report proves it's back.
+    assert report(client, ai, [], complete=False, expect_within=15)['closed'] == [c['id']]
+    # Quiet again: the same card comes back.
+    assert run_silent(app, start, start + timedelta(hours=1)) == 1
+    assert [(x['id'], x['status']) for x in scans(client, admin)] == [(c['id'], 'todo')]
+
+
+def test_silence_is_counted_from_homebases_start_and_only_when_promised(app, ctx):
+    client, _admin, ai = ctx
+    now = datetime.now(timezone.utc) + timedelta(days=1)
+    report(client, ai, [], expect_within=15)
+    # Homebase was off all day and has just started: nobody could report.
+    assert run_silent(app, now - timedelta(minutes=5), now) == 0
+    report(client, ai, [])   # a report without expect_within ends the promise
+    assert run_silent(app, now - timedelta(days=1), now) == 0
+
+
+def test_frequent_reports_with_nothing_new_stay_out_of_the_activity_log(app, ctx):
+    client, _admin, ai = ctx
+    for _ in range(3):
+        report(client, ai, [finding()], expect_within=15)
+    assert [e['action'] for e in activity_log(app)].count('automation.report') == 1
+
+
+@pytest.mark.parametrize('extra', [{'close_fixed': 'yes'}, {'expect_within': 0}, {'expect_within': True},
+                                   {'expect_within': '15'}, {'expect_within': 10**9}])
+def test_bad_frequent_check_fields_are_refused(ctx, extra):
+    client, _admin, ai = ctx
+    body = {'source': 'x', 'findings': [], **extra}
+    assert client.post('/api/automation/report', json=body, headers=bearer(ai)).status_code == 400

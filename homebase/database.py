@@ -136,6 +136,17 @@ CREATE TABLE IF NOT EXISTS automation_findings (
     UNIQUE (source, fingerprint)
 );
 
+-- Scanners that promised to report every `expect_within` minutes, so one that
+-- stops gets a card instead of looking healthy (see automation.flag_silent).
+CREATE TABLE IF NOT EXISTS automation_sources (
+    source         TEXT    PRIMARY KEY,
+    reported_at    TEXT    NOT NULL,
+    expect_within  INTEGER NOT NULL,
+    reporter_id    INTEGER NOT NULL REFERENCES users(id),
+    owner_id       INTEGER REFERENCES users(id),
+    flagged_at     TEXT
+);
+
 -- Private reminders (see reminders.py): each user sees only their own. The bell
 -- gets one notification when remind_on arrives; notified_at records that.
 -- A repeating one (repeat set) moves to its next date instead of finishing;

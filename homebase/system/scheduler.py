@@ -21,10 +21,12 @@ import logging
 import os
 import sqlite3
 import threading
+from datetime import datetime, timezone
 from pathlib import Path
 
 from homebase import config, database
-from homebase.features import ideas, push, push_keys
+from homebase.common.errors import ValidationError
+from homebase.features import automation, ideas, push, push_keys
 from homebase.features import reminders as reminder_repo
 
 TICK_SECONDS = 10
@@ -42,6 +44,7 @@ class Scheduler:
         self.database_path = Path(database_path)
         self.push_dir = Path(push_dir or self.database_path.parent / "push")
         self.interval = interval
+        self.started_at = datetime.now(timezone.utc)
         self.stop_event = threading.Event()
         self.thread = None
         self._lock_file = None
@@ -106,6 +109,10 @@ class Scheduler:
             result["ideas"] = ideas.monthly_nudges(conn)
         except sqlite3.Error:
             logger.exception("Background worker: could not add the ideas nudge")
+        try:
+            result["silent"] = automation.flag_silent(conn, self.started_at)
+        except (sqlite3.Error, ValidationError):
+            logger.exception("Background worker: could not check for scanners that stopped reporting")
         try:
             result["queued"] = push.queue(conn)
             push.housekeeping(conn)

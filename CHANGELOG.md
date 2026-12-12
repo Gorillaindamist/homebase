@@ -2,6 +2,13 @@
 
 Newest first. Dates are when the work was done.
 
+## Unreleased
+
+| Area | Change |
+|---|---|
+| Pi-hole | `scanners/check_pihole.py` watches a Pi-hole: whether DNS answers and reaches the internet, blocking, blocklists, updates, its own warnings, and **new devices** on the network, one card each to review (see scanners/README.md). |
+| Automation | Reports can send `close_fixed` (cards close by themselves when the problem is gone, and you're told) and `expect_within` (Homebase adds a card when a scanner stops reporting). Findings are sent to phones as urgent, so they aren't held back while the phone sleeps. |
+
 ## 2.1.0 (2026-12-12)
 
 | Area | Change |

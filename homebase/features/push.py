@@ -53,7 +53,7 @@ VAPID_EXP = 12 * 3600
 HIDDEN_BODY = "You have a new notification."
 # Alerts have no title of their own: phones already show the app's name
 # ("Homebase"), and a title of "Homebase" too read "Homebase from Homebase".
-URGENT_KINDS = {"reminder", "due", "mention", "assigned"}
+URGENT_KINDS = {"reminder", "due", "mention", "assigned", "automation"}
 
 # What each person can turn off for their phones; the bell always keeps
 # everything. key: (label, on by default, admins only). Off by default: the
@@ -368,6 +368,8 @@ def describe(item: dict, today: str) -> str:
         return f"{actor} changed {card}: {_watch_changes(detail, today)}"
     if kind == "epic_assigned":
         return f"{actor} made you the owner of the epic “{item.get('epic_title') or 'a deleted epic'}”"
+    if kind == "automation" and detail == "fixed":
+        return f"{actor} reports this fixed: {card}"
     verbs = {
         "mention": f"{actor} mentioned you on {card}",
         "comment": f"{actor} commented on your card {card}",

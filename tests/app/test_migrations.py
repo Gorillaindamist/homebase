@@ -21,7 +21,7 @@ NEWER_COLUMNS = {
     'reminders': {'card_id', 'repeat', 'repeat_from'},
 }
 # Tables made by the schema script, which runs before the migration.
-NEWER_TABLES = {'automation_findings'}
+NEWER_TABLES = {'automation_findings', 'automation_sources'}
 
 
 def columns(path, table):

@@ -443,6 +443,9 @@ def test_a_restored_key_keeps_the_same_public_key(tmp_path):
     ({'kind': 'epic_assigned', 'actor': 'bob', 'epic_title': 'Garden'}, 'bob made you the owner of the epic “Garden”'),
     ({'kind': 'certificate', 'detail': '30 2029-03-06 self-signed AB:CD'},
      'The HTTPS certificate expires on 2029-03-06.'),
+    ({'kind': 'automation', 'actor': 'ai', 'card_title': 'DNS', 'detail': 'critical'},
+     'ai flagged a critical finding: “DNS”'),
+    ({'kind': 'automation', 'actor': 'ai', 'card_title': 'DNS', 'detail': 'fixed'}, 'ai reports this fixed: “DNS”'),
     ({'kind': 'mention', 'card_title': None}, 'Someone mentioned you on “a deleted card”'),
 ])
 def test_wording_matches_the_bell(item, expected):
