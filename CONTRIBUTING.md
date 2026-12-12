@@ -42,6 +42,7 @@ The browser always gets fresh CSS and JS (`Cache-Control: no-store`).
 | `homebase/features/` | Rules and SQL of each feature: cards, epics, comments, sign-in and so on |
 | `homebase/routes/` | HTTP endpoints (Flask blueprints) |
 | `homebase/system/` | Container start and health check (`serve.py`), HTTPS, restarts, updates, Server Status |
+| `homebase/tools/` | The tools people can connect, one module each. They run in the checks container (`system/checks.py`) |
 | `homebase/templates/` | The two HTML pages. They list the CSS and JavaScript files, and the order matters |
 | `homebase/static/js/` | `core/` (API client, startup, bell), `views/` (the tabs), `dialogs/` (the pop-ups) |
 | `homebase/static/css/` | Styles by area |

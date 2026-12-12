@@ -79,7 +79,8 @@ def test_keeps_the_data_unless_told_otherwise(machine):
     assert 'still in the Docker volume board_homebase-data' in output
     assert 'volume rm' not in machine.calls()
     assert machine.removed() == [
-        'docker stop homebase', 'docker rm -f homebase', 'docker network rm board_default',
+        'docker stop homebase', 'docker rm -f homebase', 'docker rm -f homebase-checks',
+        'docker network rm board_default board_checks',
         'docker image rm board-homebase', 'docker image rm board-homebase:rollback']
     assert (machine.folder / '.env').exists()
 

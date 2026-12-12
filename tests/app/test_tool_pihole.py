@@ -1,15 +1,11 @@
-"""scanners/check_pihole.py: the DNS test against a tiny fake server, and judging the API's answers."""
-import argparse
+"""tools/pihole.py: the DNS test against a tiny fake server, and judging the API's answers."""
 import socket
-import sys
 import threading
 import urllib.error
-from pathlib import Path
 
 import pytest
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'scanners'))
-import check_pihole as cp
+from homebase.tools import pihole as cp
 
 NOW = 1_797_100_000
 HEALTHY = {'blocking': {'blocking': 'enabled', 'timer': None},
@@ -43,11 +39,6 @@ def dns(monkeypatch):
     server.close()
 
 
-def args(port, **over):
-    return argparse.Namespace(**{**dict(host='127.0.0.1', port=port, lookup='example.com', api='', owner='a',
-                                        category='', expect_within=15, known='/nonexistent/known'), **over})
-
-
 def checks(findings):
     return [f['fingerprint'] for f in findings]
 
@@ -60,23 +51,24 @@ def test_dns(dns, local, internet, expected):
     assert checks(cp.check_dns('127.0.0.1', port, 'example.com')) == expected
 
 
-def test_a_dead_pihole_is_one_alert_and_not_a_complete_report(dns):
+def test_a_dead_pihole_is_one_alert_and_not_a_complete_report(dns, tmp_path):
     port, codes = dns
     codes['local'] = None
-    [only], _ = cp.build_reports(args(port), 'pw')
-    assert checks(only['findings']) == ['dns'] and only['complete'] is False
+    reports, _ = cp.run('127.0.0.1', 'pw', tmp_path, port)
+    assert list(reports) == ['pihole-dns']
+    assert checks(reports['pihole-dns']['findings']) == ['dns'] and reports['pihole-dns']['complete'] is False
 
 
-def test_an_unreadable_api_never_hides_dns(dns, monkeypatch):
+def test_an_unreadable_api_never_hides_dns(dns, monkeypatch, tmp_path):
     def refuse(*_):
         raise urllib.error.HTTPError('u', 401, 'no', {}, None)
     monkeypatch.setattr(cp, 'read_api', refuse)
-    (first, second), new = cp.build_reports(args(dns[0]), 'pw')
-    assert new == {}
-    assert first['findings'] == [] and first['complete'] is True and first['expect_within'] == 15
-    assert checks(second['findings']) == ['api'] and second['complete'] is False
-    assert 'password' in second['findings'][0]['description']
-    assert len(cp.build_reports(args(dns[0]), '')[0]) == 1   # no password: DNS only
+    reports, remember = cp.run('127.0.0.1', 'pw', tmp_path, dns[0])
+    assert remember is None and list(reports) == ['pihole-dns', 'pihole']
+    assert reports['pihole-dns']['findings'] == [] and reports['pihole-dns']['complete'] is True
+    assert checks(reports['pihole']['findings']) == ['api'] and reports['pihole']['complete'] is False
+    assert 'password' in reports['pihole']['findings'][0]['description']
+    assert list(cp.run('127.0.0.1', '', tmp_path, dns[0])[0]) == ['pihole-dns']   # no password: DNS only
 
 
 @pytest.mark.parametrize('change, expected', [
@@ -125,31 +117,21 @@ def test_devices_come_from_dhcp_and_the_network_table():
         'aa:aa:aa:aa:aa:aa': {'name': '', 'ip': '10.0.0.6', 'vendor': '', 'dhcp': True}}
 
 
-def test_each_new_device_is_reported_once_and_kept_until_it_is_sent(dns, monkeypatch, tmp_path, capsys):
+def test_each_new_device_is_reported_once_and_kept_until_it_is_handed_over(dns, monkeypatch, tmp_path):
     state = {**HEALTHY, 'summary': {'gravity': {'last_update': cp.time.time()}}, 'leases': [LEASE], 'network': []}
-    sent = []
     monkeypatch.setattr(cp, 'read_api', lambda *_: state)
-    monkeypatch.setattr(cp.report_findings, 'send', lambda report: sent.append(report) or {})
-    monkeypatch.setenv('PIHOLE_PASSWORD', 'pw')
-    monkeypatch.setattr(sys, 'argv', ['x', '127.0.0.1', '--port', str(dns[0]), '--known', str(tmp_path / 'known')])
 
-    def run():
-        sent.clear()
-        cp.main()
-        return [f for report in sent if report['source'].startswith('pihole-devices') for f in report['findings']]
+    def run(handed_over=True):
+        reports, remember = cp.run('127.0.0.1', 'pw', tmp_path, dns[0])
+        if handed_over:
+            remember()
+        return reports['pihole-devices']['findings']
 
     assert run() == []   # the first run only remembers
-    assert 'Remembered 1 devices' in capsys.readouterr().out
     # A hostname is whatever the device says it is: a line break mustn't add a line to the file.
     state['leases'] = [LEASE, {'hwaddr': 'da:00:00:00:00:01', 'ip': '10.0.0.8', 'name': 'x\nee:ee:ee:ee:ee:ee'}]
-
-    def down(report):
-        raise SystemExit('Could not reach Homebase')
-    with monkeypatch.context() as patch:
-        patch.setattr(cp.report_findings, 'send', down)
-        with pytest.raises(SystemExit):
-            cp.main()
+    assert len(run(handed_over=False)) == 1
     [new] = run()        # not lost
     assert new['fingerprint'] == 'device:da:00:00:00:00:01' and 'private address' in new['description']
     assert run() == []
-    assert cp.read_known(tmp_path / 'known') == {'b8:27:eb:11:22:33', 'da:00:00:00:00:01'}
+    assert cp.read_known(tmp_path / 'known-devices.txt') == {'b8:27:eb:11:22:33', 'da:00:00:00:00:01'}

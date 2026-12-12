@@ -636,6 +636,7 @@ POST   /api/automation/report scan findings (see api.md)
 POST   /api/automation/cards/<id>/review   accept a finding onto the board
 POST   /api/automation/cards/<id>/dismiss  dismiss a finding, or undo it
 GET    /api/systems           watched tools and their health                      admin
+*      /api/integrations      connect, test, change and remove tools (see api.md) admin
 
 GET    /api/epics             all epics with progress (card_count, done_count, finished_at)
 GET    /api/achievements      your hidden achievements, and the Hall's counts

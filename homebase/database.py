@@ -158,6 +158,21 @@ CREATE TABLE IF NOT EXISTS automation_systems (
     address      TEXT NOT NULL DEFAULT ''
 );
 
+-- Tools connected on the Systems page (see integrations.py). `sealed` holds the
+-- tool's key, which only the checks container can open. every: minutes.
+CREATE TABLE IF NOT EXISTS integrations (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    tool        TEXT    NOT NULL,
+    address     TEXT    NOT NULL,
+    sealed      TEXT    NOT NULL,
+    every       INTEGER NOT NULL,
+    owner_id    INTEGER NOT NULL REFERENCES users(id),
+    paused      INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0, 1)),
+    error       TEXT    NOT NULL DEFAULT '',
+    created_at  TEXT    NOT NULL,
+    UNIQUE (tool, address)
+);
+
 -- Private reminders (see reminders.py): each user sees only their own. The bell
 -- gets one notification when remind_on arrives; notified_at records that.
 -- A repeating one (repeat set) moves to its next date instead of finishing;

@@ -1,34 +1,15 @@
-#!/usr/bin/env python3
-"""Check a Pi-hole (version 6) and report problems to Homebase's Automation tab.
+"""Pi-hole (version 6): does DNS work, and is everything in order?
 
-Run it every few minutes from a machine that is NOT the Pi-hole. Standard
-library only; needs report_findings.py beside it.
+DNS is tested by really asking the Pi-hole, so it works without the app password.
+With it, this also checks that blocking is on, the blocklists are fresh, updates,
+and Pi-hole's own warnings, and reports each device it hasn't seen before. These
+are separate reports, so a wrong password never hides whether DNS works.
 
-    export HOMEBASE_URL=https://192.168.1.10:9443   # an IP address: names need DNS
-    export HOMEBASE_API_KEY=hb_...
-    export PIHOLE_PASSWORD=...                      # optional, an app password
-    ./check_pihole.py 192.168.1.2 --owner admin
-    ./check_pihole.py 192.168.1.2 --dry-run         # print what would be sent
-
-DNS is tested by really asking the Pi-hole, so it works without the password.
-With the password it also checks that blocking is on, the blocklists are fresh,
-updates, and Pi-hole's own warnings, and reports each device it hasn't seen
-before. These go out as separate sources, so a wrong password never hides
-whether DNS works.
-
-Devices already seen are kept in known-devices-<host>.txt in the current folder
-(--known to change it). The first run fills it without reporting anything. Each
-new device is reported once; delete its line to hear about it again.
-
-Homebase's Systems page also gets the numbers (queries, blocklist size, version).
-
-Cards close by themselves once the problem is gone, and Homebase adds a card if
-these reports stop. One run checks one Pi-hole; run it again for a second one.
+Devices already seen are kept in known-devices.txt in the integration's folder.
+The first run fills it without reporting anything; each new device is reported once.
 """
 
-import argparse
 import json
-import os
 import re
 import secrets
 import socket
@@ -36,14 +17,24 @@ import struct
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
-import report_findings
+NAME = "Pi-hole"
+SOURCES = ("pihole-dns", "pihole", "pihole-devices")
+WILL = ("Test whether it answers DNS and reaches the internet",
+        "Read its status, blocklists, query counts, warnings, version and the devices on your network")
+WONT = ("Change its settings or turn blocking on or off",
+        "See which websites anyone visited")
+SECRET = "App password"
+SECRET_HELP = ("In Pi-hole: Settings > Web interface / API > Configure app password. Pi-hole has no read-only "
+               "passwords, so this one could do more than Homebase uses it for. It travels over your own network "
+               "unencrypted. Without one, only DNS is checked.")
 
 TIMEOUT = 3
 TRIES = 3
 LISTS_MAX_AGE_DAYS = 14   # Pi-hole refreshes them weekly
 NOERROR, NXDOMAIN = 0, 3
-REPORT_MAX = 200          # findings Homebase takes in one report
+REPORT_MAX = 200          # automation.FINDINGS_MAX
 MAC = re.compile(r"([0-9a-f]{2}:){5}[0-9a-f]{2}")
 
 
@@ -188,7 +179,7 @@ def check_api(host: str, base: str, password: str) -> tuple:
         return judge(host, state, time.time()), devices(state), api_facts(state, time.time())
     except (OSError, ValueError, KeyError, TypeError) as exc:
         if isinstance(exc, urllib.error.HTTPError) and exc.code == 401:
-            reason = "It refused the password (PIHOLE_PASSWORD)."
+            reason = "It refused the password (the app password)."
         elif isinstance(exc, urllib.error.HTTPError):
             reason = f"It answered HTTP {exc.code}. Versions before 6 don't have this API."
         else:
@@ -219,7 +210,7 @@ def devices(state: dict) -> dict:
             if MAC.fullmatch(mac) and mac != "00:00:00:00:00:00"}
 
 
-def read_known(path: str) -> set:
+def read_known(path: Path) -> set:
     try:
         with open(path, encoding="utf-8") as file:
             return {line.split()[0].lower() for line in file if line.strip()}
@@ -227,7 +218,7 @@ def read_known(path: str) -> set:
         return set()
 
 
-def add_known(path: str, seen: dict) -> None:
+def add_known(path: Path, seen: dict) -> None:
     with open(path, "a", encoding="utf-8") as file:
         for mac, device in seen.items():
             file.write(f"{mac}  {' '.join(device['name'].split())}".rstrip() + "\n")
@@ -245,72 +236,29 @@ def device_finding(host: str, mac: str, device: dict) -> dict:
                    "change the Wi-Fi password if it doesn't belong. It is reported only once.")
 
 
-# --------------------------------------------------------------------- report
+# ------------------------------------------------------------------------ run
 
-def build_reports(args, password: str) -> tuple:
-    """(reports to send, new devices to remember once they are sent)."""
-    common = {"owner": args.owner, "close_fixed": True, "system": "Pi-hole", "address": args.host}
-    if args.category:
-        common["category"] = args.category
-    dns = check_dns(args.host, args.port, args.lookup)
+def run(address: str, secret: str, folder: Path, port: int = 53) -> tuple:
+    """One round of checks; see homebase/tools/__init__.py."""
+    dns = check_dns(address, port, "example.com")
     down = any(f["fingerprint"] == "dns" for f in dns)
-    reports = [{**common, "source": f"pihole-dns {args.host}", "findings": dns, "complete": not down,
-                "expect_within": args.expect_within,
-                "facts": [["DNS", "Not answering" if down else "Answering"],
-                          ["Internet lookups", "Failing" if dns else "Working"]]}]
-    if password and not down:   # one alert for a dead Pi-hole, not two
-        found, seen, facts = check_api(args.host, args.api or f"http://{args.host}", password)
-        reports.append({**common, "source": f"pihole {args.host}", "findings": found,
-                        "complete": seen is not None, "facts": facts})
-        if seen is None:
-            return reports, {}
-        known = read_known(args.known)
-        new = {mac: device for mac, device in seen.items() if mac not in known}
-        if known:
-            new = dict(list(new.items())[:REPORT_MAX])   # any more come with the next run
-        # Never complete: a device that leaves again still needs its review. The first run only remembers.
-        # Sent without findings too, so cards still open count on the Systems page.
-        reports.append({**common, "source": f"pihole-devices {args.host}", "complete": False,
-                        "facts": [["Devices known", str(len(seen))]],
-                        "findings": [device_finding(args.host, mac, device) for mac, device in new.items()]
-                        if known else []})
-        return reports, new
-    return reports, {}
-
-
-def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("host", help="the Pi-hole's IP address")
-    parser.add_argument("--owner", default="", help="username who gets the alerts")
-    parser.add_argument("--category", default="", help="existing category for new cards (default: Security)")
-    parser.add_argument("--api", default="", help="Pi-hole's web address (default: http://<host>)")
-    parser.add_argument("--port", type=int, default=53, help="DNS port (default: 53)")
-    parser.add_argument("--lookup", default="example.com", help="domain for the internet lookup test")
-    parser.add_argument("--expect-within", type=int, default=15,
-                        help="minutes without a report before Homebase raises a card (default: 15)")
-    parser.add_argument("--dry-run", action="store_true", help="print the reports instead of sending them")
-    parser.add_argument("--known", default="", help="file of devices already seen "
-                        "(default: known-devices-<host>.txt in the current folder)")
-    args = parser.parse_args()
-    args.known = args.known or f"known-devices-{args.host.replace(':', '-')}.txt"
-
-    reports, new = build_reports(args, os.environ.get("PIHOLE_PASSWORD", ""))
-    if args.dry_run:
-        print(json.dumps(reports, indent=2))
-        return
-    for report in reports:
-        result = report_findings.send(report)
-        changed = ", ".join(f"{key} {len(ids)}" for key, ids in result.items()
-                            if isinstance(ids, list) and ids and key != "unchanged")
-        if changed:   # quiet when nothing happened, so cron doesn't mail every run
-            print(f"{report['source']}: {changed}")
-    if new:
-        # Last, so a report that failed to send is tried again on the next run.
-        first = not read_known(args.known)
-        add_known(args.known, new)
-        if first:
-            print(f"Remembered {len(new)} devices in {args.known}; new ones are reported from now on.")
-
-
-if __name__ == "__main__":
-    main()
+    reports = {"pihole-dns": {"findings": dns, "complete": not down, "facts": [
+        ["DNS", "Not answering" if down else "Answering"], ["Internet lookups", "Failing" if dns else "Working"]]}}
+    if not secret or down:   # one alert for a dead Pi-hole, not two
+        return reports, None
+    host = f"[{address}]" if ":" in address else address
+    found, seen, facts = check_api(address, f"http://{host}", secret)
+    reports["pihole"] = {"findings": found, "complete": seen is not None, "facts": facts}
+    if seen is None:
+        return reports, None
+    path = folder / "known-devices.txt"
+    known = read_known(path)
+    new = {mac: device for mac, device in seen.items() if mac not in known}
+    if known:
+        new = dict(list(new.items())[:REPORT_MAX])   # any more come with the next run
+    # Never complete: a device that leaves again still needs its review. The first run only remembers.
+    # Sent without findings too, so cards still open count on the Systems page.
+    reports["pihole-devices"] = {
+        "complete": False, "facts": [["Devices known", str(len(seen))]],
+        "findings": [device_finding(address, mac, device) for mac, device in new.items()] if known else []}
+    return reports, lambda: add_known(path, new)

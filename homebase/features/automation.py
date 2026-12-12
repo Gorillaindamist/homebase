@@ -52,10 +52,10 @@ from homebase import database
 from homebase.common.clock import iso, parse_iso, utcnow_iso
 from homebase.common.errors import ValidationError
 from homebase.common.validation import validate_date, validate_description, validate_owner, validate_title
+from homebase.features import activity, workflow
 from homebase.features import cards as card_repo
 from homebase.features import categories as category_repo
 from homebase.features import comments as comment_repo
-from homebase.features import workflow
 
 SEVERITIES = ("critical", "high", "medium", "low")
 # Card priority for each severity (cards only have low/medium/high).
@@ -63,7 +63,7 @@ SEVERITY_PRIORITY = {"critical": "high", "high": "high", "medium": "medium", "lo
 # Default due date for a new card, in days from today; None = no due date.
 SEVERITY_DUE_DAYS = {"critical": 3, "high": 14, "medium": 30, "low": None}
 
-SOURCE_MAX_LENGTH = 50
+SOURCE_MAX_LENGTH = 100
 FINGERPRINT_MAX_LENGTH = 200
 FINDINGS_MAX = 200
 REMIND_AFTER_DAYS_DEFAULT = 30
@@ -274,6 +274,21 @@ def apply_report(conn: sqlite3.Connection, report: dict, actor_id: int,
                          "VALUES (?, ?, ?, ?, ?)",
                          (report["source"], report["system"], report["address"], json.dumps(report["facts"]), iso(now)))
         return _apply(conn, report, actor_id, now)
+
+
+def log_report(conn: sqlite3.Connection, report: dict, result: dict, **who) -> None:
+    """Add an applied report to the Activity log. `who` (user, via) when nobody is signed in."""
+    for card_id in result["created"]:
+        card = card_repo.get_card(conn, card_id)
+        activity.record("card.create", card_id=card_id, title=card["title"],
+                        changes=activity.card_changes({}, card), **who)
+    changed = {key: ids for key, ids in result.items() if ids and key not in ("unchanged", "suppressed")}
+    # A scanner that reports every few minutes would fill the log with "nothing new".
+    if changed or not (report["expect_within"] or report["system"]):
+        if result["suppressed"]:
+            changed["suppressed"] = result["suppressed"]
+        activity.record("automation.report", source=report["source"],
+                        findings=len(report["findings"]), **changed, **who)
 
 
 def list_systems(conn: sqlite3.Connection) -> list[dict]:

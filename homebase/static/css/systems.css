@@ -10,7 +10,7 @@
 .sys-icon.is-ok { background: #1f8a5b; color: #fff; }
 .sys-icon.is-warning { background: #f5c518; color: #3a2c00; }
 .sys-icon.is-critical { background: var(--danger); color: #fff; }
-.sys-icon.is-silent { background: var(--badge-bg); color: var(--text-muted); }
+.sys-icon.is-silent, .sys-icon.is-waiting, .sys-icon.is-paused { background: var(--badge-bg); color: var(--text-muted); }
 
 .sys-row {
   display: flex; align-items: center; gap: 12px;
@@ -33,9 +33,6 @@
 .sys-title { display: flex; align-items: center; gap: 12px; margin-bottom: 4px; }
 .sys-title h2 { margin: 0; }
 .sys-title .btn { font-size: 1rem; line-height: 1.2; }
-.sys-add { margin: 12px 0 0; padding: 0; list-style: none; display: grid; gap: 12px; }
-.sys-add ol { margin: 8px 0 0; padding-left: 20px; }
-.sys-add li li { margin-top: 4px; }
 .sys-windows { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--panel-gap); }
 .sys-window {
   display: flex; flex-direction: column; gap: 8px;
@@ -77,3 +74,17 @@
 }
 .sys-fact dt { color: var(--text-muted); font-size: 0.8rem; }
 .sys-fact dd { margin: 4px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+
+/* Connecting a tool (see dialogs/integration.js). */
+.integration { margin-top: 12px; }
+.integration .home-note { margin: 0; }
+.integration-terms { padding: 12px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel2); font-size: 0.88rem; }
+.integration-title { margin: 0 0 8px; font-weight: 600; overflow-wrap: anywhere; }
+.integration-terms ul { margin: 4px 0 12px; padding-left: 20px; }
+.integration-terms .is-will strong { color: var(--low); }
+.integration-terms .is-wont strong { color: var(--high); }
+.integration-result { display: grid; gap: 4px; margin-top: 12px; font-size: 0.88rem; overflow-wrap: anywhere; }
+.integration-result.is-good strong { color: var(--low); }
+.integration-result.is-warn strong { color: var(--medium); }
+.integration-result.is-bad strong { color: var(--high); }
+.integration-result:empty { display: none; }

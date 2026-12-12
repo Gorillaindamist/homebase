@@ -7,8 +7,10 @@ window.Homebase = window.Homebase || {};
 
 Homebase.systems = (function () {
   const REFRESH_MS = 60 * 1000;
+  const WAITING_MS = 5 * 1000;
   const QUICK_FACTS = 2;   // in a window
-  const STATES = { ok: 'Healthy', warning: 'Needs attention', critical: 'Critical', silent: 'Not reporting' };
+  const STATES = { ok: 'Healthy', warning: 'Needs attention', critical: 'Critical', silent: 'Not reporting',
+    waiting: 'Waiting for its first report', paused: 'Paused' };
 
   let systems = null;   // null until the first answer
   let drawn = '';       // the page now in #systems-root: "systems" or "systems/<name>"
@@ -46,6 +48,7 @@ Homebase.systems = (function () {
   // What Home says under the name: healthy, or the worst of what's wrong.
   function summary(system) {
     if (system.state === 'ok') return 'Healthy · no alerts';
+    if (system.state === 'waiting' || system.state === 'paused') return STATES[system.state];
     if (system.state === 'silent') return STATES.silent + ': its health is unknown';
     const more = system.findings.length - 1;
     return STATES[system.state] + ': ' + system.findings[0].title + (more ? ' and ' + more + ' more' : '');
@@ -119,6 +122,52 @@ Homebase.systems = (function () {
     return row;
   }
 
+  function lastReport(system) {
+    return system.reported_at ? 'Last report ' + ago(system.reported_at) : 'No report yet';
+  }
+
+  async function change(promise, message) {
+    try {
+      await promise;
+      Homebase.toast(message);
+    } catch (error) {
+      Homebase.toast(error.message, 'error');
+    }
+    show();
+  }
+
+  // How Homebase is connected to it, for tools added with the + (not for a script's own reports).
+  function connection(system) {
+    const it = system.integration;
+    const path = '/api/integrations/' + it.id;
+    const box = el('section', 'sys-check');
+    box.append(el('h3', 'auto-section-title', 'Connection'));
+    if (it.error) box.append(el('p', 'sys-alert', it.error));
+    box.append(el('p', 'auto-empty', (it.paused ? 'Paused: nobody is checking it.' : 'Checked every '
+      + (it.every === 1 ? 'minute' : it.every + ' minutes') + '.') + ' Alerts go to ' + it.owner + '.'));
+    const actions = el('div', 'auto-actions');
+    [[it.paused ? 'Resume' : 'Pause', function () {
+      change(Homebase.api.request('PATCH', path, { paused: !it.paused }), it.paused ? 'Checking again.' : 'Paused.');
+    }], ['Change', function () { Homebase.integration.open(system); }], ['Remove', function () {
+      Homebase.confirm({
+        title: 'Remove ' + title(system) + '?',
+        message: 'Homebase stops checking it and deletes its saved password. Cards it made stay.',
+        confirmLabel: 'Remove',
+        onConfirm: function () {
+          location.hash = 'systems';
+          return change(Homebase.api.request('DELETE', path), 'Removed.');
+        },
+      });
+    }]].forEach(function (pair) {
+      const button = el('button', 'btn', pair[0]);
+      button.type = 'button';
+      button.addEventListener('click', pair[1]);
+      actions.append(button);
+    });
+    box.append(actions);
+    return box;
+  }
+
   function systemWindow(system) {
     const box = el('button', 'sys-window');
     box.type = 'button';
@@ -131,7 +180,7 @@ Homebase.systems = (function () {
     quickFacts(system).forEach(function (fact) { box.append(line(fact[0], fact[1])); });
     if (system.findings.length) box.append(el('span', 'sys-alert', system.findings[0].title
       + (system.findings.length > 1 ? ' and ' + (system.findings.length - 1) + ' more' : '')));
-    box.append(el('span', 'home-note sys-checked', 'Last report ' + ago(system.reported_at)));
+    box.append(el('span', 'home-note sys-checked', lastReport(system)));
     box.addEventListener('click', function () { location.hash = link(system); });
     return box;
   }
@@ -140,12 +189,13 @@ Homebase.systems = (function () {
     const box = el('section');
     const head = el('header', 'sys-head');
     const name = el('div', 'home-item-body');
-    name.append(el('h2', '', title(system)), el('span', 'home-note', STATES[system.state] + ' · last report ' + ago(system.reported_at)));
+    name.append(el('h2', '', title(system)), el('span', 'home-note', STATES[system.state] + (system.reported_at ? ' · ' + lastReport(system) : '')));
     head.append(light(system), name);
     box.append(head, el('h3', 'auto-section-title', 'Alerts (' + system.findings.length + ')'));
     box.append(system.findings.length ? alerts(system) : el('p', 'auto-empty',
-      system.state === 'silent' ? 'Nothing open, but nobody is checking right now.' : 'No alerts.'));
+      system.state === 'ok' ? 'No alerts.' : system.state === 'waiting' ? 'The first check hasn’t come in yet.' : 'Nothing open, but it isn’t being checked right now.'));
     system.checks.filter(function (c) { return c.facts.length; }).forEach(function (c) { box.append(check(c)); });
+    if (system.integration) box.append(connection(system));
     return box;
   }
 
@@ -170,7 +220,7 @@ Homebase.systems = (function () {
         return;
       }
       if (!systems.length) {
-        root.append(el('p', 'auto-empty', 'No system reports here yet. To watch a Pi-hole, see scanners/README.md.'));
+        root.append(el('p', 'auto-empty', 'Nothing connected yet. Add your first tool with the + above.'));
         return;
       }
       const grid = el('div', 'sys-windows');
@@ -178,34 +228,6 @@ Homebase.systems = (function () {
       root.append(grid);
     }, drawn === wanted);
     drawn = wanted;
-  }
-
-  // ---- The + beside the heading ----
-
-  // shortcut: says how to add one by hand, until Homebase can set up and run the checks itself.
-  function add() {
-    const frame = Homebase.openDialog({ labelledBy: 'systems-add-heading' });
-    const heading = el('h2', '', 'Add an integration');
-    heading.id = 'systems-add-heading';
-    const list = el('ul', 'sys-add');
-    const pihole = el('li', 'auto-item');
-    const steps = el('ol');
-    ['In User Mgmt → API keys, add a key that can only send automation reports.',
-      'On an always-on machine that isn’t the Pi-hole, set up check_pihole.py as scanners/README.md describes.',
-      'Its window shows up here after the first report.',
-    ].forEach(function (step) { steps.append(el('li', '', step)); });
-    pihole.append(el('strong', '', 'Pi-hole'), el('div', 'home-note', 'Set up by hand for now:'), steps);
-    const other = el('li', 'auto-item');
-    other.append(el('strong', '', 'Anything else'), el('div', 'home-note',
-      'A script of your own can send system, address and facts in its reports (docs/api.md, Automated findings).'));
-    list.append(pihole, other);
-    const actions = el('div', 'form-actions');
-    const close = el('button', 'btn', 'Close');
-    close.type = 'button';
-    close.addEventListener('click', frame.close);
-    actions.append(close);
-    frame.dialog.append(heading, list, actions);
-    close.focus();
   }
 
   // ---- Loading ----
@@ -228,7 +250,13 @@ Homebase.systems = (function () {
     drawPage();
   }
 
-  async function tick() {
+  function waiting() { return (systems || []).some(function (s) { return s.state === 'waiting'; }); }
+
+  // Every REFRESH_MS, and every WAITING_MS while a new tool's first report is on its way.
+  let lastTick = 0;
+  async function tick(event) {
+    if (!event && !waiting() && Date.now() - lastTick < REFRESH_MS) return;
+    lastTick = Date.now();
     if (document.visibilityState !== 'visible' || !admin() || !(shown('home') || shown('systems'))) return;
     await load();
     const widget = document.querySelector('.sys-rows');
@@ -237,8 +265,8 @@ Homebase.systems = (function () {
   }
 
   function wire() {
-    document.getElementById('systems-add').addEventListener('click', add);
-    setInterval(tick, REFRESH_MS);
+    document.getElementById('systems-add').addEventListener('click', function () { Homebase.integration.open(); });
+    setInterval(tick, WAITING_MS);
     document.addEventListener('visibilitychange', tick);
   }
 

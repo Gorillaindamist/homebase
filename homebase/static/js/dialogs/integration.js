@@ -1,0 +1,173 @@
+/* Connect a tool (the + on the Systems page), or change a connection's key, how
+   often it's checked and who is told. Says what the connection can and can't do
+   before it's saved. The key is never shown again: see features/integrations.py. */
+window.Homebase = window.Homebase || {};
+
+Homebase.integration = (function () {
+  const EVERY = [[5, '5 minutes'], [15, '15 minutes'], [60, 'hour'], [1440, 'day']];
+  const TEST_SECONDS = 90;   // a tool that doesn't answer takes a while to give up on
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function field(id, label, input) {
+    const box = el('div', 'form-field');
+    const name = el('label', '', label);
+    name.htmlFor = input.id = id;
+    box.append(name, input);
+    return box;
+  }
+
+  function select(options, value) {
+    const input = el('select');
+    options.forEach(function (option) {
+      const item = el('option', '', option[1]);
+      item.value = option[0];
+      input.append(item);
+    });
+    input.value = value;
+    return input;
+  }
+
+  function list(title, className, items) {
+    const box = el('div', className);
+    const points = el('ul');
+    items.forEach(function (item) { points.append(el('li', '', item)); });
+    box.append(el('strong', '', title), points);
+    return box;
+  }
+
+  // Ask the checks container to try it, and wait for its answer while the dialog is open.
+  async function test(body, stillOpen) {
+    const token = (await Homebase.api.request('POST', '/api/integrations/test', body)).token;
+    const until = Date.now() + TEST_SECONDS * 1000;
+    while (stillOpen() && Date.now() < until) {
+      const answer = await Homebase.api.request('GET', '/api/integrations/test/' + token);
+      if (!answer.waiting) return answer;
+      await new Promise(function (resolve) { setTimeout(resolve, 1000); });
+    }
+    throw new Error('No answer from the checks container.');
+  }
+
+  // system: the one to change (from GET /api/systems), or nothing to add one.
+  async function open(system) {
+    const existing = system && system.integration;
+    let info;
+    try {
+      info = await Homebase.api.request('GET', '/api/integrations/tools');
+    } catch (error) {
+      Homebase.toast(error.message, 'error');
+      return;
+    }
+    const frame = Homebase.openDialog({ labelledBy: 'integration-heading' });
+    const heading = el('h2', '', existing ? 'Change ' + system.system + ' ' + system.address : 'Add an integration');
+    heading.id = 'integration-heading';
+    const form = el('form', 'integration');
+    form.noValidate = true;
+
+    const kind = select(info.tools.map(function (t) { return [t.key, t.name]; }),
+      existing ? existing.tool : info.tools[0].key);
+    const address = el('input');
+    address.placeholder = '192.168.1.2';
+    address.autocomplete = 'off';
+    address.maxLength = 63;
+    const secret = el('input');
+    secret.type = 'password';
+    secret.autocomplete = 'new-password';
+    secret.maxLength = 1000;
+    if (existing) secret.placeholder = 'Leave empty to keep the one saved';
+    const help = el('p', 'home-note');
+    const every = select(EVERY, existing ? existing.every : 5);
+    if (every.selectedIndex === -1) {   // set through the API to something else
+      every.prepend(new Option(existing.every + ' minutes', existing.every, true, true));
+    }
+    const owner = select((Homebase.state.users || []).filter(function (u) { return u.username !== 'integrations'; })
+      .map(function (u) { return [u.id, u.name || u.username]; }), existing ? existing.owner_id : Homebase.state.user.id);
+    const terms = el('div', 'integration-terms');
+    const secretField = field('integration-secret', '', secret);
+    secretField.append(help);
+
+    function tool() { return info.tools.find(function (t) { return t.key === kind.value; }); }
+    function describe() {
+      const t = tool();
+      const where = existing ? system.address : address.value.trim();
+      secretField.querySelector('label').textContent = t.secret;
+      help.textContent = t.secret_help;
+      terms.innerHTML = '';
+      terms.append(el('p', 'integration-title', 'This connects Homebase to ' + t.name + (where ? ' at ' + where : '')),
+        list('Homebase will', 'is-will', t.will), list('Homebase won’t', 'is-wont', t.wont),
+        el('p', 'home-note', 'The password is locked so that only the checks container on this server can open it. '
+          + 'Nobody can see it here again, and a backup can’t open it. Removing the integration deletes it.'));
+    }
+    kind.addEventListener('change', describe);
+    address.addEventListener('input', describe);
+
+    const result = el('div', 'integration-result');
+    result.setAttribute('aria-live', 'polite');
+    function say(text, tone, lines) {
+      result.className = 'integration-result' + (tone ? ' is-' + tone : '');
+      result.innerHTML = '';
+      if (text) result.append(el('strong', '', text));
+      (lines || []).forEach(function (line) { result.append(el('span', '', line)); });
+    }
+    if (!info.running) {
+      say('The checks container isn’t running.', 'bad', ['On the server, in Homebase’s folder, run: docker compose up -d']);
+    }
+
+    const actions = el('div', 'form-actions');
+    const cancel = el('button', 'btn', 'Cancel');
+    cancel.type = 'button';
+    cancel.addEventListener('click', frame.close);
+    const save = el('button', 'btn btn-primary', existing ? 'Save' : 'Connect');
+    save.type = 'submit';
+    const tryIt = el('button', 'btn', 'Test connection');
+    tryIt.type = 'button';
+    tryIt.addEventListener('click', async function () {
+      tryIt.disabled = true;
+      say('Testing… this can take a minute if it doesn’t answer.');
+      try {
+        const answer = await test({ tool: kind.value, address: address.value, secret: secret.value },
+          function () { return form.isConnected; });
+        if (answer.error) say('It didn’t work.', 'bad', [answer.error]);
+        else if (answer.problems.length) say('The test found a problem:', 'warn', answer.problems);
+        else say('It works.', 'good', [answer.facts.map(function (f) { return f[0] + ': ' + f[1]; }).join(' · ')]);
+      } catch (error) {
+        say(error.message, 'bad');
+      }
+      tryIt.disabled = false;
+    });
+    actions.append(cancel);
+    if (!existing) actions.append(tryIt);   // a saved key can't be read back to test it
+    actions.append(save);
+
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      const body = { every: Number(every.value), owner: Number(owner.value) };
+      if (!existing) Object.assign(body, { tool: kind.value, address: address.value, secret: secret.value });
+      else if (secret.value) body.secret = secret.value;
+      save.disabled = true;
+      try {
+        await Homebase.api.request(existing ? 'PATCH' : 'POST', '/api/integrations' + (existing ? '/' + existing.id : ''), body);
+        frame.close();
+        Homebase.toast(existing ? 'Saved.' : 'Connected. The first check runs in a few seconds.');
+        Homebase.systems.show();
+      } catch (error) {
+        say(error.message, 'bad');
+        save.disabled = false;
+      }
+    });
+
+    if (!existing) form.append(field('integration-tool', 'Tool', kind), field('integration-address', 'Address', address));
+    form.append(secretField, field('integration-every', 'Check every', every),
+      field('integration-owner', 'Who gets the alerts', owner), terms, result, actions);
+    frame.dialog.append(heading, form);
+    describe();
+    Homebase.focusField(frame.dialog, existing ? secret : address);
+  }
+
+  return { open: open };
+})();

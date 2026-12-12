@@ -7,7 +7,6 @@ from homebase.common.errors import ValidationError
 from homebase.common.requests import json_object
 from homebase.features import activity, automation, workflow
 from homebase.features import cards as card_repo
-from homebase.features.auth import admin_required
 
 bp = Blueprint("automation", __name__)
 
@@ -29,25 +28,8 @@ def report():
     request.max_content_length = REPORT_MAX_BYTES
     report = automation.validate_report(g.conn, json_object())
     result = automation.apply_report(g.conn, report, g.user["id"])
-    for card_id in result["created"]:
-        card = card_repo.get_card(g.conn, card_id)
-        activity.record("card.create", card_id=card_id, title=card["title"],
-                        changes=activity.card_changes({}, card))
-    changed = {key: ids for key, ids in result.items() if ids and key not in ("unchanged", "suppressed")}
-    # A scanner that reports every few minutes would fill the log with "nothing new".
-    if changed or not (report["expect_within"] or report["system"]):
-        if result["suppressed"]:
-            changed["suppressed"] = result["suppressed"]
-        activity.record("automation.report", source=report["source"],
-                        findings=len(report["findings"]), **changed)
+    automation.log_report(g.conn, report, result)
     return jsonify(source=report["source"], **result)
-
-
-@bp.get("/systems")
-@admin_required
-def systems():
-    """The watched tools and their health. Admins only: facts describe the network."""
-    return jsonify(automation.list_systems(g.conn))
 
 
 @bp.post("/automation/cards/<int:card_id>/review")

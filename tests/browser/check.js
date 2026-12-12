@@ -682,12 +682,10 @@ const checks = {
       await dialog.getByRole('button', { name: 'Create key' }).click();
       ok(`keys: ${where}: a key that can do nothing is refused`, /at least one/.test(await dialog.getByRole('alert').textContent()));
       await dialog.getByLabel('Send automation reports').check();
-      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/keys-form-${where}.png` });
       ok(`keys: ${where}: the form fits`, await dialog.evaluate(e => e.scrollWidth <= e.clientWidth));
       await dialog.getByRole('button', { name: 'Create key' }).click();
       const token = await dialog.locator('.api-key-value').inputValue();
       ok(`keys: ${where}: the new key is shown once`, token.startsWith('hb_'));
-      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/keys-new-${where}.png` });
       const status = (method, path, body) => page.evaluate(async ([m, p, b, t]) => (await fetch(p, { method: m, credentials: 'omit',
         headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: b && JSON.stringify(b) })).status, [method, path, body, token]);
       ok(`keys: ${where}: it sends reports and can't read the board`,
@@ -755,8 +753,27 @@ const checks = {
     await page.click('.sys-back'); await page.waitForSelector('.sys-window');
     ok('systems: All systems goes back to the windows', (await hash(page)) === '#systems' && await visible(page, '#systems-intro'));
     await page.click('#systems-add');
+    await page.waitForSelector('#modal-root .integration');
     ok('systems: + opens Add an integration', (await page.textContent('#modal-root .modal h2')) === 'Add an integration');
-    await page.keyboard.press('Escape');
+    await page.fill('#integration-address', '127.0.0.1'); await page.fill('#integration-secret', 'an app password');
+    const terms = await page.textContent('.integration-terms');
+    ok('systems: it says what it connects, and what it will and won’t do', /Pi-hole at 127\.0\.0\.1.*Homebase will.*Homebase won’t/.test(terms), terms);
+    await page.click('.integration .btn:has-text("Test connection")');
+    await page.waitForSelector('.integration-result.is-warn', { timeout: 60000 });
+    ok('systems: the test reaches the checks process', (await page.textContent('.integration-result')).includes('not answering DNS'));
+    await page.click('.integration .btn-primary'); await page.waitForSelector('.sys-window:has-text("127.0.0.1")');
+    ok('systems: the new tool waits for its first report', (await page.textContent('.sys-window:has-text("127.0.0.1")')).includes('Waiting'));
+    await page.click('.sys-window:has-text("127.0.0.1")'); await page.waitForSelector('.sys-check .btn');
+    await page.click('.sys-check .btn:has-text("Pause")'); await page.waitForSelector('.sys-check .btn:has-text("Resume")');
+    ok('systems: it can be paused', (await page.textContent('#systems-root')).includes('Paused'));
+    await page.click('.sys-check .btn:has-text("Change")'); await page.waitForSelector('#integration-secret');
+    ok('systems: a saved password is never shown', (await page.inputValue('#integration-secret')) === '' && !(await page.$('#integration-address')));
+    await page.selectOption('#integration-every', '60'); await page.click('.integration .btn-primary'); await page.waitForTimeout(400);
+    await page.click('.sys-check .btn:has-text("Resume")'); await page.waitForSelector('#systems-root:has-text("every 60 minutes")');
+    ok('systems: how often it is checked can change', true);
+    await page.click('.sys-check .btn:has-text("Remove")'); await page.click('#confirm-root .btn:has-text("Remove")');
+    await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 1);
+    ok('systems: removing it goes back to the windows', (await hash(page)) === '#systems');
     await page.goto(BASE + '/#systems/gone'); await page.waitForTimeout(300);
     ok('systems: an unknown system says so', (await page.textContent('#systems-root')).includes('any more'));
     await report([{ fingerprint: 'lists', title: 'Lists are old', severity: 'medium' }]);

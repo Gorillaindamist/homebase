@@ -26,7 +26,7 @@ from pathlib import Path
 
 from homebase import config, database
 from homebase.common.errors import ValidationError
-from homebase.features import automation, ideas, push, push_keys
+from homebase.features import automation, ideas, integrations, push, push_keys
 from homebase.features import reminders as reminder_repo
 
 TICK_SECONDS = 10
@@ -109,6 +109,11 @@ class Scheduler:
             result["ideas"] = ideas.monthly_nudges(conn)
         except sqlite3.Error:
             logger.exception("Background worker: could not add the ideas nudge")
+        try:
+            integrations.hand_out(conn)
+            result["checks"] = integrations.take_in(conn)   # before looking for silence
+        except (OSError, sqlite3.Error):
+            logger.exception("Background worker: could not exchange work with the checks container")
         try:
             result["silent"] = automation.flag_silent(conn, self.started_at)
         except (sqlite3.Error, ValidationError):

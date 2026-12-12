@@ -549,6 +549,21 @@ both.
 | `warning` | another finding is open. |
 | `ok` | none of these. |
 
+A system connected on the Systems page also has `integration` (else `null`):
+`{"id", "tool", "every", "owner_id", "owner", "paused", "error"}`, and its `state` can be
+`waiting` (no report yet) or `paused`. To manage them (admins, signed in with a password):
+
+| | |
+|---|---|
+| `GET /api/integrations/tools` | what can be connected, and whether the checks container is `running` |
+| `POST /api/integrations` | `{"tool": "pihole", "address", "secret", "every": minutes, "owner": user id}` |
+| `PATCH /api/integrations/<id>` | any of `secret`, `every`, `owner`, `paused` |
+| `DELETE /api/integrations/<id>` | forget it and its key |
+| `POST /api/integrations/test` | try `tool`, `address` and `secret` once; answers a `token` |
+| `GET /api/integrations/test/<token>` | `{"waiting": true}`, then once `{"error", "problems", "facts"}` |
+
+No answer ever holds a key. See [integrations.md](integrations.md).
+
 A ready-made sender for the homelab pipeline is in `scanners/` (see its
 README).
 

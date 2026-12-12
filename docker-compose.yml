@@ -13,8 +13,40 @@ services:
     environment:
       # Always store the database inside the container's data dir, on the volume.
       DATABASE_PATH: /app/data/homebase.db
+      CHECKS_DIR: /app/checks
     volumes:
       - homebase-data:/app/data
+      - homebase-checks:/app/checks
+
+  # Checks the tools connected on the Systems page. Only this container can open
+  # their keys. It gets nothing else of Homebase's: not the data, not .env, no port.
+  checks:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: ${COMPOSE_PROJECT_NAME}-homebase   # the same image
+    container_name: homebase-checks
+    command: ["python", "-m", "homebase.system.checks"]
+    restart: unless-stopped
+    environment:
+      CHECKS_DIR: /app/checks
+      CHECKS_KEYS_DIR: /app/checks-keys
+    volumes:
+      - homebase-checks:/app/checks
+      - homebase-checks-keys:/app/checks-keys
+    networks: [checks]
+    healthcheck:
+      disable: true   # the image's asks the web app; the Systems page says when this one is gone
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+
+networks:
+  checks:
 
 volumes:
   homebase-data:
+  homebase-checks:
+  homebase-checks-keys:
