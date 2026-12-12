@@ -24,7 +24,7 @@ from homebase.common import sealed
 from homebase.common.clock import utcnow_iso
 from homebase.common.errors import ConflictError, ValidationError
 from homebase.common.exchange import read_json, write
-from homebase.features import automation
+from homebase.features import api_keys, automation, playbooks
 from homebase.tools import TOOLS
 
 logger = logging.getLogger("homebase")
@@ -155,13 +155,22 @@ def remove(conn: sqlite3.Connection, row: dict) -> None:
     """Forget the integration and its key. Cards it made stay."""
     with database.transaction(conn):
         conn.execute("DELETE FROM integrations WHERE id = ?", (row["id"],))
+        conn.execute("DELETE FROM api_keys WHERE id = ?", (row["api_key_id"],))
         for table in ("automation_sources", "automation_systems"):
             conn.executemany(f"DELETE FROM {table} WHERE source = ?", [(s,) for s in _sources(row)])
     hand_out(conn)
 
 
 def _sources(row: dict) -> list[str]:
-    return [f"{kind} {row['address']}" for kind in TOOLS[row["tool"]].SOURCES]
+    tool = TOOLS[row["tool"]]
+    return [f"{kind} {row['address']}" for kind in (*tool.SOURCES, tool.RUNS) if kind]
+
+
+def _told(conn, row: dict) -> int:
+    """Who gets the alerts: the owner, or an admin once that account is closed."""
+    if conn.execute("SELECT 1 FROM users WHERE id = ? AND active = 1", (row["owner_id"],)).fetchone():
+        return row["owner_id"]
+    return conn.execute("SELECT MIN(id) FROM users WHERE role = 'admin' AND active = 1").fetchone()[0]
 
 
 def _account(conn) -> int:
@@ -220,9 +229,7 @@ def take_in(conn: sqlite3.Connection) -> int:
 def _apply(conn, row: dict, result: dict) -> str:
     if "error" in result:
         return str(result["error"])[:300]
-    owner = row["owner_id"]
-    if not conn.execute("SELECT 1 FROM users WHERE id = ? AND active = 1", (owner,)).fetchone():
-        owner = conn.execute("SELECT MIN(id) FROM users WHERE role = 'admin' AND active = 1").fetchone()[0]
+    owner = _told(conn, row)
     tool = TOOLS[row["tool"]]
     try:
         for kind in tool.SOURCES:
@@ -244,19 +251,55 @@ def _apply(conn, row: dict, result: dict) -> str:
     return ""
 
 
+# --------------------------------------------------------------- playbook results
+
+def new_key(conn: sqlite3.Connection, row: dict) -> str:
+    """A key for the tool to send its results with. The one before stops working."""
+    if not TOOLS[row["tool"]].RUNS:
+        raise ValidationError("This tool doesn't send results.")
+    with database.transaction(conn):
+        conn.execute("DELETE FROM api_keys WHERE id = ?", (row["api_key_id"],))
+        token = api_keys.add_key(conn, _account(conn), f"{TOOLS[row['tool']].NAME} {row['address']}"[:50], api_keys.RUNS)
+        conn.execute("UPDATE integrations SET api_key_id = (SELECT id FROM api_keys WHERE token_hash = ?) WHERE id = ?",
+                     (api_keys.hash_token(token), row["id"]))
+    return token
+
+
+def of_key(conn: sqlite3.Connection, key_id: int) -> dict | None:
+    row = conn.execute("SELECT * FROM integrations WHERE api_key_id = ?", (key_id,)).fetchone()
+    return dict(row) if row else None
+
+
+def take_run(conn: sqlite3.Connection, row: dict, data: dict) -> tuple[dict, dict] | None:
+    """Keep a playbook's result and bring its cards in line. Returns (report, result) for the log."""
+    run = playbooks.validate(data)
+    with database.transaction(conn):
+        playbooks.save(conn, row["id"], run)
+        if row["paused"]:
+            return None
+        tool = TOOLS[row["tool"]]
+        report = automation.validate_report(conn, {
+            "findings": playbooks.findings(playbooks.latest(conn, row["id"])), "close_fixed": True,
+            "source": f"{tool.RUNS} {row['address']}", "system": tool.NAME, "address": row["address"],
+            "owner": _told(conn, row)})
+        return report, automation.apply_report(conn, report, _account(conn))
+
+
 # ------------------------------------------------------------------- Systems page
 
 def with_systems(conn: sqlite3.Connection, systems: list[dict]) -> list[dict]:
     """The systems that report (automation.list_systems), plus `integration` on those
     connected here, and the ones connected here that haven't reported yet."""
     found = {(system["system"], system["address"]): {**system, "integration": None} for system in systems}
-    for row in conn.execute("SELECT i.*, COALESCE(NULLIF(u.name, ''), u.username) AS owner FROM integrations i "
-                            "JOIN users u ON u.id = i.owner_id ORDER BY i.id"):
+    for row in conn.execute("SELECT i.*, k.last_used_at, COALESCE(NULLIF(u.name, ''), u.username) AS owner FROM integrations i "
+                            "JOIN users u ON u.id = i.owner_id LEFT JOIN api_keys k ON k.id = i.api_key_id ORDER BY i.id"):
         key = (TOOLS[row["tool"]].NAME, row["address"])
         system = found.setdefault(key, {"system": key[0], "address": key[1], "state": "waiting", "reported_at": "",
                                         "checks": [], "findings": []})
         system["integration"] = {"id": row["id"], "tool": row["tool"], "every": row["every"], "owner_id": row["owner_id"],
                                  "owner": row["owner"], "paused": bool(row["paused"]), "error": row["error"]}
+        if TOOLS[row["tool"]].RUNS:   # connected: its key was used at least once
+            system["integration"].update(connected=bool(row["last_used_at"]), runs=playbooks.latest(conn, row["id"]))
         if row["paused"]:
             system["state"] = "paused"
         elif row["error"]:

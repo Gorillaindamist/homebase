@@ -170,7 +170,19 @@ CREATE TABLE IF NOT EXISTS integrations (
     paused      INTEGER NOT NULL DEFAULT 0 CHECK (paused IN (0, 1)),
     error       TEXT    NOT NULL DEFAULT '',
     created_at  TEXT    NOT NULL,
+    api_key_id  INTEGER REFERENCES api_keys(id) ON DELETE SET NULL,   -- it sends playbook results with this
     UNIQUE (tool, address)
+);
+
+-- The latest result of each playbook a connected Ansible server ran (see playbooks.py).
+CREATE TABLE IF NOT EXISTS integration_runs (
+    integration_id INTEGER NOT NULL REFERENCES integrations(id) ON DELETE CASCADE,
+    playbook       TEXT    NOT NULL,
+    is_check       INTEGER NOT NULL CHECK (is_check IN (0, 1)),
+    hosts          TEXT    NOT NULL,
+    seconds        INTEGER NOT NULL,
+    ran_at         TEXT    NOT NULL,
+    PRIMARY KEY (integration_id, playbook, is_check)
 );
 
 -- Private reminders (see reminders.py): each user sees only their own. The bell
@@ -502,6 +514,10 @@ def _migrate(conn: sqlite3.Connection) -> None:
     system_columns = {row["name"] for row in conn.execute("PRAGMA table_info(automation_systems)")}
     if "address" not in system_columns:
         conn.execute("ALTER TABLE automation_systems ADD COLUMN address TEXT NOT NULL DEFAULT ''")
+
+    integration_columns = {row["name"] for row in conn.execute("PRAGMA table_info(integrations)")}
+    if "api_key_id" not in integration_columns:
+        conn.execute("ALTER TABLE integrations ADD COLUMN api_key_id INTEGER REFERENCES api_keys(id) ON DELETE SET NULL")
 
     reminder_columns = {row["name"] for row in conn.execute("PRAGMA table_info(reminders)")}
     if "repeat" not in reminder_columns:

@@ -21,6 +21,7 @@ from pathlib import Path
 
 NAME = "Pi-hole"
 SOURCES = ("pihole-dns", "pihole", "pihole-devices")
+RUNS = None
 WILL = ("Test whether it answers DNS and reaches the internet",
         "Read its status, blocklists, query counts, warnings, version and the devices on your network")
 WONT = ("Change its settings or turn blocking on or off",

@@ -27,11 +27,16 @@ PERMISSIONS = {
     'reports': 'Send automation reports',
 }
 
+# The only permission of a key made for an integration. Not in the list above: by
+# hand it would be useless, as such a key only counts for its own integration.
+RUNS = 'runs'
+
 # The permission a change needs, by endpoint, else by blueprint. Reading needs 'read'.
 _CHANGES = {
     'cards': 'cards', 'comments': 'cards', 'watchers': 'cards',
     'archive': 'cards', 'archive.archive_epic': 'epics', 'archive.restore_epic': 'epics',
     'epics': 'epics', 'ideas': 'ideas', 'reminders': 'reminders',
+    'integrations.runs': RUNS,
     'automation.report': 'reports', 'automation.review': 'cards', 'automation.dismiss': 'cards',
 }
 

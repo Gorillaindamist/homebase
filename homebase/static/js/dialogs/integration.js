@@ -53,6 +53,54 @@ Homebase.integration = (function () {
     throw new Error('No answer from the checks container.');
   }
 
+  // The script that makes a tool send its own results. Opening this makes a new key.
+  async function setup(system) {
+    const id = system.integration ? system.integration.id : system.id;
+    let script;
+    try {
+      script = (await Homebase.api.request('POST', '/api/integrations/' + id + '/key')).setup;
+    } catch (error) {
+      Homebase.toast(error.message, 'error');
+      return;
+    }
+    const frame = Homebase.openDialog({ labelledBy: 'setup-heading' });
+    const heading = el('h2', '', 'Send playbook results');
+    heading.id = 'setup-heading';
+    const steps = el('ol', 'integration-steps');
+    ['Sign in to the Ansible server as the user that runs your playbooks.',
+      'Paste this in its terminal and press Enter. It adds two files to that user’s home folder and needs no admin rights.',
+      'It should answer “Connected to Homebase”. From then on every playbook shows up here by itself.',
+    ].forEach(function (step) { steps.append(el('li', '', step)); });
+    const text = el('textarea', 'integration-script');
+    text.readOnly = true;
+    text.rows = 8;
+    text.value = script.replace('HOMEBASE_URL', location.origin);
+    text.setAttribute('aria-label', 'Setup script');
+    const copy = el('button', 'btn btn-primary', 'Copy');
+    copy.type = 'button';
+    copy.addEventListener('click', async function () {
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(text.value);
+        copied = true;
+      } catch (_err) {   // plain-HTTP pages can't use the clipboard API; this older call still works
+        text.focus();
+        text.select();
+        copied = document.execCommand('copy');
+      }
+      copy.textContent = copied ? 'Copied' : 'Select and copy manually';
+    });
+    const close = el('button', 'btn', 'Close');
+    close.type = 'button';
+    close.addEventListener('click', frame.close);
+    const actions = el('div', 'form-actions');
+    actions.append(close, copy);
+    frame.dialog.append(heading, steps, text,
+      el('p', 'home-note', 'It sends to ' + location.origin + '. The key inside can only send these results. It’s shown '
+        + 'once: opening this again makes a new one, and the old one stops working.'), actions);
+    copy.focus();
+  }
+
   // system: the one to change (from GET /api/systems), or nothing to add one.
   async function open(system) {
     const existing = system && system.integration;
@@ -95,13 +143,15 @@ Homebase.integration = (function () {
     function describe() {
       const t = tool();
       const where = existing ? system.address : address.value.trim();
+      secretField.hidden = !t.secret;
       secretField.querySelector('label').textContent = t.secret;
       help.textContent = t.secret_help;
       terms.innerHTML = '';
       terms.append(el('p', 'integration-title', 'This connects Homebase to ' + t.name + (where ? ' at ' + where : '')),
         list('Homebase will', 'is-will', t.will), list('Homebase won’t', 'is-wont', t.wont),
-        el('p', 'home-note', 'The password is locked so that only the checks container on this server can open it. '
-          + 'Nobody can see it here again, and a backup can’t open it. Removing the integration deletes it.'));
+        el('p', 'home-note', t.secret ? 'The password is locked so that only the checks container on this server can open it. '
+          + 'Nobody can see it here again, and a backup can’t open it. Removing the integration deletes it.'
+          : 'Homebase stores no password for it. After connecting you get a script that makes it send its results.'));
     }
     kind.addEventListener('change', describe);
     address.addEventListener('input', describe);
@@ -151,10 +201,11 @@ Homebase.integration = (function () {
       else if (secret.value) body.secret = secret.value;
       save.disabled = true;
       try {
-        await Homebase.api.request(existing ? 'PATCH' : 'POST', '/api/integrations' + (existing ? '/' + existing.id : ''), body);
+        const saved = await Homebase.api.request(existing ? 'PATCH' : 'POST', '/api/integrations' + (existing ? '/' + existing.id : ''), body);
         frame.close();
         Homebase.toast(existing ? 'Saved.' : 'Connected. The first check runs in a few seconds.');
         Homebase.systems.show();
+        if (!existing && tool().sets_up) setup(saved);
       } catch (error) {
         say(error.message, 'bad');
         save.disabled = false;
@@ -166,8 +217,8 @@ Homebase.integration = (function () {
       field('integration-owner', 'Who gets the alerts', owner), terms, result, actions);
     frame.dialog.append(heading, form);
     describe();
-    Homebase.focusField(frame.dialog, existing ? secret : address);
+    Homebase.focusField(frame.dialog, !existing ? address : tool().secret ? secret : every);
   }
 
-  return { open: open };
+  return { open: open, setup: setup };
 })();

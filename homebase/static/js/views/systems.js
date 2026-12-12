@@ -109,9 +109,10 @@ Homebase.systems = (function () {
   // The first facts of a check from the latest run. A Pi-hole that is down gets only
   // its DNS check, so "Blocking: On" from before doesn't show.
   function quickFacts(system) {
-    const latest = Date.parse(system.reported_at);
-    const fresh = system.checks.find(function (c) {
-      return c.facts.length && latest - Date.parse(c.reported_at) < REFRESH_MS;
+    const checks = system.checks.filter(function (c) { return c.facts.length; });
+    const latest = Math.max.apply(null, checks.map(function (c) { return Date.parse(c.reported_at); }));
+    const fresh = checks.find(function (c) {
+      return latest - Date.parse(c.reported_at) < REFRESH_MS;
     });
     return fresh ? fresh.facts.slice(0, QUICK_FACTS) : [];
   }
@@ -120,6 +121,60 @@ Homebase.systems = (function () {
     const row = el('span', 'sys-line');
     row.append(el('span', '', label), el('b', '', value));
     return row;
+  }
+
+  // ---- Playbook results, sent by an Ansible server ----
+
+  function bad(run) { return Object.keys(run.hosts).filter(function (host) { return run.hosts[host].result !== 'ok'; }); }
+
+  function playbookSummary(it) {
+    if (!it.connected) return 'Not set up';
+    const runs = it.runs.filter(function (run) { return !run.check; });
+    if (!runs.length) return 'Waiting for the first';
+    const failing = runs.filter(function (run) { return bad(run).length; }).length;
+    return failing ? failing + ' of ' + runs.length + ' failing' : 'All ' + runs.length + ' worked';
+  }
+
+  function hostResult(entry, check) {
+    if (entry.result === 'unreachable') return 'Couldn’t be reached';
+    if (entry.result === 'failed') return 'Failed' + (entry.task ? ' at “' + entry.task + '”' : '');
+    if (!entry.changed) return check ? 'No differences' : 'Worked';
+    return check ? entry.changed + ' would change' : 'Worked, ' + entry.changed + ' changed';
+  }
+
+  function duration(seconds) { return seconds < 90 ? seconds + ' s' : Math.round(seconds / 60) + ' min'; }
+
+  let opened = {};   // playbooks opened or closed by hand, so a redraw keeps them that way
+
+  function playbooks(system) {
+    const it = system.integration;
+    const box = el('section', 'sys-check');
+    box.append(el('h3', 'auto-section-title', 'Playbooks'));
+    if (!it.runs.length) {
+      box.append(el('p', 'auto-empty', it.connected ? 'Connected. The next playbook it runs shows up here.'
+        : 'The server doesn’t send its results yet. Press “Set up results” below.'));
+    }
+    it.runs.forEach(function (run) {
+      const wrong = bad(run);
+      const hosts = Object.keys(run.hosts).sort();
+      const row = el('details', 'sys-run' + (wrong.length ? ' is-bad' : ''));
+      const key = it.id + run.playbook + run.check;
+      row.open = key in opened ? opened[key] : wrong.length > 0 && !run.check;
+      const head = el('summary');
+      head.addEventListener('click', function () { opened[key] = !row.open; });
+      head.append(el('strong', '', run.playbook + (run.check ? ' (--check)' : '')),
+        el('span', 'home-note', (wrong.length ? wrong.length + ' of ' + hosts.length + ' failed' :
+          'Worked on ' + hosts.length + (hosts.length === 1 ? ' host' : ' hosts')) + ' · ' + ago(run.ran_at) + ' · took ' + duration(run.seconds)));
+      const list = el('dl', 'sys-hosts');
+      wrong.concat(hosts.filter(function (host) { return wrong.indexOf(host) < 0; })).forEach(function (host) {
+        const pair = el('div', wrong.indexOf(host) < 0 ? '' : 'is-bad');
+        pair.append(el('dt', '', host), el('dd', '', hostResult(run.hosts[host], run.check)));
+        list.append(pair);
+      });
+      row.append(head, list);
+      box.append(row);
+    });
+    return box;
   }
 
   function lastReport(system) {
@@ -146,19 +201,27 @@ Homebase.systems = (function () {
     box.append(el('p', 'auto-empty', (it.paused ? 'Paused: nobody is checking it.' : 'Checked every '
       + (it.every === 1 ? 'minute' : it.every + ' minutes') + '.') + ' Alerts go to ' + it.owner + '.'));
     const actions = el('div', 'auto-actions');
-    [[it.paused ? 'Resume' : 'Pause', function () {
+    (it.runs ? [[it.connected ? 'New key' : 'Set up results', function () {
+      if (!it.connected) { Homebase.integration.setup(system); return; }
+      Homebase.confirm({
+        title: 'Make a new key?',
+        message: 'The one on the server stops working. No results arrive until you run the new script there.',
+        confirmLabel: 'Make a new key',
+        onConfirm: function () { Homebase.integration.setup(system); },
+      });
+    }]] : []).concat([[it.paused ? 'Resume' : 'Pause', function () {
       change(Homebase.api.request('PATCH', path, { paused: !it.paused }), it.paused ? 'Checking again.' : 'Paused.');
     }], ['Change', function () { Homebase.integration.open(system); }], ['Remove', function () {
       Homebase.confirm({
         title: 'Remove ' + title(system) + '?',
-        message: 'Homebase stops checking it and deletes its saved password. Cards it made stay.',
+        message: 'Homebase stops checking it and deletes its key. Cards it made stay.',
         confirmLabel: 'Remove',
         onConfirm: function () {
           location.hash = 'systems';
           return change(Homebase.api.request('DELETE', path), 'Removed.');
         },
       });
-    }]].forEach(function (pair) {
+    }]]).forEach(function (pair) {
       const button = el('button', 'btn', pair[0]);
       button.type = 'button';
       button.addEventListener('click', pair[1]);
@@ -178,6 +241,7 @@ Homebase.systems = (function () {
     box.append(head);
     if (system.address) box.append(line('Address', system.address));
     quickFacts(system).forEach(function (fact) { box.append(line(fact[0], fact[1])); });
+    if (system.integration && system.integration.runs) box.append(line('Playbooks', playbookSummary(system.integration)));
     if (system.findings.length) box.append(el('span', 'sys-alert', system.findings[0].title
       + (system.findings.length > 1 ? ' and ' + (system.findings.length - 1) + ' more' : '')));
     box.append(el('span', 'home-note sys-checked', lastReport(system)));
@@ -195,6 +259,7 @@ Homebase.systems = (function () {
     box.append(system.findings.length ? alerts(system) : el('p', 'auto-empty',
       system.state === 'ok' ? 'No alerts.' : system.state === 'waiting' ? 'The first check hasn’t come in yet.' : 'Nothing open, but it isn’t being checked right now.'));
     system.checks.filter(function (c) { return c.facts.length; }).forEach(function (c) { box.append(check(c)); });
+    if (system.integration && system.integration.runs) box.append(playbooks(system));
     if (system.integration) box.append(connection(system));
     return box;
   }

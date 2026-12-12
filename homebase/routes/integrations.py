@@ -2,7 +2,7 @@
 
 No response ever holds a tool's key: see features/integrations.py."""
 
-from flask import Blueprint, abort, g, jsonify
+from flask import Blueprint, abort, current_app, g, jsonify
 
 from homebase.common.requests import json_object
 from homebase.features import activity, automation, integrations
@@ -33,7 +33,7 @@ def tools():
     """What can be connected, and whether the checks container runs."""
     return jsonify(running=integrations.running(), tools=[
         {"key": key, "name": tool.NAME, "will": tool.WILL, "wont": tool.WONT,
-         "secret": tool.SECRET, "secret_help": tool.SECRET_HELP} for key, tool in TOOLS.items()])
+         "secret": tool.SECRET, "secret_help": tool.SECRET_HELP, "sets_up": bool(tool.RUNS)} for key, tool in TOOLS.items()])
 
 
 @bp.post("/integrations")
@@ -66,6 +66,32 @@ def delete(integration_id: int):
     integrations.remove(g.conn, row)
     activity.record("integration.delete", name=_name(row))
     return "", 204
+
+
+@bp.post("/integrations/<int:integration_id>/key")
+@admin_required
+def new_key(integration_id: int):
+    """The script that makes the tool send its results, with a new key in it. The one
+    before stops working. HOMEBASE_URL in it stands for the address the tool should use."""
+    row = _or_404(integration_id)
+    token = integrations.new_key(g.conn, row)
+    activity.record("integration.update", name=_name(row), changes={"key": ["", "replaced"]})
+    certificate = current_app.config["HTTPS_CERTIFICATE"]
+    return jsonify(setup=TOOLS[row["tool"]].setup({
+        "url": "HOMEBASE_URL", "key": token, "ca": (certificate or {}).get("trust", "").splitlines()})), 201
+
+
+@bp.post("/integrations/runs")
+def runs():
+    """One playbook's result, from a connected tool with its own key; {} only tests the key."""
+    row = integrations.of_key(g.conn, g.user["api_key_id"]) if "api_key_id" in g.user.keys() else None
+    if row is None:
+        abort(403, description="Only a connected tool can send results, with the key Homebase made for it.")
+    data = json_object()
+    applied = integrations.take_run(g.conn, row, data) if data else None
+    if applied:
+        automation.log_report(g.conn, *applied)
+    return jsonify(name=_name(row))
 
 
 @bp.post("/integrations/test")

@@ -88,3 +88,16 @@
 .integration-result.is-warn strong { color: var(--medium); }
 .integration-result.is-bad strong { color: var(--high); }
 .integration-result:empty { display: none; }
+.integration [hidden] { display: none; }
+.integration-steps { margin: 12px 0; padding-left: 20px; display: grid; gap: 4px; }
+.integration-script { width: 100%; font-family: ui-monospace, monospace; font-size: 0.78rem; white-space: pre; resize: vertical; }
+
+/* Playbook results: one line each, its hosts when opened. */
+.sys-run { border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); margin-top: 8px; }
+.sys-run summary { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; align-items: center; padding: 12px 16px; cursor: pointer; }
+.sys-run summary strong { overflow-wrap: anywhere; }
+.sys-run.is-bad summary .home-note, .sys-hosts .is-bad dd { color: var(--high); }
+.sys-hosts { margin: 0; padding: 0 16px 12px; display: grid; gap: 4px; font-size: 0.88rem; }
+.sys-hosts div { display: flex; justify-content: space-between; gap: 16px; }
+.sys-hosts dt { color: var(--text-muted); }
+.sys-hosts dd { margin: 0; text-align: right; overflow-wrap: anywhere; }

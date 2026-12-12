@@ -87,6 +87,8 @@ POLICY = {
     ('PATCH', '/api/integrations/<int:integration_id>'): ADMIN,
     ('DELETE', '/api/integrations/<int:integration_id>'): ADMIN,
     ('POST', '/api/integrations/test'): ADMIN,
+    ('POST', '/api/integrations/<int:integration_id>/key'): ADMIN,
+    ('POST', '/api/integrations/runs'): SIGNED_IN,   # and only an integration's own key: test_playbooks.py
     ('GET', '/api/integrations/test/<token>'): ADMIN,
     # Ideas (each route also checks whose idea it is: see test_ideas.py)
     ('GET', '/api/ideas'): SIGNED_IN,
@@ -142,6 +144,7 @@ POLICY = {
 # None: no permission covers it, so only a key without chosen permissions can.
 # Every read needs 'read'.
 KEY_PERMISSION = {
+    ('POST', '/api/integrations/runs'): None,
     ('POST', '/api/auth/logout'): None,
     ('PATCH', '/api/auth/me'): None,
     ('PATCH', '/api/preferences'): None,

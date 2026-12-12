@@ -94,6 +94,8 @@ def update_key(key_id):
         raise ValidationError('Provide name or permissions.')
     with database.transaction(g.conn):
         key = _key_or_404(key_id)
+        if key['permissions'] == api_keys.RUNS:
+            raise ValidationError('This key belongs to an integration. Manage it on the Systems page.')
         name = (api_keys.validate_key_name(g.conn, key['user_id'], data['name'], key_id)
                 if 'name' in data else key['name'])
         permissions = (api_keys.validate_permissions(data['permissions'])

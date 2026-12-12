@@ -7,12 +7,14 @@ app, which only reads the descriptions. A module has:
 - SOURCES: the kinds of report it makes. The first one is in every run, so it is
   the one whose silence raises a card.
 - WILL, WONT: what the connection can and can't do, shown before saving.
-- SECRET, SECRET_HELP: what its key is called, and how to make one.
+- SECRET, SECRET_HELP: what its key is called, and how to make one. Empty without a key.
+- RUNS: the kind of report made from the playbook results it sends itself, or None.
+  With it, setup(settings) is the script that makes it send them.
 - run(address, secret, folder): one round of checks. Returns ({kind: {"findings",
   "complete", "facts"}}, remember); remember() is called once the reports are
   handed over. `folder` is the integration's own, for what must outlast a run.
 """
 
-from homebase.tools import pihole
+from homebase.tools import ansible, pihole
 
-TOOLS = {"pihole": pihole}
+TOOLS = {"pihole": pihole, "ansible": ansible}

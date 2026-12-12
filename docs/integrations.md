@@ -3,7 +3,7 @@
 Admins connect tools on the **Systems** tab with the **+** beside the heading. Each
 tool then has a window there, a light on Home, and alerts as cards in **Automation**:
 green is healthy, yellow works but has an alert, red is critical, grey isn't being
-checked. Pi-hole is the first tool.
+checked.
 
 ## Connect a Pi-hole (version 6)
 
@@ -51,6 +51,42 @@ services:
 If `.env` has a `COMPOSE_FILE` line (updates from the browser set one), add
 `:docker-compose.override.yml` to its end, or Docker ignores the new file. If Homebase
 itself is down, nothing here can alert you.
+
+## Connect an Ansible server
+
+Shows whether the server is up and how its playbooks went.
+
+1. In Homebase: **Systems > +**, choose **Ansible**, enter the server's address, **Connect**.
+   Homebase checks that it answers on port 22, without signing in. Any answer counts,
+   also "nothing here"; a firewall that silently drops the port makes it look down.
+2. Copy the script Homebase then shows, and paste it in a terminal on that server, as the
+   user that runs the playbooks (scheduled ones too). It needs no admin rights and answers
+   *Connected to Homebase*.
+
+Every playbook that user runs is now reported, by hand or on a schedule. Your playbooks and
+`ansible.cfg` stay as they are, unless `ansible.cfg` sets `callback_plugins`: then add
+`~/.ansible/plugins/callback` to it.
+
+| Problem | Severity |
+|---|---|
+| The server doesn't answer | critical |
+| A playbook failed on a host, or couldn't reach it (one card per playbook) | high |
+
+- The card closes when the playbook works on those hosts. After `--limit`, the other
+  hosts keep their last result; a full run that works drops hosts it no longer covers.
+- Runs with `--check` are listed, with how much would change, but never make a card.
+- Runs with `--tags`, `--skip-tags` or `--start-at-task` are listed separately.
+- Only each playbook's latest result is kept.
+- **Not reported:** a playbook that stops before it starts (a typo in the file) or is cancelled,
+  and a run that ends while Homebase is unreachable. Ansible then shows a warning and
+  carries on. Homebase doesn't notice when a scheduled playbook stops running.
+
+Homebase can't sign in to the server or start anything there. The server's key can only send
+these results, and only for itself. It sends names of playbooks, hosts and the task that failed,
+never output or variables, so keep secrets out of task names. The two files it adds are
+`~/.config/homebase/ansible.json` (with the key, readable only by that user) and
+`~/.ansible/plugins/callback/homebase.py`. Delete them to stop it. Run the script from **New
+key** again if Homebase's address or certificate changes.
 
 ## How it's kept apart
 

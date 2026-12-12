@@ -45,6 +45,8 @@ def require_key_permission(needed):
         return
     if needed is None:
         abort(403, description='API keys with chosen permissions can’t do this.')
+    if needed not in PERMISSIONS:
+        abort(403, description='This API key can’t send results. Only one that Homebase made for an integration can.')
     abort(403, description=f'This API key isn’t allowed to do this. It needs the “{needed}” permission: '
                            f'{PERMISSIONS[needed]}.')
 

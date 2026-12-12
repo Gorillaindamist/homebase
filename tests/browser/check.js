@@ -774,6 +774,24 @@ const checks = {
     await page.click('.sys-check .btn:has-text("Remove")'); await page.click('#confirm-root .btn:has-text("Remove")');
     await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 1);
     ok('systems: removing it goes back to the windows', (await hash(page)) === '#systems');
+    await page.click('#systems-add'); await page.waitForSelector('.integration');
+    await page.selectOption('#integration-tool', 'ansible'); await page.fill('#integration-address', '127.0.0.2');
+    ok('systems: Ansible asks for no password', !(await page.isVisible('#integration-secret')) && (await page.textContent('.integration-terms')).includes('Start or change playbooks'));
+    await page.click('.integration .btn-primary'); await page.waitForSelector('.integration-script');
+    const script = await page.inputValue('.integration-script');
+    ok('systems: connecting Ansible gives the script for its server', script.includes('"url": "' + BASE + '"'));
+    const runKey = /"key": "(hb_[^"]+)"/.exec(script)[1];
+    const sendRun = (hosts) => fetch(BASE + '/api/integrations/runs', { method: 'POST', headers: { Authorization: 'Bearer ' + runKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ playbook: 'playbooks/daily.yml', check: false, limited: false, seconds: 16, hosts }) });
+    await page.keyboard.press('Escape');
+    await sendRun({ web: { result: 'ok', changed: 2, task: '' }, db: { result: 'failed', changed: 0, task: 'Install it' } });
+    await page.reload(); await page.waitForSelector('.sys-window:has-text("127.0.0.2")');
+    ok('systems: its window counts failing playbooks', (await page.textContent('.sys-window:has-text("127.0.0.2")')).includes('1 of 1 failing'));
+    await page.click('.sys-window:has-text("127.0.0.2")'); await page.waitForSelector('.sys-run[open]');
+    ok('systems: its page says which host failed, and at what', (await page.textContent('.sys-hosts')).startsWith('dbFailed at “Install it”webWorked, 2 changed'), await page.textContent('.sys-hosts'));
+    await sendRun({ web: { result: 'ok', changed: 0, task: '' }, db: { result: 'ok', changed: 0, task: '' } });
+    await page.click('.sys-check .btn:has-text("Remove")'); await page.click('#confirm-root .btn:has-text("Remove")');
+    await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 1);
     await page.goto(BASE + '/#systems/gone'); await page.waitForTimeout(300);
     ok('systems: an unknown system says so', (await page.textContent('#systems-root')).includes('any more'));
     await report([{ fingerprint: 'lists', title: 'Lists are old', severity: 'medium' }]);

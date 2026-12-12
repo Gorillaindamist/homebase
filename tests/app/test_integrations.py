@@ -21,6 +21,7 @@ def found(fingerprint, severity='medium'):
 class FakeTool:
     """Stands in for tools/pihole.py: says what it is told to, and remembers how it was called."""
     NAME, SOURCES, WILL, WONT, SECRET, SECRET_HELP = 'Pi-hole', ('pihole-dns', 'pihole'), (), (), '', ''
+    RUNS = None
 
     def __init__(self):
         self.calls, self.findings, self.remembered = [], [], 0

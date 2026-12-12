@@ -561,8 +561,13 @@ A system connected on the Systems page also has `integration` (else `null`):
 | `DELETE /api/integrations/<id>` | forget it and its key |
 | `POST /api/integrations/test` | try `tool`, `address` and `secret` once; answers a `token` |
 | `GET /api/integrations/test/<token>` | `{"waiting": true}`, then once `{"error", "problems", "facts"}` |
+| `POST /api/integrations/<id>/key` | Ansible: a new key for sending results, inside the `setup` script (shown once) |
 
-No answer ever holds a key. See [integrations.md](integrations.md).
+`POST /api/integrations/runs` takes one playbook's result, only with that key:
+`{"playbook", "check", "limited", "seconds", "hosts": {"web": {"result": "ok|failed|unreachable", "changed": 0, "task": ""}}}`.
+An Ansible system's `integration` also has `connected` and `runs`, each playbook's latest result.
+
+Apart from that script no answer ever holds a key. See [integrations.md](integrations.md).
 
 A ready-made sender for the homelab pipeline is in `scanners/` (see its
 README).
