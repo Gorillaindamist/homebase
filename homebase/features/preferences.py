@@ -29,7 +29,7 @@ from homebase.common.errors import ValidationError
 TABS = ("home", "kanban", "table", "calendar", "ideas", "automation", "systems")
 
 # Home's widgets, in the default order. Must match the panels in views/home.js.
-WIDGETS = ("momentum", "attention", "systems", "automation", "cards", "epics", "activity", "ideas", "watching")
+WIDGETS = ("myday", "momentum", "attention", "systems", "automation", "cards", "epics", "activity", "ideas", "watching")
 
 COLUMN_COUNTS = ("1", "2", "3", "4")
 

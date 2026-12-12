@@ -238,7 +238,7 @@ its default. Unknown settings or bad values answer `400` and change nothing.
 | Setting | |
 |---|---|
 | `tab_order` | The main tabs in your order: `home`, `kanban`, `table`, `calendar`, `ideas`, `automation`, `systems` (shown to admins only). The first is where the app opens. Tabs you leave out follow, in the default order. |
-| `home_layout` | Where Home's widgets go, one arrangement per column count (`"1"` to `"4"`), each a list of that many columns of widget names: `{"3": [["attention"], ["cards"], ["epics"]]}`. The widgets: `momentum`, `attention`, `systems`, `automation`, `cards`, `epics`, `activity`, `ideas`, `watching`. Only the column counts you send change; `null` for one (`{"3": null}`) puts just that one back to the default. |
+| `home_layout` | Where Home's widgets go, one arrangement per column count (`"1"` to `"4"`), each a list of that many columns of widget names: `{"3": [["attention"], ["cards"], ["epics"]]}`. The widgets: `myday`, `momentum`, `attention`, `systems`, `automation`, `cards`, `epics`, `activity`, `ideas`, `watching`. Only the column counts you send change; `null` for one (`{"3": null}`) puts just that one back to the default. |
 | `avatar_text` | What the round avatar in the top bar says: 1 to 3 letters or digits (`"S"`, `"SJ"`), saved in capitals. Unset (`null`): the first letter of your name. |
 | `avatar_color` | The avatar's colour, `"#rrggbb"`. Unset (`null`): the theme's colour. |
 

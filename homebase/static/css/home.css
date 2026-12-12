@@ -457,3 +457,19 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
 .momentum-day.is-ahead .momentum-track { opacity: 0.5; }
 .momentum-letter { font-size: 0.75rem; color: var(--text-muted); }
 .momentum-note { margin: 12px 0 0; font-size: 0.75rem; color: var(--text-muted); }
+
+/* My day (home.js): how much of today is done, and its three numbers. */
+.day-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.day-head strong { display: block; font-size: 1rem; }
+.day-head span { color: var(--text-muted); font-size: 0.88rem; }
+/* The ring is a mask over a filled circle, so the box's gradient shows through its middle. */
+.day-ring { position: relative; display: grid; flex: none; place-items: center; width: 72px; height: 72px; font-weight: 700; }
+.day-ring::before {
+  content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(var(--medium) var(--done), var(--panel2) 0);
+  mask: radial-gradient(closest-side, transparent 76%, #000 78%);
+}
+.day-numbers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.day-number { display: grid; align-content: start; justify-items: center; gap: 2px; padding: 12px 4px; border-radius: 8px; background: var(--panel2); text-align: center; }
+.day-number b { font-size: 1.4rem; line-height: 1.2; }
+.day-number span { color: var(--text-muted); font-size: 0.75rem; }

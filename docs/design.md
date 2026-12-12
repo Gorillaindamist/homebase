@@ -1022,6 +1022,10 @@ cards, due/overdue, automation findings, unread notifications), then these
 widgets for the signed-in user (`views/home.js`; `preferences.WIDGETS` lists
 them and must match):
 
+* **My day:** today's tasks, how many are in progress and how many you finished,
+  with a ring for the share that's done. Today's tasks are your cards in
+  progress (whenever they're due), your cards and reminders due today or
+  overdue, and what you finished today.
 * **Needs your attention:** your reminders and your unfinished cards coming
   due, grouped Overdue / Today / Coming up, with the add form and **Done
   recently** underneath.

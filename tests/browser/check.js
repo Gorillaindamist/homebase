@@ -246,11 +246,11 @@ const checks = {
       const page = await login(browser, { width: w, height: 900 });
       await page.waitForSelector('.home-grid');
       ok(`home ${w}: ${cols} column(s)`, (await page.$$('.home-col')).length === cols);
-      ok(`home ${w}: 9 panels`, (await page.$$('.home-section')).length === 9);
+      ok(`home ${w}: 10 panels`, (await page.$$('.home-section')).length === 10);
       ok(`home ${w}: 4 tiles`, (await page.$$('.home-tile')).length === 4);
       if (w === 390) {
         const order = await page.$$eval('.home-section', els => els.map(e => e.className.match(/home-(\w+)$/)[1]).join());
-        ok('home phone: panel order', order === 'momentum,reminders,systems,automation,cards,epics,activity,ideas,watching', order);
+        ok('home phone: panel order', order === 'myday,momentum,reminders,systems,automation,cards,epics,activity,ideas,watching', order);
       }
       await page.context().close();
     }
@@ -275,6 +275,10 @@ const checks = {
     ok('home: epics with progress', (await page.$$('.home-epics .epic-bar')).length === 2);
     ok('home: Momentum counts the three seeded Done cards', /3 cards completed this week/.test(await page.$eval('.home-momentum', e => e.textContent)));
     ok('home: Momentum has seven days, today marked', (await page.$$('.momentum-day')).length === 7 && (await page.$$('.momentum-day.is-today')).length === 1);
+    const day = () => page.$eval('.home-myday', e => [...e.querySelectorAll('b')].map(b => b.textContent).concat(e.querySelector('.day-ring').textContent, parseInt(e.querySelector('.day-head span').textContent, 10)).map(v => parseInt(v, 10)));
+    const dayBefore = await day();
+    ok('home: My day adds up', dayBefore[2] === 3 && dayBefore[0] === dayBefore[2] + dayBefore[4] && dayBefore[1] > 0
+      && dayBefore[3] === Math.floor(100 * dayBefore[2] / dayBefore[0]), dayBefore.join());
     const mentions = await page.$$eval('.home-activity-list, .home-section.home-activity .home-item', els => els.filter(e => /jamie/.test(e.textContent) && /Review Homebase release notes/.test(e.textContent)).length);
     ok('home: mention shown once in Recent activity', mentions === 1, String(mentions));
     await page.click('.home-section.home-watching .home-toggle');
@@ -293,6 +297,8 @@ const checks = {
     await page.waitForTimeout(800);
     const remAfter = await page.$$eval('.home-section.home-reminders .rem-row:not(.rem-done)', els => els.length);
     ok('home: ticking a reminder removes it', remAfter === remBefore - 1, `${remBefore} -> ${remAfter}`);
+    const dayAfter = await day();
+    ok('home: finishing a reminder moves My day on', dayAfter[0] === dayAfter[2] + dayAfter[4] && dayAfter[2] === dayBefore[2] + 1 && dayAfter[3] > dayBefore[3], dayBefore + ' -> ' + dayAfter);
     ok('home: Done recently lists it', (await page.$eval('.home-section.home-reminders', e => e.textContent)).includes('Done recently'));
     await page.click('.home-section.home-reminders .home-add-wrap summary');
     ok('home: Add reminder form opens', await visible(page, '.home-section.home-reminders .rem-form input[type="text"]'));
@@ -419,7 +425,7 @@ const checks = {
     for (let i = 0; i < 5; i += 1) await page.click('[data-widget="activity"] .home-move-btn[data-move="up"]');
     await page.click('.home-arrange-bar .btn-primary'); await page.waitForTimeout(500);
     const phone = (await widgets(page))[0].join();
-    ok('arrange: phone shows the new order', phone.startsWith('momentum,activity,attention'), phone);
+    ok('arrange: phone shows the new order', phone.startsWith('myday,momentum,activity,attention'), phone);
     ok('arrange: arrange mode ends on Done', !(await page.$('.home-arrange-bar')) && !(await page.$('.is-arranging')));
     await page.reload(); await page.waitForSelector('.home-grid'); await page.waitForTimeout(500);
     ok('arrange: phone order kept after reload', (await widgets(page))[0].join() === phone);
@@ -495,7 +501,7 @@ const checks = {
     const p2 = await login(browser, { width: 390, height: 844 }, { hasTouch: true, isMobile: true });
     await p2.waitForSelector('.home-grid');
     await p2.click('.home-arrange'); await p2.click('.home-arrange-bar .btn:nth-child(1)'); await p2.waitForTimeout(500);
-    ok('arrange: phone reset', (await widgets(p2))[0][0] === 'momentum');
+    ok('arrange: phone reset', (await widgets(p2))[0][0] === 'myday');
     await p2.context().close();
   },
 

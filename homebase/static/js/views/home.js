@@ -1,5 +1,5 @@
 /* Home tab: what concerns the signed-in user, as a grid of panels (UI
-   refresh). Four number tiles, then: Needs your attention (their cards coming
+   refresh). Four number tiles, then: My day, Momentum, Needs your attention (their cards coming
    due plus private reminders, by Overdue / Today / Coming up) and Watching;
    Active epics and My open cards; the Automation inbox, Ideas, and Recent
    activity (notifications and other people's changes to their cards, merged).
@@ -253,6 +253,45 @@ Homebase.home = (function () {
       more.append(list);
       box.append(more);
     }
+    return box;
+  }
+
+  // My day: today's tasks (your cards that are in progress, due today or overdue, and your
+  // reminders due by today), how many are in progress, and how many you finished today.
+  function myDaySection() {
+    const box = section('myday', 'My day');
+    const today = Homebase.todayKey();
+    const first = workflows().length ? workflows()[0].status : 'todo';
+    const cards = myOpenCards();
+    const started = cards.filter(function (c) { return c.status !== first; }).length;
+    const left = started
+      + cards.filter(function (c) { return c.status === first && c.due_date && c.due_date <= today; }).length
+      + reminders.filter(function (r) { return r.remind_on <= today; }).length;
+    const finished = (momentum ? momentum.days[momentum.today] : 0)
+      + done.filter(function (r) { return Homebase.dates.key(new Date(r.done_at || r.last_done_at)) === today; }).length;
+    const total = left + finished;
+    const percent = total ? Math.floor(100 * finished / total) : 0;   // rounded down: 100 means finished
+
+    const ring = el('div', 'day-ring', percent + '%');
+    ring.style.setProperty('--done', percent + '%');
+    ring.setAttribute('role', 'img');
+    ring.setAttribute('aria-label', percent + '% of today’s tasks completed');
+    const words = el('div');
+    words.append(el('strong', '', !total ? 'A clear day' : left ? (finished ? 'Keep it going' : 'Ready when you are') : 'All done for today'),
+      el('span', '', !total ? 'Nothing due or in progress.' : left + (left === 1 ? ' more task' : ' more tasks') + ' to complete'));
+    const head = el('div', 'day-head');
+    head.append(words, ring);
+
+    const numbers = el('div', 'day-numbers');
+    [[total, 'Tasks today', 'Your cards in progress, due today or overdue, reminders due by today, and what you finished today'],
+      [started, 'In progress', 'Your cards in progress, whenever they’re due'],
+      [finished, 'Completed', 'Cards and reminders you finished today']].forEach(function (n) {
+      const number = el('div', 'day-number');
+      number.title = n[2];
+      number.append(el('b', '', String(n[0])), el('span', '', n[1]));
+      numbers.append(number);
+    });
+    box.append(head, numbers);
     return box;
   }
 
@@ -584,7 +623,7 @@ Homebase.home = (function () {
     head.append(hello, side);
 
     const panels = {
-      momentum: momentumSection(), attention: attentionSection(), watching: watchingSection(), epics: epicsSection(), cards: cardsSection(),
+      myday: myDaySection(), momentum: momentumSection(), attention: attentionSection(), watching: watchingSection(), epics: epicsSection(), cards: cardsSection(),
       automation: automationSection(), ideas: ideasSection(), activity: activitySection(),
     };
     const systems = systemsSection();
@@ -598,14 +637,14 @@ Homebase.home = (function () {
   }
 
   // Home's widgets in the default order; preferences.WIDGETS on the server must match.
-  const WIDGETS = ['momentum', 'attention', 'systems', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching'];
+  const WIDGETS = ['myday', 'momentum', 'attention', 'systems', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching'];
 
   // The default layout for each number of columns (in the order people check things).
   const DEFAULTS = {
-    1: [['momentum', 'attention', 'systems', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching']],
-    2: [['momentum', 'attention', 'cards', 'watching'], ['systems', 'automation', 'epics', 'ideas', 'activity']],
-    3: [['attention', 'watching'], ['momentum', 'epics', 'cards'], ['systems', 'automation', 'ideas', 'activity']],
-    4: [['attention', 'watching'], ['momentum', 'epics', 'cards'], ['systems', 'automation', 'ideas'], ['activity']],
+    1: [['myday', 'momentum', 'attention', 'systems', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching']],
+    2: [['myday', 'momentum', 'attention', 'cards', 'watching'], ['systems', 'automation', 'epics', 'ideas', 'activity']],
+    3: [['attention', 'watching'], ['myday', 'momentum', 'epics', 'cards'], ['systems', 'automation', 'ideas', 'activity']],
+    4: [['attention', 'watching'], ['myday', 'momentum', 'epics', 'cards'], ['systems', 'automation', 'ideas'], ['activity']],
   };
 
   // Where you put them for this many columns (the cog), or the default; then any
