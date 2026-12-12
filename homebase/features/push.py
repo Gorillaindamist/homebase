@@ -348,6 +348,8 @@ def describe(item: dict, today: str) -> str:
     kind = item.get("kind")
     detail = item.get("detail") or ""
     actor = item.get("actor_name") or item.get("actor") or "Someone"
+    if item.get("actor_key"):
+        actor += f" ({item['actor_key']})"
     card = "“" + (item.get("card_title") or "a deleted card") + "”"
     if kind == "certificate":
         notice, _, rest = detail.partition(" ")
@@ -384,7 +386,7 @@ def _notification(conn: sqlite3.Connection, notification_id: int) -> dict | None
     row = conn.execute(
         """
         SELECT n.id, n.user_id, n.kind, n.card_id, n.epic_id, n.reminder_id, n.detail, n.created_at,
-               a.username AS actor, a.name AS actor_name, k.title AS card_title, k.deleted_at AS card_deleted,
+               a.username AS actor, a.name AS actor_name, n.actor_key, k.title AS card_title, k.deleted_at AS card_deleted,
                e.title AS epic_title, SUBSTR(c.body, 1, 160) AS excerpt
         FROM notifications n
         LEFT JOIN users a ON a.id = n.actor_id

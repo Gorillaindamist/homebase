@@ -13,7 +13,7 @@ from itsdangerous import BadSignature, URLSafeTimedSerializer
 
 from homebase import database
 from homebase.common.clock import iso, parse_iso, utcnow_iso
-from homebase.features.api_keys import hash_token
+from homebase.features.api_keys import PERMISSIONS, hash_token, permission_for, permission_list
 
 # last_used_at shows whether a key is still in use; the activity log has the
 # details. So it is written at most this often per key, not on every request.
@@ -31,6 +31,22 @@ def admin_required(func):
         return func(*args, **kwargs)
     wrapped.admin_only = True   # lets the tests find every administrator endpoint
     return wrapped
+
+
+def require_key_permission(needed):
+    """Refuse an API key that lacks `needed` (None: something no permission covers).
+
+    Runs before every request; a route calls it too when it also changes
+    something of another kind, such as making a card from an idea."""
+    if 'api_key_id' not in g.user.keys():
+        return
+    allowed = permission_list(g.user['api_key_permissions'])
+    if allowed is None or needed in allowed:
+        return
+    if needed is None:
+        abort(403, description='API keys with chosen permissions can’t do this.')
+    abort(403, description=f'This API key isn’t allowed to do this. It needs the “{needed}” permission: '
+                           f'{PERMISSIONS[needed]}.')
 
 
 def csrf_token():
@@ -74,7 +90,7 @@ def load_user_and_authorize():
             row = g.conn.execute(
                 """
                 SELECT u.*, k.id AS api_key_id, k.name AS api_key_name,
-                       k.last_used_at AS api_key_last_used_at
+                       k.last_used_at AS api_key_last_used_at, k.permissions AS api_key_permissions
                 FROM api_keys k
                 JOIN users u ON u.id = k.user_id
                 WHERE k.token_hash = ?
@@ -87,6 +103,8 @@ def load_user_and_authorize():
         # later becomes) an administrator. This also covers the role checks made
         # outside admin_required, such as deleting someone else's card.
         g.user = {**dict(row), 'role': 'user'}
+        if request.endpoint is not None:   # else it's a 404 anyway
+            require_key_permission(permission_for(request.method, request.endpoint))
         if request.method not in ('GET', 'HEAD', 'OPTIONS'):
             _record_key_use(g.conn, row['api_key_id'], row['api_key_last_used_at'])
         return

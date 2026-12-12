@@ -27,13 +27,32 @@ flask --app app:create_app revoke-api-key hb_AbC1234   # the prefix list-api-key
 
 ### From the web UI
 
-Administrators can also do this without the CLI. In **User Mgmt**, each user
-shows their key status, and a **Create API key** / **Reset API key** button.
-A reset deletes every key that user has and creates one new key named after
-them. The old keys stop working immediately. The new key is shown once, with
-a Copy button. Put it in `~/.config/homebase/keys.env` and restart the AI that
-uses it. The reset is recorded in the activity log (key prefixes only).
-API: `POST /api/users/<id>/api-key` (admin signed in with a password; API keys get 403) → `201 {"token", "name", "prefix", "revoked"}`.
+Administrators can do this without the CLI, and choose what a key may do:
+**User Mgmt** → **API keys** on an account. An account can have several keys, so
+give each program its own, with a name that says what it's for. The new key is
+shown once, with a Copy button. **Change** renames a key or changes its
+permissions from its next request on; **Revoke** stops that one key at once. All
+three are recorded in the activity log (key prefixes only).
+
+| Permission | The key can |
+|---|---|
+| `read` | read everything its account can see: the board, its own ideas and reminders |
+| `cards` | add and change cards, comments and watchers, archive cards, accept or dismiss findings |
+| `epics` | add, change and archive epics |
+| `ideas` | add and change its account's ideas (starting one also needs `cards` or `epics`) |
+| `reminders` | add and change its account's reminders (making a card from one also needs `cards`) |
+| `reports` | send `POST /api/automation/report`, and nothing else |
+
+Anything not chosen gets `403`, with the missing permission named. Changing
+something returns it, so `cards` without `read` still shows the cards it changes.
+Keys from before permissions, and keys made with `create-api-key`, can do all of
+this until an administrator chooses their permissions. A notification shows the
+key's name when it differs from the account's: "local-ai (pihole) flagged…".
+
+API (admin signed in with a password; API keys get 403):
+`GET /api/users/<id>/api-keys` → `{"keys", "permissions"}`,
+`POST /api/users/<id>/api-keys` `{"name", "permissions": ["reports"]}` → `201 {"token", "name", "prefix", "permissions"}`,
+`PATCH /api/api-keys/<id>` `{"name"?, "permissions"?}`, `DELETE /api/api-keys/<id>` → `204`.
 
 Deactivating a user deletes all their API keys, and activating them again does
 not bring the keys back. A deactivated user can't be given a key (`400`).
@@ -553,6 +572,7 @@ All errors are JSON with the message under `error`:
 400  {"error": "category 'Work' does not exist; create it first ..."}
 401  {"error": "Invalid API key."}
 403  {"error": "Administrator actions need a browser sign-in. API keys can’t do them."}
+403  {"error": "This API key isn’t allowed to do this. It needs the “cards” permission: ..."}
 404  {"error": "Card not found."}
 409  {"error": "Not saved: someone else changed this card's description after you opened it."}
 500  {"error": "Something went wrong. Please try again."}

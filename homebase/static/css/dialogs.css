@@ -21,7 +21,7 @@
   outline-offset: 1px;
   border-color: var(--primary);
 }
-.category-error { color: var(--danger); font-size: 0.83rem; min-height: 1em; }
+.category-error, .modal p.category-error { color: var(--danger); font-size: 0.83rem; min-height: 1em; }
 .category-empty { color: var(--text-muted); font-size: 0.85rem; }
 .category-list {
   list-style: none;
@@ -159,6 +159,14 @@
   background: var(--input-bg);
   color: var(--text);
 }
+
+/* Adding a key, or changing what one may do */
+.api-key-form { padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+.api-key-choices { margin: 0; padding: 0; border: 0; min-width: 0; }
+.api-key-choices legend { padding: 0; margin-bottom: 8px; font-size: 0.82rem; }
+.api-key-choices .push-hide { font-weight: 400; }
+.api-key-form ~ .category-empty { display: none; }
+.api-key-can { white-space: normal; }
 
 /* Category colors: each palette name sets a tinted badge, its text color,
    and a dot (the category's icon). Light shades here, dark below. */

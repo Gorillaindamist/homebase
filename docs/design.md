@@ -596,7 +596,10 @@ PATCH  /api/preferences       change some of them; null resets one
 GET    /api/users             all accounts, with API key status            admin
 POST   /api/users             create an account                            admin
 PATCH  /api/users/<id>        role, active, password, name, email          admin
-POST   /api/users/<id>/api-key  replace the user's API keys with a new one admin
+GET    /api/users/<id>/api-keys  the account's keys, and every permission  admin
+POST   /api/users/<id>/api-keys  add a key with a name and permissions     admin
+PATCH  /api/api-keys/<id>     rename a key or change its permissions       admin
+DELETE /api/api-keys/<id>     revoke one key                               admin
 GET    /api/users/active      id/username/name of active users (owner picker)
 
 GET    /api/activity          recent activity, newest first (?limit=1-1000) admin
@@ -765,8 +768,10 @@ The POST response omits `card_count` (it is 0 by definition). Category names fol
 The same API can be driven by machines (scripts, AI agents) with an API key
 instead of a browser session — no CSRF token required. Create, list, and
 revoke keys with `flask --app app:create_app create-api-key|list-api-keys|revoke-api-key` (revoke takes the key's prefix, since names can repeat),
-or, as an admin, with **Create API key** / **Reset API key** in User Mgmt (the
-new key is shown once). Each AI has its own regular-user account and key, so
+or, as an admin, with **API keys** in User Mgmt (the new key is shown once).
+An account can have several, each with its own permissions (`read`, `cards`, `epics`,
+`ideas`, `reminders`, `reports`; see `features/api_keys.py`). A change no permission
+covers is refused, so a new feature starts closed to them. Each AI has its own regular-user account and key, so
 its changes are attributed to it. A key never has administrator rights, so
 promoting an account doesn't promote its key. Each AI calls the API directly, loading its
 key from `~/.config/homebase/keys.env`. Full reference, including curl examples: see
@@ -833,7 +838,7 @@ before relying on them. Schema migration runs automatically on startup.
 3. Start the app and sign in. The last active administrator cannot be
    deactivated or demoted. From **User Mgmt** in the account menu, an
    administrator can create accounts, change roles, deactivate accounts, reset
-   passwords, and create or reset API keys. It opens on the **Active** tab;
+   passwords, and manage API keys. It opens on the **Active** tab;
    deactivated accounts are on the **Deactivated** tab, where they can be
    activated again.
 
@@ -1084,7 +1089,8 @@ trash), `card.restore`, `card.revert`, `card.purge` (deleted for good; keeps the
 card and its comments), `comment.create`, `comment.delete`, `epic.create`,
 `epic.update`, `epic.archive`, `epic.unarchive`, `epic.delete`,
 `category.create`, `category.rename`, `category.recolor`, `category.delete`, `apikey.reset`
-(an admin replaced a user's API key from User Mgmt; key prefixes only),
+(older entries: an admin replaced a user's API key), `apikey.create`, `apikey.update` and
+`apikey.revoke` (from User Mgmt; key names and prefixes only),
 `user.create` and `user.update` (accounts: role, active, name and email; a new password
 is noted but never logged), `apikey.remove` (a user's keys were deleted because the account was deactivated
 or activated; key prefixes only),

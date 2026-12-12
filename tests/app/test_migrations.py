@@ -15,7 +15,8 @@ from homebase.app import create_app
 NEWER_COLUMNS = {
     'cards': {'archived_at', 'archived_by', 'epic_id'},
     'users': {'name', 'email'},
-    'notifications': {'epic_id', 'reminder_id'},
+    'notifications': {'epic_id', 'reminder_id', 'actor_key'},
+    'api_keys': {'permissions'},
     'categories': {'color'},
     'epics': {'archived_at', 'archived_by'},
     'reminders': {'card_id', 'repeat', 'repeat_from'},

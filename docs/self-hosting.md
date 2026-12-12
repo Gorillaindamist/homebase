@@ -129,7 +129,7 @@ recommended. To carry cards over from another Homebase, take a snapshot there
 with `./backup.sh`, copy it over, and restore it **before** `create-admin`,
 following "Restore the data" in [deployment.md](deployment.md). The snapshot
 brings that board's accounts, passwords and API keys with it, so afterwards
-reset every password and every API key from User Mgmt.
+reset every password and replace every API key from User Mgmt.
 
 ---
 
@@ -164,8 +164,9 @@ Sign in at `http://SERVER_IP:8080` as `admin`, then in **User Mgmt**:
 1. Create your own everyday account if you don't want to work as `admin`.
 2. Create one **User** (not Admin) account per AI helper, for example
    `claude` and `local-ai`.
-3. Use **Create API key** on each, and copy each key as it's shown. It's
-   displayed only once.
+3. Use **API keys** on each → **Add key**, tick what it may do, and copy the key as
+   it's shown. It's displayed only once. An assistant usually needs everything but
+   *Send automation reports*.
 
 **Store the keys in one file** on the machine that runs the AIs, readable
 only by you:
@@ -300,7 +301,7 @@ against a newer schema, but don't rely on it.
 | Who changed what | account menu → **Activity Log**, or `docker exec homebase tail -n 50 /app/data/activity.log` |
 | Restart | `docker compose restart` |
 | API keys on the server | `docker exec homebase flask --app app:create_app list-api-keys` |
-| Reset an AI's key | User Mgmt → **Reset API key**, then update `keys.env` and restart that AI |
+| Replace an AI's key | User Mgmt → **API keys** → **Add key**, update `keys.env`, restart that AI, then **Revoke** the old one |
 | Disable an account | User Mgmt → **Deactivate** (keeps its history; deletes its API keys for good) |
 | Lost admin password | "Reset the admin password" in [deployment.md](deployment.md) |
 | Remove Homebase | `./uninstall.sh` (keeps your data unless you type `delete`; see [Uninstall](deployment.md#uninstall)). Remove the firewall rules from step 4 yourself |

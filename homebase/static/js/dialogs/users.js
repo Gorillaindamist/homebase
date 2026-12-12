@@ -181,8 +181,8 @@ Homebase.users = (function () {
         if (user.api_key) {
           const used = user.api_key.last_used_at
             ? 'last change ' + new Date(user.api_key.last_used_at).toLocaleString()
-            : 'no changes made with it yet';
-          keyLine.textContent = 'API key ' + user.api_key.prefix + '… · ' + used;
+            : 'no changes made yet';
+          keyLine.textContent = (user.api_key.count === 1 ? '1 API key' : user.api_key.count + ' API keys') + ' · ' + used;
         } else {
           keyLine.textContent = 'No API key';
         }
@@ -227,8 +227,8 @@ Homebase.users = (function () {
             }
             Homebase.confirm({
               title: 'Deactivate ' + user.username + '?',
-              message: 'Their API key is deleted too, and activating the account again does not bring it ' +
-                'back. Anything using it (such as an AI) will need a new key.',
+              message: 'Their API keys are deleted too, and activating the account again does not bring them ' +
+                'back. Anything using one (such as an AI) will need a new key.',
               confirmLabel: 'Deactivate',
               onConfirm: function () { return update(user, { active: false }); },
             });
@@ -261,71 +261,14 @@ Homebase.users = (function () {
         );
         // A deactivated user can't have a key.
         if (user.active) actions.append(
-          button(user.api_key ? 'Reset API key' : 'Create API key', function () {
-            const replacing = !!user.api_key;
-            Homebase.confirm({
-              title: (replacing ? 'Reset' : 'Create') + ' API key for ' + user.username + '?',
-              message: replacing
-                ? 'The current key stops working immediately. Anything using it (such as an AI) ' +
-                  'needs the new key before it can reach the board again.'
-                : 'A new key lets a program or AI act on the board as ' + user.username +
-                  '. Keys never have administrator rights.',
-              confirmLabel: replacing ? 'Reset key' : 'Create key',
-              onConfirm: async function () {
-                error.textContent = '';
-                try {
-                  const result = await Homebase.api.request('POST', '/api/users/' + user.id + '/api-key');
-                  await render();
-                  showNewKey(user.username, result.token);
-                } catch (err) { error.textContent = err.message; }
-              },
-            });
+          button('API keys', function () {
+            Homebase.apiKeys.open(user);   // in this dialog's place; its Back button returns here
           })
         );
         row.append(info, actions);
         list.appendChild(row);
       }
     }
-    // Shown once, at the top of the list, until the dialog closes or another render.
-    function showNewKey(username, token) {
-      const panel = document.createElement('div');
-      panel.className = 'api-key-panel';
-      const title = document.createElement('strong');
-      title.textContent = 'New API key for ' + username;
-      const note = document.createElement('span');
-      note.className = 'user-details';
-      note.textContent = 'Copy it now. It will not be shown again. Put it in the AI\'s key file ' +
-        '(~/.config/homebase/keys.env) and restart that AI.';
-      const field = document.createElement('input');
-      field.className = 'api-key-value';
-      field.readOnly = true;
-      field.value = token;
-      field.setAttribute('aria-label', 'New API key for ' + username);
-      field.addEventListener('focus', function () { field.select(); });
-      const copy = button('Copy', async function () {
-        let copied = false;
-        try {
-          if (navigator.clipboard && window.isSecureContext) {
-            await navigator.clipboard.writeText(token);
-            copied = true;
-          }
-        } catch (_err) { /* fall back below */ }
-        if (!copied) {
-          // Plain-HTTP pages can't use the clipboard API; this older call still works.
-          field.focus();
-          field.select();
-          try { copied = document.execCommand('copy'); } catch (_err) { copied = false; }
-        }
-        copy.textContent = copied ? 'Copied' : 'Select and copy manually';
-      });
-      const valueRow = document.createElement('div');
-      valueRow.className = 'api-key-row';
-      valueRow.append(field, copy);
-      panel.append(title, note, valueRow);
-      list.insertBefore(panel, list.firstChild);
-      field.focus();
-    }
-
     form.addEventListener('submit', async function (event) {
       event.preventDefault();
       submit.disabled = true;
@@ -364,5 +307,5 @@ Homebase.users = (function () {
       });
     }
   }
-  return { wire: wire };
+  return { wire: wire, open: open };
 })();

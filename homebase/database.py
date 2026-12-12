@@ -50,7 +50,8 @@ CREATE TABLE IF NOT EXISTS api_keys (
     prefix       TEXT    NOT NULL,
     token_hash   TEXT    NOT NULL UNIQUE,
     created_at   TEXT    NOT NULL,
-    last_used_at TEXT
+    last_used_at TEXT,
+    permissions  TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_cards_status_position
@@ -463,6 +464,15 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("UPDATE notifications SET push_queued_at = created_at")
     conn.execute("CREATE INDEX IF NOT EXISTS idx_notifications_push_queue "
                  "ON notifications (push_queued_at) WHERE push_queued_at IS NULL")
+
+    if "actor_key" not in notification_columns:
+        # The API key the change came from, when it has a name of its own.
+        conn.execute("ALTER TABLE notifications ADD COLUMN actor_key TEXT")
+
+    key_columns = {row["name"] for row in conn.execute("PRAGMA table_info(api_keys)")}
+    if "permissions" not in key_columns:
+        # NULL: a key from before permissions, which keeps all it could do (see api_keys.py).
+        conn.execute("ALTER TABLE api_keys ADD COLUMN permissions TEXT")
 
     reminder_columns = {row["name"] for row in conn.execute("PRAGMA table_info(reminders)")}
     if "repeat" not in reminder_columns:

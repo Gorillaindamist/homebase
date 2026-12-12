@@ -22,18 +22,21 @@ by themselves when a problem is gone.
    `check_pihole.py` and `report_findings.py` there, into one folder.
 2. In Pi-hole, make an app password (Settings > Web interface / API). Without
    one, only DNS is checked.
-3. Put the settings in a file only you can read (`chmod 600 pihole.env`):
+3. In Homebase, as an admin: **User Mgmt** → **API keys** on your AI's account (or
+   another User account) → **Add key**. Name it `pihole` and tick only **Send
+   automation reports**. Don't use your own account: you aren't alerted about
+   reports your own account sends.
+4. Put the settings in a file only you can read (`chmod 600 pihole.env`):
 
    ```bash
    export HOMEBASE_URL=https://192.168.1.10:9443   # IP address, not a name: names need DNS.
                                                    # On the same server too: the certificate may not
                                                    # cover localhost
    export SSL_CERT_FILE=/path/to/homebase.crt      # only with HTTPS
-   export HOMEBASE_API_KEY=hb_...                  # a User account's key, not your own:
-                                                   # you aren't alerted about your own reports
+   export HOMEBASE_API_KEY=hb_...                  # see below
    export PIHOLE_PASSWORD=...
    ```
-4. Try it, then add it to cron:
+5. Try it, then add it to cron:
 
    ```bash
    . ./pihole.env && ./check_pihole.py 192.168.1.2 --owner admin --dry-run
@@ -95,7 +98,7 @@ Ansible scan playbook → facts on disk → local AI (llm-prompt.md)
 ```bash
 export HOMEBASE_URL=http://<board>:8080        # with HTTPS: https://<board>:9443, and
                                                # export SSL_CERT_FILE=/path/to/homebase.crt
-export HOMEBASE_API_KEY=<a User account's API key>   # e.g. from ~/.config/homebase/keys.env
+export HOMEBASE_API_KEY=<a key that can send automation reports>   # e.g. from ~/.config/homebase/keys.env
 ./report_findings.py sample-findings.json --owner admin --dry-run   # see what would be sent
 ./report_findings.py sample-findings.json --owner admin             # send it
 ./report_findings.py sample-findings.json --owner admin             # again: nothing new

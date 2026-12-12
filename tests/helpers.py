@@ -11,12 +11,14 @@ PASSWORD = 'a-secure-password'      # accounts made with add_user()
 NO_CSRF = {'X-CSRF-Token': ''}      # overrides the token sign_in() sends with every request
 
 
-def key_for(app, username, name=None):
-    """A new API key for an account, named after it unless given a name."""
+def key_for(app, username, name=None, permissions=None):
+    """A new API key for an account, named after it unless given a name.
+
+    It can do everything a key can, unless given permissions ("read,cards")."""
     conn = database.connect(app.config['DATABASE_PATH'])
     try:
         user = conn.execute('SELECT id FROM users WHERE username = ?', (username,)).fetchone()
-        return create_api_key(conn, user['id'], name or username)[0]
+        return create_api_key(conn, user['id'], name or username, permissions)[0]
     finally:
         conn.close()
 

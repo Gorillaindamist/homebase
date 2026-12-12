@@ -667,6 +667,48 @@ const checks = {
     ok('achievements: no page errors', page.errors.length === 0, page.errors.join('; '));
     await page.context().close();
   },
+  async keys(browser) {
+    for (const [where, size] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
+      const page = await login(browser, size);
+      const name = 'pihole ' + where;
+      const row = text => page.locator('.user-item', { hasText: text });
+      await page.goto(BASE + '/#settings'); await page.waitForTimeout(200);
+      await page.click('#menu-users');
+      await row('jamie (').getByRole('button', { name: 'API keys' }).click();
+      const dialog = page.getByRole('dialog', { name: 'API keys for jamie' });
+      await dialog.getByRole('button', { name: 'Add key' }).click();
+      await dialog.getByLabel('Key name').fill(name);
+      ok(`keys: ${where}: nothing is ticked for a new key`, await dialog.locator('input:checked').count() === 0);
+      await dialog.getByRole('button', { name: 'Create key' }).click();
+      ok(`keys: ${where}: a key that can do nothing is refused`, /at least one/.test(await dialog.getByRole('alert').textContent()));
+      await dialog.getByLabel('Send automation reports').check();
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/keys-form-${where}.png` });
+      ok(`keys: ${where}: the form fits`, await dialog.evaluate(e => e.scrollWidth <= e.clientWidth));
+      await dialog.getByRole('button', { name: 'Create key' }).click();
+      const token = await dialog.locator('.api-key-value').inputValue();
+      ok(`keys: ${where}: the new key is shown once`, token.startsWith('hb_'));
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/keys-new-${where}.png` });
+      const status = (method, path, body) => page.evaluate(async ([m, p, b, t]) => (await fetch(p, { method: m, credentials: 'omit',
+        headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: b && JSON.stringify(b) })).status, [method, path, body, token]);
+      ok(`keys: ${where}: it sends reports and can't read the board`,
+        await status('POST', '/api/automation/report', { source: 'browser-check', findings: [] }) === 200 && await status('GET', '/api/cards') === 403);
+      await dialog.locator('.user-item', { hasText: name }).getByRole('button', { name: 'Change' }).click();
+      ok(`keys: ${where}: Change shows what it can do`, await dialog.locator('input:checked').count() === 1 && await dialog.getByLabel('Send automation reports').isChecked());
+      await dialog.getByLabel('Read everything').check();
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      await page.waitForTimeout(300);
+      ok(`keys: ${where}: a change takes effect at once`, await status('GET', '/api/cards') === 200
+        && /Read, Automation reports/.test(await dialog.locator('.user-item', { hasText: name }).textContent()));
+      await dialog.getByRole('button', { name: 'Revoke ' + name }).click();
+      await page.getByRole('alertdialog').getByRole('button', { name: 'Revoke' }).click();
+      await page.waitForTimeout(300);
+      ok(`keys: ${where}: a revoked key stops working`, await status('GET', '/api/cards') === 401 && await dialog.locator('.user-item', { hasText: name }).count() === 0);
+      await dialog.getByRole('button', { name: 'Back to users' }).click();
+      ok(`keys: ${where}: Back returns to the accounts`, /No API key/.test(await row('jamie (').textContent()));
+      ok(`keys: ${where}: no page errors`, page.errors.length === 0, page.errors.join('; '));
+      await page.context().close();
+    }
+  },
   async avatar(browser) {
     const page = await login(browser, { width: 1440, height: 900 });
     const avatar = () => page.$eval('#user-avatar', e => [e.textContent, e.style.backgroundColor].join('|'));

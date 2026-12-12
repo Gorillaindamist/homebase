@@ -650,7 +650,7 @@ docker compose up -d
 
 A wipe also deletes the AI accounts, their API keys and the activity log. Sign
 in, recreate the `claude` and `local-ai` regular-user accounts in User Mgmt,
-use **Create API key** for each, and put the new keys in
+add a key under **API keys** for each, and put the new keys in
 `~/.config/homebase/keys.env` on the machine that runs the AIs.
 
 ### Change the published port

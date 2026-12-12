@@ -6,6 +6,7 @@ Newest first. Dates are when the work was done.
 
 | Area | Change |
 |---|---|
+| API keys | An account can have **several API keys**, each with a name and only the permissions you tick (read, cards, epics, ideas, reminders, automation reports): **User Mgmt → API keys**. Add, change or revoke one without touching the others. Existing keys keep working as they did until you change them. Alerts name the key that sent them, such as "local-ai (pihole)". **Reset API key** is gone: add a new key, then revoke the old one. |
 | Pi-hole | `scanners/check_pihole.py` watches a Pi-hole: whether DNS answers and reaches the internet, blocking, blocklists, updates, its own warnings, and **new devices** on the network, one card each to review (see scanners/README.md). |
 | Automation | Reports can send `close_fixed` (cards close by themselves when the problem is gone, and you're told) and `expect_within` (Homebase adds a card when a scanner stops reporting). Findings are sent to phones as urgent, so they aren't held back while the phone sleeps. |
 

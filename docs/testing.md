@@ -18,7 +18,7 @@ There are three layers:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt   # once
-.venv/bin/python -m pytest -q                          # everything (651 tests, about half a minute)
+.venv/bin/python -m pytest -q                          # everything (667 tests, about half a minute)
 .venv/bin/python -m pytest -q tests/app/test_activity.py   # one file
 .venv/bin/python -m pytest -q -k reset                 # tests whose name matches
 ```
@@ -34,10 +34,10 @@ scanner example (the `*_script.py` files below).
 
 | File | Tests | Covers |
 |---|---|---|
-| `test_access.py` | 7 | Who may call every endpoint, checked for all of them at once: each route must have a hand-written policy (public, signed in, admin, or browser-only), reads need a sign-in, writes need the CSRF token, admin endpoints refuse regular users, browser-only ones refuse API keys |
+| `test_access.py` | 8 | Who may call every endpoint, checked for all of them at once: each route must have a hand-written policy (public, signed in, admin, or browser-only), reads need a sign-in, writes need the CSRF token, admin endpoints refuse regular users, browser-only ones refuse API keys |
 | `test_auth.py` | 17 | Sign-in and CSRF, unknown usernames refused as slowly as wrong passwords, admin vs user permissions, last-admin protection, session invalidation on password/role changes, profile edits, schema migrations from older databases, card owners, `/api/users/active` |
 | `test_api_key.py` | 15 | Bearer-key auth without CSRF, only the hash stored, revoked and invalid keys rejected, role limits for user keys, `last_used` updated on writes only, at most every 5 minutes, and skipped when the database is busy, the key CLI commands (revoke by prefix, so a repeated name revokes only one key), `kb_` keys from before the rename still working, keys never getting admin rights when their account is promoted (every `admin_required` endpoint is found and tried) |
-| `test_api_key_reset.py` | 7 | User Mgmt key reset: all old keys revoked, the new key works and is attributed correctly, the token is never stored or logged, admin-only, CSRF required from the browser; deactivating a user deletes their keys for good, other account edits keep them |
+| `test_key_permissions.py` | 22 | An account's API keys: a new one leaving the others working, a reports key doing nothing else, refusals naming the missing permission, changes and revokes taking effect at once, two permissions for making a card from an idea or reminder, bad names and permissions, deactivated accounts, older keys unchanged by the upgrade |
 | `test_migrations.py` | 5 | Two worker processes migrating an old database or creating a new one at once, an interrupted migration leaving nothing half-done, completing a half-added column pair |
 | `test_hardening.py` | 15 | Login throttling (per username, per IP, expiry, pruning, known devices keeping their own count), SQLite WAL and foreign keys, atomic edits, dense card positions, concurrent creates, new cards landing in the chosen column, only icons cacheable |
 | `test_activity.py` | 12 | Account changes without passwords, Activity log attribution (browser vs each API key), old → new diffs, the 20 MB cap and rotation, four processes writing at once, write failures not blocking changes, the `/api/activity` endpoint, reading backwards across rotated files |
@@ -182,9 +182,9 @@ writes, at most every 5 minutes per key.
 
 ### Browser checks (`tests/browser/`)
 
-`check.js` drives a real Chromium through the app: about 235 checks in groups
+`check.js` drives a real Chromium through the app: about 260 checks in groups
 `desktop`, `phone`, `sheets`, `home`, `calendar`, `kanban`, `arrange`, `search`,
-`bar`, `stale`, `hall`, `achievements` and `avatar` (the sidebar and top bar, the avatar menu and
+`bar`, `stale`, `hall`, `achievements`, `keys` and `avatar` (the sidebar and top bar, the avatar menu and
 Themes, Momentum, the epic celebration, the Hall and achievements, phone sheets and Back, Home's Reset, the card morph, page edges up to a 1440p screen, the card dialog's unsaved-edits
 question, search, the bottom bar, and more). It runs by hand, not in CI. Run it
 after any frontend change, before deploying.

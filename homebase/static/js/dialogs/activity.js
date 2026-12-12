@@ -12,6 +12,9 @@ Homebase.activity = (function () {
     'category.recolor': 'Recolored category',
     'apikey.reset': 'Reset API key for',
     'apikey.remove': 'Removed API keys of',
+    'apikey.create': 'Created API key',
+    'apikey.update': 'Changed API key',
+    'apikey.revoke': 'Revoked API key',
     'user.create': 'Created user',
     'user.update': 'Edited user',
     'card.restore': 'Restored card',
@@ -105,6 +108,10 @@ Homebase.activity = (function () {
     if (entry.action === 'apikey.reset') {
       return (entry.target_user || '') + '  (new ' + (entry.new_prefix || '') + '…' +
         ((entry.revoked_prefixes || []).length ? ', replaced ' + entry.revoked_prefixes.join(', ') + '…' : '') + ')';
+    }
+    if (['apikey.create', 'apikey.update', 'apikey.revoke'].indexOf(entry.action) >= 0) {
+      return entry.name + ' of ' + entry.target_user + '  (' + entry.prefix + '…' +
+        (entry.permissions ? ', can: ' + entry.permissions.split(',').join(', ') : '') + ')';
     }
     if (entry.action.indexOf('user.') === 0) {
       return (entry.target_user || '') + (entry.password_changed ? '  (new password)' : '');
