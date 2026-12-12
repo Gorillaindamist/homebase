@@ -8,7 +8,7 @@ Newest first. Dates are when the work was done.
 |---|---|
 | Look | **The board shows what changed:** a new card slides in, a moved one glides to its column, a finished one gets a checkmark and a short glow, and a deleted or archived one folds up. Ticking off a reminder gets the checkmark too. Finishing an epic fills a progress ring around its trophy before the confetti. Cards under the pointer rise a little with a brighter border. Devices set to reduce motion skip the animations. |
 | Epics | **Progress bars have one segment per card**, in the epic's colour: filled when done, striped when started, an empty slot when not. Epics with more than 40 cards share segments. |
-| Themes | **The dark themes have more depth:** the higher something is, the lighter it is (page, columns and panels, cards, dialogs), so cards no longer blend into their column. Text colours are adjusted to stay readable. Workshop Light is unchanged. |
+| Themes | **The dark themes have more depth:** the higher something is, the lighter it is (page, columns and panels, cards, dialogs), so cards no longer blend into their column, with a soft gradient in the theme's colour. Text colours are adjusted to stay readable. Workshop Light is unchanged. |
 | Systems | **Fewer false alarms:** a new problem is checked again a minute later, and only becomes an alert if something is still wrong. A restart or a moment without network no longer alerts. |
 | Ansible | **Know when a scheduled playbook stops running:** open it on the server's page and choose every day, week or month beside **Alert if it doesn't run**. Homebase adds a card when no result came, and closes it at the next one. Off until you choose. |
 

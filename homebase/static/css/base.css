@@ -145,9 +145,9 @@
 [data-theme="dark"] {
   --column-bg: var(--surface);
   --level-tint: color-mix(in oklab, var(--text) 70%, var(--accent));
-  --level-muted: color-mix(in oklab, var(--text-muted) 70%, var(--text));
-  --level-accent: color-mix(in oklab, var(--accent) 72%, var(--text));
-  --level-danger: color-mix(in oklab, var(--danger) 65%, var(--text));
+  --level-muted: color-mix(in oklab, var(--text-muted) 50%, var(--text));
+  --level-accent: color-mix(in oklab, var(--accent) 66%, var(--text));
+  --level-danger: color-mix(in oklab, var(--danger) 58%, var(--text));
   --level-2: color-mix(in oklab, var(--surface) 88%, var(--level-tint));
   --level-3: color-mix(in oklab, var(--surface) 83%, var(--level-tint));
 }
@@ -159,11 +159,19 @@
   .settings-item, .hall-counter, .hall-achievement, .cal-bar, .cal-item, .board-strip button,
   .modal, .user-menu-pop, .notif-pop, .filter-panel, .search-results, .mobile-menu, .mention-suggest, .rem-snooze-menu) {
   --border: color-mix(in oklab, var(--surface) 84%, var(--level-tint));
-  --panel2: color-mix(in oklab, var(--surface) 91%, var(--primary));
+  --panel2: color-mix(in oklab, var(--surface) 90%, var(--level-tint));
   --hover-bg: var(--panel2);
   --badge-bg: var(--panel2);
   --text-muted: var(--level-muted);   /* grey, accent and red text stay readable on a lighter surface */
   --accent: var(--level-accent);
+}
+/* Light falls from the top left: a deep tint of the theme's colour there
+   (a pale one would wash out the text), shade at the bottom. It's
+   see-through, so it works over any background colour. Not on the small ones (calendar
+   bars), and Hall's counters have their own. "body" makes it outrank a box's own background. */
+[data-theme="dark"] body :is(.card, .idea-tile, .auto-item, .home-tile, .home-section, .sys-window, .sys-fact, .sys-run,
+  .settings-item, .hall-achievement:not(.is-hidden), .modal, .user-menu-pop, .notif-pop, .filter-panel, .search-results, .mobile-menu) {
+  background-image: linear-gradient(160deg, oklch(from var(--primary) 0.4 calc(c * 0.8) h / 0.5), transparent 60%, rgba(0, 0, 0, 0.2));
 }
 /* Not in dialogs: there red fills buttons with white text. */
 [data-theme="dark"] :is(.card, .home-section, .cal-bar, .cal-item) { --danger: var(--level-danger); }

@@ -690,12 +690,16 @@ const checks = {
         const is = (sel, what) => { const node = document.querySelector(sel); node.style.transition = 'none'; return light(getComputedStyle(node)[what]); };
         const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
         const [bg, column, card, modal] = ['body', '.column', '#board .card', '.modal'].map(s => is(s, 'backgroundColor'));
+        // Text on a box, at the gradient's brightest and darkest: each of its colours over the fill.
+        const on = (text, box) => { const fill = getComputedStyle(document.querySelector(box)); const ink = is(text, 'color');
+          return Math.min(...['transparent', ...(fill.backgroundImage.match(/(rgba?|color|oklch)\([^)]*\)/g) || [])].map(c => { light(fill.backgroundColor); return ratio(ink, light(c)); })); };
         return { rising: bg < column && column < card && card < modal, apart: ratio(column, card),
-          text: Math.min(ratio(is('.card-description', 'color'), card), ratio(is('#board .due.overdue', 'color'), card), ratio(is('.epic-count', 'color'), modal),
-            ratio(is('.home-section .home-head-link', 'color'), is('.home-section:not(.home-epics)', 'backgroundColor'))) };
+          gradient: ['#board .card', '.home-epics', '.home-tile:last-child', '.modal'].every(s => getComputedStyle(document.querySelector(s)).backgroundImage !== 'none'),
+          text: Math.min(on('.card-description', '#board .card'), on('#board .due.overdue', '#board .card'), on('.epic-count', '.modal'),
+            on('.home-section .home-head-link', '.home-section:not(.home-epics)'), on('.home-epics .home-head-link', '.home-epics'), on('.home-epic-line span', '.home-epics')) };
       }, theme);
       ok('surfaces: ' + theme + ' keeps cards apart from columns, and text readable',
-        (theme === 'light' || seen.rising) && seen.apart > 1.2 && seen.text >= 4.5, JSON.stringify(seen));
+        (theme === 'light' || (seen.rising && seen.gradient)) && seen.apart > 1.2 && seen.text >= 4.5, JSON.stringify(seen));
     }
     ok('surfaces: no page errors', page.errors.length === 0, page.errors.join('; '));
     await page.context().close();

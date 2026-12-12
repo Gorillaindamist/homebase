@@ -73,7 +73,7 @@ Keep new screens consistent with these, so the app feels like one thing:
 - **Height** in the dark themes is lightness, as shadows hardly show there: page, then
   panels and columns, then cards, then dialogs and menus. Use `var(--surface)` as usual
   and add a new card or popup to the list in `css/base.css` (Height), which sets
-  its surface, lines, fills and text colours together.
+  its surface, lines, fills and text colours together. The list under it adds the gradient.
 - **An epic's progress** is `Homebase.epicBar(epic)`: one segment per card.
 - **Motion** shows what just changed, in about a third of a second (a second for
   something finished), and never with reduced motion. The board's is in one place:
