@@ -18,10 +18,10 @@
   --danger-hover: #a12a34;
   --shadow: 0 1px 3px rgba(37, 37, 61, 0.08), 0 1px 2px rgba(37, 37, 61, 0.05);
   /* Depth: cards and panels, a card under the pointer, popups. The inset line
-     is light catching the top edge; it's what shows on dark themes. */
-  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 2px rgba(37, 37, 61, 0.12), 0 5px 12px rgba(37, 37, 61, 0.12);
-  --shadow-lift: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 4px rgba(37, 37, 61, 0.14), 0 12px 24px rgba(37, 37, 61, 0.2);
-  --shadow-pop: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 4px 10px rgba(37, 37, 61, 0.16), 0 20px 48px rgba(37, 37, 61, 0.32);
+     is light catching the top edge; the unblurred one is the card's thickness. */
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 0 rgba(37, 37, 61, 0.2), 0 4px 6px rgba(37, 37, 61, 0.16), 0 10px 20px rgba(37, 37, 61, 0.24);
+  --shadow-lift: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 3px 0 rgba(37, 37, 61, 0.24), 0 8px 12px rgba(37, 37, 61, 0.2), 0 20px 36px rgba(37, 37, 61, 0.36);
+  --shadow-pop: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 3px 0 rgba(37, 37, 61, 0.24), 0 10px 20px rgba(37, 37, 61, 0.26), 0 30px 64px rgba(37, 37, 61, 0.5);
   --radius: 12px;
   --low: #217553;
   --medium: #9a600b;
@@ -60,9 +60,9 @@
   --danger: #e5484d;
   --danger-hover: #c93c41;
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.5), 0 1px 2px rgba(0, 0, 0, 0.4);
-  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 14px rgba(0, 0, 0, 0.4);
-  --shadow-lift: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 2px 4px rgba(0, 0, 0, 0.5), 0 14px 28px rgba(0, 0, 0, 0.6);
-  --shadow-pop: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 4px 12px rgba(0, 0, 0, 0.5), 0 24px 56px rgba(0, 0, 0, 0.75);
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 2px 0 rgba(0, 0, 0, 0.55), 0 4px 6px rgba(0, 0, 0, 0.4), 0 10px 20px rgba(0, 0, 0, 0.55);
+  --shadow-lift: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 3px 0 rgba(0, 0, 0, 0.6), 0 8px 12px rgba(0, 0, 0, 0.45), 0 20px 36px rgba(0, 0, 0, 0.75);
+  --shadow-pop: inset 0 1px 0 rgba(255, 255, 255, 0.22), 0 3px 0 rgba(0, 0, 0, 0.6), 0 10px 20px rgba(0, 0, 0, 0.5), 0 30px 64px rgba(0, 0, 0, 0.85);
   --low: #8ad3af;
   --medium: #f0bd79;
   --high: #f7a0a8;
