@@ -41,7 +41,7 @@
 .hall-counters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; max-width: 720px; }
 .hall-counter { position: relative; display: grid; justify-items: center; gap: 2px; padding: 22px 14px 18px; overflow: hidden; text-align: center;
   background: linear-gradient(180deg, rgba(var(--medal-rgb), 0.10), transparent 70%), var(--surface);
-  border: 1px solid rgba(var(--medal-rgb), 0.35); border-top: 3px solid var(--medal); border-radius: var(--radius); }
+  border: 1px solid rgba(var(--medal-rgb), 0.35); border-top: 3px solid var(--medal); border-radius: var(--radius); box-shadow: var(--shadow-card); }
 .hall-emblem { position: relative; width: 76px; margin-bottom: 8px; }
 .hall-emblem::before { content: ""; position: absolute; inset: -16px; border-radius: 50%; background: radial-gradient(circle, rgba(var(--medal-rgb), 0.30), transparent 65%); }
 .hall-counter strong { color: var(--medal-text, var(--medal)); font-size: 2.4rem; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
@@ -71,10 +71,10 @@
 .hall-achievements-head { margin-top: 28px; }
 .hall-count { margin-left: 6px; color: var(--text-muted); font-size: 0.85rem; font-weight: 500; }
 .hall-achievements { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 10px; }
-.hall-achievement { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
+.hall-achievement { display: flex; align-items: flex-start; gap: 12px; padding: 12px 14px; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-card); }
 .hall-achievement strong { display: block; font-size: 0.92rem; }
 .hall-achievement span { display: block; color: var(--text-muted); font-size: 0.82rem; }
 .hall-achievement small { display: block; margin-top: 4px; color: var(--text-muted); font-size: 0.72rem; }
 .hall-medal svg { display: block; width: 30px; height: 30px; fill: none; stroke: var(--gold); stroke-width: 1.6; stroke-linejoin: round; }
-.hall-achievement.is-hidden { border-style: dashed; background: transparent; }
+.hall-achievement.is-hidden { border-style: dashed; background: transparent; box-shadow: none; }
 .hall-achievement.is-hidden .hall-medal svg { stroke: var(--text-muted); opacity: 0.5; }

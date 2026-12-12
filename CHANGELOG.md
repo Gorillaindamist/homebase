@@ -2,6 +2,12 @@
 
 Newest first. Dates are when the work was done.
 
+## Unreleased
+
+| Area | Change |
+|---|---|
+| Look | Cards, Home's tiles and widgets, dialogs, menus and other popups have more depth: a softer, deeper shadow and a lit top edge, in every theme. Kanban cards, ideas and Home's clickable tiles rise when you point at them. |
+
 ## 2.0.0 (2026-12-10)
 
 | Area | Change |

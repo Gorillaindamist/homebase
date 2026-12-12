@@ -13,6 +13,7 @@
   background: var(--column-bg);
   border: 1px solid var(--border);
   border-radius: 8px;
+  box-shadow: var(--shadow-card);
   min-width: 0;
 }
 .status-tile-label { font-size: 0.8rem; color: var(--text-muted); }

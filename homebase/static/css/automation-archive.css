@@ -34,7 +34,7 @@ details.auto-section > summary { cursor: pointer; }
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-card);
   padding: 12px 14px;
 }
 .auto-item.is-closed { opacity: 0.75; }

@@ -32,7 +32,7 @@
 .idea-canvas > .idea-tile.is-dragging {
   cursor: grabbing;
   z-index: 100000 !important;  /* above every saved stacking order while moving */
-  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.28);
+  box-shadow: var(--shadow-pop);
   opacity: 0.95;
 }
 
@@ -51,12 +51,12 @@
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-card);
   padding: 12px 14px;
   min-width: 0;
 }
 .idea-tile { cursor: pointer; }
-.idea-tile:hover { box-shadow: 0 4px 10px rgba(15, 23, 42, 0.12); }
+.idea-tile:hover { box-shadow: var(--shadow-lift); }
 .idea-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .idea-title { margin: 0; font-size: 0.95rem; font-weight: 600; overflow-wrap: anywhere; }
 .idea-read-notes { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }

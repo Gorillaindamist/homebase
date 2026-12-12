@@ -34,9 +34,11 @@
   color: var(--text);
   font: inherit;
   text-align: left;
+  box-shadow: var(--shadow-card);
+  transition: box-shadow 0.15s ease;
 }
 button.home-tile { cursor: pointer; }
-button.home-tile:hover { border-color: var(--border-hover); }
+button.home-tile:hover { border-color: var(--border-hover); box-shadow: var(--shadow-lift); }
 button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .home-tile:last-child { background: var(--panel2); }
 .home-tile b { font-size: 1.85rem; letter-spacing: -0.04em; line-height: 1.1; }
@@ -76,6 +78,7 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
   border-radius: 15px;
   padding: 16px 17px;
   min-width: 0;
+  box-shadow: var(--shadow-card);
 }
 .home-section.home-epics { background: var(--panel2); }
 .home-section-title { display: flex; align-items: center; gap: 10px; }
@@ -270,7 +273,7 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 8px;
-  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.18);
+  box-shadow: var(--shadow-pop);
 }
 .home-add select {
   font: inherit;
@@ -339,7 +342,7 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
    Snooze, and leave the notice its full width. */
 .home-list .notif-snooze { flex: none; }
 .home-list .notif-snooze .rem-snooze-menu { position: absolute; right: 0; flex-direction: column;
-  align-items: stretch; margin-top: 0; box-shadow: 0 6px 20px rgba(15, 23, 42, 0.18); }
+  align-items: stretch; margin-top: 0; box-shadow: var(--shadow-pop); }
 
 /* Watchers in the card dialog (see dialogs/watchers.js). */
 .card-watchers { margin-top: 18px; padding-top: 14px; border-top: 1px solid var(--border); }

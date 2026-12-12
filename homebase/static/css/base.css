@@ -17,6 +17,11 @@
   --danger: #c0343f;
   --danger-hover: #a12a34;
   --shadow: 0 1px 3px rgba(37, 37, 61, 0.08), 0 1px 2px rgba(37, 37, 61, 0.05);
+  /* Depth: cards and panels, a card under the pointer, popups. The inset line
+     is light catching the top edge; it's what shows on dark themes. */
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 2px rgba(37, 37, 61, 0.12), 0 5px 12px rgba(37, 37, 61, 0.12);
+  --shadow-lift: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 4px rgba(37, 37, 61, 0.14), 0 12px 24px rgba(37, 37, 61, 0.2);
+  --shadow-pop: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 4px 10px rgba(37, 37, 61, 0.16), 0 20px 48px rgba(37, 37, 61, 0.32);
   --radius: 12px;
   --low: #217553;
   --medium: #9a600b;
@@ -55,6 +60,9 @@
   --danger: #e5484d;
   --danger-hover: #c93c41;
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.5), 0 1px 2px rgba(0, 0, 0, 0.4);
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, 0.07), 0 1px 2px rgba(0, 0, 0, 0.5), 0 6px 14px rgba(0, 0, 0, 0.4);
+  --shadow-lift: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 2px 4px rgba(0, 0, 0, 0.5), 0 14px 28px rgba(0, 0, 0, 0.6);
+  --shadow-pop: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 4px 12px rgba(0, 0, 0, 0.5), 0 24px 56px rgba(0, 0, 0, 0.75);
   --low: #8ad3af;
   --medium: #f0bd79;
   --high: #f7a0a8;
@@ -227,5 +235,5 @@ body {
   display: flex; align-items: center; gap: 10px; max-width: calc(100% - 20px);
   padding: 10px 14px; border-radius: 10px; font-size: 0.88rem;
   background: var(--surface, #fff); color: var(--text); border: 1px solid var(--primary);
-  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--shadow-pop);
 }
