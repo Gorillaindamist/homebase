@@ -170,7 +170,7 @@
 .badge-low { background: var(--badge-low-bg); color: var(--low); }
 .badge-medium { background: var(--badge-medium-bg); color: var(--medium); }
 .badge-high { background: var(--badge-high-bg); color: var(--high); }
-.badge-owner { background: var(--today-bg); color: var(--accent); text-transform: none; }
+.badge-owner { background: color-mix(in srgb, var(--secondary) 16%, var(--surface)); color: color-mix(in srgb, var(--secondary) 70%, var(--text)); text-transform: none; }
 
 .due { color: var(--text-muted); }
 .due.overdue { color: var(--danger); font-weight: 600; }

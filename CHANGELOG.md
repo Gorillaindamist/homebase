@@ -12,6 +12,7 @@ Newest first. Dates are when the work was done.
 | Home | **Remove widgets you don't use:** click the cog, then × on a widget. The bar at the top adds it back. It applies to your account on every device; Reset brings them all back. |
 | Epics | **Progress bars have one segment per card**, in the epic's colour: filled when done, striped when started, an empty slot when not. Epics with more than 40 cards share segments. |
 | Themes | **The dark themes have more depth:** the higher something is, the lighter it is (page, columns and panels, cards, dialogs), so cards no longer blend into their column, with a soft gradient in the theme's colour. Text colours are adjusted to stay readable. |
+| Themes | **A second colour in every theme**, for information rather than buttons and links: My day's ring, Momentum's flame and bars, and the owner badge on cards. Amber now only means a warning. |
 | Themes | **Color intensity:** choose how strong the gradient on cards, panels and dialogs is, in every theme: Minimal (flat), Subtle, Balanced or Vibrant, under **Themes**. It starts at Balanced and is kept per browser. |
 | Systems | **Fewer false alarms:** a new problem is checked again a minute later, and only becomes an alert if something is still wrong. A restart or a moment without network no longer alerts. |
 | Ansible | **Know when a scheduled playbook stops running:** open it on the server's page and choose every day, week or month beside **Alert if it doesn't run**. Homebase adds a card when no result came, and closes it at the next one. Off until you choose. |

@@ -13,6 +13,7 @@
   --primary: #6352ad;
   --primary-hover: #54449a;
   --accent: #6352ad;
+  --secondary: #287d79;   /* information, not actions: progress and people */
   --on-primary: #fff;
   --danger: #c0343f;
   --danger-hover: #a12a34;
@@ -72,6 +73,7 @@
   --primary: #6853b8;
   --primary-hover: #5a46a6;
   --accent: #c2b0ff;
+  --secondary: #82c9bc;
   --danger: #e5484d;
   --danger-hover: #c93c41;
   --shadow: 0 1px 3px rgba(0, 0, 0, 0.5), 0 1px 2px rgba(0, 0, 0, 0.4);
@@ -101,7 +103,7 @@
 }
 
 /* Extra dark palettes. They keep data-theme="dark" (so every dark rule still
-   applies) and add data-palette. Each sets eight base colours; the
+   applies) and add data-palette. Each sets nine base colours; the
    shared [data-palette] block works out the rest, and comes first so a palette
    can override any of it (as Obsidian does). */
 [data-palette] {
@@ -129,19 +131,19 @@
 }
 [data-palette="slate"] {
   --bg: #0F172A; --surface: #1E293B; --border: #334155; --primary: #60A5FA;
-  --text: #F1F5F9; --text-muted: #94A3B8; --surface-highlight: #172D49; --warning: #FBBF24;
+  --text: #F1F5F9; --text-muted: #94A3B8; --surface-highlight: #172D49; --warning: #FBBF24; --secondary: #5ECFC1;
 }
 [data-palette="forest"] {
   --bg: #111C18; --surface: #1B2B24; --border: #30463B; --primary: #83C6A0;
-  --text: #EDF5EF; --text-muted: #99B2A3; --surface-highlight: #253D30; --warning: #E9C078;
+  --text: #EDF5EF; --text-muted: #99B2A3; --surface-highlight: #253D30; --warning: #E9C078; --secondary: #D6B58C;
 }
 [data-palette="ember"] {
   --bg: #191817; --surface: #252321; --border: #403A34; --primary: #F0B36A;
-  --text: #F5EDE4; --text-muted: #B3A599; --surface-highlight: #392E24; --warning: #E8C47D;
+  --text: #F5EDE4; --text-muted: #B3A599; --surface-highlight: #392E24; --warning: #E8C47D; --secondary: #83B8BD;
 }
 [data-palette="obsidian"] {
   --bg: #121214; --surface: #1E1E22; --border: #34343A; --primary: #EF5350;
-  --text: #F4F4F5; --text-muted: #A1A1AA; --surface-highlight: #382222; --warning: #FBBF24;
+  --text: #F4F4F5; --text-muted: #A1A1AA; --surface-highlight: #382222; --warning: #FBBF24; --secondary: #91ACCE;
   --primary-hover: #F44336; --low: #86EFAC; --high: #FCA5A5;
 }
 

@@ -319,12 +319,16 @@ every device (`homebase/features/preferences.py`, one validator per key):
 
 **Themes** (account menu → **Themes**) are kept per browser instead
 (`localStorage` key `homebase.theme`), applied by an inline script before the
-page draws, so there is no flash. A picker shows each one with four swatches:
+page draws, so there is no flash. A picker shows each one with five swatches:
 Workshop Light, Workshop (dark), Deep Ocean, Evergreen, Ember and Obsidian. The
 last four are dark palettes: `data-theme="dark"` plus `data-palette` on the
-page, so every dark-mode rule still applies. Each sets eight base colours in
+page, so every dark-mode rule still applies. Each sets nine base colours in
 `css/base.css` and a shared block works out the rest. The sign-in page follows
 the same choice (`static/js/core/theme.js`).
+
+Each theme has two colours: the **primary** is for what you can click and where
+you are (buttons, links, the open tab), the **secondary** for information (My
+day's ring, Momentum, owner badges). Amber is left for warnings.
 
 **Color intensity**, in the same dialog and also per browser (`homebase.intensity`,
 `data-intensity` on the page), sets how strong the gradient on raised boxes is:

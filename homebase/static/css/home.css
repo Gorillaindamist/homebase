@@ -447,12 +447,12 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
 .momentum-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
 .momentum-head strong { display: block; font-size: 1rem; }
 .momentum-head span { color: var(--text-muted); font-size: 0.82rem; }
-.momentum-head .momentum-flame svg { display: block; width: 26px; height: 26px; fill: none; stroke: var(--medium); stroke-width: 2; stroke-linejoin: round; }
+.momentum-head .momentum-flame svg { display: block; width: 26px; height: 26px; fill: none; stroke: var(--secondary); stroke-width: 2; stroke-linejoin: round; }
 .momentum-head .momentum-change { margin-left: auto; color: var(--low); font-weight: 700; font-size: 0.95rem; }
 .momentum-bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
 .momentum-day { display: grid; gap: 6px; justify-items: center; }
 .momentum-track { display: flex; align-items: flex-end; width: 100%; height: 72px; border-radius: 6px; background: var(--panel2); overflow: hidden; }
-.momentum-track i { display: block; width: 100%; border-radius: 6px; background: var(--medium); opacity: 0.75; }
+.momentum-track i { display: block; width: 100%; border-radius: 6px; background: var(--secondary); opacity: 0.75; }
 .momentum-day.is-today .momentum-track i { opacity: 1; }
 .momentum-day.is-today .momentum-letter { color: var(--text); font-weight: 700; }
 .momentum-day.is-ahead .momentum-track { opacity: 0.5; }
@@ -467,7 +467,7 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
 .day-ring { position: relative; display: grid; flex: none; place-items: center; width: 72px; height: 72px; font-weight: 700; }
 .day-ring::before {
   content: ""; position: absolute; inset: 0; border-radius: 50%;
-  background: conic-gradient(var(--medium) var(--done), var(--panel2) 0);
+  background: conic-gradient(var(--secondary) var(--done), var(--panel2) 0);
   mask: radial-gradient(closest-side, transparent 76%, #000 78%);
 }
 .day-numbers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }

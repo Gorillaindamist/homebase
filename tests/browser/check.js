@@ -85,7 +85,7 @@ const checks = {
     await page.click('#menu-themes'); await page.waitForTimeout(150);
     ok('desktop: Themes shows six themes',
       (await page.$$eval('[data-theme-choice]', els => els.map(e => e.dataset.themeChoice).join())) === 'light,dark,slate,forest,ember,obsidian');
-    ok('desktop: each theme has four swatches', (await page.$$eval('.theme-swatches span', els => els.length)) === 24);
+    ok('desktop: each theme has five swatches', (await page.$$eval('.theme-swatches span', els => els.length)) === 30);
     ok('desktop: one theme is ticked', (await page.$$eval('[data-theme-choice][aria-pressed="true"]', els => els.length)) === 1);
     ok('desktop: intensity starts at Balanced',
       (await page.$$eval('[data-intensity-choice][aria-pressed="true"]', els => els.map(e => e.dataset.intensityChoice).join())) === 'balanced');
@@ -779,7 +779,7 @@ const checks = {
           return Math.min(...['transparent', ...(fill.backgroundImage.match(/(rgba?|color|oklch)\([^)]*\)/g) || [])].map(c => { light(fill.backgroundColor); return ratio(ink, light(c)); })); };
         return { rising: bg < column && column < card && card < modal, apart: ratio(column, card),
           gradient: ['#board .card', '.home-epics', '.home-tile:last-child', '.modal'].every(s => getComputedStyle(document.querySelector(s)).backgroundImage !== 'none'),
-          text: Math.min(on('.card-description', '#board .card'), on('#board .due.overdue', '#board .card'), on('.epic-count', '.modal'),
+          text: Math.min(on('#board .badge-owner', '#board .badge-owner'), on('.card-description', '#board .card'), on('#board .due.overdue', '#board .card'), on('.epic-count', '.modal'),
             on('.home-section .home-head-link', '.home-section:not(.home-epics)'), on('.home-epics .home-head-link', '.home-epics'), on('.home-epic-line span', '.home-epics')) };
       }, theme);
       ok('surfaces: ' + theme + ' keeps cards apart from columns, and text readable',

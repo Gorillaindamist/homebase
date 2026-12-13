@@ -8,14 +8,14 @@ Homebase.theme = (function () {
   const STORAGE_KEY = 'homebase.theme';
   const INTENSITY_KEY = 'homebase.intensity';
   const rootEl = document.documentElement;
-  // Swatches: background, surface, border, primary/accent (mirrors base.css).
+  // Swatches: background, surface, border, primary/accent, secondary (mirrors base.css).
   const THEMES = [
-    ['light', 'Workshop Light', ['#f1f0f7', '#ffffff', '#ded9eb', '#6352ad']],
-    ['dark', 'Workshop', ['#171622', '#211f30', '#39344c', '#c2b0ff']],
-    ['slate', 'Deep Ocean', ['#0F172A', '#1E293B', '#334155', '#60A5FA']],
-    ['forest', 'Evergreen', ['#111C18', '#1B2B24', '#30463B', '#83C6A0']],
-    ['ember', 'Ember', ['#191817', '#252321', '#403A34', '#F0B36A']],
-    ['obsidian', 'Obsidian', ['#121214', '#1E1E22', '#34343A', '#EF5350']],
+    ['light', 'Workshop Light', ['#f1f0f7', '#ffffff', '#ded9eb', '#6352ad', '#287d79']],
+    ['dark', 'Workshop', ['#171622', '#211f30', '#39344c', '#c2b0ff', '#82c9bc']],
+    ['slate', 'Deep Ocean', ['#0F172A', '#1E293B', '#334155', '#60A5FA', '#5ECFC1']],
+    ['forest', 'Evergreen', ['#111C18', '#1B2B24', '#30463B', '#83C6A0', '#D6B58C']],
+    ['ember', 'Ember', ['#191817', '#252321', '#403A34', '#F0B36A', '#83B8BD']],
+    ['obsidian', 'Obsidian', ['#121214', '#1E1E22', '#34343A', '#EF5350', '#91ACCE']],
   ];
 
   // How strong the gradient on raised boxes is (the percentages are in base.css).
