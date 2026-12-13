@@ -127,6 +127,8 @@ Homebase.motion = (function () {
         ['left', 'top', 'width', 'height'].forEach(function (side) { from.style[side] = ''; });
       };
       fade.onfinish = unfade;
+      arrived = { view: to, at: null };
+      cascade(to);
       const origin = middle(to.getBoundingClientRect().top);
       to.animate([
         { opacity: 0, transform: BACK, transformOrigin: origin },
@@ -141,5 +143,34 @@ Homebase.motion = (function () {
     };
   }
 
-  return { complete: complete, before: before, after: after, page: page };
+  // ---- Home and Systems: the boxes rise into place one after another ----
+
+  const RISE = { duration: 250, easing: MOVE.easing, fill: 'backwards' };
+  const BOXES = '.home-tile, .home-section, .sys-window';
+  const STEP = 25;        // between two boxes
+  const SPREAD = 200;     // between the first and the last, however many there are
+  let arrived = null;     // the page opened last, and when its boxes began to rise
+
+  // Both pages draw again when fresh data arrives, often while the boxes still rise, so
+  // they call this after drawing: the new boxes carry on where the old ones were.
+  function cascade(view) {
+    if (!arrived || arrived.view !== view) return;
+    const now = performance.now();
+    if (arrived.at !== null && now - arrived.at > SPREAD + RISE.duration) return;
+    const boxes = Array.from(view.querySelectorAll(BOXES), function (box) {
+      box.getAnimations().forEach(function (a) { if (a.id === 'rise') a.cancel(); });   // left and back within a moment
+      const at = box.getBoundingClientRect();
+      return { box: box, top: at.top, left: at.left, seen: at.width > 0 && onScreen(at) };
+    }).filter(function (b) { return b.seen; })
+      .sort(function (a, b) { return a.top - b.top || a.left - b.left; });
+    if (!boxes.length) return;   // still loading
+    if (arrived.at === null) arrived.at = now;
+    const step = Math.min(STEP, SPREAD / boxes.length);
+    boxes.forEach(function (b, i) {
+      b.box.animate([{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }],
+        Object.assign({ delay: i * step, id: 'rise' }, RISE)).currentTime = now - arrived.at;
+    });
+  }
+
+  return { complete: complete, before: before, after: after, page: page, cascade: cascade };
 })();

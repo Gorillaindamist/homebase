@@ -714,7 +714,30 @@ const checks = {
       const back = await go('home');   // before the first change is over
       ok(says + 'and back, straight away', still ? !back.page
         : back.page === 'scale(0.96)' && back.leaving === 'view-calendartrue', JSON.stringify(back));
-      await page.waitForTimeout(400);
+      // The boxes' delays, in reading order, and how far the first one is.
+      const rising = view => page.evaluate(view => {
+        const all = [...document.querySelectorAll('#view-' + view + ' :is(.home-tile, .home-section, .sys-window)')].flatMap(b => b.getAnimations()
+          .filter(a => a.effect.getKeyframes()[0].transform === 'translateY(16px)').map(a => [b.getBoundingClientRect().top, a.effect.getTiming().delay, a.currentTime]));
+        return { delays: all.map(a => a[1]), at: all.length ? all[0][2] : 0 };
+      }, view);
+      await go('systems'); await go('home');
+      const rise = await rising('home');
+      ok(says + 'Home’s boxes rise one after another', still ? !rise.delays.length
+        : rise.delays.length > 4 && new Set(rise.delays).size === rise.delays.length && Math.max(...rise.delays) <= 200, JSON.stringify(rise));
+      // Fresh data redraws Home: the new boxes must not start over.
+      const redrawn = await page.evaluate(async () => {
+        document.getElementById('tab-kanban').click(); await new Promise(r => setTimeout(r, 400));
+        document.getElementById('tab-home').click(); await new Promise(r => setTimeout(r, 100));
+        const old = document.querySelector('.home-tile'); Homebase.home.render(); const box = document.querySelector('.home-tile');
+        const a = box.getAnimations()[0]; return { fresh: old !== box, at: a ? a.currentTime : 0 };
+      });
+      ok(says + 'and carry on when Home is redrawn', redrawn.fresh && (still ? !redrawn.at : redrawn.at > 50), JSON.stringify(redrawn));
+      await page.waitForTimeout(700);
+      await page.evaluate(() => Homebase.home.render());
+      ok(says + 'then later redraws move nothing', !(await rising('home')).delays.length);
+      await go('systems'); await page.waitForTimeout(60);
+      ok(says + 'the Systems windows rise too', ((await rising('systems')).delays.length > 0) === !still);
+      await go('home'); await page.waitForTimeout(700);
       ok(says + 'one page is left, as it was', await page.evaluate(() => !document.querySelector('.page-leaving, .view[inert]')
         && [...document.querySelectorAll('.view')].filter(v => v.offsetWidth).map(v => v.id + v.style.cssText).join() === 'view-home'));
       ok(says + 'no page errors', page.errors.length === 0, page.errors.join('; '));

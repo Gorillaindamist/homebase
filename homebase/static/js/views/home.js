@@ -632,6 +632,7 @@ Homebase.home = (function () {
     for (let i = 0; i < columnCount(); i += 1) columns.push(grid.appendChild(el('div', 'home-col')));
     box.append(head, tiles(), grid);
     place(panels, columns);
+    Homebase.motion.cascade(document.getElementById('view-home'));
   }
 
   // Home's widgets in the default order; preferences.WIDGETS on the server must match.

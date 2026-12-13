@@ -490,7 +490,8 @@ opens.
 
 **Changing page.** The old page sinks back and fades while the new one comes
 forward, and the sidebar's highlight glides to the new tab (250 ms, `Homebase.motion.page` in
-`core/motion.js`). With reduced motion the page just changes.
+`core/motion.js`). On Home and Systems the boxes also rise into place one after
+another, in reading order (25 ms apart, all within 450 ms; `Homebase.motion.cascade`). With reduced motion the page just changes.
 
 ---
 

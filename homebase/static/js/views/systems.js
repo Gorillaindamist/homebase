@@ -410,6 +410,7 @@ Homebase.systems = (function () {
       root.append(grid);
     }, drawn === wanted);
     drawn = wanted;
+    Homebase.motion.cascade(document.getElementById('view-systems'));
   }
 
   // ---- Loading ----
