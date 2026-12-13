@@ -7,9 +7,9 @@ window.Homebase = window.Homebase || {};
 
 Homebase.motion = (function () {
   const STILL = window.matchMedia('(prefers-reduced-motion: reduce)');
-  const MOVE = { duration: 320, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
-  const DONE_MS = 1000;   // the whole effect (motion.css)
-  const CHECK_MS = 600;   // until the check is drawn
+  const MOVE = { duration: 280, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
+  const DONE_MS = 800;    // the whole effect (motion.css)
+  const CHECK_MS = 400;   // until the check is drawn
   const SHADOW = '-40px'; // room around a card for its shadow
 
   // A check draws itself on `element`, which glows. `at`: something inside it to put the

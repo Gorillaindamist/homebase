@@ -1,6 +1,6 @@
 /* Something is done: a check draws itself and the card or row glows (core/motion.js,
    which adds none of this with reduced motion). */
-.is-completed { position: relative; animation: done-glow 1s ease-out; }
+.is-completed { position: relative; animation: done-glow 0.8s ease-out; }
 @keyframes done-glow {
   0% { box-shadow: var(--shadow-card), 0 0 0 0 transparent; }
   35% { box-shadow: var(--shadow-card), 0 0 0 2px var(--low), 0 0 24px 2px var(--low); }
@@ -17,13 +17,13 @@
   background: #1f8a5b;   /* the same green in every theme, like a healthy system's light */
   pointer-events: none;
   translate: -50% -50%;
-  animation: done-mark 1s ease-out both;
+  animation: done-mark 0.8s ease-out both;
 }
 .done-mark.is-small { width: 28px; height: 28px; }
 .done-mark svg { width: 70%; height: 70%; }
 .done-mark path {
   fill: none; stroke: #fff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round;
-  stroke-dasharray: 1; animation: done-draw 0.35s 0.2s ease-out both;
+  stroke-dasharray: 1; animation: done-draw 0.25s 0.15s ease-out both;
 }
 @keyframes done-mark {
   0% { opacity: 0; scale: 0.5; }
