@@ -408,6 +408,7 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
 }
 .home-arrange-bar p { margin: 0; color: var(--text); }
 .home-arrange-actions { display: flex; gap: 8px; }
+.home-shelf { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; color: var(--text-muted); }
 .is-arranging .home-col {
   min-height: 120px; align-content: start;
   padding: 6px; border: 2px dashed var(--border); border-radius: var(--radius);
@@ -419,8 +420,8 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
   touch-action: pinch-zoom; user-select: none;
 }
 .is-arranging .home-section > :not(.home-section-title):not(.home-move) { display: none; }
-.is-arranging .home-section-title { pointer-events: none; padding-right: 140px; }
-.is-arranging .home-head-link { display: none; }
+.is-arranging .home-section-title { pointer-events: none; padding-right: 176px; }
+.is-arranging .home-head-link, .is-arranging .home-count { display: none; }
 /* The sidebar's views while arranging (home.js): drag them into a new order. */
 .view-tabs.is-arranging .tab { cursor: grab; outline: 2px dashed var(--accent); outline-offset: -2px; }
 .is-arranging .sortable-chosen { cursor: grabbing; }
@@ -439,7 +440,7 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
   .home-move-btn[data-move="left"], .home-move-btn[data-move="right"] { display: none; }
 }
 @media (max-width: 700px) {
-  .is-arranging .home-section-title { padding-right: 80px; }
+  .is-arranging .home-section-title { padding-right: 112px; }
 }
 
 /* Momentum (home.js): this week's finished cards, one bar per day. */

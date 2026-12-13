@@ -478,6 +478,24 @@ const checks = {
     ok('arrange: Cancel puts the sidebar back', (await sideOrder(desk)) === sideArranged, await sideOrder(desk));
     await desk.click('.home-arrange'); await desk.keyboard.press('Escape'); await desk.waitForTimeout(200);
     ok('arrange: Escape leaves arrange mode', !(await desk.$('.is-arranging')));
+    // Remove widgets with ×, add one back, and keep it after a reload.
+    const onHome = async () => (await widgets(desk)).flat();
+    const take = (name) => desk.click(`[data-widget="${name}"] [data-move="remove"]`);
+    await desk.click('.home-arrange');
+    ok('arrange: nothing to add back at first', !(await visible(desk, '.home-shelf')));
+    await take('momentum'); await take('ideas');
+    ok('arrange: × removes a widget and offers it back', !(await onHome()).includes('momentum') && (await desk.$$eval('.home-shelf button', b => b.map(e => e.textContent).join())) === '+ Momentum,+ Ideas');
+    await desk.keyboard.press('Escape'); await desk.waitForTimeout(200);
+    ok('arrange: Escape keeps the removed ones', (await onHome()).includes('momentum'));
+    await desk.click('.home-arrange'); await take('momentum'); await take('ideas');
+    await desk.click('.home-arrange-bar .btn-primary'); await desk.waitForTimeout(500);
+    await desk.reload(); await desk.waitForSelector('.home-grid'); await desk.waitForTimeout(500);
+    ok('arrange: removed widgets stay removed', (await onHome()).length === 8 && !(await onHome()).includes('ideas'), (await onHome()).join());
+    await desk.click('.home-arrange'); await desk.click('[data-add="ideas"]');
+    ok('arrange: an added widget can be moved at once', await visible(desk, '[data-widget="ideas"] [data-move="up"]'));
+    await desk.click('.home-arrange-bar .btn-primary'); await desk.waitForTimeout(500);
+    await desk.reload(); await desk.waitForSelector('.home-grid'); await desk.waitForTimeout(500);
+    ok('arrange: the added one is back, the other isn\'t', (await onHome()).includes('ideas') && !(await onHome()).includes('momentum'), (await onHome()).join());
     // Reset: back to the default layout for 3 columns.
     await desk.click('.home-arrange'); await desk.click('.home-arrange-bar .btn:nth-child(1)'); await desk.waitForTimeout(500);
     ok('arrange: Reset goes back to the default', JSON.stringify(await widgets(desk)) === JSON.stringify(before), JSON.stringify(await widgets(desk)) + ' vs ' + JSON.stringify(before));

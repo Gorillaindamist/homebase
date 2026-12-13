@@ -311,6 +311,8 @@ every device (`homebase/features/preferences.py`, one validator per key):
 * **Tab order** (`tab_order`): **More → Edit bottom bar** on a phone, or the
   cog on Home. The first tab is where Homebase opens.
 * **Home layout** (`home_layout`): Home's cog, one arrangement per column count.
+* **Removed widgets** (`home_hidden`): × on a widget while arranging; the bar at
+  the top adds it back. One list for every screen size.
 * **Avatar** (`avatar_text`, `avatar_color`): **Settings → Profile**. One to
   three letters (empty: the first letter of your name) and any colour (unset:
   the theme's). Only you see it; it isn't shown to anyone else.
@@ -590,7 +592,7 @@ POST   /api/auth/login        sign in (throttled, see below)               publi
 POST   /api/auth/logout       sign out
 GET    /api/auth/me           the signed-in user and a fresh CSRF token
 PATCH  /api/auth/me           change your own name and email
-GET    /api/preferences       your own settings (tab_order, home_layout, avatar_text, avatar_color)
+GET    /api/preferences       your own settings (tab_order, home_layout, home_hidden, avatar_text, avatar_color)
 PATCH  /api/preferences       change some of them; null resets one
 
 GET    /api/users             all accounts, with API key status            admin

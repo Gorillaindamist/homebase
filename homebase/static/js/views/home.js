@@ -649,7 +649,12 @@ Homebase.home = (function () {
 
   // Where you put them for this many columns (the cog), or the default; then any
   // widget not placed (one added in a later release) into the shortest column.
+  // Widgets you removed go on the shelf instead, for the cog to add back.
   function place(panels, columns) {
+    shelf = {};
+    hiddenNow().forEach(function (name) {
+      if (panels[name]) { shelf[name] = panels[name]; delete panels[name]; }
+    });
     const layouts = (Homebase.state.preferences && Homebase.state.preferences.home_layout) || {};
     const saved = layouts[String(columns.length)] || DEFAULTS[columns.length];
     const placed = {};
@@ -686,16 +691,53 @@ Homebase.home = (function () {
   // ---- Arranging (the cog): drag the widgets where you want them, in place ----
 
   let arranging = false;
+  let shelf = {};   // name: panel, the widgets removed from Home
+  function hiddenNow() { return (Homebase.state.preferences && Homebase.state.preferences.home_hidden) || []; }
   let tabsBefore = '';   // the sidebar's order when arranging began
   let sortables = [];
 
   function grid() { return root().querySelector('.home-grid'); }
   function columnsNow() { return Array.from(grid().querySelectorAll(':scope > .home-col')); }
 
-  // Arrows on each widget while arranging: the same moves without a mouse.
+  function widgetTitle(panel) { return (panel.querySelector('.home-toggle span:nth-child(2)') || {}).textContent || 'widget'; }
+
+  function removeWidget(panel) {
+    const name = panel.dataset.widget;
+    shelf[name] = panel;
+    panel.remove();
+    drawShelf();
+    root().querySelector('[data-add="' + name + '"]').focus();
+  }
+
+  // Back at the top of the shortest column, in sight of the bar; drag it from there.
+  function addWidget(name) {
+    const panel = shelf[name];
+    delete shelf[name];
+    columnsNow().reduce(function (a, b) { return b.children.length < a.children.length ? b : a; }).prepend(panel);
+    drawShelf();
+    panel.querySelector('[data-move="remove"]').focus();
+  }
+
+  function drawShelf() {
+    const row = root().querySelector('.home-shelf');
+    const names = WIDGETS.filter(function (name) { return shelf[name]; });
+    row.innerHTML = '';
+    row.hidden = !names.length;
+    row.append(el('span', '', 'Removed:'));
+    names.forEach(function (name) {
+      const button = el('button', 'btn', '+ ' + widgetTitle(shelf[name]));
+      button.type = 'button';
+      button.dataset.add = name;
+      button.setAttribute('aria-label', 'Add ' + widgetTitle(shelf[name]) + ' to Home');
+      button.addEventListener('click', function () { addWidget(name); });
+      row.append(button);
+    });
+  }
+
+  // On each widget while arranging: arrows (the same moves without a mouse) and ×.
   function moveButtons(panel) {
     const bar = el('div', 'home-move');
-    const name = (panel.querySelector('.home-toggle span:nth-child(2)') || {}).textContent || 'widget';
+    const name = widgetTitle(panel);
     [['←', 'left'], ['↑', 'up'], ['↓', 'down'], ['→', 'right']].forEach(function (pair) {
       const button = el('button', 'home-move-btn', pair[0]);
       button.type = 'button';
@@ -704,6 +746,13 @@ Homebase.home = (function () {
       button.addEventListener('click', function () { move(panel, pair[1]); button.focus(); });
       bar.append(button);
     });
+    const remove = el('button', 'home-move-btn', '×');
+    remove.type = 'button';
+    remove.dataset.move = 'remove';
+    remove.title = 'Remove from Home';
+    remove.setAttribute('aria-label', 'Remove ' + name + ' from Home');
+    remove.addEventListener('click', function () { removeWidget(panel); });
+    bar.append(remove);
     panel.prepend(bar);
   }
 
@@ -752,13 +801,13 @@ Homebase.home = (function () {
     bar.setAttribute('role', 'region');
     bar.setAttribute('aria-label', 'Arranging Home');
     const text = el('p', '', columnCount() > 1
-      ? 'Drag the widgets where you want them, or use their arrows. This layout is kept for screens this wide. '
+      ? 'Drag the widgets where you want them, or use their arrows; × removes one on all your devices. This layout is kept for screens this wide. '
         + 'Drag the views in the sidebar to reorder them (or Alt+↑/↓).'
-      : 'Drag the widgets into the order you want, or use their arrows. This order is kept for phones.');
+      : 'Drag the widgets into the order you want, or use their arrows; × removes one on all your devices. This order is kept for phones.');
     const reset = el('button', 'btn', 'Reset');
     reset.type = 'button';
-    reset.title = columnCount() > 1 ? 'Go back to the default layout for screens this wide, and the default sidebar order'
-      : 'Go back to the default layout for phones';
+    reset.title = columnCount() > 1 ? 'Go back to the default layout for screens this wide, every widget, and the default sidebar order'
+      : 'Go back to the default layout for phones, with every widget';
     reset.addEventListener('click', function () { save(null); });
     const cancel = el('button', 'btn', 'Cancel');
     cancel.type = 'button';
@@ -772,10 +821,15 @@ Homebase.home = (function () {
     });
     const actions = el('div', 'home-arrange-actions');
     actions.append(reset, cancel, done);
-    bar.append(text, actions);
+    const shelfRow = el('div', 'home-shelf');
+    shelfRow.setAttribute('role', 'group');
+    shelfRow.setAttribute('aria-label', 'Widgets removed from Home');
+    bar.append(text, actions, shelfRow);
     box.querySelector('.home-intro').after(bar);
 
     box.querySelectorAll('.home-section').forEach(moveButtons);
+    Object.values(shelf).forEach(moveButtons);
+    drawShelf();
     sortables = columnsNow().map(function (column) {
       return Sortable.create(column, {
         group: 'home-widgets',
@@ -831,6 +885,13 @@ Homebase.home = (function () {
       const changes = { home_layout: layout };
       if (columns && tabOrderNow().join() !== tabsBefore) changes.tab_order = tabOrderNow();
       else if (!columns && columnCount() > 1) changes.tab_order = null;
+      // Sent only if it changed, like the sidebar. One with no panel here (Systems without any) stays as it was.
+      const onHome = columns ? columns.flat() : [];
+      const hidden = WIDGETS.filter(function (name) {
+        return shelf[name] || (hiddenNow().indexOf(name) >= 0 && onHome.indexOf(name) < 0);
+      });
+      if (!columns) changes.home_hidden = null;
+      else if (hidden.join() !== hiddenNow().join()) changes.home_hidden = hidden;
       Homebase.state.preferences = await Homebase.api.updatePreferences(changes);
       stopArranging();
       Homebase.toast(columns ? 'Layout saved.' : 'Back to the default layout.');

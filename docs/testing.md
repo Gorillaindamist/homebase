@@ -18,7 +18,7 @@ There are three layers:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt   # once
-.venv/bin/python -m pytest -q                          # everything (783 tests, about a minute)
+.venv/bin/python -m pytest -q                          # everything (786 tests, about a minute)
 .venv/bin/python -m pytest -q tests/app/test_activity.py   # one file
 .venv/bin/python -m pytest -q -k reset                 # tests whose name matches
 ```
@@ -64,7 +64,7 @@ scanner example (the `*_script.py` files below).
 | `test_update_script.py` | 15 | `update.sh` against throwaway git repos and a fake `docker`: a normal update, up to date, finishing a cut-off update, refusals (branch, uncommitted changes, local commits), unreachable remote, failed backup and build, rollback, failed rollback, one at a time |
 | `test_ideas.py` | 31 | Ideas: only a title needed and private by default, validation, an AI adding one for someone, private ones hidden from everyone else (admins and AIs included, 404 like a missing one), Mine and All, only the writer changes or starts a public one and admins may delete it, park and bring back, starting makes a card or an epic (the category's color; again once its card is in the trash or its epic deleted; two starts from the same read make one card; a failed epic start leaves no epic), following a category rename or delete, upgrading an older ideas table, no bell for changes, private titles kept out of the Activity log, each person's own canvas layout (positions, stacking, validation, dropped with the idea, moving isn't touching), the monthly nudge (not before 9:00, once a month, parked and recent ideas left out) |
 | `test_reminders.py` | 28 | Private reminders (create, list, edit, done, delete, other accounts get 404, titles kept out of the Activity log), validation, one bell notice per due reminder and a new one after a date change, due-card notices only for your own open cards in the window and again after the due date moves but not after old notifications are pruned, repeat dates (month ends, leap days, no drift), done moving a repeating reminder on and snoozing keeping its schedule, reminders on cards (default title, filter, trashed cards), turning a reminder into a card (the New card dialog's fields win; a refused card leaves the reminder alone), upgrading an older reminders table, the Home activity feed showing only others' changes to your cards without comment text |
-| `test_preferences.py` | 26 | Each person's own settings: the default tab order, each person's own order (also in `/api/auth/me`), tabs left out coming last, `null` resetting, bad settings changing nothing, the server's tab list matching the page's tabs, Home's layout per column count, avatar letters (1 to 3, saved in capitals) and colour (`#rrggbb`) |
+| `test_preferences.py` | 29 | Each person's own settings: the default tab order, each person's own order (also in `/api/auth/me`), tabs left out coming last, `null` resetting, bad settings changing nothing, the server's tab list matching the page's tabs, Home's layout per column count, removed widgets, avatar letters (1 to 3, saved in capitals) and colour (`#rrggbb`) |
 | `test_clock.py` | 3 | The one stored timestamp format: round trip in UTC, other time zones turned into UTC, naive times taken as UTC, other text refused |
 | `test_momentum.py` | 5 | Finished cards: when and who recorded on drag, edit and create into Done, kept when reordering inside Done, cleared when leaving it; credit to the owner else the mover, trashed cards still counted; Momentum's days in the local time zone, the same point last week, no percentage without last week; upgrading a 1.3.0 database estimates cards already done and fills the accomplishments log |
 | `test_hall.py` | 3 | Finished epics: only when every card is Done (none yet, one open, a trashed one not blocking), who finished it, reopening making it unfinished, duration from the start date else creation, archived epics still counting, latest first |
@@ -184,7 +184,7 @@ writes, at most every 5 minutes per key.
 
 ### Browser checks (`tests/browser/`)
 
-`check.js` drives a real Chromium through the app: about 330 checks in groups
+`check.js` drives a real Chromium through the app: about 340 checks in groups
 `desktop`, `phone`, `sheets`, `home`, `calendar`, `kanban`, `arrange`, `search`,
 `bar`, `stale`, `motion`, `surfaces`, `hall`, `achievements`, `keys`, `avatar` and `systems` (the sidebar and top bar, the avatar menu and
 Themes, Momentum, the epic celebration, the Hall and achievements, phone sheets and Back, Home's Reset, the card morph, page edges up to a 1440p screen, the card dialog's unsaved-edits
