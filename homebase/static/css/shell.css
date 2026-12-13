@@ -143,13 +143,16 @@ html.sidebar-collapsed .sidebar .tab-count { position: absolute; top: 3px; right
 .avatar-row #profile-avatar-text { width: 4.5em; text-transform: uppercase; }
 .avatar-row input[type="color"] { width: 42px; height: 34px; padding: 2px; }
 .user-menu-pop { min-width: 180px; }
-/* Themes picker (theme.js): a card per theme with four swatches. */
+/* Themes picker (theme.js): a card per theme with four swatches, then one per colour intensity. */
 .theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.theme-grid + h3 { margin: 20px 0 12px; font-size: 0.95rem; }
+.theme-grid.is-intensity { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
 .theme-card { display: grid; gap: 12px; padding: 12px; text-align: left; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow-card); }
 .theme-card:hover { border-color: var(--border-hover); box-shadow: var(--shadow-lift); }
 .theme-card[aria-pressed="true"] { border: 2px solid var(--accent); padding: 11px; }
 .theme-card-name { display: flex; justify-content: space-between; font-weight: 600; }
 .theme-card[aria-pressed="true"] .theme-card-name::after { content: "\2713"; color: var(--low); }
+.theme-card-note { color: var(--text-muted); font-size: 0.88rem; }
 .theme-swatches { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
 .theme-swatches span { height: 24px; border-radius: 6px; border: 1px solid rgba(128, 128, 128, 0.25); }
 

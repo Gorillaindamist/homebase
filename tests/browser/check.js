@@ -84,9 +84,12 @@ const checks = {
       (await page.$$eval('#user-menu .user-menu-item', els => els.map(e => e.id).join())) === 'menu-settings,menu-attic,menu-hall,menu-themes,menu-logout');
     await page.click('#menu-themes'); await page.waitForTimeout(150);
     ok('desktop: Themes shows six themes',
-      (await page.$$eval('.theme-card', els => els.map(e => e.dataset.themeChoice).join())) === 'light,dark,slate,forest,ember,obsidian');
+      (await page.$$eval('[data-theme-choice]', els => els.map(e => e.dataset.themeChoice).join())) === 'light,dark,slate,forest,ember,obsidian');
     ok('desktop: each theme has four swatches', (await page.$$eval('.theme-swatches span', els => els.length)) === 24);
-    ok('desktop: one theme is ticked', (await page.$$eval('.theme-card[aria-pressed="true"]', els => els.length)) === 1);
+    ok('desktop: one theme is ticked', (await page.$$eval('[data-theme-choice][aria-pressed="true"]', els => els.length)) === 1);
+    ok('desktop: intensity starts at Balanced',
+      (await page.$$eval('[data-intensity-choice][aria-pressed="true"]', els => els.map(e => e.dataset.intensityChoice).join())) === 'balanced');
+    await page.click('[data-intensity-choice="subtle"]');
     await page.click('.theme-card[data-theme-choice="forest"]');
     ok('desktop: a dark palette is dark plus its palette',
       await page.evaluate(() => document.documentElement.dataset.theme === 'dark' && document.documentElement.dataset.palette === 'forest'));
@@ -95,6 +98,8 @@ const checks = {
     ok('desktop: picked theme ticked', await page.$eval('.theme-card[data-theme-choice="forest"]', e => e.getAttribute('aria-pressed') === 'true'));
     await page.reload(); await page.waitForSelector('#board .card', { state: 'attached' });
     ok('desktop: theme kept after reload', (await page.evaluate(() => document.documentElement.dataset.palette)) === 'forest');
+    ok('desktop: intensity kept after reload',
+      (await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--tint-strength').trim())) === '5%');
     await page.click('#user-menu-button'); await page.click('#menu-themes'); await page.waitForTimeout(150);
     await page.click('.theme-card[data-theme-choice="light"]');
     ok('desktop: light clears theme and palette',
@@ -758,6 +763,7 @@ const checks = {
       return [bar.children.length, bar.querySelectorAll('.is-done').length].join('/');
     }).join());
     ok('surfaces: a big epic shares segments, and is only full when finished', many === '40/39,40/40,1/0', many);
+    await page.evaluate(() => Homebase.theme.applyIntensity('vibrant'));   // the hardest to read on
     for (const theme of ['light', 'dark', 'slate', 'forest', 'ember', 'obsidian']) {
       const seen = await page.evaluate(theme => {
         Homebase.theme.apply(theme);
@@ -777,7 +783,7 @@ const checks = {
             on('.home-section .home-head-link', '.home-section:not(.home-epics)'), on('.home-epics .home-head-link', '.home-epics'), on('.home-epic-line span', '.home-epics')) };
       }, theme);
       ok('surfaces: ' + theme + ' keeps cards apart from columns, and text readable',
-        (theme === 'light' || (seen.rising && seen.gradient)) && seen.apart > 1.2 && seen.text >= 4.5, JSON.stringify(seen));
+        seen.gradient && (theme === 'light' || seen.rising) && seen.apart > 1.2 && seen.text >= 4.5, JSON.stringify(seen));
     }
     ok('surfaces: no page errors', page.errors.length === 0, page.errors.join('; '));
     await page.context().close();

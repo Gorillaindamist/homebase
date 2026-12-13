@@ -21,6 +21,11 @@
       // Slate, Forest and Ember are dark palettes on top of the dark theme.
       if (theme !== 'light') document.documentElement.setAttribute('data-theme', 'dark');
       if (theme !== 'light' && theme !== 'dark') document.documentElement.setAttribute('data-palette', theme);
+      // Colour intensity: unset is Balanced (base.css).
+      try {
+        var intensity = localStorage.getItem('homebase.intensity');
+        if (intensity) document.documentElement.setAttribute('data-intensity', intensity);
+      } catch (e) {}
       // Same for the sidebar folded to icons (shell.js toggles it).
       try {
         if (localStorage.getItem('homebase.sidebar') === 'collapsed') {

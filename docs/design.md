@@ -326,6 +326,10 @@ page, so every dark-mode rule still applies. Each sets eight base colours in
 `css/base.css` and a shared block works out the rest. The sign-in page follows
 the same choice (`static/js/core/theme.js`).
 
+**Color intensity**, in the same dialog and also per browser (`homebase.intensity`,
+`data-intensity` on the page), sets how strong the gradient on raised boxes is:
+Minimal 0%, Subtle 5%, Balanced 10% (the default) or Vibrant 20%.
+
 The **Attic** isn't a tab: it opens from the account menu. It holds **Archived** cards
 (old Done cards, see [api.md](api.md#archive)) and, for admins, the **Trash**. Old
 `#archive` links open it. The **Hall of Accomplishments** isn't a tab either

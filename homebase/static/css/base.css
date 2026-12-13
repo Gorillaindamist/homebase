@@ -51,7 +51,14 @@
   --badge-cat-text: #5443a0;
   --toast-bg: #25253d;
   --toast-text: #ffffff;
+  /* The gradient on raised boxes (below). Its strength is picked in Themes: data-intensity, else Balanced. */
+  --tint-strength: 10%;
+  --tint-lightness: 0.87;
+  --tint-shade: transparent;
 }
+[data-intensity="minimal"] { --tint-strength: 0%; }
+[data-intensity="subtle"] { --tint-strength: 5%; }
+[data-intensity="vibrant"] { --tint-strength: 20%; }
 
 [data-theme="dark"] {
   color-scheme: dark;
@@ -89,6 +96,8 @@
   --badge-cat-text: #c2b0ff;
   --toast-bg: #f0ecfa;
   --toast-text: #171622;
+  --tint-lightness: 0.48;
+  --tint-shade: rgb(0 0 0 / var(--tint-strength));
 }
 
 /* Extra dark palettes. They keep data-theme="dark" (so every dark rule still
@@ -165,13 +174,13 @@
   --text-muted: var(--level-muted);   /* grey, accent and red text stay readable on a lighter surface */
   --accent: var(--level-accent);
 }
-/* Light falls from the top left: a deep tint of the theme's colour there
-   (a pale one would wash out the text), shade at the bottom. It's
+/* Light falls from the top left: a tint of the theme's colour there, its lightness
+   set so text stays readable, and on dark themes shade at the bottom. It's
    see-through, so it works over any background colour. Not on the small ones (calendar
    bars), and Hall's counters have their own. "body" makes it outrank a box's own background. */
-[data-theme="dark"] body :is(.card, .idea-tile, .auto-item, .home-tile, .home-section, .sys-window, .sys-fact, .sys-run,
+:root body :is(.card, .idea-tile, .auto-item, .home-tile, .home-section, .sys-window, .sys-fact, .sys-run,
   .settings-item, .hall-achievement:not(.is-hidden), .modal, .user-menu-pop, .notif-pop, .filter-panel, .search-results, .mobile-menu) {
-  background-image: linear-gradient(160deg, oklch(from var(--primary) 0.4 calc(c * 0.8) h / 0.5), transparent 60%, rgba(0, 0, 0, 0.2));
+  background-image: linear-gradient(160deg, oklch(from var(--primary) var(--tint-lightness) c h / var(--tint-strength)), transparent 60%, var(--tint-shade));
 }
 /* Not in dialogs: there red fills buttons with white text. */
 [data-theme="dark"] :is(.card, .home-section, .cal-bar, .cal-item) { --danger: var(--level-danger); }

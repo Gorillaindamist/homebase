@@ -223,7 +223,7 @@ test deployment:
       User Mgmt, Activity Log, Server Status, and Trash in the Attic) are
       hidden for a **regular user**.
 - [ ] **Every theme** looks right (avatar menu → **Themes**: Workshop Light,
-      Workshop, Deep Ocean, Evergreen, Ember, Obsidian).
+      Workshop, Deep Ocean, Evergreen, Ember, Obsidian), at **Minimal** and **Vibrant** intensity.
 - [ ] With **HTTPS on**: sign-in works after the browser warning, **Restart app**
       reconnects, and sign-in works over HTTP again after turning it off.
 - [ ] A **narrow window** or phone: nothing is cut off, and buttons wrap. The

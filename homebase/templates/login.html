@@ -14,6 +14,10 @@
       }
       if (theme !== 'light') document.documentElement.setAttribute('data-theme', 'dark');
       if (theme !== 'light' && theme !== 'dark') document.documentElement.setAttribute('data-palette', theme);
+      try {
+        var intensity = localStorage.getItem('homebase.intensity');
+        if (intensity) document.documentElement.setAttribute('data-intensity', intensity);
+      } catch (e) {}
     })();
   </script>
   <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='Bold_Blue_HB_App_Icon_1_32x32.png', v=3) }}">

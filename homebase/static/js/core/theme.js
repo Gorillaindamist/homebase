@@ -6,6 +6,7 @@ window.Homebase = window.Homebase || {};
 
 Homebase.theme = (function () {
   const STORAGE_KEY = 'homebase.theme';
+  const INTENSITY_KEY = 'homebase.intensity';
   const rootEl = document.documentElement;
   // Swatches: background, surface, border, primary/accent (mirrors base.css).
   const THEMES = [
@@ -17,16 +18,24 @@ Homebase.theme = (function () {
     ['obsidian', 'Obsidian', ['#121214', '#1E1E22', '#34343A', '#EF5350']],
   ];
 
+  // How strong the gradient on raised boxes is (the percentages are in base.css).
+  const INTENSITIES = [
+    ['minimal', 'Minimal', 'Flat, professional'],
+    ['subtle', 'Subtle', 'Soft, understated'],
+    ['balanced', 'Balanced', 'Colorful, comfortable'],
+    ['vibrant', 'Vibrant', 'Expressive, bold'],
+  ];
+
   function current() {
     return rootEl.getAttribute('data-palette') ||
       (rootEl.getAttribute('data-theme') === 'dark' ? 'dark' : 'light');
   }
 
-  function store(theme) {
+  function store(key, value) {
     try {
-      localStorage.setItem(STORAGE_KEY, theme);
+      localStorage.setItem(key, value);
     } catch (_err) {
-      /* Storage unavailable (private mode): theme still applies this session. */
+      /* Storage unavailable (private mode): the pick still applies this session. */
     }
   }
 
@@ -38,6 +47,13 @@ Homebase.theme = (function () {
 
     document.querySelectorAll('[data-theme-choice]').forEach(function (card) {
       card.setAttribute('aria-pressed', String(card.dataset.themeChoice === theme));
+    });
+  }
+
+  function applyIntensity(intensity) {
+    rootEl.setAttribute('data-intensity', intensity);
+    document.querySelectorAll('[data-intensity-choice]').forEach(function (card) {
+      card.setAttribute('aria-pressed', String(card.dataset.intensityChoice === intensity));
     });
   }
 
@@ -69,11 +85,35 @@ Homebase.theme = (function () {
       card.append(name, swatches);
       card.addEventListener('click', function () {
         apply(t[0]);
-        store(t[0]);
+        store(STORAGE_KEY, t[0]);
       });
       grid.append(card);
     });
-    opened.dialog.append(heading, grid);
+    const intensityHeading = document.createElement('h3');
+    intensityHeading.textContent = 'Color intensity';
+    const intensityGrid = document.createElement('div');
+    intensityGrid.className = 'theme-grid is-intensity';
+    const intensity = rootEl.getAttribute('data-intensity') || 'balanced';
+    INTENSITIES.forEach(function (i) {
+      const card = document.createElement('button');
+      card.type = 'button';
+      card.className = 'theme-card';
+      card.dataset.intensityChoice = i[0];
+      card.setAttribute('aria-pressed', String(i[0] === intensity));
+      const name = document.createElement('span');
+      name.className = 'theme-card-name';
+      name.textContent = i[1];
+      const note = document.createElement('span');
+      note.className = 'theme-card-note';
+      note.textContent = i[2];
+      card.append(name, note);
+      card.addEventListener('click', function () {
+        applyIntensity(i[0]);
+        store(INTENSITY_KEY, i[0]);
+      });
+      intensityGrid.append(card);
+    });
+    opened.dialog.append(heading, grid, intensityHeading, intensityGrid);
     grid.querySelector('[aria-pressed="true"]').focus();
   }
 
@@ -90,5 +130,5 @@ Homebase.theme = (function () {
     wire();
   }
 
-  return { apply: apply, current: current };
+  return { apply: apply, applyIntensity: applyIntensity, current: current };
 })();
