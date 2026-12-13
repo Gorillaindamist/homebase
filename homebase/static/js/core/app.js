@@ -563,10 +563,7 @@ function revealTab(tab) {
 let currentView = null;
 
 function switchView(name) {
-  // The sidebar's order (yours), then the views without a tab.
-  const order = Array.from(document.querySelectorAll('.sidebar .tab'), function (tab) { return tab.id.slice(4); }).concat(VIEWS);
-  const moved = Homebase.motion.page(document.getElementById('view-' + currentView), document.getElementById('view-' + name),
-    order.indexOf(name) > order.indexOf(currentView));
+  const moved = Homebase.motion.page(document.getElementById('view-' + currentView), document.getElementById('view-' + name));
   currentView = name;
   for (const key of VIEWS) {
     const view = document.getElementById('view-' + key);

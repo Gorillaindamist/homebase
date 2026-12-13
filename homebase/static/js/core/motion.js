@@ -96,12 +96,16 @@ Homebase.motion = (function () {
 
   // ---- Changing page ----
 
-  const PAGE = { duration: 220, easing: MOVE.easing };
+  const PAGE = { duration: 250, easing: MOVE.easing };
+  const BACK = 'scale(0.96)';
   let unfade = null;   // ends the fade of the page left last
 
-  // The new page slides in from the side its tab is on, while the old one fades where it was and
-  // the sidebar's highlight glides to the new tab. Returns what to run once the page is switched.
-  function page(from, to, forward) {
+  // The middle of the window, seen from a page at `top`: a long page shrinks around what you see.
+  function middle(top) { return '50% ' + (window.innerHeight / 2 - top) + 'px'; }
+
+  // The old page sinks back and fades while the new one comes forward, and the sidebar's
+  // highlight glides to the new tab. Returns what to run once the page is switched.
+  function page(from, to) {
     if (unfade) unfade();
     if (!known || STILL.matches || !from || from === to) return function () {};   // not while the app opens
     const box = from.getBoundingClientRect();
@@ -111,7 +115,10 @@ Homebase.motion = (function () {
       ['left', 'top', 'width', 'height'].forEach(function (side) { from.style[side] = box[side] + 'px'; });
       from.classList.add('page-leaving');
       from.inert = true;
-      const fade = from.animate([{ opacity: 1 }, { opacity: 0 }], { duration: PAGE.duration / 2, fill: 'forwards' });
+      const fade = from.animate([
+        { opacity: 1, transform: 'none', transformOrigin: middle(box.top) },
+        { opacity: 0, transform: BACK, transformOrigin: middle(box.top) },
+      ], { duration: PAGE.duration * 0.6, fill: 'forwards' });
       unfade = function () {
         unfade = null;
         fade.cancel();
@@ -120,7 +127,11 @@ Homebase.motion = (function () {
         ['left', 'top', 'width', 'height'].forEach(function (side) { from.style[side] = ''; });
       };
       fade.onfinish = unfade;
-      to.animate([{ opacity: 0, transform: 'translateX(' + (forward ? 30 : -30) + 'px)' }, { opacity: 1, transform: 'none' }], PAGE);
+      const origin = middle(to.getBoundingClientRect().top);
+      to.animate([
+        { opacity: 0, transform: BACK, transformOrigin: origin },
+        { opacity: 1, transform: 'none', transformOrigin: origin },
+      ], PAGE);
 
       const tab = document.querySelector('.sidebar .tab.is-active');
       if (!tab) return;   // Attic, Hall and Settings have none

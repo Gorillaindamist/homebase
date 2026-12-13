@@ -102,7 +102,7 @@ html.sidebar-collapsed .sidebar .tab-count { position: absolute; top: 3px; right
 
 /* ---- Top bar ---- */
 .main-col { min-width: 0; display: flex; flex-direction: column; }
-.views { flex: 1; overflow-x: clip; }   /* no sideways scrolling while a page slides in */
+.views { flex: 1; }
 .app-header {
   position: sticky;
   top: 0;

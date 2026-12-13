@@ -488,9 +488,8 @@ if it moved (`Homebase.morph` in `core/dialog.js`, with the browser's View
 Transitions). Without browser support, or with reduced motion, the dialog just
 opens.
 
-**Changing page.** The new page slides in from the right when its tab comes
-later in your order, from the left when earlier, while the old one fades and the
-sidebar's highlight glides to the new tab (220 ms, `Homebase.motion.page` in
+**Changing page.** The old page sinks back and fades while the new one comes
+forward, and the sidebar's highlight glides to the new tab (250 ms, `Homebase.motion.page` in
 `core/motion.js`). With reduced motion the page just changes.
 
 ---

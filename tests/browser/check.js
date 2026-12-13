@@ -708,12 +708,12 @@ const checks = {
       }, tab);
       await page.waitForTimeout(400);
       const on = await go('calendar');
-      ok(says + 'a later page slides in from the right, the old one fades', still ? !on.page && !on.leaving
-        : on.page === 'translateX(30px)' && on.leaving === 'view-hometrue' && !on.wide, JSON.stringify(on));
+      ok(says + 'a new page comes forward, the old one sinks back', still ? !on.page && !on.leaving
+        : on.page === 'scale(0.96)' && on.leaving === 'view-hometrue' && !on.wide, JSON.stringify(on));
       ok(says + 'the highlight glides down to its tab', still ? !on.glide : /^translateY\(-\d/.test(on.glide), JSON.stringify(on));
       const back = await go('home');   // before the first change is over
-      ok(says + 'and back from the left, straight away', still ? !back.page
-        : back.page === 'translateX(-30px)' && back.leaving === 'view-calendartrue', JSON.stringify(back));
+      ok(says + 'and back, straight away', still ? !back.page
+        : back.page === 'scale(0.96)' && back.leaving === 'view-calendartrue', JSON.stringify(back));
       await page.waitForTimeout(400);
       ok(says + 'one page is left, as it was', await page.evaluate(() => !document.querySelector('.page-leaving, .view[inert]')
         && [...document.querySelectorAll('.view')].filter(v => v.offsetWidth).map(v => v.id + v.style.cssText).join() === 'view-home'));
