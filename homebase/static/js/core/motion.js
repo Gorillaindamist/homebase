@@ -1,5 +1,6 @@
 /* Small animations that show what just changed: a card that is new, moved, done
-   or gone, and a reminder that is done. Nothing moves with reduced motion.
+   or gone, a reminder that is done, and a change of page. Nothing moves with
+   reduced motion.
 
    The board is redrawn after every change, whoever made it, so there is one place
    to look: before() notes where the cards are, after() compares. */
@@ -93,5 +94,41 @@ Homebase.motion = (function () {
     old.forEach(function (from, id) { if (!known.has(id) && onScreen(from.box)) leave(from); });
   }
 
-  return { complete: complete, before: before, after: after };
+  // ---- Changing page ----
+
+  const PAGE = { duration: 220, easing: MOVE.easing };
+  let unfade = null;   // ends the fade of the page left last
+
+  // The new page slides in from the side its tab is on, while the old one fades where it was and
+  // the sidebar's highlight glides to the new tab. Returns what to run once the page is switched.
+  function page(from, to, forward) {
+    if (unfade) unfade();
+    if (!known || STILL.matches || !from || from === to) return function () {};   // not while the app opens
+    const box = from.getBoundingClientRect();
+    const oldTab = document.querySelector('.sidebar .tab.is-active');
+    return function () {
+      // Already [hidden] to the rest of the app; the class keeps it in sight (motion.css).
+      ['left', 'top', 'width', 'height'].forEach(function (side) { from.style[side] = box[side] + 'px'; });
+      from.classList.add('page-leaving');
+      from.inert = true;
+      const fade = from.animate([{ opacity: 1 }, { opacity: 0 }], { duration: PAGE.duration / 2, fill: 'forwards' });
+      unfade = function () {
+        unfade = null;
+        fade.cancel();
+        from.classList.remove('page-leaving');
+        from.inert = false;
+        ['left', 'top', 'width', 'height'].forEach(function (side) { from.style[side] = ''; });
+      };
+      fade.onfinish = unfade;
+      to.animate([{ opacity: 0, transform: 'translateX(' + (forward ? 30 : -30) + 'px)' }, { opacity: 1, transform: 'none' }], PAGE);
+
+      const tab = document.querySelector('.sidebar .tab.is-active');
+      if (!tab) return;   // Attic, Hall and Settings have none
+      tab.animate(oldTab
+        ? [{ transform: 'translateY(' + (oldTab.offsetTop - tab.offsetTop) + 'px)' }, { transform: 'none' }]
+        : [{ opacity: 0 }, { opacity: 1 }], Object.assign({ pseudoElement: '::before' }, PAGE));
+    };
+  }
+
+  return { complete: complete, before: before, after: after, page: page };
 })();

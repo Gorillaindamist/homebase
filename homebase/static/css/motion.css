@@ -35,3 +35,6 @@
 
 /* A deleted or archived card, folding up over the place it had. */
 .card-leaving { position: fixed; margin: 0; box-sizing: border-box; pointer-events: none; }
+
+/* The page you just left, fading where it was under the new one. */
+.view.page-leaving { display: block; position: fixed; box-sizing: border-box; pointer-events: none; }

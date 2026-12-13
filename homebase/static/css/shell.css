@@ -60,6 +60,7 @@ html.sidebar-collapsed .app-shell { grid-template-columns: 78px minmax(0, 1fr); 
   background: none;
   border: 0;
   overflow: visible;
+  isolation: isolate;   /* the highlight goes behind every tab, not behind the sidebar */
 }
 .sidebar .tab, .sidebar-toggle {
   position: relative;
@@ -81,7 +82,10 @@ html.sidebar-collapsed .app-shell { grid-template-columns: 78px minmax(0, 1fr); 
 }
 .sidebar-toggle { margin-top: auto; }
 .sidebar .tab:hover, .sidebar-toggle:hover { background: var(--hover-bg); color: var(--text); }
-.sidebar .tab.is-active { background: var(--panel2); color: var(--accent); font-weight: 600; }
+.sidebar .tab.is-active { background: none; color: var(--accent); font-weight: 600; }
+.sidebar .tab.is-active::before {   /* the highlight: glides from tab to tab (core/motion.js) */
+  content: ''; position: absolute; inset: 0; z-index: -1; border-radius: inherit; background: var(--panel2);
+}
 .sidebar .tab:focus-visible, .sidebar-toggle:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sidebar .icon { width: 21px; height: 21px; }
 .sidebar .tab-count { margin-left: auto; }
@@ -98,7 +102,7 @@ html.sidebar-collapsed .sidebar .tab-count { position: absolute; top: 3px; right
 
 /* ---- Top bar ---- */
 .main-col { min-width: 0; display: flex; flex-direction: column; }
-.views { flex: 1; }
+.views { flex: 1; overflow-x: clip; }   /* no sideways scrolling while a page slides in */
 .app-header {
   position: sticky;
   top: 0;

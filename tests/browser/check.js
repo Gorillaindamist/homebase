@@ -696,6 +696,27 @@ const checks = {
       if (!still) ok(says + 'a finished reminder gets a check', Boolean(await page.waitForSelector('.rem-row .done-mark', { timeout: 2000 }).catch(() => null)));
       await page.waitForSelector('.toast:has-text("Done")');
       ok(says + 'then it is done', (await page.$$('.home-reminders .rem-row .home-check:checked')).length === 0, String(rows));
+
+      // Pages: what is moving right after a click on a tab.
+      const go = tab => page.evaluate(async tab => {
+        document.getElementById('tab-' + tab).click();
+        await new Promise(r => window.addEventListener('hashchange', () => setTimeout(r, 0), { once: true }));
+        const first = (e, pseudo) => e.getAnimations({ subtree: true }).filter(a => a.effect.target === e && a.effect.pseudoElement === pseudo)
+          .map(a => a.effect.getKeyframes()[0].transform).join();
+        return { page: first(document.getElementById('view-' + tab), null), glide: first(document.getElementById('tab-' + tab), '::before'),
+          leaving: [...document.querySelectorAll('.page-leaving')].map(v => v.id + v.hidden).join(), wide: document.documentElement.scrollWidth > innerWidth };
+      }, tab);
+      await page.waitForTimeout(400);
+      const on = await go('calendar');
+      ok(says + 'a later page slides in from the right, the old one fades', still ? !on.page && !on.leaving
+        : on.page === 'translateX(30px)' && on.leaving === 'view-hometrue' && !on.wide, JSON.stringify(on));
+      ok(says + 'the highlight glides down to its tab', still ? !on.glide : /^translateY\(-\d/.test(on.glide), JSON.stringify(on));
+      const back = await go('home');   // before the first change is over
+      ok(says + 'and back from the left, straight away', still ? !back.page
+        : back.page === 'translateX(-30px)' && back.leaving === 'view-calendartrue', JSON.stringify(back));
+      await page.waitForTimeout(400);
+      ok(says + 'one page is left, as it was', await page.evaluate(() => !document.querySelector('.page-leaving, .view[inert]')
+        && [...document.querySelectorAll('.view')].filter(v => v.offsetWidth).map(v => v.id + v.style.cssText).join() === 'view-home'));
       ok(says + 'no page errors', page.errors.length === 0, page.errors.join('; '));
       await page.context().close();
     }
