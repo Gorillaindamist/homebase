@@ -279,6 +279,16 @@ const checks = {
     const dayBefore = await day();
     ok('home: My day adds up', dayBefore[2] === 3 && dayBefore[0] === dayBefore[2] + dayBefore[4] && dayBefore[1] > 0
       && dayBefore[3] === Math.floor(100 * dayBefore[2] / dayBefore[0]), dayBefore.join());
+    {
+      // A browser on another date than the server (UTC here): the same numbers, and a line saying whose day it is.
+      const far = new Date().getUTCHours() >= 10 ? 'Pacific/Kiritimati' : 'Pacific/Pago_Pago';
+      const away = await login(browser, { width: 1440, height: 900 }, { timezoneId: far });
+      await away.waitForSelector('.home-myday .day-ring');
+      const numbers = p => p.$$eval('.home-myday b', els => els.map(e => e.textContent).join());
+      ok('home: My day is the server\'s day in any time zone', (await numbers(away)) === (await numbers(page))
+        && /the server’s date \(UTC\)/.test(await away.textContent('.home-myday')), await away.textContent('.home-myday'));
+      await away.context().close();
+    }
     const mentions = await page.$$eval('.home-activity-list, .home-section.home-activity .home-item', els => els.filter(e => /jamie/.test(e.textContent) && /Review Homebase release notes/.test(e.textContent)).length);
     ok('home: mention shown once in Recent activity', mentions === 1, String(mentions));
     await page.click('.home-section.home-watching .home-toggle');

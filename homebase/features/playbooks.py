@@ -1,6 +1,7 @@
 """Results of playbooks, sent by a connected Ansible server (tools/ansible_callback.py).
 
-Only the latest result of each playbook is kept, host by host. A playbook that
+Only the latest result of each playbook is kept, host by host. Playbooks with a
+schedule are always kept; of the others, PLAYBOOKS_MAX, the ones with a problem first. A playbook that
 failed or couldn't reach a host is one card, which closes by itself once it works
 on all of them. Runs with --check are shown but never make a card.
 
@@ -19,7 +20,7 @@ from homebase.common.clock import parse_iso, utcnow_iso
 from homebase.common.errors import ValidationError
 
 HOSTS_MAX = 500
-PLAYBOOKS_MAX = 100        # per server; the ones that ran longest ago go first
+PLAYBOOKS_MAX = 100        # per server: this many with a schedule, and this many others
 NAME_MAX_LENGTH = 200
 HOST_MAX_LENGTH = 100
 TASK_MAX_LENGTH = 200
@@ -94,9 +95,24 @@ def save(conn: sqlite3.Connection, integration_id: int, run: dict) -> None:
     conn.execute("INSERT OR REPLACE INTO integration_runs (integration_id, playbook, is_check, hosts, seconds, ran_at, expected) "
                  "VALUES (?, ?, ?, ?, ?, ?, ?)",
                  (*key, json.dumps(hosts), run["seconds"], utcnow_iso(), row["expected"] if row else ""))
-    conn.execute("DELETE FROM integration_runs WHERE integration_id = ? AND rowid NOT IN (SELECT rowid FROM "
-                 "integration_runs WHERE integration_id = ? ORDER BY expected = '', ran_at DESC, rowid DESC LIMIT ?)",
-                 (integration_id, integration_id, PLAYBOOKS_MAX))
+    _forget_old(conn, integration_id)
+
+
+def _forget_old(conn: sqlite3.Connection, integration_id: int) -> None:
+    """Keep PLAYBOOKS_MAX of the playbooks without a schedule, newest first. One with an open problem
+    goes last: without its result its card would close as if it were fixed."""
+    rows = conn.execute("SELECT rowid, is_check, hosts FROM integration_runs WHERE integration_id = ? AND expected = '' "
+                        "ORDER BY ran_at DESC, rowid DESC", (integration_id,)).fetchall()
+    if len(rows) <= PLAYBOOKS_MAX:
+        return
+    # shortcut: past PLAYBOOKS_MAX with a problem, the oldest is dropped and its card closes; raise it if that's ever real.
+    rows.sort(key=lambda row: row["is_check"] or not _has_problem(json.loads(row["hosts"])))
+    conn.executemany("DELETE FROM integration_runs WHERE rowid = ?", [(row["rowid"],) for row in rows[PLAYBOOKS_MAX:]])
+
+
+def _has_problem(hosts: dict) -> bool:
+    return any(entry["result"] != "ok" or any(entry.get("updates", {}).get(kind) for kind in ("security", "reboot"))
+               for entry in hosts.values())
 
 
 def overdue(expected: str, ran_at: str, now: datetime) -> bool:
@@ -110,6 +126,9 @@ def expect(conn: sqlite3.Connection, integration_id: int, playbook: str, expecte
                        (integration_id, playbook)).fetchone()
     if row is None:
         return None
+    if expected and conn.execute("SELECT COUNT(*) FROM integration_runs WHERE integration_id = ? AND expected != '' "
+                                 "AND playbook != ?", (integration_id, playbook)).fetchone()[0] >= PLAYBOOKS_MAX:
+        raise ValidationError(f"At most {PLAYBOOKS_MAX} playbooks of one server can have a schedule.")
     late = overdue(expected, row["ran_at"], now)
     conn.execute("UPDATE integration_runs SET expected = ?, late = ? WHERE integration_id = ? AND playbook = ? "
                  "AND is_check = 0", (expected, late, integration_id, playbook))
@@ -122,6 +141,10 @@ def newly_late(conn: sqlite3.Connection, now: datetime) -> list[tuple[int, str]]
                 "SELECT r.* FROM integration_runs r JOIN integrations i ON i.id = r.integration_id "
                 "WHERE r.expected != '' AND r.late = 0 AND r.is_check = 0 AND i.paused = 0")
             if overdue(row["expected"], row["ran_at"], now)]
+
+
+def mark_late(conn: sqlite3.Connection, late: list[tuple[int, str]]) -> None:
+    conn.executemany("UPDATE integration_runs SET late = 1 WHERE integration_id = ? AND playbook = ? AND is_check = 0", late)
 
 
 def latest(conn: sqlite3.Connection, integration_id: int) -> list[dict]:

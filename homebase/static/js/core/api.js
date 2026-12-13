@@ -192,6 +192,7 @@ Homebase.api = (function () {
     removeWatcher: function (cardId, userId) {
       return request('DELETE', '/api/cards/' + cardId + '/watchers/' + userId);
     },
+    getMyDay: function () { return request('GET', '/api/home/my-day'); },
     getMomentum: function () { return request('GET', '/api/home/momentum'); },
     getHomeActivity: function (limit) { return request('GET', '/api/home/activity?limit=' + (limit || 20)); },
     // Archive: done cards kept off the board; purge is admin-only.

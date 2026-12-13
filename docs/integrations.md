@@ -97,6 +97,10 @@ package lists: after installing updates, run it again to close the cards.
 
 - The card closes when the playbook works on those hosts. After `--limit`, the other
   hosts keep their last result; a full run that works drops hosts it no longer covers.
+- While the server is paused its results are kept, without cards. Resuming it brings the
+  cards up to date at once: what failed or is overdue opens, what was fixed closes.
+- Up to 100 playbooks per server can have a schedule, and they are always kept. Of the
+  others Homebase keeps 100, dropping the ones that ran longest ago and had no problem first.
 - Runs with `--check` are listed, with how much would change, but never make a card.
 - Runs with `--tags`, `--skip-tags` or `--start-at-task` are listed separately.
 - Only each playbook's latest result is kept.

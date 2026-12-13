@@ -35,6 +35,7 @@ Homebase.home = (function () {
   let activity = [];
   let ideas = [];
   let momentum = null;   // GET /api/home/momentum
+  let myDay = null;      // GET /api/home/my-day
   let showAllCards = false;   // My open cards: the first CARDS_SHOWN, or all
   let showAddReminder = false;
   let loading = null;
@@ -256,21 +257,15 @@ Homebase.home = (function () {
     return box;
   }
 
-  // My day: today's tasks (your cards that are in progress, due today or overdue, and your
-  // reminders due by today), how many are in progress, and how many you finished today.
+  // My day: today's tasks, how many are in progress, and how many you finished. The server
+  // counts them all for one date, its own (features/my_day.py).
   function myDaySection() {
     const box = section('myday', 'My day');
-    const today = Homebase.todayKey();
-    const first = workflows().length ? workflows()[0].status : 'todo';
-    const cards = myOpenCards();
-    const started = cards.filter(function (c) { return c.status !== first; }).length;
-    const left = started
-      + cards.filter(function (c) { return c.status === first && c.due_date && c.due_date <= today; }).length
-      + reminders.filter(function (r) { return r.remind_on <= today; }).length;
-    const finished = (momentum ? momentum.days[momentum.today] : 0)
-      + done.filter(function (r) { return Homebase.dates.key(new Date(r.done_at || r.last_done_at)) === today; }).length;
-    const total = left + finished;
-    const percent = total ? Math.floor(100 * finished / total) : 0;   // rounded down: 100 means finished
+    if (!myDay) {
+      box.append(el('p', 'home-empty', 'Loading…'));
+      return box;
+    }
+    const total = myDay.total, left = myDay.remaining, finished = myDay.completed, percent = myDay.completion_percent;
 
     const ring = el('div', 'day-ring', percent + '%');
     ring.style.setProperty('--done', percent + '%');
@@ -284,7 +279,7 @@ Homebase.home = (function () {
 
     const numbers = el('div', 'day-numbers');
     [[total, 'Tasks today', 'Your cards in progress, due today or overdue, reminders due by today, and what you finished today'],
-      [started, 'In progress', 'Your cards in progress, whenever they’re due'],
+      [myDay.in_progress, 'In progress', 'Your cards in progress, whenever they’re due'],
       [finished, 'Completed', 'Cards and reminders you finished today']].forEach(function (n) {
       const number = el('div', 'day-number');
       number.title = n[2];
@@ -292,6 +287,9 @@ Homebase.home = (function () {
       numbers.append(number);
     });
     box.append(head, numbers);
+    if (myDay.date !== Homebase.todayKey()) {
+      box.append(el('p', 'momentum-note', 'Counted for ' + prettyDate(myDay.date) + ', the server’s date (' + myDay.timezone + ').'));
+    }
     return box;
   }
 
@@ -909,6 +907,7 @@ Homebase.home = (function () {
       Homebase.api.getHomeActivity(15),
       Homebase.api.getIdeas('mine'),
       Homebase.api.getMomentum(),
+      Homebase.api.getMyDay(),
       Homebase.systems.load(),
     ]).then(function (results) {
       const all = results[0] || [];
@@ -918,6 +917,7 @@ Homebase.home = (function () {
       activity = results[2] || [];
       ideas = results[3] || [];
       momentum = results[4] || null;
+      myDay = results[5] || null;
       draw();
     }, function (error) {
       draw();

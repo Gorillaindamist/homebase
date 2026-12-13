@@ -663,6 +663,7 @@ PATCH  /api/reminders/<id>        edit, snooze (remind_on), or tick off ("done")
 POST   /api/reminders/<id>/card   turn it into a card you own
 DELETE /api/reminders/<id>        delete it
 GET    /api/home/activity         others' changes to cards you own or watch (?limit=1-50)
+GET    /api/home/my-day           today's tasks: total, in progress, completed, remaining
 GET    /api/home/momentum         your cards finished each day this week, against last week
 
 GET    /api/ideas                 your ideas and everyone's public ones (?scope=all|mine)
@@ -1027,7 +1028,9 @@ them and must match):
 * **My day:** today's tasks, how many are in progress and how many you finished,
   with a ring for the share that's done. Today's tasks are your cards in
   progress (whenever they're due), your cards and reminders due today or
-  overdue, and what you finished today.
+  overdue, and what you finished today. The server counts them all for one
+  date, its own (`TIMEZONE`), in `features/my_day.py`; the widget says so when
+  the browser is on another date.
 * **Needs your attention:** your reminders and your unfinished cards coming
   due, grouped Overdue / Today / Coming up, with the add form and **Done
   recently** underneath.

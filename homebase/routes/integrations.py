@@ -62,12 +62,14 @@ def create():
 def update(integration_id: int):
     """Any of {"name", "secret", "every", "owner", "paused"}."""
     row, data = _or_404(integration_id), json_object()
-    new = integrations.update(g.conn, row, data)
+    new, applied = integrations.update(g.conn, row, data)
     changes = {field: [row[field], new[field]] for field in ("name", "every", "owner_id", "paused") if row[field] != new[field]}
     if "secret" in data:
         changes["key"] = ["", "replaced"]
     if changes:
         activity.record("integration.update", name=_name(row), changes=changes)
+    if applied:
+        automation.log_report(g.conn, *applied)
     return jsonify(id=row["id"])
 
 

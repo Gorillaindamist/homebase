@@ -113,7 +113,7 @@
     return fromKey(k).toLocaleDateString(undefined, opts);
   }
 
-  const api = { key: key, today: today, addDays: addDays, addMonths: addMonths, parse: parse, label: label };
+  const api = { today: today, addDays: addDays, addMonths: addMonths, parse: parse, label: label };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else { root.Homebase = root.Homebase || {}; root.Homebase.dates = api; }
 })(typeof window !== 'undefined' ? window : globalThis);

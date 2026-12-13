@@ -7,12 +7,13 @@ Newest first. Dates are when the work was done.
 | Area | Change |
 |---|---|
 | Look | **The board shows what changed:** a new card slides in, a moved one glides to its column, a finished one gets a checkmark and a short glow, and a deleted or archived one folds up. Ticking off a reminder gets the checkmark too. Finishing an epic fills a progress ring around its trophy before the confetti. Cards under the pointer rise a little with a brighter border. Devices set to reduce motion skip the animations. |
-| Home | **My day**, a new widget: how many tasks you have today, how many are in progress and completed, and a ring for how much of the day's work is done. If you've arranged Home yourself, it starts at the bottom of the shortest column; move it with the cog. |
+| Home | **My day**, a new widget: how many tasks you have today, how many are in progress and completed, and a ring for how much of the day's work is done. Everything in it is counted for the server's date, so set `TIMEZONE` (also at `GET /api/home/my-day`). If you've arranged Home yourself, it starts at the bottom of the shortest column; move it with the cog. |
 | Home | **Remove widgets you don't use:** click the cog, then × on a widget. The bar at the top adds it back. It applies to your account on every device; Reset brings them all back. |
 | Epics | **Progress bars have one segment per card**, in the epic's colour: filled when done, striped when started, an empty slot when not. Epics with more than 40 cards share segments. |
 | Themes | **The dark themes have more depth:** the higher something is, the lighter it is (page, columns and panels, cards, dialogs), so cards no longer blend into their column, with a soft gradient in the theme's colour. Text colours are adjusted to stay readable. Workshop Light is unchanged. |
 | Systems | **Fewer false alarms:** a new problem is checked again a minute later, and only becomes an alert if something is still wrong. A restart or a moment without network no longer alerts. |
 | Ansible | **Know when a scheduled playbook stops running:** open it on the server's page and choose every day, week or month beside **Alert if it doesn't run**. Homebase adds a card when no result came, and closes it at the next one. Off until you choose. |
+| Ansible | **Fixed: missed alerts.** Resuming a paused server now opens cards for what failed or became overdue during the pause, and closes what was fixed. A server with many playbooks no longer loses a new failure, or closes the card of an old one, when Homebase makes room. |
 
 ## 2.1.0 (2026-12-12)
 

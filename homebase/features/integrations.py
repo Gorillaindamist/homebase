@@ -154,8 +154,9 @@ def create(conn: sqlite3.Connection, data: dict) -> dict:
     return get(conn, new_id)
 
 
-def update(conn: sqlite3.Connection, row: dict, data: dict) -> dict:
-    """Change the name, the key, how often, who is told, or pause it. Another address is another integration."""
+def update(conn: sqlite3.Connection, row: dict, data: dict) -> tuple[dict, tuple | None]:
+    """Change the name, the key, how often, who is told, or pause it. Another address is another integration.
+    Returns (the new row, (report, result) for the log if resuming it looked at its playbooks)."""
     unknown = set(data) - {"name", "secret", "every", "owner", "paused"}
     if not data or unknown:
         raise ValidationError("Provide name, secret, every, owner or paused.")
@@ -171,6 +172,7 @@ def update(conn: sqlite3.Connection, row: dict, data: dict) -> dict:
         if not isinstance(data["paused"], bool):
             raise ValidationError("paused must be true or false.")
         new["paused"] = int(data["paused"])
+    applied = None
     with database.transaction(conn):
         if "name" in data:
             new["name"] = _name(conn, data["name"], row["address"], row["id"], row["tool"])
@@ -180,8 +182,19 @@ def update(conn: sqlite3.Connection, row: dict, data: dict) -> dict:
                      "WHERE id = ?", (new["name"], new["sealed"], new["every"], new["owner_id"], new["paused"], new["error"], row["id"]))
         if new["paused"]:   # it won't report, and that's fine
             conn.executemany("DELETE FROM automation_sources WHERE source = ?", [(s,) for s in _sources(row)])
+        elif row["paused"]:
+            applied = _catch_up(conn, new)
     hand_out(conn)
-    return get(conn, row["id"])
+    return get(conn, row["id"]), applied
+
+
+def _catch_up(conn: sqlite3.Connection, row: dict) -> tuple[dict, dict] | None:
+    """Resumed: results kept coming while it was paused, and no card followed them. The caller's transaction."""
+    if not TOOLS[row["tool"]].RUNS or not playbooks.latest(conn, row["id"]):
+        return None
+    late = playbooks.newly_late(conn, datetime.now(timezone.utc))
+    playbooks.mark_late(conn, [run for run in late if run[0] == row["id"]])
+    return _report_runs(conn, row)
 
 
 def remove(conn: sqlite3.Connection, row: dict) -> None:
@@ -321,6 +334,9 @@ def take_run(conn: sqlite3.Connection, row: dict, data: dict) -> tuple[dict, dic
     """Keep a playbook's result and bring its cards in line. Returns (report, result) for the log."""
     run = playbooks.validate(data)
     with database.transaction(conn):
+        row = get(conn, row["id"])   # again under the lock: it may just have been resumed, or deleted
+        if row is None:
+            return None
         playbooks.save(conn, row["id"], run)
         return None if row["paused"] else _report_runs(conn, row)
 
@@ -343,6 +359,7 @@ def expect_run(conn: sqlite3.Connection, row: dict, data: dict) -> tuple[str, tu
     if not isinstance(expected, str) or expected not in ("", *playbooks.EXPECTED):
         raise ValidationError(f"expected must be one of: {', '.join(playbooks.EXPECTED)}, or empty.")
     with database.transaction(conn):
+        row = get(conn, row["id"]) or row   # again under the lock: it may just have been resumed
         changed = playbooks.expect(conn, row["id"], playbook, expected, datetime.now(timezone.utc)) \
             if isinstance(playbook, str) else None
         if changed is None:
@@ -359,7 +376,7 @@ def flag_late(conn: sqlite3.Connection, now: datetime | None = None) -> int:
     done = []
     with database.transaction(conn):
         late = playbooks.newly_late(conn, now)   # again under the lock: a result may just have arrived
-        conn.executemany("UPDATE integration_runs SET late = 1 WHERE integration_id = ? AND playbook = ? AND is_check = 0", late)
+        playbooks.mark_late(conn, late)
         for integration_id in {integration_id for integration_id, _ in late}:
             done.append(_report_runs(conn, get(conn, integration_id)))
     for report, applied in done:

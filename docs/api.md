@@ -359,6 +359,7 @@ curl -X POST http://localhost:8080/api/reminders \
 | `POST /api/reminders/<id>/card` | Turn it into a card: any `POST /api/cards` field in the body, the rest from the reminder (title, note as description, due on its date; yours). Then mark it done and link it to the card. A refused card changes nothing. `201` + `{"card", "reminder"}`. |
 | `DELETE /api/reminders/<id>` | `204`. |
 | `GET /api/home/activity?limit=` | Changes other people made to cards you own or watch, newest first (1-50, default 20): `ts`, `user`, `action`, `card_id`, `title`, `fields` changed, and `status` for moves. Never comment text or old values. |
+| `GET /api/home/my-day` | Your day: `{"date": "2026-12-12", "timezone": "America/Chicago", "total": 12, "in_progress": 3, "completed": 8, "remaining": 4, "completion_percent": 66}`. Tasks are your cards in progress, your cards and reminders due by `date`, and what you finished on it; findings still in the Automation inbox don't count. `date` is the server's, in its `TIMEZONE`; use it rather than your own. The percentage is rounded down, and 0 without tasks. |
 | `GET /api/home/momentum` | Your Momentum: cards finished each day this week, Monday first (`days`, 7 counts), `today` (0 = Monday), `total`, `last_week_so_far` (finished last week up to this same moment) and `change_percent` (`null` when last week had none yet). A card counts for its owner, or, unowned, for whoever moved it to Done; trashed cards don't count. Days are in the server's time zone. |
 
 **Repeating:** `repeat` is `daily`, `weekly`, `monthly`, `yearly` or `null`.
