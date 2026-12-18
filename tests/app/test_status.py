@@ -160,4 +160,5 @@ def test_warnings():
 def test_status_has_disk_and_warnings(app):
     data = app.test_client(use_cookies=False).get('/api/status', headers=admin_session(app)).json
     assert data['disk']['free_bytes'] <= data['disk']['total_bytes']
+    assert data['disk']['photos_bytes'] == 0 < data['disk']['homebase_bytes']   # the database, at least
     assert 'No backup has been made yet' in data['warnings']

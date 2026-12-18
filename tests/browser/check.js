@@ -1006,6 +1006,10 @@ const checks = {
     const fromHome = await page.textContent('#systems-root');
     await page.click('#tab-systems'); await page.waitForSelector('.sys-window');
     ok('systems: Homebase is the first tile', (await page.textContent('.sys-window')).startsWith('Homebase'));
+    await page.click('.sys-window'); await page.waitForSelector('.sys-diskbar');
+    ok('systems: the Homebase page splits the disk into photos, Homebase, the rest and free',
+      (await page.$$('.sys-diskbar > span')).length === 4 && /Photos .*Homebase .*Everything else .*Free /.test(await page.textContent('.sys-disklegend')));
+    await page.click('#tab-systems'); await page.waitForSelector('#systems-intro');
     const pihole = page.locator('.sys-window', { hasText: 'Pi-hole' });
     const tile = await pihole.textContent();
     ok('systems: the tab shows a window with state, address and two facts', /Pi-hole.*Healthy.*10\.0\.0\.2.*Blocking.*On.*Blocklists updated/.test(tile)

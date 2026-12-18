@@ -618,7 +618,7 @@ DELETE /api/api-keys/<id>     revoke one key                               admin
 GET    /api/users/active      id/username/name of active users (owner picker)
 
 GET    /api/activity          recent activity, newest first (?limit=1-1000) admin
-GET    /api/status            database size, counts, uptime, installed commit  admin
+GET    /api/status            database size, disk (with photos_bytes, homebase_bytes), counts, uptime, installed commit  admin
 GET    /api/status/certificate  what AIs should trust: the self-signed certificate or your CA's  admin
 POST   /api/status/certificate/request  a signing request for your own CA  admin
 PUT    /api/status/certificate  install your own ("certificate", optional "key", "ca")  admin

@@ -120,6 +120,18 @@
 /* Homebase's own page (#systems/homebase): what's wrong, the disk bar, and links into Settings. */
 .sys-warnings { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .sys-disk { display: flex; flex-direction: column; gap: 8px; }
-.sys-disk meter { width: 100%; height: 8px; }
+/* The Homebase page's disk bar (systems.js diskBar). A sliver stays visible even when tiny. */
+.sys-diskbar { display: flex; gap: 2px; height: 12px; border-radius: 6px; overflow: hidden; }
+.sys-diskbar > span { flex: 0 1 0; min-width: 4px; }
+.sys-disklegend { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 0.8rem; font-weight: 400; color: var(--text-muted); }
+.sys-diskkey { display: inline-flex; align-items: center; gap: 6px; }
+.sys-diskkey i { flex: none; width: 10px; height: 10px; border-radius: 2px; }
+.sys-fact:has(.sys-diskbar) { grid-column: span 2; }   /* room for the legend */
+.sys-diskbar-wrap { display: flex; flex-direction: column; gap: 8px; }
+.sys-diskbar-wrap .is-photos { --c: var(--accent); }
+.sys-diskbar-wrap .is-homebase { --c: color-mix(in srgb, var(--accent) 45%, var(--panel2)); }
+.sys-diskbar-wrap .is-other { --c: var(--text-muted); }
+.sys-diskbar-wrap .is-free { --c: var(--border); }
+.sys-diskbar > span, .sys-diskkey i { background: var(--c); }
 .sys-change { padding: 0; border: 0; background: none; text-align: left; color: var(--accent); font: inherit; font-weight: 400; cursor: pointer; }
 .sys-change:hover { text-decoration: underline; }

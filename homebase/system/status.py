@@ -160,12 +160,25 @@ def _services(conn: sqlite3.Connection, data_dir: Path) -> dict:
     }
 
 
-def _disk(folder: Path) -> Optional[dict]:
+def _folder_bytes(folder: Path, skip: str) -> int:
+    """Every file under the data folder except the `skip` subfolder (the photos, counted apart)."""
+    total = 0
+    for root, dirs, files in os.walk(folder):
+        if root == str(folder) and skip in dirs:
+            dirs.remove(skip)
+        total += sum(_size(Path(root, name)) for name in files)
+    return total
+
+
+def _disk(conn: sqlite3.Connection, folder: Path) -> Optional[dict]:
+    """The disk, and what Homebase has on it: its photos and the rest of its data folder."""
     try:
         usage = shutil.disk_usage(folder)
     except OSError:
         return None
-    return {"total_bytes": usage.total, "free_bytes": usage.free}
+    return {"total_bytes": usage.total, "free_bytes": usage.free,
+            "photos_bytes": conn.execute("SELECT COALESCE(SUM(stored_bytes), 0) FROM photos").fetchone()[0],
+            "homebase_bytes": _folder_bytes(folder, "photos")}
 
 
 def warnings(data: dict, https: Optional[dict]) -> list:
@@ -194,7 +207,7 @@ def warnings(data: dict, https: Optional[dict]) -> list:
 def collect(conn: sqlite3.Connection, database_path: Path) -> dict:
     host = _host_uptime()
     return {
-        "disk": _disk(database_path.parent),
+        "disk": _disk(conn, database_path.parent),
         # The write-ahead log holds recent changes, so it counts as database.
         "database_bytes": sum(_size(database_path.with_name(database_path.name + suffix))
                               for suffix in ("", "-wal", "-shm")),

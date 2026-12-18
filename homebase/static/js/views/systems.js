@@ -292,6 +292,31 @@ Homebase.systems = (function () {
     return f(disk.total_bytes) + ' · ' + f(disk.free_bytes) + ' free';
   }
 
+  // One stacked bar: Photos | Homebase | Everything else | Free, with a legend that names the sizes.
+  function diskBar(d) {
+    const f = Homebase.status.formatBytes;
+    const other = Math.max(0, d.total_bytes - d.free_bytes - d.photos_bytes - d.homebase_bytes);
+    const parts = [['photos', 'Photos', d.photos_bytes], ['homebase', 'Homebase', d.homebase_bytes],
+      ['other', 'Everything else', other], ['free', 'Free', d.free_bytes]];
+    const wrap = el('span', 'sys-diskbar-wrap');
+    const bar = el('span', 'sys-diskbar');
+    bar.setAttribute('role', 'img');
+    bar.setAttribute('aria-label', parts.map(function (p) { return p[1] + ' ' + f(p[2]); }).join(', '));
+    const legend = el('span', 'sys-disklegend');
+    legend.setAttribute('aria-hidden', 'true');
+    parts.forEach(function (p) {
+      const piece = el('span', 'is-' + p[0]);
+      piece.style.flexGrow = String(p[2]);
+      piece.title = p[1] + ': ' + f(p[2]);
+      bar.append(piece);
+      const key = el('span', 'sys-diskkey is-' + p[0]);
+      key.append(el('i'), p[1] + ' ' + f(p[2]));
+      legend.append(key);
+    });
+    wrap.append(bar, legend);
+    return wrap;
+  }
+
   function backupLine() { return Homebase.status.formatWhen(server.services.last_backup); }
 
   function homebaseWindow() {
@@ -348,14 +373,7 @@ Homebase.systems = (function () {
 
     const disk = el('span', 'sys-disk');
     disk.append(diskLine(server.disk));
-    if (server.disk) {
-      const bar = el('meter');
-      bar.max = server.disk.total_bytes;
-      bar.value = server.disk.total_bytes - server.disk.free_bytes;
-      bar.high = server.disk.total_bytes * 0.9;
-      bar.setAttribute('aria-label', 'Disk used');
-      disk.append(bar);
-    }
+    if (server.disk) disk.append(diskBar(server.disk));
     const https = server.https;
     const push = server.services;
     box.append(factSection('Server', [
