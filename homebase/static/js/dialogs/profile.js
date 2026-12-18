@@ -12,7 +12,10 @@ Homebase.profile = (function () {
 
   async function open() {
     const user = Homebase.state.user;
-    const { dialog, close } = Homebase.openDialog({ label: 'Profile' });
+    const { dialog, close } = Homebase.openDialog({
+      label: 'Profile',
+      onClose: function () { document.removeEventListener('homebase:background', refreshWall); },
+    });
     const heading = document.createElement('h2');
     heading.textContent = 'Profile';
 
@@ -72,11 +75,80 @@ Homebase.profile = (function () {
     function avatarPrefs() {
       return { avatar_text: letters.value.trim().toUpperCase() || null, avatar_color: color };
     }
+    // Photo: picked, cropped round, and saved straight away (not with Save).
+    const photoInput = document.createElement('input');
+    photoInput.type = 'file';
+    photoInput.accept = 'image/*';
+    photoInput.hidden = true;
+    const photoButton = smallButton('Upload photo');
+    const removePhoto = smallButton('Remove photo');
+    photoButton.addEventListener('click', function () { photoInput.click(); });
+    photoInput.addEventListener('change', async function () {
+      const file = photoInput.files[0];
+      photoInput.value = '';
+      if (!file) return;
+      const blob = await Homebase.photoPickers.crop(file);
+      if (!blob) return;
+      const form = new FormData();
+      form.append('photo', blob, 'avatar.jpg');
+      try {
+        photoSaved((await Homebase.api.upload('/api/auth/me/photo', form, 'PUT')).avatar_photo);
+      } catch (err) { error.textContent = err.message; }
+    });
+    removePhoto.addEventListener('click', async function () {
+      try {
+        await Homebase.api.request('DELETE', '/api/auth/me/photo');
+        photoSaved(null);
+      } catch (err) { error.textContent = err.message; }
+    });
+    function photoSaved(version) {
+      prefs.avatar_photo = version;
+      Homebase.state.preferences.avatar_photo = version;
+      Homebase.renderAvatar(document.getElementById('user-avatar'));
+      Homebase.renderAvatar(document.getElementById('profile-avatar'));
+      refreshPreview();
+    }
+    const photoRow = document.createElement('div');
+    photoRow.className = 'avatar-row';
+    photoRow.append(photoButton, removePhoto, photoInput);
+    avatarField.append(photoRow);
+
+    // Wallpaper: a photo from Collections behind your Homebase.
+    const wallField = document.createElement('div');
+    wallField.className = 'form-field';
+    const wallLabel = document.createElement('label');
+    wallLabel.textContent = 'Wallpaper';
+    const wallRow = document.createElement('div');
+    wallRow.className = 'avatar-row';
+    const wallPreview = document.createElement('span');
+    wallPreview.className = 'wall-preview';
+    wallPreview.setAttribute('aria-hidden', 'true');
+    const chooseWall = smallButton('Choose photo');
+    const removeWall = smallButton('Remove');
+    function refreshWall() {
+      const id = Homebase.state.preferences.background;
+      wallPreview.style.backgroundImage = id ? 'url("/api/photos/' + id + '/thumb")' : '';
+      wallPreview.classList.toggle('is-empty', !id);
+      removeWall.hidden = !id;
+      chooseWall.textContent = id ? 'Change' : 'Choose photo';
+    }
+    chooseWall.addEventListener('click', async function () {
+      await Homebase.photoPickers.chooseBackground();
+    });
+    document.addEventListener('homebase:background', refreshWall);
+    removeWall.addEventListener('click', async function () {
+      try { await Homebase.collections.setBackground(null); } catch (err) { error.textContent = err.message; }
+    });
+    wallRow.append(wallPreview, chooseWall, removeWall);
+    wallField.append(wallLabel, wallRow);
+    refreshWall();
     function refreshPreview() {
       const first = (name.input.value.trim() || user.username).charAt(0).toUpperCase();
       letters.placeholder = first;
-      Homebase.renderAvatar(preview, avatarPrefs(), name.input.value.trim());
+      Homebase.renderAvatar(preview, Object.assign(avatarPrefs(), { avatar_photo: prefs.avatar_photo }), name.input.value.trim());
       themeColor.disabled = !color;
+      removePhoto.hidden = !prefs.avatar_photo;
+      photoButton.textContent = prefs.avatar_photo ? 'Change photo' : 'Upload photo';
     }
     letters.addEventListener('input', refreshPreview);
     name.input.addEventListener('input', refreshPreview);
@@ -100,7 +172,7 @@ Homebase.profile = (function () {
     cancel.textContent = 'Cancel';
     actions.append(cancel, save);
 
-    dialog.append(heading, username.wrap, name.wrap, email.wrap, avatarField, error, pushSection(), actions);
+    dialog.append(heading, username.wrap, name.wrap, email.wrap, avatarField, wallField, error, pushSection(), actions);
     Homebase.focusField(dialog, name.input);
 
     cancel.addEventListener('click', close);

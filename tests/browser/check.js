@@ -1308,6 +1308,28 @@ const checks = {
     await page.keyboard.press('Escape');
     await page.click('.sys-back'); await page.waitForSelector('.col-folder');
     ok('collections: the folder lists with its photos', (await page.textContent('.col-folder')).includes('2 photos'));
+    // Profile: a cropped photo for your avatar, and a wallpaper picked from Collections.
+    await page.click('#user-menu-button'); await page.click('#menu-hall'); await page.click('#profile-edit');
+    await page.setInputFiles('#modal-root input[type=file]', [photo]);
+    await page.waitForSelector('.crop-stage img');
+    await page.waitForFunction(() => !document.querySelector('.crop-dialog .btn-primary').disabled);
+    await page.fill('.crop-zoom', '2');
+    const stage = await page.locator('.crop-stage').boundingBox();
+    await page.mouse.move(stage.x + 100, stage.y + 100); await page.mouse.down();
+    await page.mouse.move(stage.x + 150, stage.y + 120); await page.mouse.up();
+    await page.click('.crop-dialog button:has-text("Use photo")');
+    await page.waitForFunction(() => document.getElementById('profile-avatar').classList.contains('has-photo'));
+    ok('profile: the cropped photo becomes your avatar', await page.evaluate(() =>
+      getComputedStyle(document.getElementById('user-avatar')).backgroundImage.includes('/api/avatars/')));
+    await page.click('#modal-root button:has-text("Choose photo")');
+    await page.click('.bg-pick-grid .col-photo');
+    await page.waitForFunction(() => document.body.classList.contains('has-photo'));
+    ok('profile: a wallpaper can be chosen there', await page.isVisible('#modal-root button:has-text("Remove")'));
+    await page.click('#modal-root .wall-preview + button + button');
+    await page.waitForFunction(() => !document.body.classList.contains('has-photo'));
+    await page.click('#modal-root button:has-text("Remove photo")');
+    await page.waitForFunction(() => !document.getElementById('user-avatar').classList.contains('has-photo'));
+    ok('profile: both come off again', true);
     ok('collections: no page errors', page.errors.length === 0, page.errors.join('; '));
     await page.context().close();
   },
@@ -1319,7 +1341,7 @@ const checks = {
   const only = process.argv.slice(2);
   for (const [name, fn] of Object.entries(checks)) {
     if (only.length && !only.includes(name)) continue;
-    try { await fn(browser); } catch (e) { ok(name + ': crashed', false, e.message.split('\n')[0]); }
+    try { await fn(browser); } catch (e) { ok(name + ': crashed', false, e.message.split('\n').slice(0, 3).join(' | ')); }
   }
   await browser.close();
   for (const r of results) console.log(r.join('  '));

@@ -434,6 +434,7 @@ Homebase.collections = (function () {
     if (!userId) {
       Homebase.state.preferences.background = photoId;
       applyBackground(photoId);
+      document.dispatchEvent(new Event('homebase:background'));
     }
     data = await Homebase.api.request('GET', '/api/collections');
   }

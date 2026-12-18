@@ -131,6 +131,7 @@ def get_preferences(conn: sqlite3.Connection, user_id: int) -> dict:
         "SELECT key, value FROM user_preferences WHERE user_id = ?", (user_id,))}
     out = {key: default for key, (_, default) in SETTINGS.items()}
     out["background"] = saved.get("background")   # a photo id; set through PUT /api/collections/background
+    out["avatar_photo"] = saved.get("avatar_photo")   # a version; set through PUT /api/auth/me/photo
     for key, value in saved.items():
         if key == "tab_order" and isinstance(value, list):
             out[key] = _complete(value)

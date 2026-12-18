@@ -32,6 +32,9 @@ POLICY = {
     ('POST', '/api/auth/logout'): SIGNED_IN,
     ('GET', '/api/auth/me'): SIGNED_IN,
     ('PATCH', '/api/auth/me'): SIGNED_IN,
+    ('PUT', '/api/auth/me/photo'): SIGNED_IN,
+    ('DELETE', '/api/auth/me/photo'): SIGNED_IN,
+    ('GET', '/api/avatars/<int:user_id>/<int:version>'): SIGNED_IN,
     ('GET', '/api/preferences'): SIGNED_IN,
     # Weather: anyone sees it, admins pick the place
     ('GET', '/api/dashboard'): SIGNED_IN,           # nothing private: today's tasks, systems' health
@@ -175,6 +178,8 @@ KEY_PERMISSION = {
     ('POST', '/api/integrations/runs'): None,
     ('POST', '/api/auth/logout'): None,
     ('PATCH', '/api/auth/me'): None,
+    ('PUT', '/api/auth/me/photo'): None,
+    ('DELETE', '/api/auth/me/photo'): None,
     ('PATCH', '/api/preferences'): None,
     # Photos: only a key that can do everything (no permission covers them yet).
     ('POST', '/api/collections'): None,

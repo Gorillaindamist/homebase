@@ -346,10 +346,13 @@ def delete_photo(conn: sqlite3.Connection, photo: dict, photos_dir: Path) -> Non
 BACKGROUND_KEY = "background"   # in user_preferences, set only here (it needs the checks below)
 
 
-def background(conn: sqlite3.Connection, user_id: int) -> Optional[int]:
-    row = conn.execute("SELECT value FROM user_preferences WHERE user_id = ? AND key = ?",
-                       (user_id, BACKGROUND_KEY)).fetchone()
+def background_like(conn: sqlite3.Connection, user_id: int, key: str) -> Optional[int]:
+    row = conn.execute("SELECT value FROM user_preferences WHERE user_id = ? AND key = ?", (user_id, key)).fetchone()
     return json.loads(row["value"]) if row else None
+
+
+def background(conn: sqlite3.Connection, user_id: int) -> Optional[int]:
+    return background_like(conn, user_id, BACKGROUND_KEY)
 
 
 def set_background(conn: sqlite3.Connection, user, data: dict) -> Optional[int]:
@@ -384,6 +387,50 @@ def dashboard_background(conn: sqlite3.Connection, dashboard_id: int) -> Optiona
     row = conn.execute("SELECT 1 FROM photos p JOIN photo_folders f ON f.id = p.folder_id "
                        "WHERE p.id = ? AND f.visibility = 'public'", (photo_id,)).fetchone()
     return photo_id if row else None
+
+
+# ---- your profile photo ----
+# Cropped in the browser (Profile → Avatar), kept here as one AVATAR_PX square JPEG
+# with no metadata, in the photos folder (so backup.sh copies it) as
+# avatar-<user id>-<version>.jpg. A new photo is a new version, so the old address
+# never shows the new face from a cache, and files never change once written.
+
+AVATAR_KEY = "avatar_photo"
+AVATAR_PX = 256
+MAX_AVATAR_BYTES = 10 * 1024 ** 2
+
+
+def avatar_path(folder: Path, user_id: int, version: int) -> Path:
+    return folder / f"avatar-{user_id}-{version}.jpg"
+
+
+def set_avatar(conn: sqlite3.Connection, user_id: int, data: Optional[bytes], folder: Path) -> Optional[int]:
+    """Save a new profile photo (None removes it); returns its version, or None."""
+    old = background_like(conn, user_id, AVATAR_KEY)
+    version = None
+    if data is not None:
+        try:
+            image = Image.open(io.BytesIO(data))
+            if image.format not in FORMATS:   # before turning it upright: the turned copy has no format
+                raise ValueError
+            image = ImageOps.fit(ImageOps.exif_transpose(image).convert("RGB"), (AVATAR_PX, AVATAR_PX), Image.Resampling.LANCZOS)
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+            raise ValidationError("That file isn’t a photo Homebase can read.") from None
+        version = (old or 0) + 1
+        folder.mkdir(parents=True, exist_ok=True)
+        out = io.BytesIO()
+        image.save(out, "JPEG", quality=JPEG_QUALITY)
+        _write(avatar_path(folder, user_id, version), out.getvalue())
+    with database.transaction(conn):
+        if version is None:
+            conn.execute("DELETE FROM user_preferences WHERE user_id = ? AND key = ?", (user_id, AVATAR_KEY))
+        else:
+            conn.execute("INSERT INTO user_preferences (user_id, key, value) VALUES (?, ?, ?) "
+                         "ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value",
+                         (user_id, AVATAR_KEY, json.dumps(version)))
+    if old:
+        avatar_path(folder, user_id, old).unlink(missing_ok=True)
+    return version
 
 
 # ---- a dashboard's screensaver ----

@@ -457,6 +457,13 @@ Homebase.renderAvatar = function (el, prefs, name) {
   const color = saved.avatar_color;
   el.style.background = color || '';
   el.style.color = color ? Homebase.textOn(color) : '';
+  const photo = saved.avatar_photo;
+  el.classList.toggle('has-photo', Boolean(photo));
+  if (photo) {
+    el.textContent = '';
+    el.style.background = '';   // an inline colour would reset the class's background-size
+    el.style.backgroundImage = 'url("/api/avatars/' + user.id + '/' + photo + '")';
+  }
 };
 
 // Black or white, whichever reads better on a "#rrggbb" background.

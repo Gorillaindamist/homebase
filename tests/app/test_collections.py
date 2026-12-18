@@ -222,3 +222,21 @@ def test_a_dashboards_background(app, house):
     assert listed[0]['background'] == p['id']
     call(app, house['admin'], 'PATCH', f"/api/collections/{shared['id']}", json={'visibility': 'private'})
     assert screen.get('/api/dashboard/background').status_code == 404   # private now: off the screen
+
+
+def test_a_profile_photo(app, house, tmp_path):
+    put = lambda data: call(app, house['jamie'], 'PUT', '/api/auth/me/photo',
+                            data={'photo': (io.BytesIO(data), 'me.jpg')}, content_type='multipart/form-data')
+    made = put(photo(size=(800, 600)))
+    assert made.status_code == 200, made.json
+    first = made.json['avatar_photo']
+    me = call(app, house['jamie'], 'GET', '/api/auth/me').json
+    assert me['preferences']['avatar_photo'] == first == 1
+    got = call(app, house['alex'], 'GET', f"/api/avatars/{me['user']['id']}/1")   # others see it
+    shown = Image.open(io.BytesIO(got.data))
+    assert shown.size == (collections.AVATAR_PX,) * 2 and not shown.getexif()
+    assert put(photo(size=(300, 300))).json['avatar_photo'] == 2
+    assert call(app, house['alex'], 'GET', f"/api/avatars/{me['user']['id']}/1").status_code == 404   # the old one goes
+    assert put(b'<svg/>').status_code == 400
+    assert call(app, house['jamie'], 'DELETE', '/api/auth/me/photo').json == {'avatar_photo': None}
+    assert not list((tmp_path / 'photos').glob('avatar-*'))

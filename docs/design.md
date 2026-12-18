@@ -1201,6 +1201,9 @@ update, restart) and **Settings → HTTPS** (certificates), linked from the page
   Stored as `background` in `user_preferences`, set only through
   `PUT /api/collections/background`, which checks who can see the photo. Veiled in the
   theme's colour so text stays readable; Themes has "Remove the background photo".
+- **Profile photo:** cropped in the browser (drag + zoom inside the round frame), stored as
+  `photos/avatar-<user>-<version>.jpg`; a new photo is a new version (and the old file goes), so
+  addresses can be cached forever. Profile also picks the wallpaper (the background photo above).
 - **Backups:** `backup.sh` keeps one shared copy in `backups/photos/` and only adds to it.
 - **Screensaver:** `photo_folder_screens` lists the dashboards whose screensaver rotates a
   folder; private folders get none. After 5 idle minutes the dashboard fades through those
