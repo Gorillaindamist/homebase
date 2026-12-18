@@ -275,7 +275,7 @@ const checks = {
       await page.waitForSelector('.home-grid');
       ok(`home ${w}: ${cols} column(s)`, (await page.$$('.home-col')).length === cols);
       ok(`home ${w}: 10 panels`, (await page.$$('.home-section')).length === 10);
-      ok(`home ${w}: 4 tiles`, (await page.$$('.home-tile')).length === 4);
+      ok(`home ${w}: 2 tiles`, (await page.$$('.home-tile')).length === 2);
       if (w === 390) {
         const order = await page.$$eval('.home-section', els => els.map(e => e.className.match(/home-(\w+)$/)[1]).join());
         ok('home phone: panel order', order === 'myday,automation,reminders,momentum,systems,cards,epics,activity,ideas,watching', order);
@@ -299,7 +299,7 @@ const checks = {
     const page = await login(browser, { width: 1440, height: 900 });
     await page.waitForSelector('.home-grid');
     ok('home: greeting kept', (await page.$eval('.home-intro h2', e => e.textContent)).startsWith('Hi, '));
-    ok('home: automation tile = 3', (await page.$eval('.home-tile:nth-child(3) b', e => e.textContent)) === '3');
+    ok('home: decisions count = 3', (await page.$eval('.home-automation .home-count', e => e.textContent)) === '3');
     ok('home: epics with progress', (await page.$$('.home-epics .epic-bar')).length === 2);
     ok('home: Momentum counts the three seeded Done cards', /3 tasks completed this week/.test(await page.$eval('.home-momentum', e => e.textContent)));
     ok('home: Momentum has seven days, today marked', (await page.$$('.momentum-day')).length === 7 && (await page.$$('.momentum-day.is-today')).length === 1);
@@ -344,10 +344,7 @@ const checks = {
     ok('home: project opens Tasks filtered', (await hash(page)) === '#tasks' && (await page.$eval('#epic-filter', e => e.value)) !== '');
     await page.$eval('#epic-filter', e => { e.value = ''; e.dispatchEvent(new Event('change')); }); await page.click('#tab-home'); await page.waitForTimeout(400);
     await page.click('.home-section.home-automation .home-head-link'); await page.waitForTimeout(200);
-    ok('home: Review all → Automation', (await hash(page)) === '#automation');
-    await page.click('#tab-home'); await page.waitForTimeout(400);
-    await page.click('.home-tile:nth-child(4)'); await page.waitForTimeout(400);
-    ok('home: Unread tile opens notifications', await visible(page, '#notif-pop'));
+    ok('home: See all → findings', (await hash(page)) === '#automation');
     ok('home: no page errors', page.errors.length === 0, page.errors.join('; '));
     await page.context().close();
   },

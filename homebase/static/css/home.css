@@ -23,7 +23,7 @@
 .home-quick .btn { font-size: 0.85rem; color: var(--text-muted); }
 .home-quick .btn:hover { color: var(--text); }
 
-.home-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--panel-gap); margin-bottom: var(--panel-gap); }
+.home-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--panel-gap); margin-bottom: var(--panel-gap); }
 .home-tile {
   display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
   min-width: 0;

@@ -1,5 +1,5 @@
 /* Home tab: what concerns the signed-in user, as a grid of panels (UI
-   refresh). Four number tiles, then: My day, Momentum, Needs your attention (their cards coming
+   refresh). Two number tiles (open tasks, due), then: My day, Momentum, Needs your attention (their cards coming
    due plus private reminders, by Overdue / Today / Coming up) and Watching;
    Active epics and My open cards; the Automation inbox, Ideas, and Recent
    activity (notifications and other people's changes to their cards, merged).
@@ -170,19 +170,11 @@ Homebase.home = (function () {
       + reminders.filter(function (r) { return r.remind_on < today; }).length;
     const dueToday = cards.filter(function (c) { return c.due_date === today; }).length
       + reminders.filter(function (r) { return r.remind_on === today; }).length;
-    const findings = Homebase.automation ? Homebase.automation.inbox(Homebase.state.cards).length : 0;
-    const unread = notifications.filter(function (n) { return !n.read_at; }).length;
+    // Decisions and unread notifications have no tile: the widget, the Home tab's badge and the bell count them.
     const row = el('div', 'home-tiles');
     row.append(
       tile('Open tasks', cards.length, started + ' on it', '', function () { Homebase.filters.showMine(); go('tasks'); }),
       tile('Due / overdue', overdue + dueToday, overdue + ' overdue · ' + dueToday + ' today', overdue ? 'bad' : ''),
-      tile('Decisions', findings, findings === 1 ? 'Needs your decision' : 'Need your decision',
-        findings ? 'warn' : '', function () { go('automation'); }),
-      tile('Unread', unread, unread === 1 ? 'New notification' : 'New notifications', '',
-        function (event) {
-          event.stopPropagation();   // the bell's outside-click handler would close it again
-          document.getElementById('notif-button').click();
-        }),
     );
     return row;
   }
