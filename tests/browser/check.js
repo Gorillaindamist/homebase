@@ -1151,7 +1151,7 @@ const checks = {
       await tab.click('.dash-task'); await tab.waitForSelector('#dash-task[open]');
       ok(`dashboard ${w}: a tapped task opens`, (await tab.textContent('#dash-task-title')).length > 0
         && (await tab.textContent('#dash-task-meta')).length > 0);
-      await tab.click('#dash-task button'); await tab.waitForTimeout(150);
+      await tab.click('#dash-task button[type=submit]'); await tab.waitForTimeout(150);
       ok(`dashboard ${w}: and closes`, !(await tab.$('#dash-task[open]')));
       await tab.click('#dash-note'); await tab.waitForSelector('#dash-note-dialog[open]');
       await tab.fill('#dash-note-title', 'Kitchen note ' + w);
@@ -1164,7 +1164,7 @@ const checks = {
         && await tab.$eval('.dash-note', n => getComputedStyle(n, '::before').clipPath !== 'none'));
       await tab.click('.dash-note-body'); await tab.waitForSelector('#dash-task[open]');
       ok(`dashboard ${w}: a tapped note opens`, (await tab.textContent('#dash-task-meta')).includes('Shared note'));
-      await tab.click('#dash-task button'); await tab.click('[data-show="today"]');
+      await tab.click('#dash-task button[type=submit]'); await tab.click('[data-show="today"]');   // Close, not ✓ Done
       ok(`dashboard ${w}: dialogs fit the screen`, await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       ok(`dashboard ${w}: no page errors`, tab.errors.length === 0, tab.errors.join());
       if (w === 1280) await tab.screenshot({ path: (process.env.SHOTS || '/tmp') + '/dashboard.png' }).catch(() => {});
