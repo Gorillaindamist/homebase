@@ -1228,7 +1228,15 @@ const checks = {
     }, [from, to]);
     ok('collections: swiping left shows the next photo', (await swipe(400, 200)) === 'IMG_2.jpg');
     ok('collections: swiping right goes back', (await swipe(200, 400)) === 'IMG_1.jpg');
-    await page.keyboard.press('Escape');
+    await page.click('.col-stage');
+    ok('collections: tapping the photo hides the bars', await page.$eval('.col-viewer', v => v.classList.contains('is-bare')));
+    await page.evaluate(() => {
+      const box = document.querySelector('.col-viewer');
+      const touch = y => new Touch({ identifier: 1, target: box, clientX: 200, clientY: y });
+      box.dispatchEvent(new TouchEvent('touchstart', { touches: [touch(200)], changedTouches: [touch(200)], bubbles: true }));
+      box.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [touch(400)], bubbles: true }));
+    });
+    ok('collections: swiping down closes it', !(await page.$('.col-viewer')));
     await page.click('.sys-back'); await page.waitForSelector('.col-folder');
     ok('collections: the folder lists with its photos', (await page.textContent('.col-folder')).includes('2 photos'));
     ok('collections: no page errors', page.errors.length === 0, page.errors.join('; '));

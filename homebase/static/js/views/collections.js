@@ -365,32 +365,68 @@ Homebase.collections = (function () {
     };
   }
 
-  // One photo, big, with the ones beside it a tap or an arrow key away.
+  function icon(name) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'icon');
+    svg.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+    use.setAttribute('href', '#i-' + name);
+    svg.append(use);
+    return svg;
+  }
+  function iconButton(name, label, action) {
+    const b = button('col-icon', '', action);
+    b.setAttribute('aria-label', label);
+    b.title = label;
+    b.append(icon(name));
+    return b;
+  }
+
+  // One photo, full screen on black, like the phone's own Photos app: ‹ and the date on
+  // top, Save and Delete below. Tap the photo to hide the bars; swipe sideways for the
+  // next one, down to close. Arrow keys and the side arrows work on a computer.
   function viewer(index) {
     const { dialog, close } = Homebase.openDialog({ label: 'Photo', wide: true });
     dialog.classList.add('col-viewer');
+    dialog.parentElement.classList.add('col-viewer-overlay');
+
     function draw() {
       const photo = open.photos[index];
       dialog.innerHTML = '';
+      const when = new Date(photo.taken_at || photo.created_at);
+      const top = el('header', 'col-bar col-top');
+      const title = el('div', 'col-title');
+      title.append(el('strong', '', when.toLocaleDateString([], { year: 'numeric', month: 'long', day: 'numeric' })),
+        el('span', '', when.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + ' · ' + photo.uploader));
+      top.append(iconButton('back', 'Close', close), title, el('span', 'col-count', (index + 1) + ' of ' + open.photos.length));
+
+      const stage = el('div', 'col-stage');
       const img = el('img', 'col-big');
       img.src = '/api/photos/' + photo.id + '/view';
       img.alt = photo.name;
-      const when = photo.taken_at || photo.created_at;
-      const caption = el('p', 'home-note', photo.name + ' · ' + new Date(when).toLocaleDateString([],
-        { year: 'numeric', month: 'short', day: 'numeric' }) + ' · added by ' + photo.uploader);
-      const actions = el('div', 'form-actions');
-      const prev = button('btn', '←', function () { index -= 1; draw(); });
-      prev.disabled = index === 0;
-      prev.setAttribute('aria-label', 'Previous photo');
-      const next = button('btn', '→', function () { index += 1; draw(); });
-      next.disabled = index === open.photos.length - 1;
-      next.setAttribute('aria-label', 'Next photo');
-      const download = el('a', 'btn', 'Download');
-      download.href = '/api/photos/' + photo.id + '/original?download';
-      download.download = photo.name;
-      actions.append(prev, next, download);
+      stage.append(img);
+      stage.addEventListener('click', function (event) {
+        if (event.target.closest('button')) return;
+        dialog.classList.toggle('is-bare');   // the Photos app's tap: just the photo
+      });
+      if (index > 0) stage.append(iconButton('back', 'Previous photo', function () { index -= 1; draw(); }));
+      if (index < open.photos.length - 1) {
+        const next = iconButton('back', 'Next photo', function () { index += 1; draw(); });
+        next.classList.add('is-next');
+        stage.append(next);
+      }
+      stage.querySelectorAll('.col-icon').forEach(function (b) { b.classList.add('col-side'); });
+
+      const bottom = el('footer', 'col-bar col-bottom');
+      const save = el('a', 'col-icon');
+      save.href = '/api/photos/' + photo.id + '/original?download';
+      save.download = photo.name;
+      save.setAttribute('aria-label', 'Download');
+      save.title = 'Download';
+      save.append(icon('share'));
+      bottom.append(save, el('span', 'col-name', photo.name));
       if (photo.can_delete) {
-        actions.append(button('btn btn-danger', 'Delete', function () {
+        bottom.append(iconButton('trash', 'Delete', function () {
           Homebase.confirm({
             title: 'Delete this photo?',
             message: photo.name + ' is deleted for good, for everyone.',
@@ -402,11 +438,12 @@ Homebase.collections = (function () {
             },
           });
         }));
+      } else {
+        bottom.append(el('span', 'col-icon'));   // keeps the name centred
       }
-      actions.append(button('btn', 'Close', close));
-      dialog.append(img, caption, actions);
+      dialog.append(top, stage, bottom);
     }
-    // Swipe sideways to the next or previous photo (phones and tablets).
+
     let startX = null, startY = null;
     dialog.addEventListener('touchstart', function (event) {
       startX = event.touches[0].clientX;
@@ -417,7 +454,8 @@ Homebase.collections = (function () {
       const dx = event.changedTouches[0].clientX - startX;
       const dy = event.changedTouches[0].clientY - startY;
       startX = null;
-      if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy)) return;   // a tap, or scrolling
+      if (dy > 80 && dy > Math.abs(dx)) { close(); return; }        // swipe down: back to the folder
+      if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy)) return;  // a tap, or scrolling
       if (dx < 0 && index < open.photos.length - 1) { index += 1; draw(); }
       if (dx > 0 && index > 0) { index -= 1; draw(); }
     });
