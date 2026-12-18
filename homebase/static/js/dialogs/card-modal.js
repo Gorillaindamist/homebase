@@ -234,7 +234,7 @@ Homebase.modal = (function () {
     const options = [];
     if (includeUnassigned) options.push(['', 'Unassigned']);
     ((Homebase.state && Homebase.state.users) || []).forEach(function (u) {
-      options.push([String(u.id), u.name || u.username]);
+      options.push([String(u.id), Homebase.displayName(u)]);
     });
     // A deactivated user may still own cards; keep a placeholder option for
     // them so saving the card cannot silently drop that ownership.

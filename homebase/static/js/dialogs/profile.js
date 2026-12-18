@@ -118,7 +118,7 @@ Homebase.profile = (function () {
         });
         Homebase.state.user = updated;
         const label = document.getElementById('user-menu-label');
-        if (label) label.textContent = updated.name || updated.username;
+        if (label) label.textContent = Homebase.displayName(updated);
         Homebase.renderAvatar(document.getElementById('user-avatar'));
         if (!document.getElementById('view-hall').hidden) Homebase.hall.show();   // the Profile page behind it
         close();

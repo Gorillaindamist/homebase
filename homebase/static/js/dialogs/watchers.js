@@ -12,7 +12,7 @@ Homebase.watchers = (function () {
     return node;
   }
 
-  function nameOf(user) { return user.name || user.username; }
+  function nameOf(user) { return Homebase.displayName(user); }
 
   function mount(dialog, card) {
     const me = Homebase.state.user;

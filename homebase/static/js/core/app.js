@@ -31,6 +31,13 @@ Homebase.editedFields = function (item, opened, now) {
   return edited;
 };
 
+// A person's name as the page shows it: their name, else their username, first letter capitalized
+// (only on screen; what they saved stays as typed).
+Homebase.displayName = function (user) {
+  const name = (user && (user.name || user.username)) || '';
+  return name.charAt(0).toUpperCase() + name.slice(1);
+};
+
 // Category palette (matches config.CATEGORY_COLORS; shades are in dialogs.css).
 Homebase.CATEGORY_COLORS = ['slate', 'red', 'orange', 'amber', 'green', 'teal',
   'blue', 'indigo', 'purple', 'pink'];
@@ -103,7 +110,7 @@ Homebase.filters = (function () {
   function ownerName() {
     const id = value('owner-filter');
     const user = (Homebase.state.users || []).find(function (u) { return String(u.id) === id; });
-    return user ? (user.name || user.username) : '';
+    return user ? Homebase.displayName(user) : '';
   }
   function anyActive() {
     return Boolean(value('card-search').trim() || value('owner-filter') ||
@@ -399,7 +406,7 @@ function populateOwnerFilter(users) {
   for (const user of users || []) {
     const option = document.createElement('option');
     option.value = String(user.id);
-    option.textContent = user.name || user.username;
+    option.textContent = Homebase.displayName(user);
     select.appendChild(option);
   }
 }
@@ -646,7 +653,7 @@ async function boot() {
     const menuButton = document.getElementById('user-menu-button');
     if (menuButton) {
       menuButton.title = identity.user.username + ' (' + identity.user.role + ')';
-      const displayName = identity.user.name || identity.user.username;
+      const displayName = Homebase.displayName(identity.user);
       const menuLabel = document.getElementById('user-menu-label');
       if (menuLabel) menuLabel.textContent = 'Account: ' + displayName;
       Homebase.renderAvatar(document.getElementById('user-avatar'));

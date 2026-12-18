@@ -317,7 +317,7 @@ const checks = {
         && /the server’s date \(UTC\)/.test(await away.textContent('.home-myday')), await away.textContent('.home-myday'));
       await away.context().close();
     }
-    const mentions = await page.$$eval('.home-activity-list, .home-section.home-activity .home-item', els => els.filter(e => /jamie/.test(e.textContent) && /Review Homebase release notes/.test(e.textContent)).length);
+    const mentions = await page.$$eval('.home-activity-list, .home-section.home-activity .home-item', els => els.filter(e => /Jamie/.test(e.textContent) && /Review Homebase release notes/.test(e.textContent)).length);
     ok('home: mention shown once in Recent activity', mentions === 1, String(mentions));
     await page.click('.home-section.home-watching .home-toggle');
     await page.reload(); await page.waitForSelector('.home-grid');

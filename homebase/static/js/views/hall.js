@@ -157,7 +157,7 @@ Homebase.hall = (function () {
     const user = Homebase.state.user;
     if (user) {
       Homebase.renderAvatar(document.getElementById('profile-avatar'));
-      document.getElementById('profile-name').textContent = (user.name || user.username) + ' · ' + user.username;
+      document.getElementById('profile-name').textContent = Homebase.displayName(user) + ' · ' + user.username;
     }
     showAchievements();
   }

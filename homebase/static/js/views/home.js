@@ -440,7 +440,7 @@ Homebase.home = (function () {
 
   function ownerName(card) {
     const user = (Homebase.state.users || []).find(function (u) { return u.id === card.owner_id; });
-    return user ? (user.name || user.username) : (card.owner_name || 'Unassigned');
+    return user ? Homebase.displayName(user) : (card.owner_name || 'Unassigned');
   }
 
   function watchingSection() {
@@ -563,7 +563,7 @@ Homebase.home = (function () {
 
   function displayName(username) {
     const user = (Homebase.state.users || []).find(function (u) { return u.username === username; });
-    return (user && user.name) || username || 'Someone';
+    return Homebase.displayName(user || { username: username }) || 'Someone';
   }
 
   function notificationRow(item) {
@@ -648,7 +648,7 @@ Homebase.home = (function () {
     box.classList.remove('is-arranging');
     const head = el('header', 'home-intro');
     const hello = el('div');
-    hello.append(el('h2', '', 'Hi, ' + (me.name || me.username)));
+    hello.append(el('h2', '', 'Hi, ' + Homebase.displayName(me)));
     hello.append(el('p', '', new Date().toLocaleDateString(undefined,
       { weekday: 'long', month: 'long', day: 'numeric' })));
     const side = el('div', 'home-side');

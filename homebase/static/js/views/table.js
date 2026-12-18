@@ -171,7 +171,7 @@ Homebase.table = (function () {
     if (!ownerId) return '';
     const users = (Homebase.state && Homebase.state.users) || [];
     for (const user of users) {
-      if (String(user.id) === String(ownerId)) return user.name || user.username;
+      if (String(user.id) === String(ownerId)) return Homebase.displayName(user);
     }
     return '';
   }

@@ -145,7 +145,7 @@ Homebase.users = (function () {
           }
           Homebase.state.user = updated;
           const label = document.getElementById('user-menu-label');
-          if (label) label.textContent = updated.name || updated.username;
+          if (label) label.textContent = Homebase.displayName(updated);
         }
         await render();
       } catch (err) { error.textContent = err.message; }

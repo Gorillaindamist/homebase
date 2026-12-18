@@ -42,7 +42,7 @@ Homebase.epics = (function () {
     none.value = '';
     select.appendChild(none);
     for (const u of Homebase.state.users || []) {
-      const option = el('option', '', u.name || u.username);
+      const option = el('option', '', Homebase.displayName(u));
       option.value = String(u.id);
       select.appendChild(option);
     }

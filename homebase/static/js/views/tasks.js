@@ -60,7 +60,7 @@ Homebase.tasks = (function () {
 
   function ownerName(card) {
     const user = (Homebase.state.users || []).find(function (u) { return u.id === card.owner_id; });
-    return user ? (user.name || user.username) : '';
+    return user ? Homebase.displayName(user) : '';
   }
 
   // options.project: a quiet "for <project>" line under the title (Home's My day, where tasks aren't grouped).

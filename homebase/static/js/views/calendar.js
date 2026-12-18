@@ -89,7 +89,7 @@ Homebase.calendar = (function () {
     if (!ownerId) return '';
     const users = (Homebase.state && Homebase.state.users) || [];
     const user = users.find(function (u) { return String(u.id) === String(ownerId); });
-    return user ? (user.name || user.username) : '';
+    return user ? Homebase.displayName(user) : '';
   }
 
   // A card's occupied span: anchored to its start date, and extended to the

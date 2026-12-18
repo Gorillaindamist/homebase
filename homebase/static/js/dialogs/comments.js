@@ -93,7 +93,7 @@ Homebase.comments = (function () {
     function commentElement(comment) {
       const item = el('li', 'comment');
       const head = el('div', 'comment-head');
-      head.append(el('span', 'comment-author', comment.name || comment.username));
+      head.append(el('span', 'comment-author', Homebase.displayName(comment)));
       const time = el('time', 'comment-time', timeLabel(comment.created_at));
       time.dateTime = comment.created_at;
       head.append(time);

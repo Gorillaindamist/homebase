@@ -56,7 +56,7 @@ Homebase.notifications = (function () {
   // "moved:Done;assigned:bob;due:2027-01-10" (see routes/cards.py) as words.
   // "local-ai (pihole)": the key's name tells one account's programs apart.
   function actorName(item) {
-    return (item.actor_name || item.actor || 'Someone') + (item.actor_key ? ' (' + item.actor_key + ')' : '');
+    return (Homebase.displayName({ name: item.actor_name, username: item.actor }) || 'Someone') + (item.actor_key ? ' (' + item.actor_key + ')' : '');
   }
 
   function watchChanges(detail) {
