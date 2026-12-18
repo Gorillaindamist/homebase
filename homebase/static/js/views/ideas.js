@@ -121,6 +121,32 @@ Homebase.ideas = (function () {
     return li;
   }
 
+  // ------------------------------------------------------------------ start and delete, animated
+
+  function noteFor(idea) { return document.querySelector('#view-ideas .idea-tile[data-id="' + idea.id + '"]'); }
+
+  // Play a one-off animation on a note (see ideas.css); resolves when it's done.
+  function play(li, className) {
+    if (!li || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return Promise.resolve();
+    return new Promise(function (done) {
+      li.addEventListener('animationend', done, { once: true });
+      setTimeout(done, 900);   // in case it never runs (a background tab)
+      li.classList.remove('is-landing');
+      li.classList.add(className);
+    });
+  }
+
+  // The note flies to the Kanban tab, or just up and away if that's hidden (phones).
+  function flyToBoard(li) {
+    const tab = $('tab-kanban');
+    if (li && tab && tab.offsetWidth) {
+      const from = li.getBoundingClientRect(), to = tab.getBoundingClientRect();
+      li.style.setProperty('--fly-x', (to.left + to.width / 2 - from.left - from.width / 2) + 'px');
+      li.style.setProperty('--fly-y', (to.top + to.height / 2 - from.top - from.height / 2) + 'px');
+    }
+    return play(li, 'is-starting');
+  }
+
   // Your own idea opens for editing; a started one opens its card; someone
   // else's public one opens to read.
   function open(idea) {
@@ -178,6 +204,7 @@ Homebase.ideas = (function () {
         try {
           const result = await Homebase.api.startIdea(idea.id, kind);
           close();
+          await flyToBoard(noteFor(idea));
           Homebase.toast(kind === 'epic' ? 'Started as an epic: add its cards next.' : 'Started: it’s on the board now.');
           await Homebase.refresh();
           await load();
@@ -209,6 +236,7 @@ Homebase.ideas = (function () {
       confirmLabel: 'Delete',
       onConfirm: async function () {
         await Homebase.api.deleteIdea(idea.id);
+        await play(noteFor(idea), 'is-crumpling');
         Homebase.toast('Idea deleted.');
         await load();
       },
