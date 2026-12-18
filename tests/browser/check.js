@@ -18,30 +18,49 @@ async function login(browser, viewport, opts) {
   return page;
 }
 const visible = (page, sel) => page.$eval(sel, e => !!(e.offsetWidth || e.offsetHeight) && getComputedStyle(e).visibility !== 'hidden').catch(() => false);
-const named = page => page.$eval('#tab-kanban .tab-label', e => e.offsetWidth > 2);   // labels fold to 1px, not hidden
+const named = page => page.$eval('#tab-tasks .tab-label', e => e.offsetWidth > 2);   // labels fold to 1px, not hidden
 const hash = page => page.evaluate(() => location.hash);
 const shown = (page, view) => page.$eval('#view-' + view, e => !e.hidden);
+// Tasks → Board: the board is one of the Tasks tab's three views.
+const board = async page => { await page.click('#tab-tasks'); await page.click('#tasks-switch [data-mode="kanban"]'); await page.waitForTimeout(150); };
 
 const checks = {
   async desktop(browser) {
     const page = await login(browser, { width: 1440, height: 900 });
-    for (const v of ['kanban', 'table', 'calendar', 'ideas', 'automation', 'systems', 'home']) {
+    for (const v of ['ideas', 'tasks', 'calendar', 'systems', 'home']) {
       await page.click('#tab-' + v);
       await page.waitForTimeout(150);
       ok(`desktop: sidebar tab ${v} opens its view`, await shown(page, v) && (await hash(page)) === '#' + v);
     }
+    ok('desktop: no Kanban, Table or Automation tab', !(await page.$('#tab-kanban, #tab-table, #tab-automation')));
+    await page.click('#tab-tasks'); await page.waitForTimeout(150);
+    for (const [mode, view] of [['kanban', 'kanban'], ['table', 'table'], ['tasks', 'tasks']]) {
+      await page.click(`#tasks-switch [data-mode="${mode}"]`); await page.waitForTimeout(150);
+      ok(`desktop: Tasks switch ${mode} shows it, Tasks tab stays active`, await shown(page, view)
+        && await page.$eval('#tab-tasks', e => e.classList.contains('is-active'))
+        && await page.$eval(`#view-${view} #tasks-switch [data-mode="${mode}"]`, e => e.getAttribute('aria-current') === 'page'));
+    }
+    const circle = '#tasks-root .task-row:not(.is-done) .task-circle[data-fill="0"]';
+    const id = await page.$eval(circle, e => e.closest('.task-row').dataset.id);
+    await page.click(circle); await page.waitForTimeout(600);
+    ok('desktop: tapping a circle moves the task to On it', await page.evaluate(id => Homebase.state.cards.find(c => String(c.id) === id).status === 'in_progress', id)
+      && await page.$eval(`.task-row[data-id="${id}"] .task-circle`, e => e.dataset.fill === '1'));
+    await page.click(`.task-row[data-id="${id}"] .task-circle`); await page.waitForTimeout(600);
+    await page.click(`.task-row[data-id="${id}"] .task-circle`); await page.waitForTimeout(600);
+    ok('desktop: Done goes back round to Not yet', await page.evaluate(id => Homebase.state.cards.find(c => String(c.id) === id).status === 'todo', id));
+    ok('desktop: tasks grouped by project, loose last', await page.$$eval('.task-group-title', els => els.length > 1 && els[els.length - 1].textContent === 'Loose tasks'));
     const lefts = {};
-    for (const v of ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'attic', 'hall', 'settings', 'systems']) {
+    for (const v of ['home', 'tasks', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'attic', 'hall', 'settings', 'systems']) {
       await page.goto(BASE + '/#' + v); await page.waitForTimeout(200);
       lefts[v] = await page.$eval('#view-' + v, e => {
-        const wrap = e.querySelector('.board') || e.firstElementChild;
+        const wrap = e.querySelector('.board, .tasks-wrap, .table-wrap') || e.firstElementChild;
         return Math.round(Math.min(...[...wrap.children].map(c => c.getBoundingClientRect()).filter(r => r.width > 2).map(r => r.left)));
       });
     }
     ok('desktop: every page starts at the same left edge', new Set(Object.values(lefts)).size === 1, JSON.stringify(lefts));
     await page.setViewportSize({ width: 2560, height: 1300 });
     const gaps = {};
-    for (const [v, sel] of [['home', '.home-grid'], ['kanban', '.column:last-child'], ['table', '.table-card'], ['calendar', '.calendar-card'], ['ideas', '.idea-canvas'], ['automation', '.auto-list'], ['hall', '.hall-counters'], ['settings', '.settings-item:last-child']]) {
+    for (const [v, sel] of [['home', '.home-grid'], ['tasks', '.task-group'], ['kanban', '.column:last-child'], ['table', '.table-card'], ['calendar', '.calendar-card'], ['ideas', '.idea-canvas'], ['automation', '.auto-list'], ['hall', '.hall-counters'], ['settings', '.settings-item:last-child']]) {
       await page.goto(BASE + '/#' + v); await page.waitForTimeout(250);
       gaps[v] = await page.$eval('#view-' + v + ' ' + sel, e => Math.round(innerWidth - e.getBoundingClientRect().right));
     }
@@ -113,17 +132,19 @@ const checks = {
     ok('desktop: #archive opens the Attic', await shown(page, 'attic'));
     await page.click('#user-menu-button'); await page.click('#menu-settings'); await page.waitForTimeout(200);
     ok('desktop: no Customize in Settings', !(await page.$('#menu-customize')));
-    await page.fill('#card-search', 'boot drives'); await page.click('#tab-kanban'); await page.waitForTimeout(400);
+    await page.fill('#card-search', 'boot drives'); await board(page); await page.waitForTimeout(250);
     const vis = await page.$$eval('#board .card', els => els.filter(e => e.offsetParent).length);
     ok('desktop: search narrows the board', vis === 1, 'visible cards ' + vis);
     await page.fill('#card-search', '');
-    await page.click('#new-card-button'); await page.waitForTimeout(200);
-    ok('desktop: New card opens the card dialog', (await page.$eval('#modal-root', e => e.textContent)).includes('New card'));
-    ok('desktop: New card offers Card | Epic', await visible(page, '.card-kind'));
+    await page.click('#capture-button');
+    ok('desktop: Capture offers Task, Idea, Reminder', (await page.$$eval('#capture-menu [data-create]', els => els.map(e => e.dataset.create).join())) === 'card,idea,reminder');
+    await page.click('#capture-menu [data-create="card"]'); await page.waitForTimeout(200);
+    ok('desktop: Capture → Task opens the task dialog', (await page.$eval('#modal-root', e => e.textContent)).includes('New task'));
+    ok('desktop: New task offers Task | Project', await visible(page, '.card-kind'));
     await page.fill('#modal-root input[name="title"]', 'Garage remodel');
     await page.click('.card-kind .cal-mode:nth-child(2)'); await page.waitForTimeout(300);
-    ok('desktop: Epic switches to the Epics dialog with the title',
-      (await page.$eval('#modal-root', e => e.textContent)).includes('Epics') && !(await page.$('.card-kind'))
+    ok('desktop: Project switches to the Projects dialog with the title',
+      (await page.$eval('#modal-root', e => e.textContent)).includes('Projects') && !(await page.$('.card-kind'))
       && (await page.$eval('input[aria-label="New epic title"]', e => e.value === 'Garage remodel' && document.activeElement === e)));
     await page.keyboard.press('Escape');
     ok('desktop: no page errors', page.errors.length === 0, page.errors.join('; '));
@@ -135,15 +156,17 @@ const checks = {
     ok('phone: sidebar hidden', !(await visible(page, '.sidebar')));
     ok('phone: bottom bar shown', await visible(page, '.mobile-bar'));
     const slots = await page.$$eval('#mobile-tabs [data-view]', els => els.map(e => e.dataset.view).join());
-    ok('phone: bottom bar = first two tabs', slots === 'home,kanban', slots);
-    await page.click('#mobile-tabs [data-view="kanban"]'); await page.waitForTimeout(200);
-    ok('phone: bar opens Kanban', await shown(page, 'kanban'));
-    ok('phone: bar marks Kanban active', await page.$eval('#mobile-tabs [data-view="kanban"]', e => e.classList.contains('is-active')));
+    ok('phone: bottom bar = first two tabs', slots === 'home,ideas', slots);
+    await page.click('#mobile-tabs-end [data-view="tasks"]'); await page.waitForTimeout(200);
+    ok('phone: bar opens Tasks', await shown(page, 'tasks'));
+    ok('phone: bar marks Tasks active', await page.$eval('#mobile-tabs-end [data-view="tasks"]', e => e.classList.contains('is-active')));
+    await page.click('#tasks-switch [data-mode="kanban"]'); await page.waitForTimeout(200);
+    ok('phone: Board keeps Tasks active', await shown(page, 'kanban') && await page.$eval('#mobile-tabs-end [data-view="tasks"]', e => e.classList.contains('is-active')));
     await page.click('#mobile-more');
     ok('phone: More opens', await visible(page, '#more-menu'));
-    ok('phone: More lists the rest', (await page.$$eval('#more-menu [data-view]', els => els.map(e => e.dataset.view).join())) === 'calendar,ideas,automation,systems,epics,attic,hall');
+    ok('phone: More lists the rest', (await page.$$eval('#more-menu [data-view]', els => els.map(e => e.dataset.view).join())) === 'calendar,systems,epics,attic,hall');
     ok('phone: admin sees Categories in More', await visible(page, '#more-menu [data-action="categories"]'));
-    ok('phone: automation count in More', (await page.$eval('#more-menu .js-automation-count', e => !e.hidden && e.textContent)) === '3');
+    ok('phone: decisions count on Home in the bar', (await page.$eval('#mobile-tabs [data-view="home"] .js-automation-count', e => !e.hidden && e.textContent)) === '3');
     await page.click('#more-menu [data-view="calendar"]'); await page.waitForTimeout(200);
     ok('phone: More → Calendar', await shown(page, 'calendar'));
     ok('phone: More closes after a choice', !(await visible(page, '#more-menu')));
@@ -174,7 +197,7 @@ const checks = {
     await page.click('#modal-root button[type="submit"]'); await page.waitForTimeout(500);
     ok('phone: idea saved and dialog closed', !(await page.$('#modal-root .modal')));
     await page.click('#mobile-create'); await page.click('#create-menu [data-create="card"]'); await page.waitForTimeout(200);
-    ok('phone: Create → New card', (await page.$eval('#modal-root', e => e.textContent)).includes('New card'));
+    ok('phone: Create → Task', (await page.$eval('#modal-root', e => e.textContent)).includes('New task'));
     await page.keyboard.press('Escape');
     await page.click('#notif-button'); await page.waitForTimeout(400);
     ok('phone: header bell opens notifications', (await page.$eval('#modal-root', e => e.textContent)).includes('Notifications'));
@@ -185,7 +208,7 @@ const checks = {
 
   async sheets(browser) {
     const page = await login(browser, { width: 390, height: 844 }, { hasTouch: true, isMobile: true });
-    await page.click('#mobile-tabs [data-view="kanban"]'); await page.waitForTimeout(200);
+    await page.click('#mobile-tabs-end [data-view="tasks"]'); await page.click('#tasks-switch [data-mode="kanban"]'); await page.waitForTimeout(200);
     await page.click('#board .card'); await page.waitForTimeout(300);
     const box = await page.$eval('#modal-root .modal', e => { const r = e.getBoundingClientRect(); return [r.width, r.height]; });
     ok('sheets: card fills the phone screen', box[0] === 390 && box[1] === 844, box.join('x'));
@@ -230,7 +253,7 @@ const checks = {
     await page.context().close();
 
     const desk = await login(browser, { width: 1440, height: 900 });
-    await desk.click('#tab-kanban'); await desk.waitForTimeout(200);
+    await board(desk);
     await desk.click('#board .card'); await desk.waitForTimeout(300);
     ok('morph: the card is the dialog while open', await desk.$eval('#board .card', e => getComputedStyle(e).visibility) === 'hidden');
     const w = await desk.$eval('#modal-root .modal', e => e.getBoundingClientRect().width);
@@ -240,7 +263,7 @@ const checks = {
     ok('sheets: Escape closes on desktop', !(await desk.$('#modal-root .modal')));
     ok('morph: the card is back after closing, with focus', await desk.$eval('#board .card', e => getComputedStyle(e).visibility === 'visible' && document.activeElement === e));
     ok('sheets: Escape leaves the view alone', (await hash(desk)) === '#kanban');
-    await desk.click('#tab-table'); await desk.waitForTimeout(200);
+    await desk.click('#tasks-switch [data-mode="table"]'); await desk.waitForTimeout(200);
     await desk.goBack(); await desk.waitForTimeout(300);
     ok('sheets: desktop Back still moves between views', (await hash(desk)) === '#kanban', await hash(desk));
     await desk.context().close();
@@ -255,22 +278,22 @@ const checks = {
       ok(`home ${w}: 4 tiles`, (await page.$$('.home-tile')).length === 4);
       if (w === 390) {
         const order = await page.$$eval('.home-section', els => els.map(e => e.className.match(/home-(\w+)$/)[1]).join());
-        ok('home phone: panel order', order === 'myday,momentum,reminders,systems,automation,cards,epics,activity,ideas,watching', order);
+        ok('home phone: panel order', order === 'myday,automation,reminders,momentum,systems,cards,epics,activity,ideas,watching', order);
       }
       await page.context().close();
     }
     {
-      // Open cards tile: Kanban filtered to me, other filters cleared, same count as the tile.
+      // Open tasks tile: Tasks filtered to me, other filters cleared, same count as the tile.
       const page = await login(browser, { width: 1440, height: 900 });
       await page.waitForSelector('.home-tile');
       await page.evaluate(() => { const c = document.getElementById('category-filter'); c.value = c.options[1].value; c.dispatchEvent(new Event('change')); });
       const count = Number(await page.$eval('.home-tile b', e => e.textContent));
       await page.click('.home-tile'); await page.waitForTimeout(300);
-      ok('home: Open cards goes to Kanban', await page.evaluate(() => location.hash === '#kanban'));
-      ok('home: Open cards filters to me', await page.evaluate(() => document.getElementById('owner-filter').value === String(Homebase.state.user.id)));
-      ok('home: Open cards clears other filters', await page.$eval('#category-filter', e => e.value === ''));
-      const shown = await page.$$eval('#board .column:not(:last-child) .card:not(.card--hidden)', els => els.length);
-      ok('home: board shows the tile\'s count', shown === count, shown + ' vs ' + count);
+      ok('home: Open tasks goes to Tasks', await page.evaluate(() => location.hash === '#tasks'));
+      ok('home: Open tasks filters to me', await page.evaluate(() => document.getElementById('owner-filter').value === String(Homebase.state.user.id)));
+      ok('home: Open tasks clears other filters', await page.$eval('#category-filter', e => e.value === ''));
+      const shown = await page.$$eval('#tasks-root .task-row:not(.is-done)', els => els.length);
+      ok('home: Tasks shows the tile\'s count', shown === count, shown + ' vs ' + count);
       await page.context().close();
     }
     const page = await login(browser, { width: 1440, height: 900 });
@@ -278,7 +301,7 @@ const checks = {
     ok('home: greeting kept', (await page.$eval('.home-intro h2', e => e.textContent)).startsWith('Hi, '));
     ok('home: automation tile = 3', (await page.$eval('.home-tile:nth-child(3) b', e => e.textContent)) === '3');
     ok('home: epics with progress', (await page.$$('.home-epics .epic-bar')).length === 2);
-    ok('home: Momentum counts the three seeded Done cards', /3 cards completed this week/.test(await page.$eval('.home-momentum', e => e.textContent)));
+    ok('home: Momentum counts the three seeded Done cards', /3 tasks completed this week/.test(await page.$eval('.home-momentum', e => e.textContent)));
     ok('home: Momentum has seven days, today marked', (await page.$$('.momentum-day')).length === 7 && (await page.$$('.momentum-day.is-today')).length === 1);
     const day = () => page.$eval('.home-myday', e => [...e.querySelectorAll('b')].map(b => b.textContent).concat(e.querySelector('.day-ring').textContent, parseInt(e.querySelector('.day-head span').textContent, 10)).map(v => parseInt(v, 10)));
     const dayBefore = await day();
@@ -318,7 +341,7 @@ const checks = {
     await page.click('.home-section.home-reminders .home-add-wrap summary');
     ok('home: Add reminder form opens', await visible(page, '.home-section.home-reminders .rem-form input[type="text"]'));
     await page.click('.home-epic-link'); await page.waitForTimeout(400);
-    ok('home: epic opens the board filtered', (await hash(page)) === '#kanban' && (await page.$eval('#epic-filter', e => e.value)) !== '');
+    ok('home: project opens Tasks filtered', (await hash(page)) === '#tasks' && (await page.$eval('#epic-filter', e => e.value)) !== '');
     await page.$eval('#epic-filter', e => { e.value = ''; e.dispatchEvent(new Event('change')); }); await page.click('#tab-home'); await page.waitForTimeout(400);
     await page.click('.home-section.home-automation .home-head-link'); await page.waitForTimeout(200);
     ok('home: Review all → Automation', (await hash(page)) === '#automation');
@@ -383,7 +406,7 @@ const checks = {
 
   async kanban(browser) {
     const page = await login(browser, { width: 390, height: 844 }, { hasTouch: true, isMobile: true });
-    await page.click('#mobile-tabs [data-view="kanban"]'); await page.waitForTimeout(300);
+    await page.click('#mobile-tabs-end [data-view="tasks"]'); await page.click('#tasks-switch [data-mode="kanban"]'); await page.waitForTimeout(300);
     ok('kanban phone: status chips', (await page.$$('#board-strip button')).length === 3);
     ok('kanban phone: first chip current', await page.$eval('#board-strip button', e => e.getAttribute('aria-current') === 'true'));
     const width = await page.$eval('#board .column', e => e.getBoundingClientRect().width);
@@ -405,7 +428,7 @@ const checks = {
     await page.context().close();
 
     const desk = await login(browser, { width: 1440, height: 900 });
-    await desk.click('#tab-kanban'); await desk.waitForTimeout(300);
+    await board(desk);
     ok('kanban desktop: no chips', !(await visible(desk, '#board-strip')));
     ok('kanban desktop: drag between columns allowed', await desk.evaluate(() => {
       const s = Sortable.get(document.querySelector('#board .card-list'));
@@ -440,7 +463,7 @@ const checks = {
     for (let i = 0; i < 5; i += 1) await page.click('[data-widget="activity"] .home-move-btn[data-move="up"]');
     await page.click('.home-arrange-bar .btn-primary'); await page.waitForTimeout(500);
     const phone = (await widgets(page))[0].join();
-    ok('arrange: phone shows the new order', phone.startsWith('myday,momentum,activity,attention'), phone);
+    ok('arrange: phone shows the new order', phone.startsWith('myday,automation,activity,attention'), phone);
     ok('arrange: arrange mode ends on Done', !(await page.$('.home-arrange-bar')) && !(await page.$('.is-arranging')));
     await page.reload(); await page.waitForSelector('.home-grid'); await page.waitForTimeout(500);
     ok('arrange: phone order kept after reload', (await widgets(page))[0].join() === phone);
@@ -475,8 +498,8 @@ const checks = {
     await desk.click('#tab-' + start[1]); await desk.waitForTimeout(200);
     ok('arrange: clicking a view while arranging stays on Home', await shown(desk, 'home') && await visible(desk, '.home-arrange-bar'));
     const top = (await sideOrder(desk)).split(',')[0];
-    await desk.dragAndDrop('#tab-automation', '#tab-' + top); await desk.waitForTimeout(300);
-    ok('arrange: drag moves a sidebar view', (await sideOrder(desk)).startsWith('automation,' + (top === 'automation' ? '' : top)), await sideOrder(desk));
+    await desk.dragAndDrop('#tab-calendar', '#tab-' + top); await desk.waitForTimeout(300);
+    ok('arrange: drag moves a sidebar view', (await sideOrder(desk)).startsWith('calendar,' + (top === 'calendar' ? '' : top)), await sideOrder(desk));
     const sideArranged = await sideOrder(desk);
     await desk.click('.home-arrange-bar .btn-primary'); await desk.waitForTimeout(500);
     await desk.goto(BASE + '/#home');   // Home is no longer the first view, so say where
@@ -487,7 +510,7 @@ const checks = {
     // Cancel drops changes; Escape too.
     await desk.click('.home-arrange');
     await desk.click('[data-widget="cards"] .home-move-btn[data-move="right"]');
-    await desk.focus('#tab-table'); await desk.keyboard.press('Alt+ArrowUp');
+    await desk.focus('#tab-calendar'); await desk.keyboard.press('Alt+ArrowUp');
     await desk.click('.home-arrange-bar .btn:nth-child(2)'); await desk.waitForTimeout(200);
     ok('arrange: Cancel puts it back', JSON.stringify(await widgets(desk)) === JSON.stringify(arranged));
     ok('arrange: Cancel puts the sidebar back', (await sideOrder(desk)) === sideArranged, await sideOrder(desk));
@@ -590,10 +613,10 @@ const checks = {
     await phone.click('.home-arrange'); await phone.click('.home-move-btn[data-move="down"]');
     await phone.click('.home-arrange-actions .btn-primary'); await phone.waitForTimeout(400);
     await phone.click('#mobile-more'); await phone.click('[data-action="edit-bar"]'); await phone.waitForTimeout(300);
-    await phone.click('.edit-bar-item[data-tab="table"]'); await phone.click('.edit-bar-item[data-tab="calendar"]');
+    await phone.click('.edit-bar-item[data-tab="tasks"]'); await phone.click('.edit-bar-item[data-tab="calendar"]');
     await phone.click('.modal .btn-primary'); await phone.waitForTimeout(400);
     const bar = (await prefs()).tab_order.join();
-    ok('stale: phone saved layout "1" and its bar', '1' in (await prefs()).home_layout && bar.startsWith('home,kanban,calendar'), bar);
+    ok('stale: phone saved layout "1" and its bar', '1' in (await prefs()).home_layout && bar.startsWith('home,ideas,calendar'), bar);
     // The desktop page, loaded before all that, arranges Home without touching the sidebar.
     await desk.click('.home-arrange'); await desk.click('.home-move-btn[data-move="down"]');
     await desk.click('.home-arrange-actions .btn-primary'); await desk.waitForTimeout(400);
@@ -619,21 +642,21 @@ const checks = {
     const pressed = () => page.$$eval('.edit-bar-item[aria-pressed="true"]', els => els.map(e => e.dataset.tab).join());
     const barNow = () => page.$$eval('.mobile-bar .mobile-label', els => els.map(e => e.textContent).join());
     ok('bar: no Inbox in the bar', !(await barNow()).includes('Inbox'), await barNow());
-    ok('bar: three views, Create, More', (await barNow()) === 'Home,Kanban,Table,More', await barNow());
-    ok('bar: current three picked', (await pressed()) === 'home,kanban,table', await pressed());
+    ok('bar: three views, Create, More', (await barNow()) === 'Home,Ideas,Tasks,More', await barNow());
+    ok('bar: current three picked', (await pressed()) === 'home,ideas,tasks', await pressed());
     ok('bar: with three picked, the others are off', await page.$eval('.edit-bar-item[data-tab="calendar"]', e => e.disabled));
     await page.click('.edit-bar-item[data-tab="home"]');
     ok('bar: Save off with two picked', await page.$eval('.modal .btn-primary', e => e.disabled));
     ok('bar: unpicking one turns the others on', !(await page.$eval('.edit-bar-item[data-tab="calendar"]', e => e.disabled)));
     await page.click('.edit-bar-item[data-tab="calendar"]');
-    ok('bar: the new pick goes last', (await pressed()) === 'kanban,table,calendar', await pressed());
-    await page.click('.edit-bar-item[data-tab="kanban"]');
-    await page.click('.edit-bar-item[data-tab="automation"]');
+    ok('bar: the new pick goes last', (await pressed()) === 'ideas,tasks,calendar', await pressed());
+    await page.click('.edit-bar-item[data-tab="ideas"]');
+    await page.click('.edit-bar-item[data-tab="systems"]');
     await page.click('.modal .btn-primary'); await page.waitForTimeout(500);
-    ok('bar: bottom bar updated', (await barNow()) === 'Table,Calendar,Automation,More', await barNow());
+    ok('bar: bottom bar updated', (await barNow()) === 'Tasks,Calendar,Systems,More', await barNow());
     await page.reload(); await page.waitForSelector('#mobile-tabs .mobile-label'); await page.waitForTimeout(300);
-    ok('bar: kept after reload', (await barNow()) === 'Table,Calendar,Automation,More', await barNow());
-    ok('bar: opens on the first one', await shown(page, 'table'));
+    ok('bar: kept after reload', (await barNow()) === 'Tasks,Calendar,Systems,More', await barNow());
+    ok('bar: opens on the first one', await shown(page, 'tasks'));
     // Put it back to the default order.
     await page.evaluate(() => Homebase.api.updatePreferences({ tab_order: null }));
     ok('bar: no page errors', page.errors.length === 0, page.errors.join('; '));
@@ -644,7 +667,7 @@ const checks = {
       const still = reducedMotion === 'reduce';
       const says = still ? 'motion off: ' : 'motion: ';
       const page = await login(browser, { width: 1440, height: 900 }, { reducedMotion });
-      await page.click('#tab-kanban');
+      await board(page);
       // Runs a change and the refresh after it; returns what is moving on the board right then.
       const change = (method, path, body) => page.evaluate(async ([method, path, body]) => {
         const made = await Homebase.api.request(method, path, body);
@@ -731,7 +754,7 @@ const checks = {
         : rise.delays.length > 4 && new Set(rise.delays).size === rise.delays.length && Math.max(...rise.delays) <= 200, JSON.stringify(rise));
       // Fresh data redraws Home: the new boxes must not start over.
       const redrawn = await page.evaluate(async () => {
-        document.getElementById('tab-kanban').click(); await new Promise(r => setTimeout(r, 400));
+        location.hash = 'kanban'; await new Promise(r => setTimeout(r, 400));
         document.getElementById('tab-home').click(); await new Promise(r => setTimeout(r, 100));
         const old = document.querySelector('.home-tile'); Homebase.home.render(); const box = document.querySelector('.home-tile');
         const a = box.getAnimations()[0]; return { fresh: old !== box, at: a ? a.currentTime : 0 };
@@ -751,7 +774,7 @@ const checks = {
   },
   async surfaces(browser) {
     const page = await login(browser, { width: 1440, height: 900 });
-    await page.click('#tab-kanban');
+    await board(page);
     const segments = (sel) => page.$$eval(sel, bars => bars.map(b => [...b.children].map(s => s.className.replace('is-', '')[0] || '-').join('')));
     const epics = await page.evaluate(() => Homebase.state.epics.filter(e => e.card_count).map(e => [e.card_count, e.done_count]));
     await page.click('#epics-button'); await page.waitForSelector('.modal .epic-bar');
@@ -1039,7 +1062,7 @@ const checks = {
     await Promise.all([other.waitForURL(u => !String(u).includes('/login')), other.press('#password', 'Enter')]);
     await other.waitForSelector('.home-grid'); await other.waitForTimeout(300);
     ok('systems: no tab, menu entry or widget for a regular user',
-      !(await other.$('#tab-systems, [data-view="systems"], .home-systems')) && await visible(other, '#tab-automation'));
+      !(await other.$('#tab-systems, [data-view="systems"], .home-systems')) && await visible(other, '#tab-tasks'));
     await ctx.close();
     ok('systems: no page errors', page.errors.length === 0, page.errors.join());
     await page.context().close();

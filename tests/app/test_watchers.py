@@ -89,14 +89,14 @@ def test_watchers_hear_about_comments_moves_owners_and_due_dates(app, people):
     expected = [
         ('watch', 'bob', 'assigned:;due:'),
         ('watch', 'bob', 'assigned:bob;due:2027-01-10'),
-        ('watch', 'bob', 'moved:In Progress'),
+        ('watch', 'bob', 'moved:On it'),
         ('watch', 'bob', 'commented'),
     ]
     assert watch_items(client, p['carol']) == expected
     # alice owns the card too: she gets the owner's notices once, not watch copies of them
     alice = [(i['kind'], i['detail']) for i in client.get('/api/notifications', headers=h(p['alice'])).json['items']]
-    assert ('comment', None) in alice and ('moved', 'In Progress') in alice
-    assert ('watch', 'commented') not in alice and ('watch', 'moved:In Progress') not in alice
+    assert ('comment', None) in alice and ('moved', 'On it') in alice
+    assert ('watch', 'commented') not in alice and ('watch', 'moved:On it') not in alice
     assert ('watch', 'assigned:bob;due:2027-01-10') in alice   # no longer the owner: hears as a watcher
     # bob made every change himself, so he hears nothing
     assert watch_items(client, p['bob']) == []

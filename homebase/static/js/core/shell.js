@@ -7,7 +7,7 @@ window.Homebase = window.Homebase || {};
 Homebase.shell = (function () {
   // The views besides the main tabs that More lists, with their icon names.
   const BAR = 3;   // views in the phone's bottom bar
-  const EXTRAS = [['epics', 'Epics'], ['attic', 'Attic'], ['hall', 'Hall']];   // Settings is in the avatar menu
+  const EXTRAS = [['epics', 'Projects'], ['attic', 'Attic'], ['hall', 'Hall']];   // Settings is in the avatar menu
 
   function $(id) { return document.getElementById(id); }
   function el(tag, className, text) {
@@ -42,7 +42,7 @@ Homebase.shell = (function () {
     button.dataset.nav = name;
     button.innerHTML = icon(name);
     button.append(el('span', className === 'mobile-item' ? 'mobile-label' : '', text));
-    if (name === 'automation') {
+    if (name === 'home') {   // findings waiting for a decision
       const count = el('span', 'tab-count js-automation-count');
       count.hidden = true;
       button.append(count);
@@ -149,7 +149,7 @@ Homebase.shell = (function () {
   }
 
   function create(kind) {
-    if (kind === 'card') $('new-card-button').click();
+    if (kind === 'card') Homebase.newCard();
     if (kind === 'reminder') quickReminder();
     if (kind === 'idea') quickIdea();
   }
@@ -307,6 +307,7 @@ Homebase.shell = (function () {
     foldSidebar(document.documentElement.classList.contains('sidebar-collapsed'));
     $('mobile-more').addEventListener('click', function () { toggleMenu($('more-menu'), $('mobile-more')); });
     $('mobile-create').addEventListener('click', function () { toggleMenu($('create-menu'), $('mobile-create')); });
+    $('capture-button').addEventListener('click', function () { toggleMenu($('capture-menu'), $('capture-button')); });
     document.addEventListener('click', function (event) {
       if (openMenu && !openMenu.menu.contains(event.target) && !openMenu.button.contains(event.target)) closeMenu(false);
     });

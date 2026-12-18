@@ -178,12 +178,12 @@ Homebase.epics = (function () {
 
     const actions = el('div', 'category-actions epic-actions');
     actions.append(
-      button('+ Add card', 'btn-primary', function () { addCard(epic); }),
-      // The epic filter set to this epic, on the Kanban board.
-      button('Show cards', '', function () {
+      button('+ Add task', 'btn-primary', function () { addCard(epic); }),
+      // The project filter set to this project, on Tasks.
+      button('Show tasks', '', function () {
         Homebase.filters.showEpic(epic.id);
         closeDialog();
-        location.hash = 'kanban';
+        location.hash = 'tasks';
       }),
       button('Edit', '', function () {
         editingId = editingId === epic.id ? null : epic.id;
@@ -252,12 +252,12 @@ Homebase.epics = (function () {
   // this dialog's place); saving brings you back here for the next one.
   function addCard(epic) {
     Homebase.modal.open({
-      title: 'New card in “' + epic.title + '”',
-      saveLabel: 'Create card',
+      title: 'New task in “' + epic.title + '”',
+      saveLabel: 'Create task',
       value: { epic_id: epic.id, epic_title: epic.title },
       onSubmit: function (data) { return Homebase.api.createCard(data); },
       onSaved: async function () {
-        Homebase.toast('Card added to “' + epic.title + '”.');
+        Homebase.toast('Task added to “' + epic.title + '”.');
         await Homebase.refresh();
         open(epic.id, { edit: false });
       },
@@ -272,7 +272,7 @@ Homebase.epics = (function () {
     // Back from + Add card keeps a new epic on top; opening afresh puts it in its place.
     if (!focusId) newId = null;
     const { dialog, close } = Homebase.openDialog({
-      label: 'Epics',
+      label: 'Projects',
       wide: true,
       returnFocus: document.getElementById('epics-button'),
       onClose: function () { listEl = null; editingId = null; },
@@ -280,7 +280,7 @@ Homebase.epics = (function () {
     closeDialog = close;
 
     const header = el('div', 'activity-header');
-    header.append(el('h2', '', 'Epics'));
+    header.append(el('h2', '', 'Projects'));
     const doneToggle = el('label', 'epic-done-toggle');
     const doneBox = el('input');
     doneBox.type = 'checkbox';

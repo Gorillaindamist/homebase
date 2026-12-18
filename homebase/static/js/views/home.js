@@ -174,9 +174,9 @@ Homebase.home = (function () {
     const unread = notifications.filter(function (n) { return !n.read_at; }).length;
     const row = el('div', 'home-tiles');
     row.append(
-      tile('Open cards', cards.length, started + ' in progress', '', function () { Homebase.filters.showMine(); go('kanban'); }),
+      tile('Open tasks', cards.length, started + ' on it', '', function () { Homebase.filters.showMine(); go('tasks'); }),
       tile('Due / overdue', overdue + dueToday, overdue + ' overdue · ' + dueToday + ' today', overdue ? 'bad' : ''),
-      tile('Automation', findings, findings === 1 ? 'Finding to review' : 'Findings to review',
+      tile('Decisions', findings, findings === 1 ? 'Needs your decision' : 'Need your decision',
         findings ? 'warn' : '', function () { go('automation'); }),
       tile('Unread', unread, unread === 1 ? 'New notification' : 'New notifications', '',
         function (event) {
@@ -193,7 +193,7 @@ Homebase.home = (function () {
     const row = el('li', 'home-item' + (card.due_date < today ? ' is-overdue' : ''));
     const body = el('div', 'home-item-body');
     body.append(cardButton(card));
-    body.append(el('span', 'home-note', card.due_date < today ? 'Card overdue' : 'Card due'));
+    body.append(el('span', 'home-note', card.due_date < today ? 'Task overdue' : 'Task due'));
     row.append(el('span', 'home-icon', '▦'), body, el('span', 'home-date', prettyDate(card.due_date)));
     return row;
   }
@@ -278,9 +278,9 @@ Homebase.home = (function () {
     head.append(words, ring);
 
     const numbers = el('div', 'day-numbers');
-    [[total, 'Tasks today', 'Your cards in progress, due today or overdue, reminders due by today, and what you finished today'],
-      [myDay.in_progress, 'In progress', 'Your cards in progress, whenever they’re due'],
-      [finished, 'Completed', 'Cards and reminders you finished today']].forEach(function (n) {
+    [[total, 'Tasks today', 'Tasks you’re on, due today or overdue, reminders due by today, and what you finished today'],
+      [myDay.in_progress, 'On it', 'Tasks you’re on, whenever they’re due'],
+      [finished, 'Completed', 'Tasks and reminders you finished today']].forEach(function (n) {
       const number = el('div', 'day-number');
       number.title = n[2];
       number.append(el('b', '', String(n[0])), el('span', '', n[1]));
@@ -311,7 +311,7 @@ Homebase.home = (function () {
     const headline = m.total === 0 ? 'A fresh week' : (m.change_percent !== null && m.change_percent > 0) ? 'You’re on a roll' : 'Keep it moving';
     words.append(el('strong', '', headline),
       el('span', '', m.total === 0 ? 'Finish a card to get things going.'
-        : m.total + (m.total === 1 ? ' card' : ' cards') + ' completed this week'));
+        : m.total + (m.total === 1 ? ' task' : ' tasks') + ' completed this week'));
     const flame = el('span', 'momentum-flame');
     flame.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 3.5 5 6 5 11a5 5 0 0 1-10 0c0-2.2 1-3.8 2.3-5 .2 1.6 1 2.8 2.2 3.4C11 8.5 11.4 5 12 2z"/></svg>';
     head.append(flame, words);
@@ -324,7 +324,7 @@ Homebase.home = (function () {
       const fill = el('i');
       fill.style.height = Math.round(100 * count / most) + '%';
       track.append(fill);
-      day.title = DAY_NAMES[i] + ': ' + count + (count === 1 ? ' card' : ' cards');
+      day.title = DAY_NAMES[i] + ': ' + count + (count === 1 ? ' task' : ' tasks');
       day.append(track, el('span', 'momentum-letter', DAY_LETTERS[i]));
       bars.append(day);
     });
@@ -340,7 +340,7 @@ Homebase.home = (function () {
   function epicsSection() {
     const epics = (Homebase.state.epics || []).filter(function (e) { return e.card_count > 0; })
       .sort(function (a, b) { return (b.card_count - b.done_count) - (a.card_count - a.done_count); });
-    const box = section('epics', 'Active epics', epics.length, ['All epics', function () { Homebase.epics.open(); }]);
+    const box = section('epics', 'Active projects', epics.length, ['All projects', function () { Homebase.epics.open(); }]);
     if (!epics.length) {
       box.append(el('p', 'home-empty', 'No epics with cards yet.'));
       return box;
@@ -351,9 +351,9 @@ Homebase.home = (function () {
       const open = el('button', 'home-epic-link');
       open.type = 'button';
       open.title = 'Show this epic’s cards on the board';
-      open.addEventListener('click', function () { Homebase.filters.showEpic(epic.id); go('kanban'); });
+      open.addEventListener('click', function () { Homebase.filters.showEpic(epic.id); go('tasks'); });
       const line = el('span', 'home-epic-line');
-      line.append(el('strong', '', epic.title), el('span', '', epic.done_count + ' / ' + epic.card_count + ' cards'));
+      line.append(el('strong', '', epic.title), el('span', '', epic.done_count + ' / ' + epic.card_count + ' tasks'));
       open.append(line, Homebase.epicBar(epic));
       row.append(open);
       list.append(row);
@@ -366,7 +366,7 @@ Homebase.home = (function () {
 
   function cardsSection() {
     const cards = myOpenCards();
-    const box = section('cards', 'My open cards', cards.length, ['Open board', function () { Homebase.filters.showMine(); go('kanban'); }]);
+    const box = section('cards', 'My open tasks', cards.length, ['All tasks', function () { Homebase.filters.showMine(); go('tasks'); }]);
     if (!cards.length) {
       box.append(el('p', 'home-empty', 'No open cards assigned to you.'));
       return box;
@@ -444,14 +444,24 @@ Homebase.home = (function () {
     return box;
   }
 
-  // ---- Automation inbox: findings waiting for review ----
+  // ---- Needs your decision: findings from your systems' scans, waiting for review ----
+
+  function decide(card, row, accept) {
+    row.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+    // Accepting makes the finding (already a card the AI owns) an ordinary task; dismissing ignores it in later scans.
+    const done = accept ? Homebase.api.reviewFinding(card.id) : Homebase.api.dismissFinding(card.id, true);
+    return act(done.then(function () {
+      Homebase.toast(accept ? 'Task created from \u201C' + card.title + '\u201D.' : 'Dismissed. Later scans won\u2019t bring it back.');
+      return Homebase.refresh();
+    }));
+  }
 
   function automationSection() {
     const findings = Homebase.automation ? Homebase.automation.inbox(Homebase.state.cards) : [];
-    const box = section('automation', 'Automation inbox', findings.length,
-      ['Review all', function () { go('automation'); }]);
+    const box = section('automation', 'Needs your decision', findings.length,
+      ['See all', function () { go('automation'); }]);
     if (!findings.length) {
-      box.append(el('p', 'home-empty', 'Nothing waiting. New findings from automated scans show up here first.'));
+      box.append(el('p', 'home-empty', 'Nothing waiting. When a scan of your systems finds something, you decide here.'));
       return box;
     }
     const list = el('ul', 'home-list');
@@ -460,11 +470,20 @@ Homebase.home = (function () {
       const body = el('div', 'home-item-body');
       const open = el('button', 'home-link', card.title);
       open.type = 'button';
-      open.title = 'Review in Automation';
-      open.addEventListener('click', function () { go('automation'); });
-      body.append(open, el('span', 'home-note', card.automation_source + ' · ' + card.automation_severity));
-      row.append(badge(initials(card.automation_source)), body,
-        el('span', 'home-time', Homebase.notifications.relative(card.automation_first_seen || card.created_at)));
+      open.title = 'Open';
+      open.addEventListener('click', function () { Homebase.modal.openEdit(card); });
+      body.append(open, el('span', 'home-note', card.automation_source + ' · ' + card.automation_severity + ' · ' +
+        Homebase.notifications.relative(card.automation_first_seen || card.created_at)));
+      const actions = el('span', 'home-decide');
+      const accept = el('button', 'btn btn-small btn-primary', 'Create task');
+      accept.type = 'button';
+      accept.addEventListener('click', function () { decide(card, row, true); });
+      const dismiss = el('button', 'btn btn-small', 'Dismiss');
+      dismiss.type = 'button';
+      dismiss.title = "Won't fix or not a problem: later scans won't bring it back";
+      dismiss.addEventListener('click', function () { decide(card, row, false); });
+      actions.append(accept, dismiss);
+      row.append(badge(initials(card.automation_source)), body, actions);
       list.append(row);
     }
     box.append(list);
@@ -640,10 +659,10 @@ Homebase.home = (function () {
 
   // The default layout for each number of columns (in the order people check things).
   const DEFAULTS = {
-    1: [['myday', 'momentum', 'attention', 'systems', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching']],
-    2: [['myday', 'momentum', 'attention', 'cards', 'watching'], ['systems', 'automation', 'epics', 'ideas', 'activity']],
-    3: [['attention', 'watching'], ['myday', 'momentum', 'epics', 'cards'], ['systems', 'automation', 'ideas', 'activity']],
-    4: [['attention', 'watching'], ['myday', 'momentum', 'epics', 'cards'], ['systems', 'automation', 'ideas'], ['activity']],
+    1: [['myday', 'automation', 'attention', 'momentum', 'systems', 'cards', 'epics', 'activity', 'ideas', 'watching']],
+    2: [['myday', 'automation', 'attention', 'cards', 'watching'], ['momentum', 'systems', 'epics', 'ideas', 'activity']],
+    3: [['automation', 'attention', 'watching'], ['myday', 'momentum', 'epics', 'cards'], ['systems', 'ideas', 'activity']],
+    4: [['automation', 'attention', 'watching'], ['myday', 'momentum', 'epics', 'cards'], ['systems', 'ideas'], ['activity']],
   };
 
   // Where you put them for this many columns (the cog), or the default; then any

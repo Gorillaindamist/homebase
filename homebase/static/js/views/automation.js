@@ -140,8 +140,8 @@ Homebase.automation = (function () {
     if (!badge) return;
     badge.hidden = count <= 0;
     badge.textContent = count > 99 ? '99+' : String(count);
-    const tab = document.getElementById('tab-automation');
-    if (tab) tab.setAttribute('aria-label', count > 0 ? 'Automation, ' + count + ' to review' : 'Automation');
+    const tab = document.getElementById('tab-home');
+    if (tab) tab.setAttribute('aria-label', count > 0 ? 'Home, ' + count + ' waiting for your decision' : 'Home');
     if (Homebase.shell) Homebase.shell.syncCounts();
   }
 

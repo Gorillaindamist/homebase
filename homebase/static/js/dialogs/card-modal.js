@@ -35,7 +35,7 @@ Homebase.modal = (function () {
       editing ? (value.owner_id != null ? String(value.owner_id) : '')
               : String((Homebase.state.user && Homebase.state.user.id) || ''),
       { options: ownerOptions(editing, editing ? value.owner_id : undefined) }));
-    form.appendChild(makeField('select', 'epic', 'Epic',
+    form.appendChild(makeField('select', 'epic', 'Project',
       value.epic_id != null ? String(value.epic_id) : '',
       { options: epicOptions(value.epic_id, value.epic_title) }));
     form.appendChild(makeField('select', 'priority', 'Priority', value.priority || '', {
@@ -159,8 +159,8 @@ Homebase.modal = (function () {
       const kind = document.createElement('div');
       kind.className = 'cal-modes card-kind';
       kind.setAttribute('role', 'group');
-      kind.setAttribute('aria-label', 'Create a card or an epic');
-      [['Card', true], ['Epic', false]].forEach(function (pair) {
+      kind.setAttribute('aria-label', 'Create a task or a project');
+      [['Task', true], ['Project', false]].forEach(function (pair) {
         const choice = document.createElement('button');
         choice.type = 'button';
         choice.className = 'cal-mode';

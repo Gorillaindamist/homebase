@@ -107,7 +107,7 @@ def test_assignment_and_move_notifications(app, people):
     client.put(f"/api/cards/{card['id']}", json={'owner': p['bob']['id']}, headers=bearer(p['admin']['key']))
     alice = bell(client, p['alice'])['items']
     assert [(i['kind'], i['actor'], i['detail']) for i in alice] == [
-        ('moved', 'bob', 'In Progress'), ('assigned', 'admin', None)]
+        ('moved', 'bob', 'On it'), ('assigned', 'admin', None)]
     assert [i['kind'] for i in bell(client, p['bob'])['items']] == ['assigned']
     card_by(client, p['alice'])                                         # self-owned: no notification
     assert len(bell(client, p['alice'])['items']) == 2

@@ -138,9 +138,9 @@ Homebase.ideas = (function () {
     });
   }
 
-  // The note flies to the Kanban tab, or just up and away if that's hidden (phones).
+  // The note flies to the Tasks tab, or just up and away if that's hidden (phones).
   function flyToBoard(li) {
-    const tab = $('tab-kanban');
+    const tab = $('tab-tasks');
     if (li && tab && tab.offsetWidth) {
       const from = li.getBoundingClientRect(), to = tab.getBoundingClientRect();
       li.style.setProperty('--fly-x', (to.left + to.width / 2 - from.left - from.width / 2) + 'px');
@@ -207,7 +207,7 @@ Homebase.ideas = (function () {
           const result = await Homebase.api.startIdea(idea.id, kind);
           close();
           await flyToBoard(noteFor(idea));
-          Homebase.toast(kind === 'epic' ? 'Started as an epic: add its cards next.' : 'Started: it’s on the board now.');
+          Homebase.toast(kind === 'epic' ? 'Started as a project: add its tasks next.' : 'Started: it’s in Tasks now.');
           await Homebase.refresh();
           await load();
           if (kind === 'epic') openEpic(result.epic.id);
@@ -221,9 +221,9 @@ Homebase.ideas = (function () {
     }
 
     const choices = el('div', 'idea-start-choices');
-    const asCard = choice('card', 'A card', 'One task, in the first column. For something you can just do.');
+    const asCard = choice('card', 'A task', 'One task. For something you can just do.');
     choices.append(asCard,
-      choice('epic', 'An epic', 'A bigger goal to fill with cards, with a progress bar. For something with several steps.'));
+      choice('epic', 'A project', 'A bigger goal to fill with tasks, with a progress bar. For something with several steps.'));
     const actions = el('div', 'form-actions');
     actions.append(button('Cancel', 'btn', close));
     dialog.append(heading, intro, choices, actions);

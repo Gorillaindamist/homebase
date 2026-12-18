@@ -8,7 +8,7 @@ from helpers import add_user, admin_session, bearer
 from homebase.features import preferences
 
 NO_AVATAR = {'avatar_text': None, 'avatar_color': None}
-DEFAULT = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'systems']
+DEFAULT = ['home', 'ideas', 'tasks', 'calendar', 'systems']
 WIDGETS = ['myday', 'momentum', 'attention', 'systems', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching']
 
 
@@ -34,7 +34,7 @@ def test_default_order_until_changed(ctx):
 
 def test_each_person_has_their_own_order(ctx):
     client, admin, alice = ctx
-    order = ['kanban', 'ideas', 'home', 'calendar', 'table', 'automation', 'systems']
+    order = ['tasks', 'ideas', 'home', 'calendar', 'systems']
     saved = client.patch('/api/preferences', json={'tab_order': order}, headers=bearer(alice))
     assert saved.status_code == 200 and saved.json['tab_order'] == order
     assert prefs(client, alice)['tab_order'] == order
@@ -45,8 +45,13 @@ def test_each_person_has_their_own_order(ctx):
 
 def test_tabs_left_out_come_last_in_default_order(ctx):
     client, _admin, alice = ctx
-    saved = client.patch('/api/preferences', json={'tab_order': ['ideas', 'kanban']}, headers=bearer(alice))
-    assert saved.json['tab_order'] == ['ideas', 'kanban', 'home', 'table', 'calendar', 'automation', 'systems']
+    saved = client.patch('/api/preferences', json={'tab_order': ['calendar', 'tasks']}, headers=bearer(alice))
+    assert saved.json['tab_order'] == ['calendar', 'tasks', 'home', 'ideas', 'systems']
+
+
+def test_an_order_saved_before_tasks_keeps_its_place():
+    # Kanban and Table became Tasks; Automation moved onto Home.
+    assert preferences._complete(['automation', 'table', 'ideas', 'kanban']) == ['tasks', 'ideas', 'home', 'calendar', 'systems']
 
 
 def test_null_resets_to_the_default(ctx):
@@ -60,7 +65,7 @@ def test_null_resets_to_the_default(ctx):
     ({'theme': 'dark'}, 'Unknown setting'),
     ({'tab_order': 'kanban'}, 'list'),
     ({'tab_order': ['kanban', 'attic']}, 'unknown tab'),
-    ({'tab_order': ['kanban', 'kanban']}, 'twice'),
+    ({'tab_order': ['tasks', 'tasks']}, 'twice'),
     ({'home_layout': ['cards']}, 'object'),
     ({'home_layout': {'5': [[], [], [], [], []]}}, 'column count'),
     ({'home_layout': {'2': [['cards']]}}, 'list of 2 columns'),

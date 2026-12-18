@@ -474,3 +474,7 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
 .day-number { display: grid; align-content: start; justify-items: center; gap: 2px; padding: 12px 4px; border-radius: 8px; background: var(--panel2); text-align: center; }
 .day-number b { font-size: 1.4rem; line-height: 1.2; }
 .day-number span { color: var(--text-muted); font-size: 0.75rem; }
+
+/* Needs your decision: Create task / Dismiss on their own line under each finding. */
+.home-item:has(.home-decide) { flex-wrap: wrap; }
+.home-decide { display: flex; gap: 8px; width: 100%; justify-content: flex-end; }

@@ -114,15 +114,16 @@ Homebase.filters = (function () {
   function noResultsMessage(scope, where) {
     const query = value('card-search').trim();
     const category = value('category-filter');
-    let text = 'No cards';
+    let text = 'No tasks';
     if (query) text += ' match \u201C' + query + '\u201D';
     if (ownerName()) text += (query ? ' and are' : ' are') + ' owned by ' + ownerName();
     if (category === NO_CATEGORY) text += ' without a category';
     else if (category) text += ' in category \u201C' + categoryName() + '\u201D';
     const epic = value('epic-filter');
-    if (epic === NO_CATEGORY) text += ' outside any epic';
-    else if (epic) text += ' in epic \u201C' + epicTitle() + '\u201D';
+    if (epic === NO_CATEGORY) text += ' outside any project';
+    else if (epic) text += ' in project \u201C' + epicTitle() + '\u201D';
     if (scope === 'calendar') text += ' ' + (where || 'in this month');
+    if (scope === 'list') return text + '. Change the filters, or clear them to see every task.';
     return text + '. Change the filters, or clear them to see the whole ' +
       (scope === 'calendar' || scope === 'table' ? scope : 'board') + '.';
   }
@@ -160,11 +161,11 @@ Homebase.filters = (function () {
       option.textContent = label;
       select.appendChild(option);
     };
-    add('', 'All epics');
+    add('', 'All projects');
     for (const e of Homebase.state.epics || []) {
       add(String(e.id), e.status === 'done' ? e.title + ' (done)' : e.title);
     }
-    add(NO_CATEGORY, 'No epic');
+    add(NO_CATEGORY, 'No project');
     const stillThere = Array.from(select.options).some(function (o) { return o.value === chosen; });
     select.value = stillThere ? chosen : '';
   }
@@ -211,8 +212,8 @@ Homebase.epicBadge = function (card) {
   const mark = document.createElement('span');
   mark.className = 'epic-mark';
   mark.setAttribute('aria-hidden', 'true');
-  badge.append(mark, document.createTextNode((epic ? epic.title : card.epic_title) || 'Epic'));
-  badge.title = 'Epic: ' + ((epic ? epic.title : card.epic_title) || '');
+  badge.append(mark, document.createTextNode((epic ? epic.title : card.epic_title) || 'Project'));
+  badge.title = 'Project: ' + ((epic ? epic.title : card.epic_title) || '');
   return badge;
 };
 
@@ -317,6 +318,7 @@ Homebase.refresh = async function () {
   if (Homebase.attic) Homebase.attic.refreshTrashIfVisible();
   Homebase.table.render(shown, filters.query, filters.ownerId);
   Homebase.calendar.render(shown, filters.query, filters.ownerId);
+  Homebase.tasks.render(shown);
   Homebase.home.render();
   if (viewFromHash() === 'systems') Homebase.systems.show();
   return cards;
@@ -336,6 +338,7 @@ function applyAllFilters() {
   Homebase.board.applyFilter(filters.query, filters.ownerId);
   Homebase.table.applyFilter(filters.query, filters.ownerId);
   Homebase.calendar.applyFilter(filters.query, filters.ownerId);
+  Homebase.tasks.render();
   if (Homebase.ideas) Homebase.ideas.applyFilter();
 }
 
@@ -345,26 +348,26 @@ Homebase.modal.openEdit = function (card) {
   const extraActions = [];
   if (card.archived_at) {
     extraActions.push({
-      label: 'Restore to board',
+      label: 'Restore to Tasks',
       onClick: async function () {
         await Homebase.api.restoreArchived(card.id);
-        Homebase.toast('Card restored to the board.');
+        Homebase.toast('Task restored.');
         await Homebase.refresh();
       },
     });
   } else if (card.status === doneStatus) {
     extraActions.push({
       label: 'Archive',
-      title: 'Hide it from the board; it stays in the Attic',
+      title: 'Hide it from Tasks; it stays in the Attic',
       onClick: async function () {
         await Homebase.api.archiveCard(card.id);
-        Homebase.toast('Card archived.');
+        Homebase.toast('Task archived.');
         await Homebase.refresh();
       },
     });
   }
   Homebase.modal.open({
-    title: card.archived_at ? 'Archived card' : 'Edit card',
+    title: card.archived_at ? 'Archived task' : 'Edit task',
     value: card,
     extraActions: extraActions,
     onSubmit: async function (data) {
@@ -377,13 +380,13 @@ Homebase.modal.openEdit = function (card) {
       }
     },
     onSaved: async function () {
-      Homebase.toast('Card updated.');
+      Homebase.toast('Task updated.');
       await Homebase.refresh();
     },
     // Admins can delete any card; everyone else only cards they created.
     onDelete: (Homebase.state.user.role === 'admin' || card.created_by === Homebase.state.user.id) ? async function () {
       await Homebase.api.deleteCard(card.id);
-      Homebase.toast('Card moved to the trash.');
+      Homebase.toast('Task moved to the trash.');
       await Homebase.refresh();
     } : null,
   });
@@ -413,24 +416,20 @@ function wireCategoriesButton() {
   }
 }
 
-function wireNewCardButton() {
-  const button = document.getElementById('new-card-button');
-  if (button.dataset.wired === 'true') return; // guard against double-binding on retry
-  button.dataset.wired = 'true';
-
-  button.addEventListener('click', function () {
-    Homebase.modal.open({
-      title: 'New card',
-      saveLabel: 'Create card',
-      onEpic: function (title) { Homebase.epics.open(null, { title: title }); },
-      onSubmit: function (data) { return Homebase.api.createCard(data); },
-      onSaved: async function () {
-        Homebase.toast('Card created.');
-        await Homebase.refresh();
-      },
-    });
+// "+ Capture" → Task (shell.js), and Tasks' "+ Add task".
+Homebase.newCard = function (value) {
+  Homebase.modal.open({
+    title: 'New task',
+    saveLabel: 'Create task',
+    value: value,
+    onEpic: function (title) { Homebase.epics.open(null, { title: title }); },
+    onSubmit: function (data) { return Homebase.api.createCard(data); },
+    onSaved: async function () {
+      Homebase.toast('Task created.');
+      await Homebase.refresh();
+    },
   });
-}
+};
 
 // The round avatar: your letters (avatar_text, else your name's first letter)
 // in your colour (avatar_color, else the theme's). `prefs` and `name` override
@@ -524,9 +523,16 @@ function wireSearch() {
 // ---------------------------------------------------------------------------
 
 // 'attic', 'hall' and 'settings' have no tab: the avatar menu opens them (and More, for Attic and Hall). Old #archive links land in the Attic.
-const VIEWS = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'systems', 'attic', 'hall', 'settings'];
+// 'kanban' and 'table' are Tasks shown as a board or table; 'automation' is the full findings list behind Home's "Needs your decision".
+const VIEWS = ['home', 'ideas', 'tasks', 'kanban', 'table', 'calendar', 'automation', 'systems', 'attic', 'hall', 'settings'];
+const TASK_MODES = ['tasks', 'kanban', 'table'];
 // The main tabs in their default order (preferences.TABS on the server). boot drops systems for non-admins.
-Homebase.TABS = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'systems'];
+Homebase.TABS = ['home', 'ideas', 'tasks', 'calendar', 'systems'];
+// The sidebar tab a view belongs to.
+Homebase.tabFor = function (view) {
+  if (TASK_MODES.indexOf(view) !== -1) return 'tasks';
+  return view === 'automation' ? 'home' : view;
+};
 let firstView = 'home';   // where the app opens: the first tab in your order
 
 function viewFromHash() {
@@ -565,17 +571,26 @@ let currentView = null;
 function switchView(name) {
   const moved = Homebase.motion.page(document.getElementById('view-' + currentView), document.getElementById('view-' + name));
   currentView = name;
+  const active = Homebase.tabFor(name);
   for (const key of VIEWS) {
     const view = document.getElementById('view-' + key);
     const tab = document.getElementById('tab-' + key);
     if (view) view.hidden = key !== name;
     if (tab) {
-      tab.classList.toggle('is-active', key === name);
-      tab.setAttribute('aria-selected', key === name ? 'true' : 'false');
-      if (key === name) revealTab(tab);
+      tab.classList.toggle('is-active', key === active);
+      tab.setAttribute('aria-selected', key === active ? 'true' : 'false');
+      if (key === active) revealTab(tab);
     }
   }
-  Homebase.shell.markActive(name);
+  const modes = document.getElementById('tasks-switch');
+  if (TASK_MODES.indexOf(name) !== -1) {
+    document.getElementById('view-' + name).prepend(modes);
+    modes.querySelectorAll('a').forEach(function (a) {
+      if (a.dataset.mode === name) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+    });
+  }
+  Homebase.shell.markActive(active);
   moved();
   if (name === 'attic' && Homebase.attic) Homebase.attic.show();
   if (name === 'hall') Homebase.hall.show();
@@ -607,7 +622,6 @@ async function boot() {
   Homebase.search.wire();
   wireTabs();
   wireCategoriesButton();
-  wireNewCardButton();
   wireSearch();
   Homebase.filterPanel.wire();
   wireUserMenu();
@@ -672,6 +686,7 @@ async function boot() {
     Homebase.motion.after(document.getElementById('board'));   // from now on changes are animated
     Homebase.table.render(shown);
     Homebase.calendar.render(shown);
+    Homebase.tasks.render(shown);
     Homebase.home.render();
     // A page opened straight onto Ideas or the Attic drew it before we knew who
     // is signed in and the categories (wireTabs runs first): draw it again, so
@@ -687,7 +702,7 @@ async function boot() {
     board.innerHTML = '';
     const errorBox = document.createElement('div');
     errorBox.className = 'board-error';
-    errorBox.textContent = 'Could not load the board: ' + error.message;
+    errorBox.textContent = 'Could not load your tasks: ' + error.message;
 
     const retryButton = document.createElement('button');
     retryButton.className = 'btn';

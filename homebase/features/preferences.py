@@ -27,7 +27,9 @@ from homebase.common.errors import ValidationError
 
 # The main tabs, in the default order. Must match the tab-<name> buttons in
 # templates/index.html (test_preferences.py checks). The page shows systems to admins only.
-TABS = ("home", "kanban", "table", "calendar", "ideas", "automation", "systems")
+TABS = ("home", "ideas", "tasks", "calendar", "systems")
+# Tabs from before 3.0 that live on inside another one; a saved order keeps their place.
+OLD_TABS = {"kanban": "tasks", "table": "tasks"}
 
 # Home's widgets, in the default order. Must match the panels in views/home.js.
 WIDGETS = ("myday", "momentum", "attention", "systems", "automation", "cards", "epics", "activity", "ideas", "watching")
@@ -48,7 +50,8 @@ def _tab_order(value: Any) -> list[str]:
 
 def _complete(order: list[str]) -> list[str]:
     """The saved order, then any tab it doesn't mention, in the default order."""
-    kept = [tab for tab in order if tab in TABS]
+    kept = list(dict.fromkeys(OLD_TABS.get(tab, tab) for tab in order))
+    kept = [tab for tab in kept if tab in TABS]
     return kept + [tab for tab in TABS if tab not in kept]
 
 
