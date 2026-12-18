@@ -102,3 +102,37 @@ def test_today_for_everyone(house):
         (None, ['Anyone, today']),
     ]
     assert today['people'][0]['tasks'][2]['started'] is True
+
+
+def test_a_note_from_the_screen_is_everyones_to_pick_up(house):
+    app, _admin, alice, kitchen = house
+    screen = sign_in(app, 'kitchen', PASSWORD)
+    left = screen.post('/api/dashboard/notes', json={'title': 'Out of milk', 'private': True})
+    assert left.status_code == 201 and left.json['private'] is False and left.json['everyones'] is True
+    client = app.test_client(use_cookies=False)
+    seen = [i for i in client.get('/api/ideas', headers=bearer(alice['key'])).json if i['id'] == left.json['id']]
+    assert seen and seen[0]['everyones']
+    started = client.post(f"/api/ideas/{left.json['id']}/start", headers=bearer(alice['key']), json={})
+    assert started.status_code in (200, 201), started.json
+    assert screen.get('/api/ideas').status_code == 403   # it leaves notes, it doesn't read anyone's ideas
+
+
+def test_a_note_for_someone_is_theirs(house):
+    app, _admin, alice, _kitchen = house
+    screen = sign_in(app, 'kitchen', PASSWORD)
+    people = screen.get('/api/dashboard').json['people']
+    assert [p['name'] for p in people] == ['admin', 'alice']
+    left = screen.post('/api/dashboard/notes', json={'title': 'Call grandma', 'for': alice['id']}).json
+    assert left['created_by'] == alice['id'] and not left['everyones'] and not left['private']
+    assert screen.post('/api/dashboard/notes', json={'title': ''}).status_code == 400
+
+
+def test_the_screen_opens_a_task(house):
+    app, _admin, alice, _kitchen = house
+    card = make_card(app, alice['key'], title='Hang shelves', description='Two in the hall', due_date='2026-12-20', owner=alice['id'])
+    screen = sign_in(app, 'kitchen', PASSWORD)
+    task = screen.get(f"/api/dashboard/tasks/{card['id']}").json
+    assert task['title'] == 'Hang shelves' and task['description'] == 'Two in the hall'
+    assert task['owner'] == 'alice' and task['status'] == 'Not yet' and 'comments' not in task
+    app.test_client(use_cookies=False).delete(f"/api/cards/{card['id']}", headers=bearer(alice['key']))
+    assert screen.get(f"/api/dashboard/tasks/{card['id']}").status_code == 404   # in the trash

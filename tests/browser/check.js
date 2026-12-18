@@ -1146,10 +1146,30 @@ const checks = {
       ok(`dashboard ${w}: no sidebar or tabs`, !(await tab.$('#tab-home, .sidebar, #capture-button')));
       ok(`dashboard ${w}: fits the width`, await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       ok(`dashboard ${w}: can't open tasks`, (await tab.evaluate(() => fetch('/api/cards').then(r => r.status))) === 403);
+      await tab.click('.dash-task'); await tab.waitForSelector('#dash-task[open]');
+      ok(`dashboard ${w}: a tapped task opens`, (await tab.textContent('#dash-task-title')).length > 0
+        && (await tab.textContent('#dash-task-meta')).length > 0);
+      await tab.click('#dash-task button'); await tab.waitForTimeout(150);
+      ok(`dashboard ${w}: and closes`, !(await tab.$('#dash-task[open]')));
+      await tab.click('#dash-note'); await tab.waitForSelector('#dash-note-dialog[open]');
+      await tab.fill('#dash-note-title', 'Kitchen note ' + w);
+      if (w === 1280) await tab.selectOption('#dash-note-for', { label: 'Jamie' });
+      await tab.click('#dash-note-form button[type=submit]'); await tab.waitForTimeout(400);
+      ok(`dashboard ${w}: a note is left`, !(await tab.$('#dash-note-dialog[open]')) && (await tab.textContent('.dash-toast')).includes('Note left'));
+      ok(`dashboard ${w}: dialogs fit the screen`, await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       ok(`dashboard ${w}: no page errors`, tab.errors.length === 0, tab.errors.join());
       if (w === 1280) await tab.screenshot({ path: (process.env.SHOTS || '/tmp') + '/dashboard.png' }).catch(() => {});
       await ctx.close();
     }
+    // The notes reach people: everyone's on Home's Ideas widget, the one for Jamie on Jamie's canvas.
+    const me = await login(browser, { width: 1440, height: 900 });
+    await me.waitForSelector('.home-grid'); await me.waitForTimeout(400);
+    ok('dashboard: a note for everyone shows on Home', (await me.textContent('.home-section.home-ideas')).includes('Kitchen note 390')
+      && (await me.textContent('.home-section.home-ideas')).includes('Note from the Kitchen'));
+    await me.goto(BASE + '/#ideas'); await me.waitForTimeout(500);
+    ok('dashboard: anyone can start a note for everyone', await me.locator('.idea-tile', { hasText: 'Kitchen note 390' }).locator('button:has-text("Start")').count() > 0);
+    ok('dashboard: a note for Jamie is Jamie\'s', (await me.locator('.idea-tile', { hasText: 'Kitchen note 1280' }).textContent()).includes('Jamie'));
+    await me.context().close();
   },
 };
 

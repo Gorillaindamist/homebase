@@ -35,7 +35,7 @@ RUNS = 'runs'
 _CHANGES = {
     'cards': 'cards', 'comments': 'cards', 'watchers': 'cards',
     'archive': 'cards', 'archive.archive_epic': 'epics', 'archive.restore_epic': 'epics',
-    'epics': 'epics', 'ideas': 'ideas', 'reminders': 'reminders',
+    'epics': 'epics', 'ideas': 'ideas', 'reminders': 'reminders', 'dashboard.leave_note': 'ideas',
     'integrations.runs': RUNS,
     'automation.report': 'reports', 'automation.review': 'cards', 'automation.dismiss': 'cards',
 }

@@ -45,7 +45,10 @@
       <div id="dash-weather" class="dash-weather" hidden></div>
     </header>
     <section class="dash-today" aria-labelledby="dash-today-heading">
-      <h1 id="dash-today-heading">Today for everyone</h1>
+      <div class="dash-today-head">
+        <h1 id="dash-today-heading">Today for everyone</h1>
+        <button id="dash-note" class="btn btn-primary" type="button">+ Leave a note</button>
+      </div>
       <div id="dash-people" class="dash-people"></div>
     </section>
     <footer class="dash-foot">
@@ -53,6 +56,29 @@
       <button id="dash-signout" class="btn btn-small" type="button">Sign out</button>
     </footer>
   </main>
+  <!-- Tap a task: read it. -->
+  <dialog id="dash-task" class="dash-dialog" aria-labelledby="dash-task-title">
+    <h2 id="dash-task-title"></h2>
+    <p id="dash-task-meta" class="dash-task-meta"></p>
+    <p id="dash-task-text" class="dash-task-text"></p>
+    <form method="dialog"><button class="btn" type="submit">Close</button></form>
+  </dialog>
+  <!-- A note: a shared idea on everyone's Ideas, or one person's. -->
+  <dialog id="dash-note-dialog" class="dash-dialog" aria-labelledby="dash-note-heading">
+    <form id="dash-note-form" class="dash-note-form form-field">
+      <h2 id="dash-note-heading">Leave a note</h2>
+      <input id="dash-note-title" type="text" maxlength="200" required autocomplete="off"
+             placeholder="We're out of milk…" aria-label="Note">
+      <textarea id="dash-note-notes" rows="3" maxlength="5000" placeholder="More detail (optional)" aria-label="More detail"></textarea>
+      <label class="dash-note-for">For <select id="dash-note-for"><option value="">Anyone</option></select></label>
+      <p class="dash-hint">It shows up in Ideas, where they can pick it up.</p>
+      <p id="dash-note-error" class="dash-error" role="alert"></p>
+      <div class="dash-actions">
+        <button id="dash-note-cancel" class="btn" type="button">Cancel</button>
+        <button class="btn btn-primary" type="submit">Leave note</button>
+      </div>
+    </form>
+  </dialog>
   <script src="{{ url_for('static', filename='js/core/api.js') }}"></script>
   <script src="{{ url_for('static', filename='js/core/sky.js') }}"></script>
   <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>

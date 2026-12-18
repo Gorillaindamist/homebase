@@ -47,7 +47,8 @@ step.
   your account; the first tab is where Homebase opens), pick one of six
   colour themes, and set your avatar's letters and colour.
 - **Dashboard accounts** for a shared screen such as a kitchen tablet: the clock,
-  weather, today's tasks for everyone and whether the network is up, read-only.
+  weather, today's tasks for everyone (tap one to read it) and whether the network is
+  up. Anyone can leave a note there, which lands in Ideas for someone to pick up.
 - **Weather** on Home: an admin sets the town, and the forecast comes from
   Open-Meteo (free, no key; only the town leaves your network).
 - **Momentum and achievements:** a Home widget with the cards you finished

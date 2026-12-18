@@ -3,8 +3,9 @@
 It isn't a person. It reads only what this module gives it and the weather (auth.DASHBOARD_ENDPOINTS
 lists every endpoint it may call), never anything private: no reminders, no ideas, no findings' details,
 no addresses. It can't own, watch or be @mentioned (people lookups skip role 'dashboard').
-Read-only for now: ticking a task off here would need a "who are you?" tap, so the right person gets
-the credit.
+It can open a task to read it, and leave a note: a public idea, for everyone to pick up or for one
+person. It can't change tasks: ticking one off here would need a "who are you?" tap, so the right
+person gets the credit.
 """
 
 import sqlite3
@@ -12,7 +13,8 @@ from datetime import datetime, timedelta
 from typing import Optional
 
 from homebase.common.clock import now_local
-from homebase.features import automation, integrations, workflow
+from homebase.features import automation, ideas, integrations, workflow
+from homebase.features.cards import get_card
 
 WEEK_DAYS = 7
 MAX_TASKS = 60
@@ -55,7 +57,33 @@ def systems_summary(conn: sqlite3.Connection) -> dict:
     return {"counts": counts, "trouble": trouble}
 
 
+def people(conn: sqlite3.Connection) -> list[dict]:
+    """Who a note can be left for."""
+    rows = conn.execute("SELECT id, COALESCE(NULLIF(name, ''), username) AS name FROM users "
+                        "WHERE active = 1 AND role != 'dashboard' ORDER BY name COLLATE NOCASE")
+    return [dict(row) for row in rows]
+
+
+def task(conn: sqlite3.Connection, card_id: int) -> Optional[dict]:
+    """One task to read on the screen: what it is, whose, when, which project. No comments or history."""
+    card = get_card(conn, card_id)
+    if card is None or card["archived_at"]:
+        return None
+    owner = conn.execute("SELECT COALESCE(NULLIF(name, ''), username) AS name FROM users WHERE id = ?",
+                         (card["owner_id"],)).fetchone() if card["owner_id"] else None
+    return {"id": card["id"], "title": card["title"], "description": card["description"],
+            "status": workflow.label_for(card["status"]), "due_date": card["due_date"],
+            "start_date": card["start_date"], "owner": owner and owner["name"], "project": card["epic_title"],
+            "category": card["category"]}
+
+
+def leave_note(conn: sqlite3.Connection, data: dict, screen_id: int) -> dict:
+    """{"title", "notes"?, "for"? (a person's id)}: a public idea, everyone's unless it's for someone."""
+    return ideas.create_idea(conn, {"title": data.get("title"), "notes": data.get("notes", ""),
+                                    "for": data.get("for"), "private": False}, screen_id)
+
+
 def show(conn: sqlite3.Connection, now: Optional[datetime] = None) -> dict:
-    return {"today": today_for_everyone(conn, now), "systems": systems_summary(conn)}
+    return {"today": today_for_everyone(conn, now), "systems": systems_summary(conn), "people": people(conn)}
 
 

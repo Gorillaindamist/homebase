@@ -36,3 +36,27 @@
   .dash-sky-words { text-align: left; }
   .dash-weather { justify-content: flex-start; }
 }
+
+/* Tasks open when tapped; a note is left from a dialog. */
+.dash-today-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 16px; }
+.dash-today-head h1 { margin: 0; }
+.dash-tasks li { display: block; }
+.dash-task { width: 100%; background: none; border: 0; padding: 4px; margin: -4px; border-radius: 8px; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.dash-task:hover, .dash-task:focus-visible { background: var(--panel2); }
+.dash-dialog { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text);
+  box-shadow: var(--shadow-pop); padding: 24px; width: min(560px, calc(100vw - 32px)); box-sizing: border-box; }
+.dash-dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
+.dash-dialog h2 { margin: 0 0 8px; font-size: 1.4rem; }
+.dash-task-meta { margin: 0 0 16px; color: var(--text-muted); }
+.dash-task-text { margin: 0 0 24px; white-space: pre-wrap; font-size: 1.1rem; overflow-wrap: anywhere; }
+.dash-task-text.is-empty { color: var(--text-muted); }
+.dash-note-form { display: flex; flex-direction: column; gap: 12px; margin: 0; }
+.dash-note-form input, .dash-note-form textarea, .dash-note-form select { font: inherit; font-size: 1.1rem; }
+.dash-note-for { display: flex; align-items: center; gap: 8px; }
+.dash-note-for select { width: auto; flex: 1 1 auto; font-weight: normal; }
+.dash-hint { margin: 0; color: var(--text-muted); font-size: 0.9rem; }
+.dash-error { margin: 0; color: var(--danger); }
+.dash-error:empty { display: none; }
+.dash-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.dash-toast { position: fixed; left: 50%; bottom: 24px; translate: -50% 0; background: var(--text); color: var(--bg);
+  padding: 12px 20px; border-radius: var(--radius); font-size: 1.05rem; }

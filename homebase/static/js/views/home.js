@@ -661,7 +661,8 @@ Homebase.home = (function () {
         const link = el('button', 'home-link', idea.title);
         link.type = 'button';
         link.addEventListener('click', function () { go('ideas'); });
-        body.append(link, el('span', 'home-note', 'Idea · ' + (idea.private ? 'Private' : 'Shared')));
+        body.append(link, el('span', 'home-note', idea.everyones ? 'Note from the ' + Homebase.displayName({ username: idea.creator_name })
+          : 'Idea · ' + (idea.private ? 'Private' : 'Shared')));
         row.append(badge('◇'), body);
         list.append(row);
       }
@@ -1125,7 +1126,7 @@ Homebase.home = (function () {
       Homebase.api.getReminders({ done: true }),
       Homebase.api.getNotifications(50),
       Homebase.api.getHomeActivity(15),
-      Homebase.api.getIdeas('mine'),
+      Homebase.api.getIdeas('all'),
       Homebase.api.getMomentum(),
       Homebase.api.getMyDay(),
       Homebase.systems.load(),
@@ -1136,7 +1137,9 @@ Homebase.home = (function () {
       done = all.filter(function (r) { return r.done_at || r.last_done_at; });   // a repeating one: its last tick
       notifications = (results[1] && results[1].items) || [];
       activity = results[2] || [];
-      ideas = results[3] || [];
+      // Yours, and notes left on a shared screen (they're everyone's to pick up).
+      const me = Homebase.state.user || {};
+      ideas = (results[3] || []).filter(function (i) { return i.created_by === me.id || i.everyones; });
       momentum = results[4] || null;
       myDay = results[5] || null;
       weather = results[7] || weather;

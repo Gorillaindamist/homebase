@@ -44,7 +44,8 @@ Homebase.ideas = (function () {
   }
 
   function me() { return Homebase.state.user || {}; }
-  function mine(idea) { return idea.created_by === me().id; }
+  // Yours to change, start or delete: your own, or a note left on a shared screen (it's everyone's).
+  function mine(idea) { return idea.created_by === me().id || idea.everyones; }
 
   async function act(work, message) {
     try {
@@ -83,7 +84,7 @@ Homebase.ideas = (function () {
     if (idea.category) meta.append(Homebase.categoryBadge(idea.category));
     if (idea.size) meta.append(el('span', 'idea-size', SIZES[idea.size]));
     meta.append(el('span', 'idea-vis', idea.private ? '🔒 Private' : 'Public'));
-    if (!mine(idea)) meta.append(el('span', '', 'by ' + (idea.creator_display || idea.creator_name)));
+    if (idea.created_by !== me().id) meta.append(el('span', '', (idea.everyones ? 'note from ' : 'by ') + Homebase.displayName({ name: idea.creator_display, username: idea.creator_name })));
     if (idea.added_by && idea.added_by !== idea.created_by) {
       meta.append(el('span', '', 'added by ' + (idea.added_by_name || 'someone')));
     }

@@ -18,7 +18,7 @@ def _visible_or_404(idea_id: int) -> dict:
 
 def _own_or_403(idea_id: int) -> dict:
     idea = _visible_or_404(idea_id)
-    if idea["created_by"] != g.user["id"]:
+    if idea["created_by"] != g.user["id"] and not idea["everyones"]:   # a note from a shared screen is anyone's
         abort(403, description="Only the person who wrote an idea can change it.")
     return idea
 

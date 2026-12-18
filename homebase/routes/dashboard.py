@@ -1,8 +1,9 @@
 """The dashboard screen's data (mounted at /api by app.py). See features/dashboard.py."""
 
-from flask import Blueprint, g, jsonify
+from flask import Blueprint, abort, g, jsonify
 
-from homebase.features import dashboard
+from homebase.common.requests import json_object
+from homebase.features import activity, dashboard
 
 bp = Blueprint("dashboard", __name__)
 
@@ -12,3 +13,16 @@ def show():
     """Anyone signed in: it holds nothing private. (Every answer carries the version, so a screen
     left on for weeks reloads itself after an update: see api.js.)"""
     return jsonify(dashboard.show(g.conn))
+
+
+@bp.get("/dashboard/tasks/<int:card_id>")
+def task(card_id: int):
+    return jsonify(dashboard.task(g.conn, card_id) or abort(404, description="Task not found."))
+
+
+@bp.post("/dashboard/notes")
+def leave_note():
+    """A note left on the screen: a public idea on everyone's Ideas canvas (or one person's)."""
+    idea = dashboard.leave_note(g.conn, json_object(), g.user["id"])
+    activity.record("idea.create", idea_id=idea["id"], title=idea["title"])
+    return jsonify(idea), 201

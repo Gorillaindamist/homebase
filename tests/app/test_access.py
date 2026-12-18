@@ -35,6 +35,8 @@ POLICY = {
     ('GET', '/api/preferences'): SIGNED_IN,
     # Weather: anyone sees it, admins pick the place
     ('GET', '/api/dashboard'): SIGNED_IN,           # nothing private: today's tasks, systems' health
+    ('GET', '/api/dashboard/tasks/<int:card_id>'): SIGNED_IN,
+    ('POST', '/api/dashboard/notes'): SIGNED_IN,      # a public idea, like POST /api/ideas
     ('GET', '/api/weather'): SIGNED_IN,
     ('GET', '/api/weather/places'): ADMIN,       # asks Open-Meteo from the server
     ('PUT', '/api/weather/place'): ADMIN,
@@ -176,6 +178,7 @@ KEY_PERMISSION = {
     ('POST', '/api/automation/cards/<int:card_id>/review'): 'cards',
     ('POST', '/api/automation/cards/<int:card_id>/dismiss'): 'cards',
     ('POST', '/api/ideas'): 'ideas',
+    ('POST', '/api/dashboard/notes'): 'ideas',
     ('PUT', '/api/ideas/<int:idea_id>'): 'ideas',
     ('DELETE', '/api/ideas/<int:idea_id>'): 'ideas',
     ('POST', '/api/ideas/<int:idea_id>/start'): 'ideas',        # and cards or epics: test_key_permissions.py

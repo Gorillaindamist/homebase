@@ -80,7 +80,7 @@ def _record_key_use(conn, key_id, last_used_at):
 # All a dashboard account (a shared screen, not a person) may call: it reads, and never sees anything private.
 DASHBOARD_ENDPOINTS = {
     ('GET', 'auth.csrf'), ('POST', 'auth.login'), ('POST', 'auth.logout'), ('GET', 'auth.me'),
-    ('GET', 'weather.show'), ('GET', 'dashboard.show'),
+    ('GET', 'weather.show'), ('GET', 'dashboard.show'), ('GET', 'dashboard.task'), ('POST', 'dashboard.leave_note'),
 }
 
 

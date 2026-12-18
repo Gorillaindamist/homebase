@@ -8,6 +8,10 @@ It has no due date, priority or owner, and changing one never rings anyone.
                            person who wrote it can change, start or delete it
                            (admins may delete a public one)
 
+A note left on a shared screen (a dashboard account, see dashboard.py) is a
+public idea that belongs to everyone (`everyones`): anyone may change, start or
+delete it, so whoever picks it up starts it. One left *for* someone is theirs.
+
 Anyone may add an idea *for* someone else (`for`: a username or id), e.g. an
 AI asked to "add that to my ideas": it is then that person's idea, and
 `added_by` remembers who wrote it down. A private one added for someone is not
@@ -55,6 +59,7 @@ NUDGE_HOUR = 9                         # local time; nobody wants a nudge at mid
 
 _SELECT = """
     SELECT ideas.*, creator.username AS creator_name, creator.name AS creator_display,
+           creator.role = 'dashboard' AS everyones,
            adder.username AS added_by_name,
            cards.status AS card_status,
            pos.x AS pos_x, pos.y AS pos_y, pos.z AS pos_z,
@@ -72,6 +77,7 @@ _SELECT = """
 def _idea(row) -> dict:
     idea = dict(row)
     idea["private"] = idea.pop("visibility") == "private"
+    idea["everyones"] = bool(idea["everyones"])
     if idea["card_title"] is None:   # the card was deleted or is in the trash
         idea["card_status"] = None
     return idea
@@ -271,7 +277,7 @@ def _stale_counts(conn: sqlite3.Connection, cutoff: str, month: str) -> list[sql
     return conn.execute(
         """
         SELECT ideas.created_by AS user_id, COUNT(*) AS waiting
-        FROM ideas JOIN users ON users.id = ideas.created_by AND users.active = 1
+        FROM ideas JOIN users ON users.id = ideas.created_by AND users.active = 1 AND users.role != 'dashboard'
         WHERE ideas.status = 'open' AND ideas.updated_at < ?
           AND NOT EXISTS (SELECT 1 FROM idea_nudges n
                           WHERE n.user_id = ideas.created_by AND n.month = ?)
