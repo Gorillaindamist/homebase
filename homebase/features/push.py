@@ -357,6 +357,9 @@ def describe(item: dict, today: str) -> str:
         expires = rest.split(" ")[0] if rest else ""
         return (f"The HTTPS certificate expired on {expires}." if notice == "0"
                 else f"The HTTPS certificate expires on {expires}.")
+    if kind == "photos":   # detail: "<used>|<limit>" (collections.add_photo)
+        used, _, limit = detail.partition("|")
+        return f"Photos are nearly full: {used} of {limit} used."
     if kind == "reminder":
         return "Reminder: " + detail
     if kind == "ideas":

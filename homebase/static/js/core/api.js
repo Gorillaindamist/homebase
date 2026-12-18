@@ -144,6 +144,19 @@ Homebase.api = (function () {
     purgeCard: function (id) { return request('DELETE', '/api/trash/' + id); },
     emptyTrash: function () { return request('DELETE', '/api/trash'); },
     revertCard: function (id, changes) { return request('POST', '/api/cards/' + id + '/revert', { changes: changes }); },
+    // A file as multipart form data (Collections' photos); same headers and errors as request().
+    upload: async function (path, form) {
+      const headers = { 'X-CSRF-Token': Homebase.csrfToken || '' };
+      if (Homebase.version.loaded) headers[Homebase.version.header] = Homebase.version.loaded;
+      const response = await fetch(path, { method: 'POST', headers: headers, body: form });
+      let payload = null;
+      try { payload = await response.json(); } catch (_err) { /* e.g. a proxy's error page */ }
+      if (!response.ok) {
+        throw new Error(response.status === 413 ? 'That file is too big (100 MB at most).'
+          : (payload && payload.error) || 'Upload failed (' + response.status + ')');
+      }
+      return payload;
+    },
     // Server status (admins).
     getStatus: function () { return request('GET', '/api/status'); },
     checkUpdate: function () { return request('POST', '/api/status/check-update'); },

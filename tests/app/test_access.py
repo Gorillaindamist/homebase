@@ -130,7 +130,18 @@ POLICY = {
     ('PATCH', '/api/api-keys/<int:key_id>'): ADMIN,
     ('DELETE', '/api/api-keys/<int:key_id>'): ADMIN,
     ('GET', '/api/activity'): ADMIN,
-    # Server Status
+    # Collections: folders and photos (who sees which is checked in test_collections.py)
+    ('GET', '/api/collections'): SIGNED_IN,
+    ('POST', '/api/collections'): SIGNED_IN,
+    ('GET', '/api/collections/<int:folder_id>'): SIGNED_IN,
+    ('PATCH', '/api/collections/<int:folder_id>'): SIGNED_IN,   # its owner or an admin
+    ('DELETE', '/api/collections/<int:folder_id>'): SIGNED_IN,  # its owner or an admin
+    ('POST', '/api/collections/<int:folder_id>/photos'): SIGNED_IN,
+    ('GET', '/api/collections/<int:folder_id>/zip'): SIGNED_IN,
+    ('DELETE', '/api/photos/<int:photo_id>'): SIGNED_IN,        # who added it, the folder's owner or an admin
+    ('GET', '/api/photos/<int:photo_id>/<kind>'): SIGNED_IN,
+    ('PUT', '/api/collections/limit'): ADMIN,
+    # Server status (the Homebase tile, Settings → Updates and HTTPS)
     ('GET', '/api/status'): ADMIN,
     ('POST', '/api/status/check-update'): ADMIN,
     ('GET', '/api/status/update'): ADMIN,
@@ -161,6 +172,12 @@ KEY_PERMISSION = {
     ('POST', '/api/auth/logout'): None,
     ('PATCH', '/api/auth/me'): None,
     ('PATCH', '/api/preferences'): None,
+    # Photos: only a key that can do everything (no permission covers them yet).
+    ('POST', '/api/collections'): None,
+    ('PATCH', '/api/collections/<int:folder_id>'): None,
+    ('DELETE', '/api/collections/<int:folder_id>'): None,
+    ('POST', '/api/collections/<int:folder_id>/photos'): None,
+    ('DELETE', '/api/photos/<int:photo_id>'): None,
     ('POST', '/api/cards'): 'cards',
     ('PUT', '/api/cards/<int:card_id>'): 'cards',
     ('PATCH', '/api/cards/<int:card_id>'): 'cards',

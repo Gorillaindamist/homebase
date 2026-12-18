@@ -19,8 +19,12 @@ def backup(tmp_path):
     shutil.copy2(ROOT / 'backup.sh', folder)
     # "docker exec homebase test -f PATH" succeeds only with FAKE_KEY set (an install with a push
     # key) for the push key, and with FAKE_CA set (Homebase's own CA made) for the CA's files.
+    # FAKE_PHOTOS: a folder standing in for the container's photos (ls and tar read it).
     (fake / 'docker').write_text('#!/bin/sh\nif [ "$1 $3" = "exec test" ]; then\n'
-                                 '  case "$5" in *vapid*) [ -n "$FAKE_KEY" ];; *) [ -n "$FAKE_CA" ];; esac; exit $?\nfi\n'
+                                 '  case "$5" in *vapid*) [ -n "$FAKE_KEY" ];; *photos) [ -n "$FAKE_PHOTOS" ];;'
+                                 ' *) [ -n "$FAKE_CA" ];; esac; exit $?\nfi\n'
+                                 'case "$1 $3 $5" in "exec sh "*photos*) sh -c "$(echo "$5" | sed "s#/app/data/photos#$FAKE_PHOTOS#")"; exit;; esac\n'
+                                 'if [ "$1 $2" = "exec -i" ]; then tar -cf - -C "$FAKE_PHOTOS" -T -; exit; fi\n'
                                  '[ "$1" != cp ] || echo "data from $2" > "$3"\n')
     (fake / 'docker').chmod(0o755)
     for age, name in enumerate(reversed(OLD), start=1):
@@ -31,11 +35,11 @@ def backup(tmp_path):
     def run(env_file=None, **env):
         if env_file is not None:
             (folder / '.env').write_text(env_file)
-        clean = {k: v for k, v in os.environ.items() if k not in ('KEEP', 'CONTAINER', 'FAKE_KEY', 'FAKE_CA')}
+        clean = {k: v for k, v in os.environ.items() if k not in ('KEEP', 'CONTAINER', 'FAKE_KEY', 'FAKE_CA', 'FAKE_PHOTOS')}
         result = subprocess.run(['bash', str(folder / 'backup.sh')], check=True, capture_output=True, text=True,
                                 env={**clean, 'PATH': f'{fake}:{os.environ["PATH"]}', **env})
         assert 'backup ok' in result.stdout
-        names = {p.name for p in (folder / 'backups').iterdir() if not p.name.endswith(KEYS)}
+        names = {p.name for p in (folder / 'backups').iterdir() if not p.name.endswith(KEYS) and p.name != 'photos'}
         assert 'before-the-move.db' in names   # never pruned
         kept = sorted(names & set(OLD))
         assert len(names) == len(kept) + 2     # plus the new one
@@ -96,3 +100,24 @@ def test_copies_homebases_ca_and_prunes_it_with_its_database(backup, tmp_path):
 def test_no_key_without_phone_notifications(backup, tmp_path):
     backup()
     assert not [p for p in (tmp_path / 'homebase' / 'backups').iterdir() if p.name.endswith(KEYS)]
+
+
+def test_photos_are_copied_once_and_kept(backup, tmp_path):
+    app = tmp_path / 'app-photos'
+    app.mkdir()
+    for name in ('1.heic', '1.view.jpg', '1.thumb.jpg', '2.jpg.part'):
+        (app / name).write_text(name)
+    backup(FAKE_PHOTOS=str(app))
+    copies = tmp_path / 'homebase' / 'backups' / 'photos'
+    assert sorted(p.name for p in copies.iterdir()) == ['1.heic', '1.thumb.jpg', '1.view.jpg']   # not half-written ones
+    (copies / '1.heic').write_text('already here')   # not copied again
+    (app / '1.heic').unlink()                         # deleted in the app: the backup keeps it
+    (app / '3.png').write_text('new')
+    backup(FAKE_PHOTOS=str(app))
+    assert sorted(p.name for p in copies.iterdir()) == ['1.heic', '1.thumb.jpg', '1.view.jpg', '3.png']
+    assert (copies / '1.heic').read_text() == 'already here'
+
+
+def test_no_photos_folder_without_photos(backup, tmp_path):
+    backup()
+    assert not (tmp_path / 'homebase' / 'backups' / 'photos').exists()

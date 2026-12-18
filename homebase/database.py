@@ -346,6 +346,42 @@ CREATE TABLE IF NOT EXISTS app_settings (
     value  TEXT NOT NULL
 );
 
+-- Collections: folders of photos (see collections.py). visibility works like ideas':
+-- private (only its owner) or public (everyone with an account).
+CREATE TABLE IF NOT EXISTS photo_folders (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT    NOT NULL,
+    visibility  TEXT    NOT NULL DEFAULT 'public' CHECK (visibility IN ('private', 'public')),
+    created_by  INTEGER NOT NULL REFERENCES users(id),
+    created_at  TEXT    NOT NULL,
+    updated_at  TEXT    NOT NULL
+);
+
+-- The dashboard accounts whose screensaver rotates a folder. Public folders only.
+CREATE TABLE IF NOT EXISTS photo_folder_screens (
+    folder_id  INTEGER NOT NULL REFERENCES photo_folders(id) ON DELETE CASCADE,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (folder_id, user_id)
+);
+
+-- One row per photo; its files are in the photos folder (collections.py).
+-- stored_bytes: the original plus Homebase's two copies, what counts against the limit.
+CREATE TABLE IF NOT EXISTS photos (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    folder_id     INTEGER NOT NULL REFERENCES photo_folders(id) ON DELETE CASCADE,
+    name          TEXT    NOT NULL,
+    extension     TEXT    NOT NULL,
+    mime          TEXT    NOT NULL,
+    width         INTEGER NOT NULL,
+    height        INTEGER NOT NULL,
+    original_bytes INTEGER NOT NULL,
+    stored_bytes  INTEGER NOT NULL,
+    taken_at      TEXT,
+    uploaded_by   INTEGER NOT NULL REFERENCES users(id),
+    created_at    TEXT    NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_photos_folder ON photos (folder_id, taken_at, id);
+
 -- Sliding-window rate limits (see push.py), shared by every worker like login_failures.
 CREATE TABLE IF NOT EXISTS rate_events (
     id   INTEGER PRIMARY KEY AUTOINCREMENT,

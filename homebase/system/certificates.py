@@ -3,9 +3,9 @@
 Everything is in the "https" folder next to the database, so in Docker it is on
 the data volume and survives updates:
 
-    own.crt, own.key            the owner's, from Server Status or docker cp; used if present
+    own.crt, own.key            the owner's, from Settings → HTTPS or docker cp; used if present
     own-ca.crt                  optional: who signed own.crt, for AIs to trust
-    ca.crt, ca.key              optional: Homebase's own CA (Server Status → Make a
+    ca.crt, ca.key              optional: Homebase's own CA (Settings → HTTPS → Make a
                                 certificate phones can trust), limited to HTTPS_HOSTS
                                 (the names it may vouch for are in ca.crt itself)
     homebase.crt, homebase.key  made here when there is no own.*: signed by the CA if
@@ -345,7 +345,7 @@ def _choose(folder: Path, hosts: str) -> tuple[Path, Path, Path]:
             why = "HTTPS_HOSTS changed" if not _same_names(covers, names) else "the old CA wasn't limited enough"
             _make_ca(folder, names)
             logger.warning("%s, so Homebase made a new CA for %s. Phones and AIs must "
-                           "install it again (Server Status → Download CA certificate).", why, names)
+                           "install it again (Settings → HTTPS → Download CA certificate).", why, names)
         marker = f"{names}|ca:{_fingerprint((folder / 'ca.crt').read_text())}"
         if not _still_good(cert, key, folder / "homebase.hosts", marker):
             _generate_signed(folder, names, marker)
@@ -383,7 +383,7 @@ def prepare(folder: Path, hosts: str) -> tuple[Path, Path]:
 
 
 # ---------------------------------------------------------------------------
-# For Server Status
+# For Settings → HTTPS
 # ---------------------------------------------------------------------------
 
 def _blocks(path: Path) -> str:

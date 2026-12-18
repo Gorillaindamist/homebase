@@ -1,0 +1,429 @@
+/* Collections (#collections): folders of family photos, and one folder's photos
+   (#collections/<id>). Add photos, look through them, save them to a phone (the
+   share sheet's "Save Images") or download a folder as a zip. Settings → Storage
+   (admins) sets how much room photos get. API: routes/collections.py. */
+window.Homebase = window.Homebase || {};
+
+Homebase.collections = (function () {
+  const BATCH = 20;   // photos per share sheet: big sets of full-size originals can stall it
+
+  let data = null;    // GET /api/collections: { folders, storage, dashboards }
+  let open = null;    // GET /api/collections/<id>: { folder, photos } while a folder is shown
+  let selected = new Set();
+  let selecting = false;
+  let uploading = false;
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+  function button(className, text, action) {
+    const b = el('button', className, text);
+    b.type = 'button';
+    b.addEventListener('click', action);
+    return b;
+  }
+  function plural(n, word) { return n + ' ' + word + (n === 1 ? '' : 's'); }
+  function bytes(n) { return Homebase.status.formatBytes(n); }
+  function root() { return document.getElementById('collections-root'); }
+  function folderId() {
+    const part = location.hash.replace(/^#\/?/, '').split('/')[1];
+    return part ? Number(part) : null;
+  }
+
+  // ---- storage ----
+
+  function storageBar(storage) {
+    const box = el('div', 'col-storage');
+    const left = Math.max(0, storage.limit_bytes - storage.used_bytes);
+    const near = storage.used_bytes >= 0.9 * storage.limit_bytes;
+    box.classList.toggle('is-near', near);
+    const bar = el('meter');
+    bar.max = storage.limit_bytes;
+    bar.value = Math.min(storage.used_bytes, storage.limit_bytes);
+    bar.high = storage.limit_bytes * 0.9;
+    bar.setAttribute('aria-label', 'Photo storage used');
+    box.append(el('span', '', bytes(storage.used_bytes) + ' of ' + bytes(storage.limit_bytes) + ' used · '
+      + bytes(left) + ' left'), bar);
+    return box;
+  }
+
+  async function openStorage() {
+    const { dialog, close } = Homebase.openDialog({ label: 'Storage' });
+    const body = el('div');
+    const error = el('p', 'category-error');
+    error.setAttribute('role', 'alert');
+    dialog.append(el('h2', '', 'Storage'), body, error);
+    let storage;
+    try { storage = (await Homebase.api.request('GET', '/api/collections')).storage; } catch (err) {
+      error.textContent = err.message;
+      return;
+    }
+    const field = el('div', 'form-field');
+    const label = el('label', '', 'Photo limit (GB)');
+    label.htmlFor = 'photo-limit';
+    const input = el('input');
+    input.id = 'photo-limit';
+    input.type = 'number';
+    input.min = '0.1';
+    input.step = '0.1';
+    input.value = storage.limit_gb || '';
+    input.placeholder = (storage.total_bytes * 0.4 / 1024 ** 3).toFixed(1);
+    field.append(label, input, el('span', 'status-note', 'Empty uses the default: 40% of the disk ('
+      + bytes(storage.total_bytes) + '), which leaves room for backups. Whatever the limit, Homebase keeps 1 GB free.'));
+    async function save(value) {
+      error.textContent = '';
+      try {
+        await Homebase.api.request('PUT', '/api/collections/limit', { limit_gb: value });
+        Homebase.toast('Photo limit saved');
+        close();
+        if (!document.getElementById('view-collections').hidden) show();
+      } catch (err) { error.textContent = err.message; }
+    }
+    const actions = el('div', 'form-actions');
+    actions.append(button('btn', 'Cancel', close), button('btn btn-primary', 'Save', function () {
+      save(input.value === '' ? null : Number(input.value));
+    }));
+    body.append(storageBar(storage), field, actions);
+    input.focus();
+  }
+
+  // ---- folders ----
+
+  function privacy(folder) {
+    return folder.visibility === 'private' ? '🔒 Just me' : 'Shared' + (folder.mine ? '' : ' by ' + folder.owner);
+  }
+
+  function folderCard(folder) {
+    const card = button('col-folder', '', function () { location.hash = 'collections/' + folder.id; });
+    const cover = el('span', 'col-cover');
+    if (folder.cover_id) {
+      const img = el('img');
+      img.src = '/api/photos/' + folder.cover_id + '/thumb';
+      img.alt = '';
+      img.loading = 'lazy';
+      cover.append(img);
+    }
+    const text = el('span', 'col-folder-text');
+    text.append(el('strong', '', folder.name), el('span', 'home-note', plural(folder.photo_count, 'photo') + ' · ' + privacy(folder)));
+    card.append(cover, text);
+    return card;
+  }
+
+  function drawFolders() {
+    const box = root();
+    box.innerHTML = '';
+    box.append(storageBar(data.storage));
+    if (!data.folders.length) {
+      box.append(el('p', 'auto-empty', 'No folders yet. Make one with “+ New folder” and drop some photos in.'));
+      return;
+    }
+    const grid = el('div', 'col-folders');
+    data.folders.forEach(function (folder) { grid.append(folderCard(folder)); });
+    box.append(grid);
+  }
+
+  // Name, who sees it and which dashboards show it; for a new folder or an existing one.
+  function folderDialog(folder) {
+    const { dialog, close } = Homebase.openDialog({ label: folder ? 'Folder settings' : 'New folder' });
+    const form = el('form');
+    const field = el('div', 'form-field');
+    const label = el('label', '', 'Name');
+    label.htmlFor = 'folder-name';
+    const name = el('input');
+    name.id = 'folder-name';
+    name.maxLength = 120;
+    name.required = true;
+    name.value = folder ? folder.name : '';
+    name.placeholder = 'Christmas 2026';
+    field.append(label, name);
+    const who = Homebase.ideas.whoSwitch();
+    if (!folder || folder.visibility === 'public') who.node.querySelector('[data-private="false"]').click();
+    const screens = el('fieldset', 'col-screens');
+    screens.append(el('legend', '', 'Show on the screensaver of'));
+    data.dashboards.forEach(function (d) {
+      const row = el('label', 'col-screen');
+      const box = el('input');
+      box.type = 'checkbox';
+      box.value = d.id;
+      box.checked = Boolean(folder && folder.screens.indexOf(d.id) !== -1);
+      row.append(box, ' ' + d.name);
+      screens.append(row);
+    });
+    const note = el('p', 'status-note', 'Only shared folders can go on a screen.');
+    function sync() {
+      const off = who.isPrivate();
+      screens.querySelectorAll('input').forEach(function (b) { b.disabled = off; });
+      note.hidden = !off;
+    }
+    who.node.addEventListener('click', sync);
+    const error = el('p', 'category-error');
+    error.setAttribute('role', 'alert');
+    const actions = el('div', 'form-actions');
+    if (folder) {
+      actions.append(button('btn btn-danger', 'Delete folder', function () {
+        Homebase.confirm({
+          title: 'Delete “' + folder.name + '”?',
+          message: 'Its ' + plural(folder.photo_count, 'photo') + ' are deleted for good, for everyone.',
+          confirmLabel: 'Delete',
+          onConfirm: async function () {
+            await Homebase.api.request('DELETE', '/api/collections/' + folder.id);
+            close();
+            location.hash = 'collections';
+          },
+        });
+      }));
+    }
+    const save = el('button', 'btn btn-primary', folder ? 'Save' : 'Make folder');
+    save.type = 'submit';
+    actions.append(button('btn', 'Cancel', close), save);
+    form.append(field, who.node);
+    if (data.dashboards.length) form.append(screens, note);
+    form.append(error, actions);
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      error.textContent = '';
+      const body = {
+        name: name.value,
+        visibility: who.isPrivate() ? 'private' : 'public',
+        screens: Array.from(screens.querySelectorAll('input:checked')).map(function (b) { return Number(b.value); }),
+      };
+      try {
+        const saved = folder ? await Homebase.api.request('PATCH', '/api/collections/' + folder.id, body)
+          : await Homebase.api.request('POST', '/api/collections', body);
+        close();
+        if (folder) show();
+        else location.hash = 'collections/' + saved.id;
+      } catch (err) { error.textContent = err.message; }
+    });
+    dialog.append(el('h2', '', folder ? 'Folder settings' : 'New folder'), form);
+    sync();
+    name.focus();
+  }
+
+  // ---- one folder ----
+
+  function photoTile(photo, index) {
+    const tile = button('col-photo', '', function () {
+      if (!selecting) { viewer(index); return; }
+      if (selected.has(photo.id)) selected.delete(photo.id); else selected.add(photo.id);
+      tile.setAttribute('aria-pressed', String(selected.has(photo.id)));
+      drawActions();
+    });
+    tile.setAttribute('aria-label', photo.name);
+    if (selecting) tile.setAttribute('aria-pressed', String(selected.has(photo.id)));
+    const img = el('img');
+    img.src = '/api/photos/' + photo.id + '/thumb';
+    img.alt = '';
+    img.loading = 'lazy';
+    tile.append(img);
+    return tile;
+  }
+
+  function chosen() {
+    return selecting && selected.size ? open.photos.filter(function (p) { return selected.has(p.id); }) : open.photos;
+  }
+
+  // "Save to phone": fetch a batch of originals, then a second tap opens the share
+  // sheet (it needs a fresh tap; the downloads take too long to count as one).
+  async function saveToPhone(status) {
+    const photos = chosen();
+    const probe = typeof File === 'function' && new File([''], 'x.jpg', { type: 'image/jpeg' });
+    if (!navigator.canShare || !navigator.canShare({ files: [probe] })) {
+      Homebase.toast('This browser can’t save to Photos. Use Download zip instead.', 'error');
+      return;
+    }
+    async function batch(start) {
+      const part = photos.slice(start, start + BATCH);
+      const range = photos.length > BATCH ? ' (' + (start + 1) + '–' + (start + part.length) + ' of ' + photos.length + ')' : '';
+      status.textContent = 'Getting ' + plural(part.length, 'photo') + ' ready' + range + '…';
+      let files;
+      try {
+        files = await Promise.all(part.map(async function (p) {
+          const response = await fetch('/api/photos/' + p.id + '/original');
+          if (!response.ok) throw new Error('Couldn’t get ' + p.name + '.');
+          return new File([await response.blob()], p.name, { type: p.mime });
+        }));
+      } catch (err) { status.textContent = err.message; return; }
+      status.textContent = '';
+      status.append(button('btn btn-primary', 'Save ' + plural(part.length, 'photo') + range, async function () {
+        try {
+          await navigator.share({ files: files });
+        } catch (err) {
+          if (err.name !== 'AbortError') { status.textContent = 'Couldn’t open the share sheet: ' + err.message; return; }
+        }
+        if (start + BATCH < photos.length) batch(start + BATCH);
+        else status.textContent = 'Done. They’re in your camera roll.';
+      }));
+    }
+    batch(0);
+  }
+
+  async function addPhotos(files, status) {
+    if (uploading || !files.length) return;
+    uploading = true;
+    const problems = [];
+    for (let i = 0; i < files.length; i += 1) {
+      status.textContent = 'Adding ' + (i + 1) + ' of ' + files.length + '…';
+      const form = new FormData();
+      form.append('photo', files[i]);
+      try {
+        await Homebase.api.upload('/api/collections/' + open.folder.id + '/photos', form);
+      } catch (err) {
+        problems.push(files[i].name + ': ' + err.message);
+        if (/full/.test(err.message)) break;   // the rest won't fit either
+      }
+    }
+    uploading = false;
+    await show();
+    const after = document.getElementById('col-status');
+    if (after) after.textContent = problems.length ? problems.join(' ') : 'Added ' + plural(files.length, 'photo') + '.';
+  }
+
+  function drawActions() {
+    const bar = document.getElementById('col-actions');
+    if (!bar) return;
+    bar.innerHTML = '';
+    const status = document.getElementById('col-status');
+    const picker = el('input');
+    picker.type = 'file';
+    picker.multiple = true;
+    picker.accept = 'image/*,.heic,.heif';
+    picker.hidden = true;
+    picker.addEventListener('change', function () { addPhotos(Array.from(picker.files), status); });
+    bar.append(picker, button('btn btn-primary', '+ Add photos', function () { picker.click(); }));
+    if (open.photos.length) {
+      const count = selecting && selected.size ? ' (' + selected.size + ')' : '';
+      bar.append(button('btn', 'Save to phone' + count, function () { saveToPhone(status); }));
+      const zip = el('a', 'btn', 'Download zip');
+      zip.href = '/api/collections/' + open.folder.id + '/zip';
+      zip.download = '';
+      bar.append(zip, button('btn', selecting ? 'Done selecting' : 'Select', function () {
+        selecting = !selecting;
+        selected = new Set();
+        drawFolder();
+      }));
+    }
+    if (open.folder.can_change) bar.append(button('btn', 'Settings', function () { folderDialog(open.folder); }));
+  }
+
+  function drawFolder() {
+    const box = root();
+    const folder = open.folder;
+    box.innerHTML = '';
+    const head = el('header', 'col-head');
+    const title = el('div', 'home-item-body');
+    title.append(el('h2', '', folder.name), el('span', 'home-note', plural(open.photos.length, 'photo') + ' · ' + privacy(folder)));
+    head.append(button('btn sys-back', '← All folders', function () { location.hash = 'collections'; }), title);
+    const actions = el('div', 'col-actions');
+    actions.id = 'col-actions';
+    const status = el('p', 'col-status');
+    status.id = 'col-status';
+    status.setAttribute('aria-live', 'polite');
+    box.append(head, actions, status);
+    if (!open.photos.length) {
+      box.append(el('p', 'auto-empty', 'No photos yet. Add some with “+ Add photos”.'));
+    } else {
+      const grid = el('div', 'col-photos' + (selecting ? ' is-selecting' : ''));
+      open.photos.forEach(function (photo, i) { grid.append(photoTile(photo, i)); });
+      box.append(grid);
+    }
+    drawActions();
+    // Drop photos anywhere on the folder (computers).
+    box.ondragover = function (event) { event.preventDefault(); };
+    box.ondrop = function (event) {
+      event.preventDefault();
+      addPhotos(Array.from(event.dataTransfer.files), status);
+    };
+  }
+
+  // One photo, big, with the ones beside it a tap or an arrow key away.
+  function viewer(index) {
+    const { dialog, close } = Homebase.openDialog({ label: 'Photo', wide: true });
+    dialog.classList.add('col-viewer');
+    function draw() {
+      const photo = open.photos[index];
+      dialog.innerHTML = '';
+      const img = el('img', 'col-big');
+      img.src = '/api/photos/' + photo.id + '/view';
+      img.alt = photo.name;
+      const when = photo.taken_at || photo.created_at;
+      const caption = el('p', 'home-note', photo.name + ' · ' + new Date(when).toLocaleDateString([],
+        { year: 'numeric', month: 'short', day: 'numeric' }) + ' · added by ' + photo.uploader);
+      const actions = el('div', 'form-actions');
+      const prev = button('btn', '←', function () { index -= 1; draw(); });
+      prev.disabled = index === 0;
+      prev.setAttribute('aria-label', 'Previous photo');
+      const next = button('btn', '→', function () { index += 1; draw(); });
+      next.disabled = index === open.photos.length - 1;
+      next.setAttribute('aria-label', 'Next photo');
+      const download = el('a', 'btn', 'Download');
+      download.href = '/api/photos/' + photo.id + '/original?download';
+      download.download = photo.name;
+      actions.append(prev, next, download);
+      if (photo.can_delete) {
+        actions.append(button('btn btn-danger', 'Delete', function () {
+          Homebase.confirm({
+            title: 'Delete this photo?',
+            message: photo.name + ' is deleted for good, for everyone.',
+            confirmLabel: 'Delete',
+            onConfirm: async function () {
+              await Homebase.api.request('DELETE', '/api/photos/' + photo.id);
+              close();
+              show();
+            },
+          });
+        }));
+      }
+      actions.append(button('btn', 'Close', close));
+      dialog.append(img, caption, actions);
+    }
+    dialog.addEventListener('keydown', function (event) {
+      if (event.key === 'ArrowLeft' && index > 0) { index -= 1; draw(); }
+      if (event.key === 'ArrowRight' && index < open.photos.length - 1) { index += 1; draw(); }
+    });
+    draw();
+    dialog.tabIndex = -1;
+    dialog.focus();
+  }
+
+  // ---- loading ----
+
+  let shownId = undefined;
+
+  async function show() {
+    if (!Homebase.state.user) return;
+    const id = folderId();
+    if (id !== shownId) { selecting = false; selected = new Set(); }
+    shownId = id;
+    document.getElementById('collections-intro').hidden = Boolean(id);
+    try {
+      data = await Homebase.api.request('GET', '/api/collections');
+      if (id) {
+        open = await Homebase.api.request('GET', '/api/collections/' + id);
+        drawFolder();
+      } else {
+        open = null;
+        drawFolders();
+      }
+    } catch (err) {
+      root().innerHTML = '';
+      root().append(el('p', 'auto-empty', err.message));
+    }
+  }
+
+  // Runs once the signed-in user is known (again on boot's "Try again").
+  function wire() {
+    const add = document.getElementById('collections-new');
+    if (!add.dataset.wired) {
+      add.dataset.wired = 'true';
+      add.addEventListener('click', function () { folderDialog(null); });
+      document.getElementById('menu-storage').addEventListener('click', openStorage);
+    }
+    if (!document.getElementById('view-collections').hidden) show();   // opened straight on #collections
+  }
+
+  return { wire: wire, show: show, openStorage: openStorage };
+})();

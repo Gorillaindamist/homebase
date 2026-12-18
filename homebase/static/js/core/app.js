@@ -537,10 +537,10 @@ function wireSearch() {
 
 // 'hall' (Profile) and 'settings' have no tab: the avatar menu opens them (and More, for Profile). The Attic is Tasks' fourth view. Old #archive links land in the Attic.
 // 'kanban' and 'table' are Tasks shown as a board or table; 'automation' is the full findings list behind Home's "Needs your decision".
-const VIEWS = ['home', 'ideas', 'tasks', 'kanban', 'table', 'calendar', 'automation', 'systems', 'attic', 'hall', 'settings'];
+const VIEWS = ['home', 'ideas', 'collections', 'tasks', 'kanban', 'table', 'calendar', 'automation', 'systems', 'attic', 'hall', 'settings'];
 const TASK_MODES = ['tasks', 'kanban', 'table', 'attic'];
 // The main tabs in their default order (preferences.TABS on the server). boot drops systems for non-admins.
-Homebase.TABS = ['home', 'ideas', 'tasks', 'calendar', 'systems'];
+Homebase.TABS = ['home', 'ideas', 'tasks', 'collections', 'calendar', 'systems'];
 // The sidebar tab a view belongs to.
 Homebase.tabFor = function (view) {
   if (TASK_MODES.indexOf(view) !== -1) return 'tasks';
@@ -611,6 +611,7 @@ function switchView(name) {
   if (name === 'hall') Homebase.hall.show();
   if (name === 'systems') { window.scrollTo(0, 0); Homebase.systems.show(); }   // opened from further down Home
   if (name === 'ideas' && Homebase.ideas) Homebase.ideas.load();
+  if (name === 'collections') { window.scrollTo(0, 0); Homebase.collections.show(); }
   if (name === 'home' && Homebase.home) Homebase.home.load();
 }
 
@@ -671,12 +672,14 @@ async function boot() {
     document.getElementById('menu-activity').hidden = !admin;
     document.getElementById('menu-updates').hidden = !admin;
     document.getElementById('menu-https').hidden = !admin;
+    document.getElementById('menu-storage').hidden = !admin;
     Homebase.users.wire();
     Homebase.activity.wire();
     Homebase.attic.wire();
     Homebase.hall.wire();
     Homebase.systems.wire();
     Homebase.status.wire();
+    Homebase.collections.wire();
     Homebase.notifications.wire();
     Homebase.push.wire();
     Homebase.profile.wire();

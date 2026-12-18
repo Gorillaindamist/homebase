@@ -1,0 +1,48 @@
+/* Collections (views/collections.js): the photo storage bar, folders, a folder's photos, the viewer. */
+.col-storage { display: flex; flex-direction: column; gap: 8px; max-width: 480px; margin-bottom: 20px; color: var(--text-muted); font-size: 0.88rem; }
+.col-storage meter { width: 100%; height: 8px; }
+.col-storage.is-near { color: var(--medium); }
+
+.col-folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: var(--panel-gap); }
+.col-folder {
+  display: flex; flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  box-shadow: var(--shadow-card);
+  cursor: pointer;
+  transition: var(--lift-transition);
+}
+@media (hover: hover) {
+  .col-folder:hover { border-color: var(--border-lift); box-shadow: var(--shadow-lift); translate: 0 -2px; }
+}
+.col-folder:focus-visible, .col-photo:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.col-cover { aspect-ratio: 4 / 3; background: var(--surface-muted, var(--border)); }
+.col-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.col-folder-text { display: flex; flex-direction: column; gap: 4px; padding: 12px 16px 16px; }
+
+.col-head { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
+.col-head .sys-back { margin: 0; }
+.col-head h2 { margin: 0; }
+.col-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.col-status { min-height: 1.2em; margin: 8px 0 16px; color: var(--text-muted); }
+.col-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(30%, 160px), 1fr)); gap: 8px; }
+.col-photo { position: relative; aspect-ratio: 1; padding: 0; overflow: hidden; border: 0; border-radius: 8px; background: var(--border); cursor: pointer; }
+.col-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.col-photo[aria-pressed="true"] { outline: 4px solid var(--accent); outline-offset: -4px; }
+.col-photo[aria-pressed="true"]::after {
+  content: "✓"; position: absolute; top: 8px; right: 8px;
+  width: 24px; height: 24px; border-radius: 50%;
+  background: var(--accent); color: #fff; line-height: 24px; text-align: center;
+}
+
+.col-viewer { max-width: min(96vw, 1400px); }
+.col-big { display: block; max-width: 100%; max-height: 75vh; margin: 0 auto 8px; border-radius: 8px; }
+.col-screens { display: flex; flex-direction: column; gap: 4px; margin: 16px 0 0; padding: 0; border: 0; }
+.col-screens legend { margin-bottom: 4px; font-weight: 600; }
+.modal .ideas-who { width: fit-content; margin-top: 12px; }

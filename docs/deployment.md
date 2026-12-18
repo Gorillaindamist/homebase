@@ -564,6 +564,21 @@ docker run --rm --user 0 \
 At the next start Homebase signs a new certificate with it, as long as
 `HTTPS_HOSTS` lists the same addresses as before.
 
+**Photos (Collections):** all backups share one copy in `backups/photos/`. Each night
+only new photos are copied, and photos deleted in the app are kept there, so any
+database backup can be restored with its photos. Restore the folder with the
+database, still with the app stopped:
+
+```bash
+docker run --rm --user 0 \
+  -v "$VOL":/data \
+  -v "$PWD/backups":/backup:ro \
+  --entrypoint sh "$IMG" -c \
+  'mkdir -p /data/photos && cp -a /backup/photos/. /data/photos/ && chown -R appuser:appuser /data/photos'
+```
+
+Photos the restored database doesn't know about are ignored, but take disk space.
+
 ### Reset the admin password (lost access)
 
 If you no longer have a working admin login, update the stored password hash

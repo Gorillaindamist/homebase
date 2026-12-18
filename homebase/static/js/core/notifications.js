@@ -79,8 +79,8 @@ Homebase.notifications = (function () {
       const [notice, expires, type] = (item.detail || '').split(' ');
       line.append(el('strong', '', notice === '0' ? 'The HTTPS certificate expired on ' + expires + '. '
         : 'The HTTPS certificate expires on ' + expires + '. '),
-        type === 'own' ? 'Install a renewed one in Server Status.'
-          : 'Restart the app in Server Status to renew it, then give AIs and scripts the new file.');
+        type === 'own' ? 'Install a renewed one in Settings → HTTPS.'
+          : 'Restart the app in Settings → Updates to renew it, then give AIs and scripts the new file.');
       return line;
     }
     if (item.kind === 'ideas') {
@@ -97,6 +97,13 @@ Homebase.notifications = (function () {
       const title = el('strong', '', '“' + detail.slice(detail.indexOf('|') + 1) + '”');
       line.append(el('strong', '', actorName(item)), how === 'done' ? ' marked your note ' : ' removed your note ', title,
         how === 'done' ? ' done' : '');
+      return line;
+    }
+    if (item.kind === 'photos') {
+      // Twin of describe() in push.py: detail is "<used>|<limit>", e.g. "5.8 GB|6.4 GB".
+      const parts = (item.detail || '').split('|');
+      line.append(el('strong', '', 'Photos are nearly full: '), parts[0] + ' of ' + parts[1] + ' used. ',
+        'Raise the limit in Settings → Storage, or delete some.');
       return line;
     }
     if (item.kind === 'reminder') {
@@ -199,6 +206,7 @@ Homebase.notifications = (function () {
       return;
     }
     if (item.kind === 'certificate') { Homebase.status.openHttps(); return; }
+    if (item.kind === 'photos') { Homebase.collections.openStorage(); return; }
     if (item.kind === 'automation') { location.hash = 'automation'; return; }
     if (item.kind === 'ideas' || item.kind === 'note') { location.hash = 'notes'; return; }
     const card = (Homebase.state.cards || []).find(function (c) { return c.id === item.card_id; });

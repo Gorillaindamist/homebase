@@ -472,6 +472,32 @@ reading and says how old it is.
 `reading` is `{"fetched_at": <unix time>, "temperature", "code", "days": [{"date", "code", "high", "low"}]}`;
 `code` is a WMO weather code.
 
+## Collections (photos)
+
+Folders of photos. A folder is `private` (its owner only) or `public` (everyone with
+an account). Anyone who sees a folder can add photos; its owner or an admin renames,
+shares or deletes it; a photo is deleted by whoever added it, the folder's owner or an
+admin. Only API keys that can do everything may change them. Homebase keeps each
+original exactly as uploaded (location included) and makes two JPEG copies without
+any metadata: `view` (2560 px at most) and `thumb` (480 px).
+
+| Method | Path | Who |
+|---|---|---|
+| GET | `/api/collections` | anyone: `{"folders": [...], "storage": {used_bytes, limit_bytes, limit_gb, free_bytes, total_bytes}, "dashboards": [{id, name}]}` |
+| POST | `/api/collections` | anyone: `{"name", "visibility", "screens": [dashboard ids]}` |
+| GET | `/api/collections/<id>` | `{"folder", "photos": [...]}`, oldest taken first |
+| PATCH | `/api/collections/<id>` | owner or admin: any of `name`, `visibility`, `screens` (private folders get none) |
+| DELETE | `/api/collections/<id>` | owner or admin: the folder and its photos |
+| POST | `/api/collections/<id>/photos` | multipart field `photo`, one per request, 100 MB at most: JPEG, HEIC, PNG, WebP or GIF |
+| GET | `/api/collections/<id>/zip` | every original, as one zip |
+| GET | `/api/photos/<id>/thumb`, `/view`, `/original` | the file; `?download` saves the original under its name |
+| DELETE | `/api/photos/<id>` | whoever added it, the folder's owner or an admin |
+| PUT | `/api/collections/limit` | admins: `{"limit_gb": 20}`, or `null` for the default (40% of the disk) |
+
+An upload is refused (400) when photos would pass the limit, or when the disk would
+be left with less than 1 GB free. Admins get a `photos` notification when photos pass
+90% of the limit.
+
 ## Phone notifications
 
 Browsers only: these need a password sign-in and the CSRF token, like the web

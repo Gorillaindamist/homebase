@@ -236,6 +236,7 @@ scripts/install-backups.sh     # without sudo
 They go to `/srv/homebase/backups/` (gitignored); the newest 14 are kept. With
 phone notifications on, each also gets a `.vapid.pem` copy of the notification key.
 It's private: keep it with the backups, and restore it with the database.
+Photos from Collections go to `backups/photos/`, one copy shared by every backup.
 [How it works, and cron instead](deployment.md#back-up-the-data). The activity log
 isn't included. To copy it too, run `crontab -e` as the deploy user and add:
 

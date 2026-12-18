@@ -1179,6 +1179,27 @@ update, restart) and **Settings → HTTPS** (certificates), linked from the page
 - **Installed commit:** read from `.git` in a clone (the Docker image gets only
   `HEAD` and the refs), or from the `COMMIT` file an rsync deploy writes.
 
+## Collections (photos)
+
+`homebase/features/collections.py`; the tab is `views/collections.js`.
+
+- **Files:** in `photos/` next to the database, as `<id>.<ext>` (the original, byte for
+  byte), `<id>.view.jpg` and `<id>.thumb.jpg`. The copies are re-encoded without
+  metadata, so they never carry a location; originals keep theirs (only people who can
+  open the folder can download them). HEIC needs `pillow-heif`.
+- **Nothing half-saved:** the row and files are written inside one transaction (which
+  also holds the write lock, so two uploads can't both squeeze under the limit); files
+  are written as `.part` and renamed, and removed again if anything fails.
+- **Storage:** photos (all three files) may use `photo_limit_gb` from `app_settings`, or
+  40% of the disk, leaving room for backups. An upload that would leave under 1 GB free
+  is refused whatever the limit, because a full disk stops SQLite saving anything.
+- **Save to phone** uses the Web Share API: originals are fetched in batches of 20, then
+  a second tap opens the share sheet ("Save Images" puts them in the camera roll). A web
+  page can't make a Photos album. Computers use **Download zip**, streamed as it is made.
+- **Backups:** `backup.sh` keeps one shared copy in `backups/photos/` and only adds to it.
+- **Screens:** `photo_folder_screens` lists the dashboards whose screensaver rotates a
+  folder (the screensaver itself is still to come). Private folders get none.
+
 ## HTTPS
 
 Off by default; `HTTPS_PORT=9443` turns it on (setup:

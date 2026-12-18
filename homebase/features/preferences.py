@@ -29,7 +29,7 @@ from homebase.common.errors import ValidationError
 
 # The main tabs, in the default order. Must match the tab-<name> buttons in
 # templates/index.html (test_preferences.py checks). The page shows systems to admins only.
-TABS = ("home", "ideas", "tasks", "calendar", "systems")
+TABS = ("home", "ideas", "tasks", "collections", "calendar", "systems")
 # Tabs from before 3.0 that live on inside another one; a saved order keeps their place.
 OLD_TABS = {"kanban": "tasks", "table": "tasks"}
 

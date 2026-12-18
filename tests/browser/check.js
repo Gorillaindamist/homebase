@@ -27,7 +27,7 @@ const board = async page => { await page.click('#tab-tasks'); await page.click('
 const checks = {
   async desktop(browser) {
     const page = await login(browser, { width: 1440, height: 900 });
-    for (const v of ['ideas', 'tasks', 'calendar', 'systems', 'home']) {
+    for (const v of ['ideas', 'tasks', 'collections', 'calendar', 'systems', 'home']) {
       await page.click('#tab-' + v);
       await page.waitForTimeout(150);
       ok(`desktop: sidebar tab ${v} opens its view`, await shown(page, v) && (await hash(page)) === '#' + (v === 'ideas' ? 'notes' : v));
@@ -173,7 +173,7 @@ const checks = {
     ok('phone: Board keeps Tasks active', await shown(page, 'kanban') && await page.$eval('#mobile-tabs-end [data-view="tasks"]', e => e.classList.contains('is-active')));
     await page.click('#mobile-more');
     ok('phone: More opens', await visible(page, '#more-menu'));
-    ok('phone: More lists the rest', (await page.$$eval('#more-menu [data-view]', els => els.map(e => e.dataset.view).join())) === 'calendar,systems,epics,hall');
+    ok('phone: More lists the rest', (await page.$$eval('#more-menu [data-view]', els => els.map(e => e.dataset.view).join())) === 'collections,calendar,systems,epics,hall');
     ok('phone: admin sees Categories in More', await visible(page, '#more-menu [data-action="categories"]'));
     ok('phone: decisions count on Home in the bar', (await page.$eval('#mobile-tabs [data-view="home"] .js-automation-count', e => !e.hidden && e.textContent)) === '3');
     await page.click('#more-menu [data-view="calendar"]'); await page.waitForTimeout(200);
@@ -1005,10 +1005,12 @@ const checks = {
     ok('systems: the page survives a reload', await shown(page, 'systems'));
     const fromHome = await page.textContent('#systems-root');
     await page.click('#tab-systems'); await page.waitForSelector('.sys-window');
-    const tile = await page.textContent('.sys-window');
+    ok('systems: Homebase is the first tile', (await page.textContent('.sys-window')).startsWith('Homebase'));
+    const pihole = page.locator('.sys-window', { hasText: 'Pi-hole' });
+    const tile = await pihole.textContent();
     ok('systems: the tab shows a window with state, address and two facts', /Pi-hole.*Healthy.*10\.0\.0\.2.*Blocking.*On.*Blocklists updated/.test(tile)
-      && (await page.$$('.sys-window .sys-line')).length === 3 && !(await page.$('.sys-fact')), tile);
-    await page.click('.sys-window'); await page.waitForSelector('.sys-fact');
+      && (await pihole.locator('.sys-line').count()) === 3 && !(await page.$('.sys-fact')), tile);
+    await pihole.click(); await page.waitForSelector('.sys-fact');
     ok('systems: the window opens the same page as Home', (await page.textContent('#systems-root')) === fromHome);
     await page.click('.sys-back'); await page.waitForSelector('.sys-window');
     ok('systems: All systems goes back to the windows', (await hash(page)) === '#systems' && await visible(page, '#systems-intro'));
@@ -1032,7 +1034,7 @@ const checks = {
     await page.click('.sys-check .btn:has-text("Resume")'); await page.waitForSelector('#systems-root:has-text("every 60 minutes")');
     ok('systems: how often it is checked can change', true);
     await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
-    await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 1);
+    await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 2);   // Homebase and Pi-hole
     ok('systems: deleting it goes back to the windows', (await hash(page)) === '#systems');
     await page.click('#systems-add'); await page.waitForSelector('.integration');
     await page.selectOption('#integration-tool', 'server'); await page.fill('#integration-name', 'Lab box'); await page.fill('#integration-address', '127.0.0.3');
@@ -1046,7 +1048,7 @@ const checks = {
     await page.fill('#integration-name', 'Rack box'); await page.click('.integration .btn-primary'); await page.waitForSelector('.sys-window:has-text("Rack box")');
     ok('systems: a server has its own name, which can change', !(await page.textContent('#systems-root')).includes('Lab box'));
     await page.click('.sys-window:has-text("Rack box")'); await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
-    await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 1);
+    await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 2);   // Homebase and Pi-hole
     await page.click('#systems-add'); await page.waitForSelector('.integration');
     await page.selectOption('#integration-tool', 'ansible'); await page.fill('#integration-address', '127.0.0.2');
     ok('systems: Ansible asks for no password', !(await page.isVisible('#integration-secret')) && (await page.textContent('.integration-terms')).includes('Start or change playbooks'));
@@ -1072,7 +1074,7 @@ const checks = {
     await page.click('.sys-run summary');
     ok('systems: opening a server names the packages', (await page.textContent('.sys-run[open]')).includes('Securitylibc6, openssl'));
     await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
-    await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 1);
+    await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 2);   // Homebase and Pi-hole
     const device = (ip, name, dhcp, reserved) => ({ ip, name, dhcp, reserved, vendor: 'Raspberry Pi Trading Ltd', mac: 'b8:27:eb:00:00:' + ip.split('.')[3].padStart(2, '0') });
     await page.route('**/api/systems', async route => {
       const answer = await route.fetch(); const json = await answer.json();
@@ -1080,7 +1082,7 @@ const checks = {
         devices: [device('10.0.0.10', '<b>tv</b>', true, false), device('10.0.0.9', 'nas', true, true), device('10.0.0.1', '', false, false)] };
       await route.fulfill({ response: answer, json });
     });
-    await page.reload(); await page.waitForSelector('.sys-window'); await page.click('.sys-window'); await page.waitForSelector('.sys-devices');
+    await page.reload(); await page.waitForSelector('.sys-window'); await page.click('.sys-window:has-text("Pi-hole")'); await page.waitForSelector('.sys-devices');
     const listed = await page.$$eval('.sys-run', all => all.map(d => d.open + ' ' + d.querySelector('summary').textContent + ': ' + [...d.querySelectorAll('tbody tr')].map(r => r.cells[0].textContent + ' ' + r.cells[1].textContent).join(', ')));
     ok('systems: a Pi-hole lists who has which address', listed.join(' | ') === 'true Address from Pi-hole’s DHCP (2): 10.0.0.9 (reserved) nas, 10.0.0.10 <b>tv</b> | false Other devices Pi-hole has seen (1): 10.0.0.1 –', listed.join(' | '));
     await page.setViewportSize({ width: 375, height: 800 });
@@ -1099,9 +1101,9 @@ const checks = {
     ok('systems: red when critical', (await light()) === 'critical | Critical: DNS is down', await light());
     await report([]);
     ok('systems: green again once fixed', (await light()).startsWith('ok'));
-    await page.goto(BASE + '/#systems'); await page.waitForSelector('.sys-window'); await page.click('.sys-window'); await page.click('.sys-delete');
+    await page.goto(BASE + '/#systems'); await page.waitForSelector('.sys-window'); await page.click('.sys-window:has-text("Pi-hole")'); await page.click('.sys-delete');
     ok('systems: deleting a script’s system says it can come back', (await page.textContent('#confirm-root')).includes('comes back'));
-    await page.click('#confirm-root .btn:has-text("Delete")'); await page.waitForSelector('#systems-root:has-text("Nothing connected yet")');
+    await page.click('#confirm-root .btn:has-text("Delete")'); await page.waitForSelector('#systems-root:has-text("Nothing else connected yet")');
     ok('systems: a script’s system can be deleted', true);
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const other = await ctx.newPage();
@@ -1189,6 +1191,28 @@ const checks = {
     await me.keyboard.press('Escape');
     ok('dashboard: a note for Jamie is Jamie\'s', (await me.locator('.idea-tile', { hasText: 'Kitchen note 1280' }).textContent()).includes('Jamie'));
     await me.context().close();
+  },
+
+  async collections(browser) {
+    const page = await login(browser, { width: 1440, height: 900 });
+    const photo = { name: 'IMG_1.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(
+      '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==', 'base64') };
+    await page.click('#tab-collections'); await page.waitForTimeout(300);
+    await page.click('#collections-new'); await page.fill('#folder-name', 'Check folder');
+    await page.click('.modal button[type=submit]');
+    await page.waitForSelector('#col-actions');
+    ok('collections: a new folder opens', (await hash(page)).startsWith('#collections/'));
+    await page.setInputFiles('#col-actions input[type=file]', [photo]);
+    await page.waitForSelector('.col-photo', { timeout: 10000 });
+    ok('collections: an added photo shows in the grid', (await page.$$('.col-photo')).length === 1);
+    ok('collections: Download zip links to the folder', /\/zip$/.test(await page.getAttribute('#col-actions a', 'href')));
+    await page.click('.col-photo'); await page.waitForSelector('.col-big');
+    ok('collections: tapping a photo opens it', await page.$eval('.col-big', i => i.complete && i.naturalWidth > 0));
+    await page.keyboard.press('Escape');
+    await page.click('.sys-back'); await page.waitForSelector('.col-folder');
+    ok('collections: the folder lists with its photo', (await page.textContent('.col-folder')).includes('1 photo'));
+    ok('collections: no page errors', page.errors.length === 0, page.errors.join('; '));
+    await page.context().close();
   },
 };
 
