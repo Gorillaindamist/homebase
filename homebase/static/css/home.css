@@ -23,7 +23,8 @@
 .home-quick .btn { font-size: 0.85rem; color: var(--text-muted); }
 .home-quick .btn:hover { color: var(--text); }
 
-.home-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--panel-gap); margin-bottom: var(--panel-gap); }
+/* Tiles keep their own size instead of stretching across the page. */
+.home-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 260px)); gap: var(--panel-gap); margin-bottom: var(--panel-gap); }
 .home-tile {
   display: flex; flex-direction: column; align-items: flex-start; gap: 4px;
   min-width: 0;
