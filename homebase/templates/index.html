@@ -192,8 +192,7 @@
         </button>
         <div id="user-menu" class="user-menu-pop" role="menu" aria-label="Account" hidden>
           <button id="menu-settings" class="user-menu-item" type="button" role="menuitem">Settings</button>
-          <button id="menu-attic" class="user-menu-item" type="button" role="menuitem">Attic</button>
-          <button id="menu-hall" class="user-menu-item" type="button" role="menuitem">Hall of Accomplishments</button>
+          <button id="menu-hall" class="user-menu-item" type="button" role="menuitem">Profile</button>
           <button id="menu-themes" class="user-menu-item" type="button" role="menuitem">Themes</button>
           <div class="user-menu-sep" role="none"></div>
           <button id="menu-logout" class="user-menu-item" type="button" role="menuitem">Logout</button>
@@ -210,10 +209,10 @@
       </div>
     </section>
 
-    <!-- Tasks has three ways to look: List (#tasks), Board (#kanban) and Table (#table).
+    <!-- Tasks has four views: List (#tasks), Board (#kanban), Table (#table), and the Attic (#attic) for put-away tasks.
          app.js moves this one switch into whichever is shown. -->
     <nav id="tasks-switch" class="cal-modes tasks-switch" aria-label="Show tasks as">
-      <a class="cal-mode" href="#tasks" data-mode="tasks">List</a><a class="cal-mode" href="#kanban" data-mode="kanban">Board</a><a class="cal-mode" href="#table" data-mode="table">Table</a>
+      <a class="cal-mode" href="#tasks" data-mode="tasks">List</a><a class="cal-mode" href="#kanban" data-mode="kanban">Board</a><a class="cal-mode" href="#table" data-mode="table">Table</a><a class="cal-mode" href="#attic" data-mode="attic">Attic</a>
     </nav>
     <section id="view-tasks" class="view" role="tabpanel" aria-labelledby="tab-tasks" hidden>
       <div id="tasks-root" class="tasks-wrap"></div>
@@ -385,8 +384,19 @@
     </section>
     <section id="view-hall" class="view" aria-labelledby="hall-heading" hidden>
       <div class="auto-wrap">
+        <!-- Your profile (#hall, or #profile): who you are, then what you've got done. -->
+        <header class="auto-intro intro-row profile-head">
+          <div class="profile-who">
+            <span id="profile-avatar" class="avatar profile-avatar" aria-hidden="true"></span>
+            <div>
+              <h2 id="hall-heading">Profile</h2>
+              <p id="profile-name"></p>
+            </div>
+          </div>
+          <button id="profile-edit" class="btn" type="button">Edit profile</button>
+        </header>
         <header class="auto-intro">
-          <h2 id="hall-heading">Hall of Accomplishments</h2>
+          <h2>Hall of Accomplishments</h2>
           <p>What you've got done. Only you see these.</p>
         </header>
         <div class="hall-counters">

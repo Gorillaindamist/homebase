@@ -114,6 +114,12 @@ Homebase.reminders = (function () {
 
     const body = el('div', 'home-item-body');
     const title = el('span', 'home-item-title', reminder.title);
+    if (options.lock) {   // My day: among tasks everyone can see, say this one is yours alone
+      const lock = el('span', 'rem-lock', '🔒');
+      lock.title = 'Private reminder: only you see it';
+      lock.setAttribute('aria-label', 'Private reminder');
+      title.prepend(lock, ' ');
+    }
     if (reminder.repeat) {
       const badge = el('span', 'rem-repeat', '↻ ' + reminder.repeat);
       badge.title = 'Repeats ' + reminder.repeat;

@@ -71,3 +71,16 @@
   .task-row { flex-wrap: wrap; }
   .task-meta { width: 100%; padding-left: 32px; }
 }
+
+/* A task outside its project group (Home's My day): the project as a quiet line under the title. */
+.task-words { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.task-words .task-title { flex: none; padding-bottom: 0; }
+.task-project { color: var(--text-muted); font-size: 0.8rem; }
+.day-list { margin-top: 12px; }
+.day-list .rem-row { border-top: 1px solid var(--border); }
+.rem-lock { font-size: 0.8em; }
+/* My day sits in a narrow column: titles wrap, and the chip and date drop below when there's no room. */
+.day-list .task-row { flex-wrap: wrap; }
+.day-list .task-words { flex: 1 1 55%; }
+.day-list .task-title { white-space: normal; }
+.day-list .task-meta { margin-left: auto; }

@@ -152,7 +152,15 @@ Homebase.hall = (function () {
     }
   }
 
-  function show() { showAchievements(); }
+  // The profile page around the Hall: your avatar and name, and Edit profile.
+  function show() {
+    const user = Homebase.state.user;
+    if (user) {
+      Homebase.renderAvatar(document.getElementById('profile-avatar'));
+      document.getElementById('profile-name').textContent = (user.name || user.username) + ' · ' + user.username;
+    }
+    showAchievements();
+  }
 
   function wire() {
     const item = document.getElementById('menu-hall');
@@ -162,6 +170,7 @@ Homebase.hall = (function () {
         if (location.hash.replace(/^#\/?/, '') === 'hall') show();
         else location.hash = 'hall';
       });
+      document.getElementById('profile-edit').addEventListener('click', function () { Homebase.profile.open(); });
     }
   }
 

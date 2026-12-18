@@ -212,7 +212,7 @@ Homebase.home = (function () {
     return row;
   }
 
-  // ---- Needs your attention: due-soon cards and personal reminders, by date ----
+  // ---- Coming up: tasks due soon and your reminders, after today ----
 
   function dueCardRow(card, today) {
     const row = el('li', 'home-item' + (card.due_date < today ? ' is-overdue' : ''));
@@ -231,37 +231,30 @@ Homebase.home = (function () {
       .slice(0, DONE_SHOWN_MAX);
   }
 
+  // Coming up: what's after today (today and overdue are in My day).
   function attentionSection() {
     const today = Homebase.todayKey();
     const soon = addDays(today, DUE_SOON_DAYS);
     const entries = [];
     for (const card of myOpenCards()) {
-      if (card.due_date && card.due_date <= soon) entries.push({ date: card.due_date, card: card });
+      if (card.due_date && card.due_date > today && card.due_date <= soon) entries.push({ date: card.due_date, card: card });
     }
-    for (const reminder of reminders) entries.push({ date: reminder.remind_on, reminder: reminder });
+    for (const reminder of reminders) {
+      if (reminder.remind_on > today) entries.push({ date: reminder.remind_on, reminder: reminder });
+    }
     entries.sort(function (a, b) { return a.date.localeCompare(b.date); });
 
     // Key 'reminders': keeps the minimized state people had for the old Reminders section.
-    const box = section('reminders', 'Needs your attention', entries.length);
+    const box = section('reminders', 'Coming up', entries.length);
     if (entries.length) {
-      const groups = [
-        ['Overdue', function (d) { return d < today; }],
-        ['Today', function (d) { return d === today; }],
-        ['Coming up', function (d) { return d > today; }],
-      ];
-      for (const group of groups) {
-        const these = entries.filter(function (e) { return group[1](e.date); });
-        if (!these.length) continue;
-        box.append(el('h4', 'home-group' + (group[0] === 'Overdue' ? ' is-overdue' : ''), group[0]));
-        const list = el('ul', 'home-list');
-        for (const entry of these) {
-          list.append(entry.card ? dueCardRow(entry.card, today) : Homebase.reminders.row(entry.reminder));
-        }
-        box.append(list);
+      const list = el('ul', 'home-list');
+      for (const entry of entries) {
+        list.append(entry.card ? dueCardRow(entry.card, today) : Homebase.reminders.row(entry.reminder));
       }
+      box.append(list);
     } else {
-      box.append(el('p', 'home-empty', 'Nothing coming up. Tasks you own that are due within '
-        + DUE_SOON_DAYS + ' days show here too.'));
+      box.append(el('p', 'home-empty', 'Nothing coming up. Your reminders, and tasks due in the next '
+        + DUE_SOON_DAYS + ' days, show here.'));
     }
     const add = el('details', 'home-add-wrap');
     add.open = showAddReminder;
@@ -312,6 +305,19 @@ Homebase.home = (function () {
       numbers.append(number);
     });
     box.append(head, numbers);
+    // Today's list: the tasks counted above that aren't done yet, and your reminders due by today.
+    const today = Homebase.todayKey();
+    const first = workflows().length ? workflows()[0].status : 'todo';
+    const items = myOpenCards().filter(function (c) { return c.status !== first || (c.due_date && c.due_date <= today); })
+      .map(function (c) { return { date: c.due_date || today, row: function () { return Homebase.tasks.row(c, { project: true }); } }; })
+      .concat(reminders.filter(function (r) { return r.remind_on <= today; })
+        .map(function (r) { return { date: r.remind_on, row: function () { return Homebase.reminders.row(r, { lock: true }); } }; }))
+      .sort(function (a, b) { return a.date.localeCompare(b.date); });
+    if (items.length) {
+      const list = el('ul', 'task-list day-list');
+      items.forEach(function (item) { list.append(item.row()); });
+      box.append(list);
+    }
     if (myDay.date !== Homebase.todayKey()) {
       box.append(el('p', 'momentum-note', 'Counted for ' + prettyDate(myDay.date) + ', the server’s date (' + myDay.timezone + ').'));
     }

@@ -103,14 +103,6 @@ Homebase.attic = (function () {
   }
 
   function wire() {
-    const item = $('menu-attic');
-    if (item && !item.dataset.wired) {
-      item.dataset.wired = 'true';
-      item.addEventListener('click', function () {
-        if (location.hash.replace(/^#\/?/, '') === 'attic') show();
-        else location.hash = 'attic';
-      });
-    }
     const modes = $('attic-modes');
     if (modes && !modes.dataset.wired) {
       modes.dataset.wired = 'true';

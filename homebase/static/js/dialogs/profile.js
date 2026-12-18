@@ -120,6 +120,7 @@ Homebase.profile = (function () {
         const label = document.getElementById('user-menu-label');
         if (label) label.textContent = updated.name || updated.username;
         Homebase.renderAvatar(document.getElementById('user-avatar'));
+        if (!document.getElementById('view-hall').hidden) Homebase.hall.show();   // the Profile page behind it
         close();
         Homebase.toast('Profile updated.');
       } catch (err) {

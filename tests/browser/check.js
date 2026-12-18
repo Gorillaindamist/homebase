@@ -44,16 +44,16 @@ const checks = {
     const id = await page.$eval(circle, e => e.closest('.task-row').dataset.id);
     await page.click(circle); await page.waitForTimeout(600);
     ok('desktop: tapping a circle moves the task to On it', await page.evaluate(id => Homebase.state.cards.find(c => String(c.id) === id).status === 'in_progress', id)
-      && await page.$eval(`.task-row[data-id="${id}"] .task-circle`, e => e.dataset.fill === '1'));
-    await page.click(`.task-row[data-id="${id}"] .task-circle`); await page.waitForTimeout(600);
-    await page.click(`.task-row[data-id="${id}"] .task-circle`); await page.waitForTimeout(600);
+      && await page.$eval(`#tasks-root .task-row[data-id="${id}"] .task-circle`, e => e.dataset.fill === '1'));
+    await page.click(`#tasks-root .task-row[data-id="${id}"] .task-circle`); await page.waitForTimeout(600);
+    await page.click(`#tasks-root .task-row[data-id="${id}"] .task-circle`); await page.waitForTimeout(600);
     ok('desktop: Done goes back round to Not yet', await page.evaluate(id => Homebase.state.cards.find(c => String(c.id) === id).status === 'todo', id));
     ok('desktop: tasks grouped by project, loose last', await page.$$eval('.task-group-title', els => els.length > 1 && els[els.length - 1].textContent === 'Loose tasks'));
     const lefts = {};
     for (const v of ['home', 'tasks', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'attic', 'hall', 'settings', 'systems']) {
       await page.goto(BASE + '/#' + v); await page.waitForTimeout(200);
       lefts[v] = await page.$eval('#view-' + v, e => {
-        const wrap = e.querySelector('.board, .tasks-wrap, .table-wrap') || e.firstElementChild;
+        const wrap = e.querySelector('.board, .tasks-wrap, .table-wrap, .auto-wrap') || e.firstElementChild;
         return Math.round(Math.min(...[...wrap.children].map(c => c.getBoundingClientRect()).filter(r => r.width > 2).map(r => r.left)));
       });
     }
@@ -72,8 +72,8 @@ const checks = {
     ok('desktop: refreshing Home stays at the top', (await page.evaluate(() => scrollY)) === 0);
     ok('desktop: active tab marked', await page.$eval('#tab-home', e => e.classList.contains('is-active') && e.getAttribute('aria-selected') === 'true'));
     ok('desktop: no Attic or Settings in sidebar', !(await page.$('.sidebar #menu-attic, #side-settings')));
-    await page.click('#user-menu-button'); await page.click('#menu-attic'); await page.waitForTimeout(200);
-    ok('desktop: avatar → Attic', await shown(page, 'attic'));
+    await page.click('#tab-tasks'); await page.click('#tasks-switch [data-mode="attic"]'); await page.waitForTimeout(200);
+    ok('desktop: Tasks → Attic', await shown(page, 'attic') && await page.$eval('#tab-tasks', e => e.classList.contains('is-active')));
     await page.click('#user-menu-button'); await page.click('#menu-settings'); await page.waitForTimeout(150);
     ok('desktop: avatar → Settings', await shown(page, 'settings'));
     ok('desktop: admin sees admin settings', await visible(page, '#menu-status'));
@@ -99,8 +99,8 @@ const checks = {
     ok('desktop: top bar Epics opens dialog', await page.$('#modal-root .modal') !== null);
     await page.keyboard.press('Escape'); await page.waitForTimeout(150);
     await page.click('#user-menu-button');
-    ok('desktop: avatar menu has Settings, Attic, Hall, Themes, Logout only',
-      (await page.$$eval('#user-menu .user-menu-item', els => els.map(e => e.id).join())) === 'menu-settings,menu-attic,menu-hall,menu-themes,menu-logout');
+    ok('desktop: avatar menu has Settings, Profile, Themes, Logout only',
+      (await page.$$eval('#user-menu .user-menu-item', els => els.map(e => e.id + ':' + e.textContent).join())) === 'menu-settings:Settings,menu-hall:Profile,menu-themes:Themes,menu-logout:Logout');
     await page.click('#menu-themes'); await page.waitForTimeout(150);
     ok('desktop: Themes shows six themes',
       (await page.$$eval('[data-theme-choice]', els => els.map(e => e.dataset.themeChoice).join())) === 'light,dark,slate,forest,ember,obsidian');
@@ -164,7 +164,7 @@ const checks = {
     ok('phone: Board keeps Tasks active', await shown(page, 'kanban') && await page.$eval('#mobile-tabs-end [data-view="tasks"]', e => e.classList.contains('is-active')));
     await page.click('#mobile-more');
     ok('phone: More opens', await visible(page, '#more-menu'));
-    ok('phone: More lists the rest', (await page.$$eval('#more-menu [data-view]', els => els.map(e => e.dataset.view).join())) === 'calendar,systems,epics,attic,hall');
+    ok('phone: More lists the rest', (await page.$$eval('#more-menu [data-view]', els => els.map(e => e.dataset.view).join())) === 'calendar,systems,epics,hall');
     ok('phone: admin sees Categories in More', await visible(page, '#more-menu [data-action="categories"]'));
     ok('phone: decisions count on Home in the bar', (await page.$eval('#mobile-tabs [data-view="home"] .js-automation-count', e => !e.hidden && e.textContent)) === '3');
     await page.click('#more-menu [data-view="calendar"]'); await page.waitForTimeout(200);
@@ -329,6 +329,11 @@ const checks = {
       const after = await page.$$eval('.home-section.home-cards .home-item', els => els.length);
       return after > before;
     })());
+    ok('home: My day lists today\'s reminder with a lock', await page.$$eval('.home-myday .day-list .rem-row', els =>
+      els.some(e => e.textContent.includes('Review backup report') && e.querySelector('.rem-lock'))));
+    ok('home: My day lists your tasks with circles', (await page.$$('.home-myday .day-list .task-row .task-circle')).length > 0);
+    ok('home: Coming up has only what is after today', !(await page.$eval('.home-section.home-reminders', e => e.textContent)).includes('Review backup report')
+      && (await page.$eval('.home-section.home-reminders', e => e.textContent)).includes('Order printer filament'));
     const remBefore = await page.$$eval('.home-section.home-reminders .rem-row', els => els.length);
     const oneOff = await page.$$('.home-section.home-reminders .rem-row');
     for (const row of oneOff) { if (!(await row.$('.rem-repeat'))) { await (await row.$('.home-check')).click(); break; } }
@@ -851,7 +856,12 @@ const checks = {
     await page.waitForTimeout(200);
     ok('hall: celebrates once', !(await page.$('.hall-celebrate')));
     await page.click('#user-menu-button'); await page.click('#menu-hall'); await page.waitForTimeout(400);
-    ok('hall: avatar → Hall of Accomplishments', await shown(page, 'hall') && (await hash(page)) === '#hall');
+    ok('hall: avatar → Profile', await shown(page, 'hall') && (await hash(page)) === '#hall');
+    ok('hall: the Profile shows your name and avatar above the Hall', (await page.$eval('#profile-name', e => e.textContent)).includes('Spencer')
+      && (await page.$eval('#profile-avatar', e => e.textContent.trim())) !== '');
+    await page.click('#profile-edit'); await page.waitForTimeout(200);
+    ok('hall: Edit profile opens the profile dialog', !!(await page.$('#modal-root #profile-avatar-text')));
+    await page.keyboard.press('Escape'); await page.waitForTimeout(200);
     await page.waitForSelector('.hall-achievement'); await page.waitForTimeout(900);   // the numbers roll up
     const counters = () => page.evaluate(() => [document.getElementById('hall-epics-count').textContent, document.getElementById('hall-cards-count').textContent].map(Number));
     const [epicsDone, cardsDone] = await counters();

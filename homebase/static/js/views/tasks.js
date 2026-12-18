@@ -63,7 +63,8 @@ Homebase.tasks = (function () {
     return user ? (user.name || user.username) : '';
   }
 
-  function row(card) {
+  // options.project: a quiet "for <project>" line under the title (Home's My day, where tasks aren't grouped).
+  function row(card, options) {
     const li = el('li', 'task-row');
     li.dataset.id = String(card.id);
     if (fill(card.status) === 2) li.classList.add('is-done');
@@ -87,7 +88,14 @@ Homebase.tasks = (function () {
       if (card.due_date < Homebase.todayKey() && fill(card.status) !== 2) due.classList.add('overdue');
       meta.append(due);
     }
-    li.append(circle, title, meta);
+    const epic = options && options.project && card.epic_id && Homebase.epicFor(card.epic_id);
+    if (epic) {
+      const words = el('div', 'task-words');
+      words.append(title, el('span', 'task-project', 'for ' + epic.title));
+      li.append(circle, words, meta);
+    } else {
+      li.append(circle, title, meta);
+    }
     return li;
   }
 
@@ -136,11 +144,12 @@ Homebase.tasks = (function () {
     const filtering = Homebase.filters.anyActive();
     const shown = cards.filter(matches);
     root.innerHTML = '';
-    const epics = (Homebase.state.epics || []).slice()
-      .sort(function (a, b) { return (a.status === 'done') - (b.status === 'done'); });
+    const epics = Homebase.state.epics || [];
     for (const epic of epics) {
       const tasks = shown.filter(function (c) { return c.epic_id === epic.id; });
-      if (!tasks.length && (filtering || epic.status === 'done')) continue;
+      // A finished project (marked done, nothing left to do) leaves the list; archiving puts it in the Attic.
+      const finished = epic.status === 'done' && tasks.every(function (c) { return fill(c.status) === 2; });
+      if (finished || (!tasks.length && filtering)) continue;
       root.append(group('epic-' + epic.id, epic.title, tasks, epic));
     }
     const loose = shown.filter(function (c) { return !c.epic_id || !Homebase.epicFor(c.epic_id); });
@@ -151,5 +160,5 @@ Homebase.tasks = (function () {
     }
   }
 
-  return { render: render };
+  return { render: render, row: row };
 })();
