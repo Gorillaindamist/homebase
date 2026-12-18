@@ -27,6 +27,7 @@ from homebase.routes.epics import bp as epics_bp
 from homebase.routes.ideas import bp as ideas_bp
 from homebase.routes.integrations import bp as integrations_bp
 from homebase.routes.weather import bp as weather_bp
+from homebase.routes.dashboard import bp as dashboard_bp
 from homebase.routes.push import bp as push_bp
 from homebase.routes.reminders import bp as reminders_bp
 from homebase.routes.status import bp as status_bp
@@ -134,6 +135,7 @@ def create_app(database_path: Path | None = None, scheduler: bool = False) -> Fl
     app.register_blueprint(ideas_bp, url_prefix="/api")
     app.register_blueprint(integrations_bp, url_prefix="/api")
     app.register_blueprint(weather_bp, url_prefix="/api")
+    app.register_blueprint(dashboard_bp, url_prefix="/api")
     cli.register_cli(app)
 
     @app.get("/")
@@ -144,6 +146,8 @@ def create_app(database_path: Path | None = None, scheduler: bool = False) -> Fl
             if request.query_string:
                 return redirect(url_for('login_page', next=request.full_path))
             return redirect(url_for('login_page'))
+        if g.user["role"] == "dashboard":
+            return render_template("dashboard.html")   # one full screen, no tabs
         return render_template("index.html")
 
     @app.get('/login')

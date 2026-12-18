@@ -135,7 +135,7 @@ def _for(conn: sqlite3.Connection, value: Any, user_id: int) -> int:
     if isinstance(value, bool) or not isinstance(value, (str, int)):
         raise ValidationError("for must be a username or user id.")
     column = "id" if isinstance(value, int) else "username"
-    row = conn.execute(f"SELECT id FROM users WHERE {column} = ? AND active = 1",
+    row = conn.execute(f"SELECT id FROM users WHERE {column} = ? AND active = 1 AND role != 'dashboard'",
                        (value.strip() if isinstance(value, str) else value,)).fetchone()
     if row is None:
         raise ValidationError(f"for: {value!r} is not an active user.")

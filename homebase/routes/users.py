@@ -20,6 +20,9 @@ from homebase.features.users import (
     validate_username,
 )
 
+# dashboard: a shared screen such as the kitchen tablet (see features/dashboard.py), not a person.
+ROLES = ('admin', 'user', 'dashboard')
+
 bp = Blueprint('users', __name__)
 
 
@@ -77,6 +80,8 @@ def create_user_key(user_id):
         if not user['active']:
             # It would start working by itself when the account is activated.
             raise ValidationError('Activate this user before creating an API key.')
+        if user['role'] == 'dashboard':
+            raise ValidationError('A dashboard account can’t have API keys.')
         name = api_keys.validate_key_name(g.conn, user_id, data.get('name'))
         permissions = api_keys.validate_permissions(data.get('permissions'))
         token = api_keys.add_key(g.conn, user_id, name, permissions)
@@ -131,7 +136,7 @@ def list_active_users():
     users are excluded so they cannot be assigned new work.
     """
     rows = g.conn.execute(
-        'SELECT id, username, name FROM users WHERE active = 1 ORDER BY username'
+        "SELECT id, username, name FROM users WHERE active = 1 AND role != 'dashboard' ORDER BY username"
     ).fetchall()
     return jsonify([dict(row) for row in rows])
 
@@ -144,8 +149,8 @@ def create_user():
     name, email = data.get('name', ''), data.get('email', '')
     validate_username(username)
     validate_password(password)
-    if role not in ('admin', 'user'):
-        raise ValidationError('Role must be admin or user.')
+    if role not in ROLES:
+        raise ValidationError('Role must be admin, user or dashboard.')
     validate_name(name)
     validate_email(email)
     try:
@@ -166,8 +171,8 @@ def update_user(user_id):
     data = json_object()
     if not data or set(data) - {'role', 'active', 'password', 'name', 'email'}:
         raise ValidationError('Provide role, active, password, name or email.')
-    if 'role' in data and data['role'] not in ('admin', 'user'):
-        raise ValidationError('Role must be admin or user.')
+    if 'role' in data and data['role'] not in ROLES:
+        raise ValidationError('Role must be admin, user or dashboard.')
     if 'active' in data and not isinstance(data['active'], bool):
         raise ValidationError('active must be a boolean.')
     if 'password' in data:

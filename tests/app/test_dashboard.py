@@ -1,0 +1,104 @@
+"""Dashboard accounts: a shared screen (the kitchen tablet) that shows the household, read-only."""
+import sqlite3
+from datetime import datetime
+
+import pytest
+
+from helpers import PASSWORD, add_user, admin_session, bearer, sign_in
+from homebase import database
+from homebase.features import dashboard
+
+NOW = datetime(2026, 12, 18, 9, 0)
+
+
+@pytest.fixture
+def house(make_app):
+    app = make_app()
+    admin = admin_session(app)
+    alice = add_user(app, admin, 'alice')
+    kitchen = add_user(app, admin, 'kitchen', role='dashboard')
+    return app, admin, alice, kitchen
+
+
+def make_card(app, who, **fields):
+    response = app.test_client(use_cookies=False).post('/api/cards', headers=bearer(who), json={'status': 'todo', **fields})
+    assert response.status_code == 201, response.json
+    return response.json
+
+
+def test_an_old_database_takes_the_dashboard_role(tmp_path):
+    path = tmp_path / 'old.db'
+    database.initialize(path)
+    conn = sqlite3.connect(path)
+    sql = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'users'").fetchone()[0]
+    conn.execute('ALTER TABLE users RENAME TO users_new')   # rebuild users with the old CHECK
+    conn.execute(sql.replace("'user', 'dashboard'", "'user'"))
+    conn.execute('DROP TABLE users_new')
+    conn.commit()
+    conn.close()
+    database.initialize(path)
+    conn = sqlite3.connect(path)
+    conn.execute("INSERT INTO users (username, password_hash, role, created_at) VALUES ('kitchen', 'x', 'dashboard', 'now')")
+    assert conn.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
+    with pytest.raises(sqlite3.IntegrityError):
+        conn.execute("INSERT INTO users (username, password_hash, role, created_at) VALUES ('x', 'x', 'boss', 'now')")
+    conn.close()
+
+
+def test_it_sees_only_the_dashboard(house):
+    app, _admin, _alice, _kitchen = house
+    screen = sign_in(app, 'kitchen', PASSWORD)
+    assert b'dash-people' in screen.get('/').data
+    for allowed in ('/api/dashboard', '/api/weather', '/api/auth/me'):
+        assert screen.get(allowed).status_code == 200, allowed
+    for refused in ('/api/cards', '/api/reminders', '/api/ideas', '/api/users/active', '/api/notifications', '/api/preferences'):
+        assert screen.get(refused).status_code == 403, refused
+    assert screen.post('/api/cards', json={'title': 'x', 'status': 'todo'}).status_code == 403
+    assert screen.patch('/api/auth/me', json={'name': 'Kitchen'}).status_code == 403
+    assert screen.post('/api/auth/logout').status_code == 204
+
+
+def test_it_cant_use_api_keys(house):
+    app, admin, _alice, kitchen = house
+    assert app.test_client().get('/api/dashboard', headers=bearer(kitchen['key'])).status_code == 403
+    made = app.test_client(use_cookies=False).post(f"/api/users/{kitchen['id']}/api-keys", headers=admin, json={'name': 'k2'})
+    assert made.status_code == 400 and 'dashboard' in made.json['error']
+
+
+def test_it_isnt_a_person(house):
+    app, admin, alice, kitchen = house
+    client = app.test_client(use_cookies=False)
+    assert 'kitchen' not in [u['username'] for u in client.get('/api/users/active', headers=bearer(alice['key'])).json]
+    refused = client.post('/api/cards', headers=bearer(alice['key']), json={'title': 'x', 'status': 'todo', 'owner': kitchen['id']})
+    assert refused.status_code == 400
+    card = make_card(app, alice['key'], title='Hang shelves')
+    watched = client.post(f"/api/cards/{card['id']}/watchers", headers=bearer(alice['key']), json={'user_id': kitchen['id']})
+    assert watched.status_code in (400, 404)
+    client.post(f"/api/cards/{card['id']}/comments", headers=bearer(alice['key']), json={'body': 'Hey @kitchen'})
+    conn = database.connect(app.config['DATABASE_PATH'])
+    try:
+        assert conn.execute('SELECT COUNT(*) FROM notifications WHERE user_id = ?', (kitchen['id'],)).fetchone()[0] == 0
+    finally:
+        conn.close()
+    assert 'kitchen' in [u['username'] for u in client.get('/api/users', headers=admin).json]   # admins still manage it
+
+
+def test_today_for_everyone(house):
+    app, _admin, alice, _kitchen = house
+    make_card(app, alice['key'], title='Overdue', due_date='2026-12-10', owner=alice['id'])
+    make_card(app, alice['key'], title='This week', due_date='2026-12-22', owner=alice['id'])
+    make_card(app, alice['key'], title='Next month', due_date='2027-01-20', owner=alice['id'])
+    make_card(app, alice['key'], title='Started, no date', status='in_progress', owner=alice['id'])
+    make_card(app, alice['key'], title='Anyone, today', due_date='2026-12-18', owner=None)
+    make_card(app, alice['key'], title='Done', status='done', due_date='2026-12-18', owner=alice['id'])
+    conn = database.connect(app.config['DATABASE_PATH'])
+    try:
+        today = dashboard.today_for_everyone(conn, NOW)
+    finally:
+        conn.close()
+    assert today['date'] == '2026-12-18'
+    assert [(p['name'], [t['title'] for t in p['tasks']]) for p in today['people']] == [
+        ('alice', ['Overdue', 'This week', 'Started, no date']),
+        (None, ['Anyone, today']),
+    ]
+    assert today['people'][0]['tasks'][2]['started'] is True

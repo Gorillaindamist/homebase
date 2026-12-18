@@ -538,15 +538,7 @@ Homebase.home = (function () {
 
   // ---- Weather ----
 
-  // Open-Meteo's weather codes (WMO), by the first code of each group.
-  const SKIES = [[0, '☀️', 'Clear'], [1, '🌤️', 'Mostly clear'], [2, '⛅', 'Partly cloudy'], [3, '☁️', 'Cloudy'],
-    [45, '🌫️', 'Fog'], [51, '🌦️', 'Drizzle'], [61, '🌧️', 'Rain'], [71, '🌨️', 'Snow'], [80, '🌦️', 'Showers'],
-    [85, '🌨️', 'Snow showers'], [95, '⛈️', 'Thunderstorms']];
-  function sky(code) {
-    let found = SKIES[0];
-    for (const s of SKIES) if (code >= s[0]) found = s;
-    return found;
-  }
+  const sky = Homebase.sky;
 
   function weatherSection() {
     const admin = Homebase.state.user && Homebase.state.user.role === 'admin';

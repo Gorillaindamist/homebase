@@ -1116,6 +1116,41 @@ const checks = {
     ok('systems: no page errors', page.errors.length === 0, page.errors.join());
     await page.context().close();
   },
+
+  async dashboard(browser) {
+    // The admin adds a dashboard account in User Mgmt; the tablet signs in and sees one full screen.
+    const page = await login(browser, { width: 1440, height: 900 });
+    await page.evaluate(() => Homebase.users.open());
+    await page.click('#modal-root .btn-primary[type=submit]');   // opens the new-user fields
+    await page.fill('#create-user-fields input[aria-label="Username"]', 'kitchen');
+    await page.fill('#create-user-fields input[type=password]', 'kitchen-screen-pass');
+    ok('dashboard: User Mgmt offers the dashboard role', await page.$eval('#create-user-fields select', s => [...s.options].some(o => o.value === 'dashboard')));
+    await page.selectOption('#create-user-fields select', 'dashboard');
+    await page.click('#modal-root .btn-primary[type=submit]'); await page.waitForTimeout(500);
+    const row = page.locator('.user-item', { hasText: 'kitchen (dashboard)' });
+    ok('dashboard: listed, with no Make Admin or API keys', await row.count() === 1
+      && await row.locator('button:has-text("Make Admin"), button:has-text("API keys")').count() === 0);
+    ok('dashboard: not offered as an owner', !(await page.evaluate(() => Homebase.api.request('GET', '/api/users/active'))).some(u => u.username === 'kitchen'));
+    await page.context().close();
+
+    for (const [w, h] of [[1280, 800], [390, 844]]) {
+      const ctx = await browser.newContext({ viewport: { width: w, height: h } });
+      const tab = await ctx.newPage();
+      tab.errors = []; tab.on('pageerror', e => tab.errors.push(e.message));
+      await tab.goto(BASE + '/login');
+      await tab.fill('#username', 'kitchen'); await tab.fill('#password', 'kitchen-screen-pass');
+      await Promise.all([tab.waitForURL(u => !String(u).includes('/login')), tab.press('#password', 'Enter')]);
+      await tab.waitForSelector('.dash-person, .dash-empty'); await tab.waitForTimeout(300);
+      ok(`dashboard ${w}: clock and date`, /\d/.test(await tab.textContent('#dash-time')) && (await tab.textContent('#dash-date')).length > 5);
+      ok(`dashboard ${w}: today for everyone, by person`, (await tab.$$('.dash-person h2')).length > 0, await tab.textContent('#dash-people'));
+      ok(`dashboard ${w}: no sidebar or tabs`, !(await tab.$('#tab-home, .sidebar, #capture-button')));
+      ok(`dashboard ${w}: fits the width`, await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      ok(`dashboard ${w}: can't open tasks`, (await tab.evaluate(() => fetch('/api/cards').then(r => r.status))) === 403);
+      ok(`dashboard ${w}: no page errors`, tab.errors.length === 0, tab.errors.join());
+      if (w === 1280) await tab.screenshot({ path: (process.env.SHOTS || '/tmp') + '/dashboard.png' }).catch(() => {});
+      await ctx.close();
+    }
+  },
 };
 
 (async () => {

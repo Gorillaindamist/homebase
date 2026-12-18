@@ -49,7 +49,7 @@ def mentioned_users(conn: sqlite3.Connection, body: str) -> list[sqlite3.Row]:
         user = None
         while len(candidate) >= 3:
             user = conn.execute(
-                "SELECT id, username FROM users WHERE username = ? AND active = 1",
+                "SELECT id, username FROM users WHERE username = ? AND active = 1 AND role != 'dashboard'",
                 (candidate,),
             ).fetchone()
             if user is not None or candidate[-1] not in "._-":

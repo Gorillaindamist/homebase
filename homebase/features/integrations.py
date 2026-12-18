@@ -114,7 +114,7 @@ def _every(value) -> int:
 
 def _owner(conn, value) -> int:
     if (isinstance(value, bool) or not isinstance(value, int)
-            or conn.execute("SELECT 1 FROM users WHERE id = ? AND active = 1", (value,)).fetchone() is None):
+            or conn.execute("SELECT 1 FROM users WHERE id = ? AND active = 1 AND role != 'dashboard'", (value,)).fetchone() is None):
         raise ValidationError("owner must be the id of an active user.")
     return value
 
@@ -214,7 +214,7 @@ def _sources(row: dict) -> list[str]:
 
 def _told(conn, row: dict) -> int:
     """Who gets the alerts: the owner, or an admin once that account is closed."""
-    if conn.execute("SELECT 1 FROM users WHERE id = ? AND active = 1", (row["owner_id"],)).fetchone():
+    if conn.execute("SELECT 1 FROM users WHERE id = ? AND active = 1 AND role != 'dashboard'", (row["owner_id"],)).fetchone():
         return row["owner_id"]
     return conn.execute("SELECT MIN(id) FROM users WHERE role = 'admin' AND active = 1").fetchone()[0]
 

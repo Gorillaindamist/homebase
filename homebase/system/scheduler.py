@@ -101,7 +101,7 @@ class Scheduler:
         conn = self.connection()
         result = {}
         try:
-            users = [row["id"] for row in conn.execute("SELECT id FROM users WHERE active = 1")]
+            users = [row["id"] for row in conn.execute("SELECT id FROM users WHERE active = 1 AND role != 'dashboard'")]
             result["due"] = sum(reminder_repo.due_notices(conn, uid) for uid in users)
         except sqlite3.Error:
             logger.exception("Background worker: could not add due reminders")

@@ -43,10 +43,12 @@ Homebase.users = (function () {
     email.maxLength = 254;
     const role = document.createElement('select');
     role.setAttribute('aria-label', 'Role');
-    for (const value of ['user', 'admin']) {
+    // A dashboard is a shared screen such as the kitchen tablet: it shows the household, read-only.
+    const ROLE_NAMES = { user: 'User', admin: 'Admin', dashboard: 'Dashboard (shared screen)' };
+    for (const value of ['user', 'admin', 'dashboard']) {
       const opt = document.createElement('option');
       opt.value = value;
-      opt.textContent = value === 'admin' ? 'Admin' : 'User';
+      opt.textContent = ROLE_NAMES[value];
       role.appendChild(opt);
     }
     const submit = document.createElement('button');
@@ -217,7 +219,8 @@ Homebase.users = (function () {
             list.insertBefore(edit, row.nextSibling);
             nameField.focus();
           }),
-          button(user.role === 'admin' ? 'Make User' : 'Make Admin', function () {
+          // A dashboard stays one (it's signed in on a shared screen); a person switches between user and admin.
+          user.role === 'dashboard' ? '' : button(user.role === 'admin' ? 'Make User' : 'Make Admin', function () {
             update(user, { role: user.role === 'admin' ? 'user' : 'admin' });
           }),
           button(user.active ? 'Deactivate' : 'Activate', function () {
@@ -259,8 +262,8 @@ Homebase.users = (function () {
             field.focus();
           })
         );
-        // A deactivated user can't have a key.
-        if (user.active) actions.append(
+        // A deactivated user can't have a key, nor can a dashboard.
+        if (user.active && user.role !== 'dashboard') actions.append(
           button('API keys', function () {
             Homebase.apiKeys.open(user);   // in this dialog's place; its Back button returns here
           })

@@ -34,6 +34,7 @@ POLICY = {
     ('PATCH', '/api/auth/me'): SIGNED_IN,
     ('GET', '/api/preferences'): SIGNED_IN,
     # Weather: anyone sees it, admins pick the place
+    ('GET', '/api/dashboard'): SIGNED_IN,           # nothing private: today's tasks, systems' health
     ('GET', '/api/weather'): SIGNED_IN,
     ('GET', '/api/weather/places'): ADMIN,       # asks Open-Meteo from the server
     ('PUT', '/api/weather/place'): ADMIN,

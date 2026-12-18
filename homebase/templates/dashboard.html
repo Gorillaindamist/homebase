@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Homebase</title>
+  <script>
+    /* The theme picked in the app (same as index.html's), else the OS preference. */
+    (function () {
+      var theme = null;
+      try { theme = localStorage.getItem('homebase.theme'); } catch (e) {}
+      if (['light', 'dark', 'slate', 'forest', 'ember', 'obsidian'].indexOf(theme) < 0) {
+        theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      if (theme !== 'light') document.documentElement.setAttribute('data-theme', 'dark');
+      if (theme !== 'light' && theme !== 'dark') document.documentElement.setAttribute('data-palette', theme);
+      try {
+        var intensity = localStorage.getItem('homebase.intensity');
+        if (intensity) document.documentElement.setAttribute('data-intensity', intensity);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='Bold_Blue_HB_App_Icon_1_32x32.png', v=3) }}">
+  <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='Bold_Blue_HB_App_Icon_192x192.png', v=3) }}">
+  <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='Bold_Blue_HB_App_Icon_180x180.png', v=3) }}">
+  <meta name="homebase-version" content="{{ config.BUILD_ID }}">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#6352ad">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Homebase">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/controls.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+</head>
+<body class="dash">
+  <!-- A dashboard account's whole app (features/dashboard.py): the household at a glance, read-only. -->
+  <main class="dash-wrap">
+    <header class="dash-head">
+      <div>
+        <p id="dash-time" class="dash-time"></p>
+        <p id="dash-date" class="dash-date"></p>
+      </div>
+      <div id="dash-weather" class="dash-weather" hidden></div>
+    </header>
+    <section class="dash-today" aria-labelledby="dash-today-heading">
+      <h1 id="dash-today-heading">Today for everyone</h1>
+      <div id="dash-people" class="dash-people"></div>
+    </section>
+    <footer class="dash-foot">
+      <p id="dash-systems" class="dash-systems" hidden></p>
+      <button id="dash-signout" class="btn btn-small" type="button">Sign out</button>
+    </footer>
+  </main>
+  <script src="{{ url_for('static', filename='js/core/api.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/core/sky.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+</body>
+</html>

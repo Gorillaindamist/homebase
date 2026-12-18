@@ -117,7 +117,7 @@ def _owner_id(conn: sqlite3.Connection, owner: Any) -> Optional[int]:
         return None
     if isinstance(owner, str) and not owner.strip().isdigit():
         row = conn.execute(
-            "SELECT id FROM users WHERE username = ? AND active = 1", (owner.strip(),)
+            "SELECT id FROM users WHERE username = ? AND active = 1 AND role != 'dashboard'", (owner.strip(),)
         ).fetchone()
         if row is None:
             raise ValidationError(f"owner {owner!r} is not an active user.")

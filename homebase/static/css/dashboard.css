@@ -1,0 +1,38 @@
+/* The dashboard screen (templates/dashboard.html): read from across the kitchen, so big and plain. */
+.dash { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); }
+.dash-wrap { box-sizing: border-box; min-height: 100vh; padding: 32px 40px; display: flex; flex-direction: column; gap: 32px; }
+.dash-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap; }
+.dash-head p { margin: 0; }
+.dash-time { font-size: clamp(3rem, 8vw, 6rem); font-weight: 700; line-height: 1; letter-spacing: -0.02em; }
+.dash-date { font-size: clamp(1.1rem, 2.4vw, 1.6rem); color: var(--text-muted); margin-top: 8px; }
+.dash-weather { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
+.dash-sky { font-size: clamp(2.4rem, 5vw, 3.6rem); line-height: 1; }
+.dash-temp { font-size: clamp(2.2rem, 5vw, 3.4rem); line-height: 1; }
+.dash-sky-words { flex-basis: 100%; text-align: right; color: var(--text-muted); font-size: 1.1rem; }
+
+.dash-today { flex: 1 1 auto; }
+.dash-today h1 { font-size: 1.4rem; margin: 0 0 16px; }
+.dash-people { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; align-items: start; }
+.dash-person { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px; }
+.dash-person h2 { margin: 0 0 12px; font-size: 1.2rem; color: var(--secondary); }
+.dash-tasks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.dash-task { display: flex; align-items: baseline; gap: 8px; font-size: 1.1rem; }
+.dash-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--border-hover); box-sizing: border-box; translate: 0 1px; }
+.dash-task.is-started .dash-dot { border-color: var(--primary); background: linear-gradient(90deg, var(--primary) 50%, transparent 50%); }
+.dash-title { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.dash-when { flex: none; font-size: 0.9rem; color: var(--text-muted); }
+.dash-when.is-late { color: var(--danger); font-weight: 600; }
+.dash-empty { font-size: 1.2rem; color: var(--text-muted); margin: 0; }
+
+.dash-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.dash-systems { margin: 0; font-size: 1.05rem; display: flex; align-items: center; gap: 8px; }
+.dash-systems::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--low); }
+.dash-systems.is-warn::before { background: var(--medium); }
+.dash-systems.is-bad::before { background: var(--danger); }
+.dash-foot .btn { margin-left: auto; opacity: 0.6; }
+
+@media (max-width: 600px) {
+  .dash-wrap { padding: 16px; gap: 24px; }
+  .dash-sky-words { text-align: left; }
+  .dash-weather { justify-content: flex-start; }
+}

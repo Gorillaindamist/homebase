@@ -253,7 +253,26 @@ GET /api/users/active
 
 Active users only — the ids here are the valid `owner` values for
 `POST`/`PUT`. Readable by any signed-in account (the full `/api/users`
-management list stays admin-only).
+management list stays admin-only). Dashboard accounts aren't listed: they
+can't own, watch or be @mentioned.
+
+## Dashboard accounts (a shared screen)
+
+An admin adds one in User Mgmt with the role **Dashboard (shared screen)**, for
+example "kitchen", and signs it in on the tablet once. It sees one full screen:
+the clock, the weather, **Today for everyone** (open tasks someone is on or that
+are due within a week, by person) and whether the watched systems are up. It's
+read-only and sees nothing private (no reminders, ideas or addresses). It can't
+have API keys. To sign it out remotely, reset its password or deactivate it.
+
+```
+GET /api/dashboard
+→ {"today": {"date": "2026-12-18", "people": [{"owner_id": 2, "name": "Alice",
+     "tasks": [{"id": 7, "title": "Hang shelves", "due_date": "2026-12-20", "started": false}]}]},
+   "systems": {"counts": {"ok": 3, "warning": 1}, "trouble": []}}
+```
+
+`owner_id` null is the tasks nobody owns. Any signed-in account can read it.
 
 ## Categories
 
