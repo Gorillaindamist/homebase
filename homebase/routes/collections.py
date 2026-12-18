@@ -24,7 +24,8 @@ def _dir():
 def list_folders():
     return jsonify(folders=collections.list_folders(g.conn, g.user),
                    storage=collections.storage(g.conn, _dir()),
-                   dashboards=collections.dashboards(g.conn))
+                   dashboards=collections.dashboards(g.conn),
+                   background=collections.background(g.conn, g.user["id"]))
 
 
 @bp.post("/collections")
@@ -107,6 +108,16 @@ def photo_file(photo_id, kind):
         response = send_file(_dir() / f"{photo_id}.{kind}.jpg", mimetype="image/jpeg")
     response.headers["Cache-Control"] = CACHE
     return response
+
+
+@bp.put("/collections/background")
+def set_background():
+    """Your own background photo, or (admins) a dashboard's: {"photo_id", "user_id"}."""
+    data = json_object()
+    photo_id = collections.set_background(g.conn, g.user, data)
+    activity.record("collection.background", name=str(photo_id or "none"),
+                    target_user=str(data.get("user_id", "self")))
+    return jsonify(photo_id=photo_id)
 
 
 @bp.put("/collections/limit")

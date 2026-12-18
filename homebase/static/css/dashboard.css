@@ -1,5 +1,7 @@
 /* The dashboard screen (templates/dashboard.html): read from across the kitchen, so big and plain. */
 .dash { margin: 0; background: var(--bg); color: var(--text); }
+/* A background photo, veiled in the theme's colour so the clock and headings stay readable. */
+.dash.has-photo { background: linear-gradient(color-mix(in srgb, var(--bg) 60%, transparent), color-mix(in srgb, var(--bg) 60%, transparent)), var(--photo) center / cover no-repeat fixed; }
 /* Exactly the visible screen: 100dvh, not 100vh, which on an iPad includes the space behind Safari's bars and
    pushed the clock off the top. The clock, weather and status line stay put; only the tasks or notes scroll. */
 .dash-wrap { box-sizing: border-box; height: 100vh; height: 100dvh; overflow: hidden;

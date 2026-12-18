@@ -7,7 +7,7 @@ import pytest
 from helpers import add_user, admin_session, bearer
 from homebase.features import preferences
 
-NO_AVATAR = {'avatar_text': None, 'avatar_color': None}
+UNSET = {'avatar_text': None, 'avatar_color': None, 'background': None}
 DEFAULT = ['home', 'ideas', 'tasks', 'collections', 'calendar', 'systems']
 WIDGETS = ['myday', 'momentum', 'attention', 'systems', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching', 'weather']
 
@@ -29,7 +29,7 @@ def test_the_tabs_match_the_page():
 
 def test_default_order_until_changed(ctx):
     client, _admin, alice = ctx
-    assert prefs(client, alice) == {'tab_order': DEFAULT, 'home_layout': {}, 'home_hidden': [], 'home_tiles': ['tasks', 'ideas'], **NO_AVATAR}
+    assert prefs(client, alice) == {'tab_order': DEFAULT, 'home_layout': {}, 'home_hidden': [], 'home_tiles': ['tasks', 'ideas'], **UNSET}
 
 
 def test_each_person_has_their_own_order(ctx):
@@ -88,7 +88,7 @@ def test_bad_settings_change_nothing(ctx, body, message):
     client, _admin, alice = ctx
     response = client.patch('/api/preferences', json=body, headers=bearer(alice))
     assert response.status_code == 400 and message in response.json['error']
-    assert prefs(client, alice) == {'tab_order': DEFAULT, 'home_layout': {}, 'home_hidden': [], 'home_tiles': ['tasks', 'ideas'], **NO_AVATAR}
+    assert prefs(client, alice) == {'tab_order': DEFAULT, 'home_layout': {}, 'home_hidden': [], 'home_tiles': ['tasks', 'ideas'], **UNSET}
 
 
 def test_home_layout_follows_the_person(ctx):

@@ -420,6 +420,55 @@ Homebase.collections = (function () {
     return share;
   }
 
+  // Your own background photo, behind every page of Homebase.
+  function applyBackground(id) {
+    document.body.classList.toggle('has-photo', Boolean(id));
+    if (id) document.body.style.setProperty('--photo', 'url("/api/photos/' + id + '/view")');
+    else document.body.style.removeProperty('--photo');
+  }
+
+  async function setBackground(photoId, userId) {
+    const body = { photo_id: photoId };
+    if (userId) body.user_id = userId;
+    await Homebase.api.request('PUT', '/api/collections/background', body);
+    if (!userId) {
+      Homebase.state.preferences.background = photoId;
+      applyBackground(photoId);
+    }
+    data = await Homebase.api.request('GET', '/api/collections');
+  }
+
+  // "Use as background": for your own Homebase and (admins, shared folders) each dashboard.
+  // Tapping one that already shows this photo takes it off.
+  function backgroundDialog(photo) {
+    const { dialog, close } = Homebase.openDialog({ label: 'Use as background', rootId: 'confirm-root' });
+    const list = el('div', 'col-choices col-bg-choices');
+    const error = el('p', 'category-error');
+    error.setAttribute('role', 'alert');
+    function draw() {
+      list.innerHTML = '';
+      const targets = [{ id: null, name: 'My Homebase', background: data.background }];
+      const admin = Homebase.state.user && Homebase.state.user.role === 'admin';
+      if (admin && open.folder.visibility === 'public') targets.push.apply(targets, data.dashboards);
+      targets.forEach(function (t) {
+        const on = t.background === photo.id;
+        const b = button('btn' + (on ? ' btn-primary' : ''), (on ? '✓ ' : '') + t.name, async function () {
+          error.textContent = '';
+          try { await setBackground(on ? null : photo.id, t.id); draw(); } catch (err) { error.textContent = err.message; }
+        });
+        b.setAttribute('aria-pressed', String(on));
+        list.append(b);
+      });
+    }
+    const note = Homebase.state.user && Homebase.state.user.role === 'admin' && open.folder.visibility !== 'public'
+      ? 'Dashboards can only use photos from shared folders.' : 'Tap again to take it off.';
+    const actions = el('div', 'form-actions');
+    actions.append(button('btn', 'Done', close));
+    dialog.append(el('h2', '', 'Use as background'), el('p', 'status-note', note), list, error, actions);
+    draw();
+    list.querySelector('button').focus();
+  }
+
   // One photo, full screen on black, like the phone's own Photos app: ‹ and the date on
   // top, Save and Delete below. Tap the photo to hide the bars; swipe sideways for the
   // next one, down to close. Arrow keys and the side arrows work on a computer.
@@ -456,7 +505,11 @@ Homebase.collections = (function () {
       stage.querySelectorAll('.col-icon').forEach(function (b) { b.classList.add('col-side'); });
 
       const bottom = el('footer', 'col-bar col-bottom');
-      bottom.append(shareButton(photo), el('span', 'col-name', photo.name));
+      const name = el('span', 'col-name');
+      name.append(photo.name);
+      bottom.append(shareButton(photo), name);
+      bottom.classList.add('has-four');
+      bottom.append(iconButton('collections', 'Use as background', function () { backgroundDialog(photo); }));
       if (photo.can_delete) {
         bottom.append(iconButton('trash', 'Delete', function () {
           Homebase.confirm({
@@ -533,8 +586,9 @@ Homebase.collections = (function () {
       add.addEventListener('click', function () { folderDialog(null); });
       document.getElementById('menu-storage').addEventListener('click', openStorage);
     }
+    applyBackground(Homebase.state.preferences && Homebase.state.preferences.background);
     if (!document.getElementById('view-collections').hidden) show();   // opened straight on #collections
   }
 
-  return { wire: wire, show: show, openStorage: openStorage };
+  return { wire: wire, show: show, openStorage: openStorage, setBackground: setBackground };
 })();

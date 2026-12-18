@@ -41,6 +41,11 @@
   background: var(--accent); color: #fff; line-height: 24px; text-align: center;
 }
 
+/* Your own background photo (Collections → a photo → Use as background), veiled in the
+   theme's colour so text between the cards stays readable. */
+body.has-photo { background: linear-gradient(color-mix(in srgb, var(--bg) 60%, transparent), color-mix(in srgb, var(--bg) 60%, transparent)), var(--photo) center / cover no-repeat fixed; }
+body.has-photo .app-header { background: color-mix(in srgb, var(--bg) 75%, transparent); backdrop-filter: blur(12px); }
+
 /* The viewer: full screen on black, like a phone's Photos app, on every screen size. */
 #modal-root .modal-overlay.col-viewer-overlay { padding: 0; align-items: stretch; background: #000; }
 #modal-root .col-viewer-overlay .modal.col-viewer {   /* beats the phone sheet (shell.css) */
@@ -87,3 +92,4 @@
 .col-choices { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 8px; }
 .col-icon.is-loading { opacity: 0.4; }   /* the original is still on its way */
 .col-icon:disabled { opacity: 0.3; cursor: default; }
+.col-bottom.has-four { grid-template-columns: 48px 1fr 48px 48px; }

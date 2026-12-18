@@ -12,7 +12,7 @@ bp = Blueprint("dashboard", __name__)
 def show():
     """Anyone signed in: it holds nothing private. (Every answer carries the version, so a screen
     left on for weeks reloads itself after an update: see api.js.)"""
-    return jsonify(dashboard.show(g.conn))
+    return jsonify({**dashboard.show(g.conn), "background": collections.dashboard_background(g.conn, g.user["id"])})
 
 
 @bp.get("/dashboard/tasks/<int:card_id>")
@@ -39,6 +39,16 @@ def close_note(idea_id: int):
 def photos():
     """The screensaver's photos: ids from the shared folders ticked for this screen."""
     return jsonify(photos=collections.screen_photos(g.conn, g.user["id"]))
+
+
+@bp.get("/dashboard/background")
+def background():
+    """This screen's background photo (its JPEG copy), or 404 when it has none. The page asks
+    for it as ?id=<photo id> (from GET /api/dashboard), so a new one is a new address."""
+    photo_id = collections.dashboard_background(g.conn, g.user["id"]) or abort(404, description="No background.")
+    response = send_file(current_app.config["PHOTOS_DIR"] / f"{photo_id}.view.jpg", mimetype="image/jpeg")
+    response.headers["Cache-Control"] = "private, max-age=86400"
+    return response
 
 
 @bp.get("/dashboard/photos/<int:photo_id>")

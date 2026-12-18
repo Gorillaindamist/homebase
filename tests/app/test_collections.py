@@ -122,7 +122,7 @@ def test_screens_only_for_dashboards_and_public_folders(app, house):
     assert call(app, house['jamie'], 'PATCH', path, json={'screens': [jamie_id]}).status_code == 400
     assert call(app, house['jamie'], 'PATCH', path, json={'visibility': 'private'}).json['screens'] == []
     listed = call(app, house['jamie'], 'GET', '/api/collections').json
-    assert listed['dashboards'] == [{'id': kitchen['id'], 'name': 'kitchen'}]
+    assert listed['dashboards'] == [{'id': kitchen['id'], 'name': 'kitchen', 'background': None}]
     screen = sign_in(app, 'kitchen')
     assert screen.get('/api/collections').status_code == 403
 
@@ -188,3 +188,37 @@ def test_a_dashboard_rotates_only_its_shared_folders(app, house):
     assert garage.get(f"/api/dashboard/photos/{shown['id']}").status_code == 404
     call(app, house['jamie'], 'PATCH', f"/api/collections/{ticked['id']}", json={'visibility': 'private'})
     assert screen.get('/api/dashboard/photos').json == {'photos': []}   # private: off every screen
+
+
+def test_a_photo_as_your_background(app, house):
+    mine = folder(app, house['jamie'], 'Mine', 'private')
+    p = upload(app, house['jamie'], mine['id'], photo(size=(100, 100))).json
+    put = lambda who, body: call(app, who, 'PUT', '/api/collections/background', json=body)
+    assert put(house['jamie'], {'photo_id': p['id']}).json == {'photo_id': p['id']}
+    assert call(app, house['jamie'], 'GET', '/api/preferences').json['background'] == p['id']
+    assert call(app, house['alex'], 'GET', '/api/preferences').json['background'] is None
+    assert put(house['alex'], {'photo_id': p['id']}).status_code == 404   # can't see it
+    assert put(house['jamie'], {'photo_id': None}).json == {'photo_id': None}
+    assert call(app, house['jamie'], 'GET', '/api/preferences').json['background'] is None
+    assert put(house['jamie'], {'photo_id': 'x'}).status_code == 400
+
+
+def test_a_dashboards_background(app, house):
+    kitchen = add_user(app, house['admin'], 'kitchen', role='dashboard')
+    jamie_id = call(app, house['jamie'], 'GET', '/api/auth/me').json['user']['id']
+    shared = folder(app, house['admin'], 'Shared')
+    private = folder(app, house['admin'], 'Private', 'private')
+    p = upload(app, house['admin'], shared['id'], photo(size=(100, 100))).json
+    secret = upload(app, house['admin'], private['id'], photo(size=(100, 100))).json
+    put = lambda who, body: call(app, who, 'PUT', '/api/collections/background', json=body)
+    screen = sign_in(app, 'kitchen')
+    assert screen.get('/api/dashboard/background').status_code == 404
+    assert put(house['jamie'], {'photo_id': p['id'], 'user_id': kitchen['id']}).status_code == 403
+    assert put(house['admin'], {'photo_id': p['id'], 'user_id': jamie_id}).status_code == 400   # not a screen
+    assert put(house['admin'], {'photo_id': secret['id'], 'user_id': kitchen['id']}).status_code == 400
+    assert put(house['admin'], {'photo_id': p['id'], 'user_id': kitchen['id']}).status_code == 200
+    assert screen.get('/api/dashboard/background').mimetype == 'image/jpeg'
+    listed = call(app, house['admin'], 'GET', '/api/collections').json['dashboards']
+    assert listed[0]['background'] == p['id']
+    call(app, house['admin'], 'PATCH', f"/api/collections/{shared['id']}", json={'visibility': 'private'})
+    assert screen.get('/api/dashboard/background').status_code == 404   # private now: off the screen

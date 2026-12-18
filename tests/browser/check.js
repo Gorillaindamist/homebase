@@ -1222,6 +1222,19 @@ const checks = {
     await tab.mouse.click(640, 400);
     ok('screensaver: a tap wakes it, and presses nothing underneath', await tab.$eval('#dash-saver', s => s.hidden)
       && !(await tab.$('dialog[open]')));
+    const admin = await login(browser, { width: 1440, height: 900 });
+    await admin.evaluate(async () => {
+      const all = await Homebase.api.request('GET', '/api/collections');
+      const screen = all.dashboards.find(d => d.name === 'hallway');
+      const folder = all.folders.find(f => f.name === 'On the hallway');
+      const photo = (await Homebase.api.request('GET', '/api/collections/' + folder.id)).photos[0];
+      await Homebase.api.request('PUT', '/api/collections/background', { photo_id: photo.id, user_id: screen.id });
+    });
+    await admin.context().close();
+    await tab.clock.runFor('01:01');   // the screen's next refresh
+    await tab.waitForFunction(() => document.body.classList.contains('has-photo'));
+    ok('screensaver: an admin can give the screen a background photo', await tab.evaluate(() =>
+      getComputedStyle(document.body).backgroundImage.includes('/api/dashboard/background?id=')));
     ok('screensaver: no page errors', tab.errors.length === 0, tab.errors.join('; '));
     await ctx.close();
   },
@@ -1278,6 +1291,20 @@ const checks = {
     await page.click('.col-bottom button.col-icon');
     ok('collections: the share icon hands that one photo to the share sheet',
       JSON.stringify(await page.evaluate(() => window.shared)) === '["IMG_1.jpg image/jpeg"]', await page.evaluate(() => JSON.stringify(window.shared)));
+    await page.keyboard.press('Escape');
+    await page.click('.col-photo'); await page.waitForSelector('.col-big');
+    await page.click('.col-bottom [aria-label="Use as background"]'); await page.waitForSelector('.col-bg-choices');
+    await page.click('.col-bg-choices button:has-text("My Homebase")');
+    await page.waitForSelector('.col-bg-choices button[aria-pressed="true"]');
+    ok('collections: a photo becomes your background', await page.evaluate(() => document.body.classList.contains('has-photo')
+      && getComputedStyle(document.body).backgroundImage.includes('/api/photos/')));
+    await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.col-viewer')); await page.waitForTimeout(300);
+    await page.reload(); await page.waitForSelector('.col-photo');
+    ok('collections: it stays after a reload', await page.evaluate(() => document.body.classList.contains('has-photo')));
+    await page.click('#user-menu-button'); await page.click('#menu-themes');
+    await page.click('#modal-root button:has-text("Remove the background photo")'); await page.waitForTimeout(300);
+    ok('collections: Themes takes it off', await page.evaluate(() => !document.body.classList.contains('has-photo')));
     await page.keyboard.press('Escape');
     await page.click('.sys-back'); await page.waitForSelector('.col-folder');
     ok('collections: the folder lists with its photos', (await page.textContent('.col-folder')).includes('2 photos'));

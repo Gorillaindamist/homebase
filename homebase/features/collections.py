@@ -132,10 +132,13 @@ def get_folder(conn: sqlite3.Connection, folder_id: int, user) -> dict:
 
 
 def dashboards(conn: sqlite3.Connection) -> list[dict]:
-    """The screens a folder can be shown on."""
-    return [dict(r) for r in conn.execute(
+    """The screens a folder can be shown on, and the photo each has as its background."""
+    rows = [dict(r) for r in conn.execute(
         "SELECT id, COALESCE(NULLIF(name, ''), username) AS name FROM users "
         "WHERE role = 'dashboard' AND active = 1 ORDER BY name COLLATE NOCASE")]
+    for row in rows:
+        row["background"] = background(conn, row["id"])
+    return rows
 
 
 def _name(value: Any) -> str:
@@ -336,6 +339,51 @@ def delete_photo(conn: sqlite3.Connection, photo: dict, photos_dir: Path) -> Non
         conn.execute("DELETE FROM photos WHERE id = ?", (photo["id"],))
     for path in _files(photo, photos_dir):
         path.unlink(missing_ok=True)
+
+
+# ---- a photo as the background: your own Homebase, or a dashboard's screen ----
+
+BACKGROUND_KEY = "background"   # in user_preferences, set only here (it needs the checks below)
+
+
+def background(conn: sqlite3.Connection, user_id: int) -> Optional[int]:
+    row = conn.execute("SELECT value FROM user_preferences WHERE user_id = ? AND key = ?",
+                       (user_id, BACKGROUND_KEY)).fetchone()
+    return json.loads(row["value"]) if row else None
+
+
+def set_background(conn: sqlite3.Connection, user, data: dict) -> Optional[int]:
+    """{"photo_id": id or null, "user_id": a dashboard's id (admins only), else your own}."""
+    photo_id, target = data.get("photo_id"), data.get("user_id", user["id"])
+    if photo_id is not None and (isinstance(photo_id, bool) or not isinstance(photo_id, int)):
+        raise ValidationError("photo_id must be a photo's id, or null for none.")
+    if target != user["id"]:
+        if user["role"] != "admin":
+            abort(403, description="Only an admin can change a dashboard's background.")
+        if target not in {d["id"] for d in dashboards(conn)}:
+            raise ValidationError("user_id must be a dashboard account.")
+    if photo_id is not None:
+        _photo_row, folder = get_photo(conn, photo_id, user)
+        if target != user["id"] and folder["visibility"] != "public":
+            raise ValidationError("A dashboard can only show photos from a shared folder.")
+    with database.transaction(conn):
+        if photo_id is None:
+            conn.execute("DELETE FROM user_preferences WHERE user_id = ? AND key = ?", (target, BACKGROUND_KEY))
+        else:
+            conn.execute("INSERT INTO user_preferences (user_id, key, value) VALUES (?, ?, ?) "
+                         "ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value",
+                         (target, BACKGROUND_KEY, json.dumps(photo_id)))
+    return photo_id
+
+
+def dashboard_background(conn: sqlite3.Connection, dashboard_id: int) -> Optional[int]:
+    """The dashboard's background photo, while its folder is still shared."""
+    photo_id = background(conn, dashboard_id)
+    if photo_id is None:
+        return None
+    row = conn.execute("SELECT 1 FROM photos p JOIN photo_folders f ON f.id = p.folder_id "
+                       "WHERE p.id = ? AND f.visibility = 'public'", (photo_id,)).fetchone()
+    return photo_id if row else None
 
 
 # ---- a dashboard's screensaver ----

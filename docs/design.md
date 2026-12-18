@@ -1196,6 +1196,11 @@ update, restart) and **Settings → HTTPS** (certificates), linked from the page
 - **Save to phone** uses the Web Share API: originals are fetched in batches of 20, then
   a second tap opens the share sheet ("Save Images" puts them in the camera roll). A web
   page can't make a Photos album. Computers use **Download zip**, streamed as it is made.
+- **Background photo:** each person can put a photo behind their own Homebase, and admins
+  one behind each dashboard (shared folders only; it drops off if the folder goes private).
+  Stored as `background` in `user_preferences`, set only through
+  `PUT /api/collections/background`, which checks who can see the photo. Veiled in the
+  theme's colour so text stays readable; Themes has "Remove the background photo".
 - **Backups:** `backup.sh` keeps one shared copy in `backups/photos/` and only adds to it.
 - **Screensaver:** `photo_folder_screens` lists the dashboards whose screensaver rotates a
   folder; private folders get none. After 5 idle minutes the dashboard fades through those

@@ -499,6 +499,7 @@ any metadata: `view` (2560 px at most) and `thumb` (480 px).
 | GET | `/api/collections/<id>/zip` | every original as one zip, or only `?ids=1,2,3` |
 | GET | `/api/photos/<id>/thumb`, `/view`, `/original` | the file; `?download` saves the original under its name |
 | DELETE | `/api/photos/<id>` | whoever added it, the folder's owner or an admin |
+| PUT | `/api/collections/background` | `{"photo_id": id or null}`: your own background photo (in `/api/preferences` as `background`); admins add `"user_id"` for a dashboard's, from a shared folder |
 | PUT | `/api/collections/limit` | admins: `{"limit_gb": 20}`, or `null` for the default (40% of the disk) |
 
 An upload is refused (400) when photos would pass the limit, or when the disk would

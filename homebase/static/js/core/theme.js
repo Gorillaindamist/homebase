@@ -114,6 +114,24 @@ Homebase.theme = (function () {
       intensityGrid.append(card);
     });
     opened.dialog.append(heading, grid, intensityHeading, intensityGrid);
+    // A background photo is picked from a photo (Collections → Use as background); it's taken off here too.
+    const prefs = Homebase.state && Homebase.state.preferences;
+    if (prefs && prefs.background && Homebase.collections) {
+      const photoHeading = document.createElement('h3');
+      photoHeading.textContent = 'Background photo';
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn';
+      remove.textContent = 'Remove the background photo';
+      remove.addEventListener('click', async function () {
+        try {
+          await Homebase.collections.setBackground(null);
+          photoHeading.remove();
+          remove.remove();
+        } catch (err) { Homebase.toast(err.message, 'error'); }
+      });
+      opened.dialog.append(photoHeading, remove);
+    }
     grid.querySelector('[aria-pressed="true"]').focus();
   }
 

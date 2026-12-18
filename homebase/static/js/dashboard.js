@@ -86,6 +86,13 @@
     document.getElementById('dash-saver-weather').textContent = now[1] + ' ' + reading.temperature + degree + ' · ' + now[2];
   }
 
+  // A photo behind the screen, if an admin picked one (Collections → a photo → Use as background).
+  function drawBackground(id) {
+    document.body.classList.toggle('has-photo', Boolean(id));
+    if (id) document.body.style.setProperty('--photo', 'url("/api/dashboard/background?id=' + id + '")');
+    else document.body.style.removeProperty('--photo');
+  }
+
   // ---- The screensaver ----
 
   const IDLE_MS = 5 * 60 * 1000;   // untouched this long, it starts
@@ -290,6 +297,7 @@
       if (showing === 'notes') refreshNotes();
       drawToday(data.today);
       drawSystems(data.systems);
+      drawBackground(data.background);
     } catch (error) {
       if (error.status === 401) location.assign('/login');   // signed out from user management
     }

@@ -40,6 +40,8 @@ POLICY = {
     ('GET', '/api/dashboard/notes'): SIGNED_IN,       # shared notes only
     ('GET', '/api/dashboard/photos'): SIGNED_IN,      # the screensaver: folders ticked for this account
     ('GET', '/api/dashboard/photos/<int:photo_id>'): SIGNED_IN,
+    ('GET', '/api/dashboard/background'): SIGNED_IN,
+    ('PUT', '/api/collections/background'): SIGNED_IN,   # your own; a dashboard's needs an admin
     ('POST', '/api/dashboard/notes/<int:idea_id>/close'): SIGNED_IN,   # done or removed; the writer is told
     ('GET', '/api/weather'): SIGNED_IN,
     ('GET', '/api/weather/places'): ADMIN,       # asks Open-Meteo from the server
@@ -180,6 +182,7 @@ KEY_PERMISSION = {
     ('DELETE', '/api/collections/<int:folder_id>'): None,
     ('POST', '/api/collections/<int:folder_id>/photos'): None,
     ('DELETE', '/api/photos/<int:photo_id>'): None,
+    ('PUT', '/api/collections/background'): None,
     ('POST', '/api/cards'): 'cards',
     ('PUT', '/api/cards/<int:card_id>'): 'cards',
     ('PATCH', '/api/cards/<int:card_id>'): 'cards',
