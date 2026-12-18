@@ -137,7 +137,7 @@ html.sidebar-collapsed .sidebar .tab-count { position: absolute; top: 3px; right
   color: var(--accent);
   font-weight: 700;
 }
-.user-menu-button:hover .avatar { background: var(--hover-bg); }
+.user-menu-button:hover .avatar { background-color: var(--hover-bg); }   /* the colour only: a photo keeps its fit */
 /* Profile's avatar field: preview, letters, colour, reset. */
 .avatar-row { display: flex; align-items: center; gap: 8px; }
 .avatar-row #profile-avatar-text { width: 4.5em; text-transform: uppercase; }
