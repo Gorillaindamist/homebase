@@ -42,49 +42,60 @@
   background-size: 24px 24px;
   border-radius: var(--radius);
 }
+/* How far the bottom-right corner is peeled up; registered so it can animate. */
+@property --fold { syntax: '<length>'; inherits: true; initial-value: 14px; }
 .idea-canvas > .idea-tile {
   --note: #f5c542;
   --paper: color-mix(in srgb, var(--note) 30%, var(--surface));
-  --fold: 18px;
-  /* A soft crease under the sticky strip, and light falling across the paper. */
+  --fold: 14px;
+  /* A soft crease under the sticky strip, light falling across the paper, and
+     the paper itself, with its peeled corner cut away so the board shows through. */
   background:
     linear-gradient(to bottom, rgb(0 0 0 / 0.07), transparent 7px),
-    linear-gradient(165deg, rgb(255 255 255 / 0.16), transparent 45%, rgb(0 0 0 / 0.04)),
-    var(--paper);
+    linear-gradient(165deg, rgb(255 255 255 / 0.16), transparent 45%),
+    linear-gradient(315deg, transparent calc(var(--fold) * 0.7071), var(--paper) 0);
   border: none;
   border-radius: 2px;
   min-height: 150px;
   rotate: var(--tilt, 0deg);
-  transition: var(--lift-transition), rotate 0.25s ease, scale 0.2s ease, opacity 0.15s ease, visibility 0.15s;
+  /* A drop shadow, not box-shadow, so it follows the cut corner. */
+  box-shadow: none;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.16)) drop-shadow(0 6px 8px rgb(0 0 0 / 0.14));
+  transition: translate 0.15s ease, filter 0.15s ease, --fold 0.25s ease,
+    rotate 0.25s ease, scale 0.2s ease, opacity 0.15s ease, visibility 0.15s;
 }
 .idea-canvas > .idea-tile.accent-cat { --note: var(--cat-dot); }
 .idea-canvas > .idea-tile.accent-top { border-top: 14px solid color-mix(in srgb, var(--note) 55%, var(--surface)); }
-/* The bottom-left corner lifts a little off the board: ::before covers the
-   corner in the page color, ::after is the paper turned up over it. */
-.idea-canvas > .idea-tile::before,
+/* The peeled corner: the paper's underside, curled over where the corner was. */
 .idea-canvas > .idea-tile::after {
   content: '';
   position: absolute;
-  left: 0;
+  right: 0;
   bottom: 0;
   width: var(--fold);
   height: var(--fold);
   pointer-events: none;
-}
-.idea-canvas > .idea-tile::before { background: linear-gradient(45deg, var(--bg) 50%, transparent 50%); }
-.idea-canvas > .idea-tile::after {
-  background: linear-gradient(45deg, transparent 50%, color-mix(in srgb, var(--paper) 70%, white) 50%, var(--paper) 100%);
-  border-top-right-radius: 40% 60%;
-  filter: drop-shadow(1px -1px 1.5px rgb(0 0 0 / 0.18));
+  background: linear-gradient(315deg, transparent 50%,
+    color-mix(in srgb, var(--paper) 55%, white) 50%, color-mix(in srgb, var(--paper) 85%, white));
+  border-top-left-radius: 85% 85%;
+  filter: drop-shadow(-1px -1px 1.5px rgb(0 0 0 / 0.22));
 }
 @media (hover: hover) {
-  .idea-canvas > .idea-tile:hover { translate: 0 -2px; rotate: calc(var(--tilt, 0deg) * 0.5); }
+  .idea-canvas > .idea-tile:hover {
+    --fold: 26px;
+    translate: 0 -2px;
+    rotate: calc(var(--tilt, 0deg) * 0.5);
+    box-shadow: none;
+    filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.16)) drop-shadow(0 12px 16px rgb(0 0 0 / 0.18));
+  }
 }
 .idea-canvas > .idea-tile.is-dragging {
   scale: 1.07;
   translate: 0 0;
   rotate: var(--swing, 0deg);
-  transition: box-shadow 0.15s ease, scale 0.15s ease, rotate 0.08s linear;
+  box-shadow: none;
+  filter: drop-shadow(0 3px 3px rgb(0 0 0 / 0.16)) drop-shadow(0 22px 28px rgb(0 0 0 / 0.26));
+  transition: filter 0.15s ease, scale 0.15s ease, rotate 0.08s linear, --fold 0.25s ease;
 }
 .idea-canvas > .idea-tile.is-landing { animation: idea-land 0.35s ease-out; }
 @keyframes idea-land {
@@ -153,7 +164,7 @@
 .idea-tile.is-starting { animation: idea-start 0.7s forwards; z-index: 100000 !important; pointer-events: none; }
 @keyframes idea-start {
   0% { animation-timing-function: ease-out; }
-  30% { translate: 0 -18px; scale: 1.08; rotate: 0deg; box-shadow: var(--shadow-pop); animation-timing-function: ease-in; }
+  30% { translate: 0 -18px; scale: 1.08; rotate: 0deg; filter: drop-shadow(0 18px 24px rgb(0 0 0 / 0.3)); animation-timing-function: ease-in; }
   100% { translate: var(--fly-x, 0) var(--fly-y, -160px); scale: 0.1; rotate: 0deg; opacity: 0; }
 }
 .idea-tile.is-crumpling { animation: idea-crumple 0.55s ease-in forwards; pointer-events: none; overflow: hidden; }
@@ -183,7 +194,8 @@
     rotate: none;
     min-height: 0;
   }
-  .idea-canvas > .idea-tile::before, .idea-canvas > .idea-tile::after { display: none; }
+  .idea-canvas > .idea-tile::after { display: none; }
+  .idea-canvas > .idea-tile { background: var(--paper); }
   .idea-canvas { background: none; }
   .idea-canvas > .idea-tile.is-filtered-out { display: none; }
 }
