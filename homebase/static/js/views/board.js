@@ -31,7 +31,7 @@ Homebase.board = (function () {
     if (card.owner_name) {
       const owner = document.createElement('span');
       owner.className = 'badge badge-owner';
-      owner.textContent = 'Owner: ' + card.owner_name;
+      owner.textContent = 'Owner: ' + Homebase.personName(card.owner_id, card.owner_name);
       meta.appendChild(owner);
     }
 

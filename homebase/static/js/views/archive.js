@@ -47,7 +47,7 @@ Homebase.archive = (function () {
     meta.append(el('span', '', 'Archived ' + day(card.archived_at)));
     if (card.category) meta.append(Homebase.categoryBadge(card.category));
     if (card.epic_id) meta.append(Homebase.epicBadge(card));
-    if (card.owner_name) meta.append(el('span', '', 'Owner: ' + card.owner_name));
+    if (card.owner_name) meta.append(el('span', '', 'Owner: ' + Homebase.personName(card.owner_id, card.owner_name)));
     meta.append(el('span', '', 'Created ' + day(card.created_at)));
     if (card.automation_source) {
       meta.append(el('span', 'badge auto-sev auto-sev-' + card.automation_severity, card.automation_severity));
@@ -56,7 +56,7 @@ Homebase.archive = (function () {
     li.append(meta);
 
     const actions = el('div', 'auto-actions');
-    const restore = el('button', 'btn', 'Restore to board');
+    const restore = el('button', 'btn', 'Restore');
     restore.type = 'button';
     restore.addEventListener('click', async function () {
       try {
@@ -101,7 +101,7 @@ Homebase.archive = (function () {
     const meta = el('div', 'auto-meta');
     meta.append(el('span', '', 'Archived ' + day(epic.archived_at)),
       el('span', '', epic.card_count + (epic.card_count === 1 ? ' card' : ' cards')));
-    if (epic.owner_name) meta.append(el('span', '', 'Owner: ' + epic.owner_name));
+    if (epic.owner_name) meta.append(el('span', '', 'Owner: ' + Homebase.personName(epic.owner_id, epic.owner_name)));
 
     const actions = el('div', 'auto-actions');
     const restore = el('button', 'btn', 'Restore project');

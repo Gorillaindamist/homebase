@@ -167,7 +167,7 @@ Homebase.epics = (function () {
 
     const meta = el('div', 'epic-meta');
     const parts = [];
-    if (epic.owner_name) parts.push('Owner: ' + epic.owner_name);
+    if (epic.owner_name) parts.push('Owner: ' + Homebase.personName(epic.owner_id, epic.owner_name));
     if (epic.start_date || epic.due_date) {
       parts.push((epic.start_date || '…') + ' → ' + (epic.due_date || '…'));
     }

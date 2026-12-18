@@ -113,6 +113,12 @@ Keep new screens consistent with these, so the app feels like one thing:
   | Inside a table cell | 8px top and bottom, 12px at the sides |
   | Inside a button or field | 8px top and bottom, 12 or 16px at the sides |
   | Between an icon or label and what it belongs to | 4, 6 or 8px |
+  | Between the blocks stacked down a page (heading, text, search, a count, a list, a section) | 16px, from the page flow |
+
+  **Page flow:** a page's wrapper (`.auto-wrap`, or `.page-flow` for a group inside it, like the
+  Attic's Archived and Trash) spaces its blocks 16px apart, and nothing else does: a block on a page
+  never sets its own top or bottom margin. The rule outranks a block's own class, so a stray margin
+  can't break it, and the browser checks measure the gaps on every page.
 
   A new page gets its margin from its wrapper (`.auto-wrap`), not its own rule.
   In a dialog, put the heading first, as an `h2` or an `.activity-header`: on

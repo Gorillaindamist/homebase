@@ -57,6 +57,15 @@ const checks = {
         return Math.round(Math.min(...[...wrap.children].map(c => c.getBoundingClientRect()).filter(r => r.width > 2).map(r => r.left)));
       });
     }
+    // Page flow (CONTRIBUTING.md, Spacing): the blocks stacked down a page sit 16px apart, on every page.
+    const flowGaps = {};
+    for (const v of ['ideas', 'automation', 'attic', 'hall', 'systems', 'settings']) {
+      await page.goto(BASE + '/#' + v); await page.waitForTimeout(700);
+      flowGaps[v] = await page.$eval('#view-' + v, view => [...view.querySelectorAll('.auto-wrap, .page-flow')].filter(w => w.offsetHeight)
+        .flatMap(w => { const shown = [...w.children].filter(c => c.offsetHeight);
+          return shown.slice(1).map((c, i) => Math.round(c.getBoundingClientRect().top - shown[i].getBoundingClientRect().bottom)); }));
+    }
+    ok('desktop: blocks down every page are 16px apart', Object.values(flowGaps).flat().every(g => g === 16), JSON.stringify(flowGaps));
     ok('desktop: every page starts at the same left edge', new Set(Object.values(lefts)).size === 1, JSON.stringify(lefts));
     await page.setViewportSize({ width: 2560, height: 1300 });
     const gaps = {};

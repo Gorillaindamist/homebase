@@ -38,6 +38,12 @@ Homebase.displayName = function (user) {
   return name.charAt(0).toUpperCase() + name.slice(1);
 };
 
+// The display name of the person with this id; `username` (an item's owner_name) if they aren't known here.
+Homebase.personName = function (id, username) {
+  const user = (Homebase.state.users || []).find(function (u) { return u.id === id; });
+  return Homebase.displayName(user || { username: username });
+};
+
 // Category palette (matches config.CATEGORY_COLORS; shades are in dialogs.css).
 Homebase.CATEGORY_COLORS = ['slate', 'red', 'orange', 'amber', 'green', 'teal',
   'blue', 'indigo', 'purple', 'pink'];

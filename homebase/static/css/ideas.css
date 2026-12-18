@@ -8,7 +8,7 @@
 }
 /* Ideas tab (see ideas.js): sticky-note tiles. Reuses the Automation tab's
    page frame (.auto-wrap, .auto-intro) and the calendar's Mine/All switch. */
-.ideas-add { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; }
+.ideas-add { display: flex; gap: 8px; align-items: center; }
 .ideas-add input[type="text"] {
   flex: 1;
   min-width: 0;
@@ -24,7 +24,7 @@
 
 /* The free canvas for open ideas (see ideas.js): tiles sit where they were
    dragged. A tile is TILE_W (ideas.js) wide. */
-.idea-canvas { position: relative; list-style: none; margin: 0 0 20px; padding: 0; min-height: 320px; }
+.idea-canvas { position: relative; list-style: none; margin: 0; padding: 0; min-height: 320px; }
 .idea-canvas > .idea-tile {
   position: absolute;
   top: 0;
@@ -205,7 +205,6 @@
 .idea-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; align-items: center; justify-content: flex-end; }
 .idea-delete { margin-right: auto; }
 .idea-gone { font-size: 0.8rem; color: var(--text-muted); }
-.ideas-fold { margin-top: 8px; }
 .ideas-fold > summary { margin-bottom: 12px; }
 .ideas-fold .idea-tile { opacity: 0.85; }
 
