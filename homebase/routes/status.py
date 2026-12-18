@@ -18,12 +18,15 @@ bp = Blueprint("status", __name__)
 def show_status():
     updates.current()   # logs the outcome of an update nobody watched
     certificate = current_app.config["HTTPS_CERTIFICATE"]
+    data = status.collect(g.conn, current_app.config["DATABASE_PATH"])
+    https = certificate and certificates.describe(config.HTTPS_DIR, certificate)
     return jsonify(
-        **status.collect(g.conn, current_app.config["DATABASE_PATH"]),
+        **data,
         version=current_app.config["RELEASE_VERSION"],
         commit=current_app.config["INSTALLED_COMMIT"],
         can_restart=restart.supported(),
-        https=certificate and certificates.describe(config.HTTPS_DIR, certificate),
+        https=https,
+        warnings=status.warnings(data, https),
     )
 
 

@@ -220,7 +220,7 @@ The browser checks don't judge how things look. After a UI change, check on a
 test deployment:
 
 - [ ] The feature works as an **admin**, and admin-only items (Categories,
-      User Mgmt, Activity Log, Server Status, and Trash in the Attic) are
+      User Mgmt, Activity Log, Updates, HTTPS, and Trash in the Attic) are
       hidden for a **regular user**.
 - [ ] **Every theme** looks right (avatar menu → **Themes**: Workshop Light,
       Workshop, Deep Ocean, Evergreen, Ember, Obsidian), at **Minimal** and **Vibrant** intensity.

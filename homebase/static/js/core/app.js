@@ -669,7 +669,8 @@ async function boot() {
     document.getElementById('categories-button').hidden = !admin;
     document.getElementById('menu-users').hidden = !admin;
     document.getElementById('menu-activity').hidden = !admin;
-    document.getElementById('menu-status').hidden = !admin;
+    document.getElementById('menu-updates').hidden = !admin;
+    document.getElementById('menu-https').hidden = !admin;
     Homebase.users.wire();
     Homebase.activity.wire();
     Homebase.attic.wire();

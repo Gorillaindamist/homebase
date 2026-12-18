@@ -85,7 +85,7 @@ const checks = {
     ok('desktop: Tasks → Attic', await shown(page, 'attic') && await page.$eval('#tab-tasks', e => e.classList.contains('is-active')));
     await page.click('#user-menu-button'); await page.click('#menu-settings'); await page.waitForTimeout(150);
     ok('desktop: avatar → Settings', await shown(page, 'settings'));
-    ok('desktop: admin sees admin settings', await visible(page, '#menu-status'));
+    ok('desktop: admin sees admin settings', await visible(page, '#menu-updates'));
     ok('desktop: no Epics in sidebar', !(await page.$('#side-epics')));
     ok('desktop: sidebar shows names', await named(page) && !(await page.$('#nav-workspace')));
     await page.click('#sidebar-toggle');

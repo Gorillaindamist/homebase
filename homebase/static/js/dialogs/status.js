@@ -1,5 +1,6 @@
-/* Server status (administrators only; enforced by the API): version, database size,
-   uptime, phone notifications and backups, card counts, a check for newer commits on GitHub, Update now, Restart app, and the HTTPS certificate. */
+/* Settings → Updates and Settings → HTTPS (administrators only; enforced by the API):
+   a check for newer commits on GitHub, Update now, Restart app, and the HTTPS certificate.
+   What the server is doing shows on the Systems tab's Homebase tile (views/systems.js). */
 window.Homebase = window.Homebase || {};
 
 Homebase.status = (function () {
@@ -47,28 +48,14 @@ Homebase.status = (function () {
     return date + ', ' + time;
   }
 
-  // The summary blocks at the top: [label, value, small line under it (optional)].
-  function tiles(items) {
-    const grid = el('div', 'status-tiles');
-    for (const item of items) {
-      const tile = el('div', 'status-tile');
-      tile.append(el('span', 'status-tile-label', item[0]), el('strong', 'status-tile-value', item[1]));
-      if (item[2]) tile.append(el('span', 'status-tile-sub', item[2]));
-      grid.append(tile);
-    }
-    return grid;
-  }
-
-  // Rows are [label, value, hover text (optional)].
+  // Rows are [label, value].
   function section(title, rows) {
     const box = el('section', 'status-section');
     box.append(el('h3', '', title));
     const list = el('dl', 'status-list');
     for (const row of rows) {
       const line = el('div', 'status-row');
-      const value = el('dd', '', typeof row[1] === 'number' ? row[1].toLocaleString() : row[1]);
-      if (row[2]) value.title = row[2];
-      line.append(el('dt', '', row[0]), value);
+      line.append(el('dt', '', row[0]), el('dd', '', row[1]));
       list.append(line);
     }
     box.append(list);
@@ -295,10 +282,30 @@ Homebase.status = (function () {
     return update.message || '';
   }
 
-  async function open() {
+  async function openHttps() {
+    const { dialog, close: closeDialog } = Homebase.openDialog({ label: 'HTTPS' });
+    const message = el('p', 'activity-status', 'Loading…');
+    message.setAttribute('aria-live', 'polite');
+    const close = el('button', 'btn', 'Close');
+    close.type = 'button';
+    close.addEventListener('click', closeDialog);
+    const footer = el('div', 'form-actions');
+    footer.append(close);
+    dialog.append(el('h2', '', 'HTTPS'), message, footer);
+    close.focus();
+    try {
+      const data = await Homebase.api.getStatus();
+      if (data.https) { message.replaceWith(certificateSection(data.https)); return; }
+      message.textContent = 'Homebase isn’t serving HTTPS. Set HTTPS_PORT in .env and restart it first.';
+    } catch (err) {
+      message.textContent = err.message;
+    }
+  }
+
+  async function openUpdates() {
     let closed = false;
     const { dialog, close: closeDialog } = Homebase.openDialog({
-      label: 'Server status',
+      label: 'Updates',
       onClose: function () { closed = true; },
     });
 
@@ -320,7 +327,7 @@ Homebase.status = (function () {
     restart.hidden = true;
     let instance = null;     // which run of the app this dialog was opened on
     footer.append(check, restart, close, update);
-    dialog.append(el('h2', '', 'Server status'), message, body, result, footer);
+    dialog.append(el('h2', '', 'Updates'), message, body, result, footer);
     close.focus();
 
     close.addEventListener('click', closeDialog);
@@ -432,34 +439,14 @@ Homebase.status = (function () {
 
     try {
       const data = await Homebase.api.getStatus();
-      const cards = data.cards;
       instance = data.app_instance;
       restart.hidden = !data.can_restart;
-      const services = data.services;
       const commit = data.commit
         ? data.commit.sha.slice(0, 7) + (data.commit.modified ? ' + uncommitted changes' : '') : '';
-      body.append(
-        tiles([
-          data.version ? ['Application version', data.version, commit && 'Commit ' + commit]
-            : ['Application version', commit || 'Unknown'],
-          ['Database', formatBytes(data.database_bytes)],
-          ['App uptime', formatShort(data.app_uptime_seconds)],
-          ['Machine uptime', formatShort(data.host_uptime_seconds)],
-        ]),
-        section('Background services', [
-          ['Push delivery', services.push_enabled ? 'Enabled' : 'Off', services.push_off_reason],
-          ['Registered devices', services.devices],
-          ['Pending notifications', services.pending],
-          ['Failed deliveries (24h)', services.failed_24h],
-          ['Last successful backup', formatWhen(services.last_backup)],
-        ]),
-        section('Tasks', [
-          ['Created, all time', cards.created],
-          ['Archived', cards.archived],
-          ['Deleted for good', cards.purged],
-        ])
-      );
-      if (data.https) body.append(certificateSection(data.https));
+      body.append(section('Installed', [
+        ['Version', data.version || 'Unknown'],
+        ['Commit', commit || 'Unknown'],
+      ]));
       message.hidden = true;
       const last = await Homebase.api.getUpdate();
       if (last.state === 'requested' || last.state === 'running') follow(last);
@@ -472,11 +459,16 @@ Homebase.status = (function () {
   }
 
   function wire() {
-    const item = document.getElementById('menu-status');
-    if (item && !item.dataset.wired) {
-      item.dataset.wired = 'true';
-      item.addEventListener('click', open);
-    }
+    [['menu-updates', openUpdates], ['menu-https', openHttps]].forEach(function (pair) {
+      const item = document.getElementById(pair[0]);
+      if (item && !item.dataset.wired) {
+        item.dataset.wired = 'true';
+        item.addEventListener('click', pair[1]);
+      }
+    });
   }
-  return { wire: wire, open: open };
+  return {
+    wire: wire, openUpdates: openUpdates, openHttps: openHttps,
+    formatBytes: formatBytes, formatShort: formatShort, formatWhen: formatWhen,
+  };
 })();

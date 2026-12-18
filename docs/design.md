@@ -1147,7 +1147,13 @@ or activated; key prefixes only),
 
 ## Server status
 
-Admins open **Server Status** from the account menu (`homebase/system/status.py`).
+`GET /api/status` (`homebase/system/status.py`) feeds the **Homebase** tile, first on the
+Systems tab, and its page `#systems/homebase`: version, uptime, disk, database, last backup,
+HTTPS, push and task counts. Systems shows; Settings changes: **Settings → Updates** (check,
+update, restart) and **Settings → HTTPS** (certificates), linked from the page.
+
+- **Needs attention** (yellow) lists `warnings`: free disk under 2 GB, no backup or one
+  older than two days, the certificate expiring soon, push off or 20+ notifications waiting.
 
 - **Created, all time** comes from SQLite's AUTOINCREMENT counter, so it
   includes cards deleted for good. Created = on the board + archived + trash +
@@ -1164,7 +1170,7 @@ Admins open **Server Status** from the account menu (`homebase/system/status.py`
   in a shared folder; a systemd unit on the host runs `update.sh` and reports in
   `status.json`, which the container can only read. The app never gets the
   Docker socket. API keys are refused, even an admin's.
-- **Update outcomes** are logged the first time an admin opens Server Status
+- **Update outcomes** are logged the first time an admin opens the Homebase page or Settings → Updates
   afterwards, because the app restarts during an update.
 - **Restart app** (`homebase/system/restart.py`) appears only in the Docker setup. The app asks
   gunicorn to stop, and Docker's restart policy starts the container again. It
@@ -1185,7 +1191,7 @@ Off by default; `HTTPS_PORT=9443` turns it on (setup:
   only the port in use: 8080 for HTTP, or `HTTPS_PORT`. They never run together.
 - The certificate and key are in `https/` next to the database, so they survive
   updates. `backup.sh` doesn't copy them. The self-signed certificate is not a CA.
-- Admins download the self-signed certificate, or their CA's, from Server Status
+- Admins download the self-signed certificate, or their CA's, from Settings → HTTPS
   for AIs and scripts to trust. Private keys can be uploaded, never downloaded.
 - Admins can install their own certificate there. It is checked first, and used
   after a restart: gunicorn reads its certificate files for every connection, so it

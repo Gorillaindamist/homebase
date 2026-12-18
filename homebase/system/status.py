@@ -7,6 +7,7 @@ installed commit id and nothing else, and it never changes the install.
 import json
 import os
 import re
+import shutil
 import sqlite3
 import time
 import urllib.error
@@ -15,12 +16,15 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
-from homebase.common.clock import iso
+from homebase.common.clock import iso, parse_iso
 from homebase.features import push_keys, workflow
 
 UPDATE_BRANCH = "main"
 UPDATE_TIMEOUT_SECONDS = 8
 BACKUP_MARKER = "last-backup"   # in the data folder, written by backup.sh
+DISK_RESERVE = 1024 ** 3        # free space Homebase wants to keep; warns below twice this
+BACKUP_MAX_AGE = timedelta(days=2)
+PUSH_PILE_UP = 20               # notifications waiting before it looks stuck
 COMMIT_RE = re.compile(r"([0-9a-f]{40})(-dirty)?")
 
 _loaded_at = time.time()
@@ -156,9 +160,41 @@ def _services(conn: sqlite3.Connection, data_dir: Path) -> dict:
     }
 
 
+def _disk(folder: Path) -> Optional[dict]:
+    try:
+        usage = shutil.disk_usage(folder)
+    except OSError:
+        return None
+    return {"total_bytes": usage.total, "free_bytes": usage.free}
+
+
+def warnings(data: dict, https: Optional[dict]) -> list:
+    """What makes the Homebase tile yellow, in words for an admin."""
+    found = []
+    disk = data["disk"]
+    if disk and disk["free_bytes"] < 2 * DISK_RESERVE:
+        found.append("The disk is nearly full")
+    services = data["services"]
+    try:
+        backup = parse_iso(services["last_backup"] or "")
+    except ValueError:
+        found.append("No backup has been made yet")
+    else:
+        if datetime.now(timezone.utc) - backup > BACKUP_MAX_AGE:
+            found.append("The last backup is more than two days old")
+    if https and https["expires_soon"]:
+        found.append("The HTTPS certificate expires soon")
+    if not services["push_enabled"]:
+        found.append("Phone notifications are off")
+    elif services["pending"] >= PUSH_PILE_UP:
+        found.append("Phone notifications are piling up")
+    return found
+
+
 def collect(conn: sqlite3.Connection, database_path: Path) -> dict:
     host = _host_uptime()
     return {
+        "disk": _disk(database_path.parent),
         # The write-ahead log holds recent changes, so it counts as database.
         "database_bytes": sum(_size(database_path.with_name(database_path.name + suffix))
                               for suffix in ("", "-wal", "-shm")),

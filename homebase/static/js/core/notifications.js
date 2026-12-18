@@ -198,7 +198,7 @@ Homebase.notifications = (function () {
       else Homebase.toast('That project was archived or deleted.', 'error');
       return;
     }
-    if (item.kind === 'certificate') { Homebase.status.open(); return; }
+    if (item.kind === 'certificate') { Homebase.status.openHttps(); return; }
     if (item.kind === 'automation') { location.hash = 'automation'; return; }
     if (item.kind === 'ideas' || item.kind === 'note') { location.hash = 'notes'; return; }
     const card = (Homebase.state.cards || []).find(function (c) { return c.id === item.card_id; });
