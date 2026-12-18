@@ -1,3 +1,11 @@
+/* Short Stack (SIL Open Font License, fonts/short-stack-OFL.txt): the handwriting on the notes. Latin only. */
+@font-face {
+  font-family: 'Short Stack';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/short-stack-latin.woff2') format('woff2');
+}
 /* Ideas tab (see ideas.js): sticky-note tiles. Reuses the Automation tab's
    page frame (.auto-wrap, .auto-intro) and the calendar's Mine/All switch. */
 .ideas-add { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; }
@@ -149,6 +157,9 @@
 }
 .idea-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .idea-title { margin: 0; font-size: 0.95rem; font-weight: 600; overflow-wrap: anywhere; }
+/* The notes are handwritten; their badges and buttons stay in the app's font. */
+.idea-title, .idea-notes { font-family: 'Short Stack', cursive; }
+.idea-title { font-weight: 400; }   /* Short Stack has one weight; a faked bold smudges it */
 .idea-read-notes { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
 .idea-notes {
   margin: 0;
