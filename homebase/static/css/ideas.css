@@ -60,7 +60,7 @@
   border: none;
   border-radius: 2px;
   min-height: 150px;
-  padding-bottom: 30px;   /* room for the button pill, which hangs over the bottom edge */
+  padding-bottom: 32px;   /* room for the button pill, which hangs over the bottom edge */
   rotate: var(--tilt, 0deg);
   /* A drop shadow, not box-shadow, so it follows the cut corner. */
   box-shadow: none;
