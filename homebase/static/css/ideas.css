@@ -25,6 +25,11 @@
 /* The free canvas for open ideas (see ideas.js): tiles sit where they were
    dragged. A tile is TILE_W (ideas.js) wide. */
 .idea-canvas { position: relative; list-style: none; margin: 0; padding: 0; min-height: 320px; }
+/* Notes stack among themselves only: their saved order (z) keeps growing as they're brought to the
+   front, and outside this layer it would rise above dialogs. While one flies to the Tasks tab
+   (Start it), the whole canvas goes above the sidebar so the note isn't cut off on its way. */
+.idea-canvas { isolation: isolate; }
+.idea-canvas:has(> .is-starting) { z-index: 100; }
 .idea-canvas > .idea-tile {
   position: absolute;
   top: 0;

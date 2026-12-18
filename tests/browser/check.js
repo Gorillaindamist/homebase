@@ -1168,6 +1168,18 @@ const checks = {
       && (await me.textContent('.home-section.home-ideas')).includes('Note from the Kitchen'));
     await me.goto(BASE + '/#ideas'); await me.waitForTimeout(500);
     ok('dashboard: anyone can start a note for everyone', await me.locator('.idea-tile', { hasText: 'Kitchen note 390' }).locator('button:has-text("Start")').count() > 0);
+    // A note brought to the front many times (a big saved z) still stays under an open dialog.
+    await me.evaluate(() => document.querySelectorAll('#ideas-open .idea-tile').forEach(t => { t.style.zIndex = '99999'; }));
+    await me.locator('#ideas-open .idea-tile', { hasText: 'Kitchen note 390' }).click({ position: { x: 20, y: 40 } });
+    await me.waitForSelector('#modal-root .modal'); await me.waitForTimeout(400);
+    ok('ideas: notes stay under the edit dialog', await me.$eval('#modal-root .modal', m => {
+      const r = m.getBoundingClientRect();
+      for (let x = r.left + 4; x < r.right; x += 40) for (let y = r.top + 4; y < r.bottom; y += 40) {
+        if (!m.contains(document.elementFromPoint(x, y))) return false;
+      }
+      return true;
+    }));
+    await me.keyboard.press('Escape');
     ok('dashboard: a note for Jamie is Jamie\'s', (await me.locator('.idea-tile', { hasText: 'Kitchen note 1280' }).textContent()).includes('Jamie'));
     await me.context().close();
   },
