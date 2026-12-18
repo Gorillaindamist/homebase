@@ -1,5 +1,5 @@
 /* Home tab: what concerns the signed-in user, as a grid of panels (UI
-   refresh). Two number tiles (open tasks, due), then: My day, Momentum, Needs your attention (their cards coming
+   refresh). Two number tiles (open tasks, ideas), then: My day, Momentum, Needs your attention (their cards coming
    due plus private reminders, by Overdue / Today / Coming up) and Watching;
    Active epics and My open cards; the Automation inbox, Ideas, and Recent
    activity (notifications and other people's changes to their cards, merged).
@@ -162,19 +162,16 @@ Homebase.home = (function () {
   }
 
   function tiles() {
-    const today = Homebase.todayKey();
     const cards = myOpenCards();
     const first = workflows().length ? workflows()[0].status : 'todo';
     const started = cards.filter(function (c) { return c.status !== first; }).length;
-    const overdue = cards.filter(function (c) { return c.due_date && c.due_date < today; }).length
-      + reminders.filter(function (r) { return r.remind_on < today; }).length;
-    const dueToday = cards.filter(function (c) { return c.due_date === today; }).length
-      + reminders.filter(function (r) { return r.remind_on === today; }).length;
-    // Decisions and unread notifications have no tile: the widget, the Home tab's badge and the bell count them.
+    const open = ideas.filter(function (i) { return i.status === 'open'; }).length;
+    const someday = ideas.filter(function (i) { return i.status === 'parked'; }).length;
+    // Homebase isn't work: no due/overdue, decision or unread tiles (the widgets, the Home tab's badge and the bell show those).
     const row = el('div', 'home-tiles');
     row.append(
       tile('Open tasks', cards.length, started + ' on it', '', function () { Homebase.filters.showMine(); go('tasks'); }),
-      tile('Due / overdue', overdue + dueToday, overdue + ' overdue · ' + dueToday + ' today', overdue ? 'bad' : ''),
+      tile('Ideas', open, someday + ' for someday', '', function () { go('ideas'); }),
     );
     return row;
   }

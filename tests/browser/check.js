@@ -345,6 +345,10 @@ const checks = {
     await page.$eval('#epic-filter', e => { e.value = ''; e.dispatchEvent(new Event('change')); }); await page.click('#tab-home'); await page.waitForTimeout(400);
     await page.click('.home-section.home-automation .home-head-link'); await page.waitForTimeout(200);
     ok('home: See all → findings', (await hash(page)) === '#automation');
+    await page.click('#tab-home'); await page.waitForTimeout(400);
+    ok('home: second tile counts open ideas', (await page.$eval('.home-tile:nth-child(2)', e => e.textContent)).startsWith('Ideas'));
+    await page.click('.home-tile:nth-child(2)'); await page.waitForTimeout(300);
+    ok('home: Ideas tile opens Ideas', (await hash(page)) === '#ideas');
     ok('home: no page errors', page.errors.length === 0, page.errors.join('; '));
     await page.context().close();
   },
