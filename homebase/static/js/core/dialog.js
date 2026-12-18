@@ -59,6 +59,7 @@ function canMorph() {
 }
 function morphTransition(update) {
   const transition = document.startViewTransition(update);
+  Homebase.morphing = transition.finished.catch(function () {});   // Homebase.refresh waits for it
   transition.ready.catch(function () {});   // skipped (hidden tab, another one started): update still ran
   return transition;
 }

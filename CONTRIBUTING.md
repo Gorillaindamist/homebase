@@ -68,6 +68,18 @@ Keep new screens consistent with these, so the app feels like one thing:
 - **Depth** comes from three variables in `css/base.css`, never a shadow of your
   own: `--shadow-card` (cards and panels), `--shadow-lift` (a clickable card,
   pointed at) and `--shadow-pop` (dialogs, menus, popups).
+  A clickable card under the pointer also rises 2px and gets `--border-lift`, with
+  `transition: var(--lift-transition)`, inside `@media (hover: hover)`.
+- **Height** in the dark themes is lightness, as shadows hardly show there: page, then
+  panels and columns, then cards, then dialogs and menus. Use `var(--surface)` as usual
+  and add a new card or popup to the list in `css/base.css` (Height), which sets
+  its surface, lines, fills and text colours together. The list under it adds the gradient.
+- **An epic's progress** is `Homebase.epicBar(epic)`: one segment per card.
+- **Motion** shows what just changed, in about a third of a second (a second for
+  something finished), and never with reduced motion. The board's is in one place:
+  `core/motion.js` compares the cards before and after each redraw, so a new way to
+  change a card needs nothing extra. Something else that gets done can use
+  `Homebase.motion.complete(element)`.
 - **A card that opens a dialog** opens it through `Homebase.morph(element, open)`
   (`core/dialog.js`), so it grows into the dialog. Give the element a `data-id`
   so it can morph back after a save redraws it. `open` runs a frame later, so

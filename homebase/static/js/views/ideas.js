@@ -22,7 +22,8 @@ Homebase.ideas = (function () {
   const PHONE_MAX = '(max-width: 860px)';
   let items = [];
   let scope = 'all';
-  let loading = 0;   // request counter, so a slow old answer can't overwrite a newer one
+  let loading = 0;
+  let landed = null; // { id, at }: the note just put down, so a re-render doesn't restart its landing   // request counter, so a slow old answer can't overwrite a newer one
 
   try { scope = localStorage.getItem(SCOPE_KEY) === 'mine' ? 'mine' : 'all'; } catch (_e) { /* private mode */ }
 
@@ -101,9 +102,11 @@ Homebase.ideas = (function () {
         }
       } else {
         if (idea.status === 'open') {
-          actions.append(button('Not now', 'btn btn-small', function () {
+          const later = button('Not now', 'btn btn-small', function () {
             act(function () { return Homebase.api.updateIdea(idea.id, { status: 'parked' }); }, 'Moved to Someday.');
-          }));
+          });
+          later.title = 'Set it aside in Someday, below the board. Bring it back any time.';
+          actions.append(later);
         } else {
           actions.append(button('Bring back', 'btn btn-small', function () {
             act(function () { return Homebase.api.updateIdea(idea.id, { status: 'open' }); });
@@ -118,6 +121,32 @@ Homebase.ideas = (function () {
     }
     if (actions.children.length) li.append(actions);
     return li;
+  }
+
+  // ------------------------------------------------------------------ start and delete, animated
+
+  function noteFor(idea) { return document.querySelector('#view-ideas .idea-tile[data-id="' + idea.id + '"]'); }
+
+  // Play a one-off animation on a note (see ideas.css); resolves when it's done.
+  function play(li, className) {
+    if (!li || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return Promise.resolve();
+    return new Promise(function (done) {
+      li.addEventListener('animationend', done, { once: true });
+      setTimeout(done, 900);   // in case it never runs (a background tab)
+      li.classList.remove('is-landing');
+      li.classList.add(className);
+    });
+  }
+
+  // The note flies to the Kanban tab, or just up and away if that's hidden (phones).
+  function flyToBoard(li) {
+    const tab = $('tab-kanban');
+    if (li && tab && tab.offsetWidth) {
+      const from = li.getBoundingClientRect(), to = tab.getBoundingClientRect();
+      li.style.setProperty('--fly-x', (to.left + to.width / 2 - from.left - from.width / 2) + 'px');
+      li.style.setProperty('--fly-y', (to.top + to.height / 2 - from.top - from.height / 2) + 'px');
+    }
+    return play(li, 'is-starting');
   }
 
   // Your own idea opens for editing; a started one opens its card; someone
@@ -177,6 +206,7 @@ Homebase.ideas = (function () {
         try {
           const result = await Homebase.api.startIdea(idea.id, kind);
           close();
+          await flyToBoard(noteFor(idea));
           Homebase.toast(kind === 'epic' ? 'Started as an epic: add its cards next.' : 'Started: it’s on the board now.');
           await Homebase.refresh();
           await load();
@@ -208,6 +238,7 @@ Homebase.ideas = (function () {
       confirmLabel: 'Delete',
       onConfirm: async function () {
         await Homebase.api.deleteIdea(idea.id);
+        await play(noteFor(idea), 'is-crumpling');
         Homebase.toast('Idea deleted.');
         await load();
       },
@@ -318,6 +349,13 @@ Homebase.ideas = (function () {
     });
   }
 
+  // Each note rests at its own slight angle, the same every time (from its id).
+  function tilt(id) {
+    let h = 0;
+    for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) | 0;
+    return ((Math.abs(h) % 50) - 25) / 10;   // -2.5 .. 2.4 degrees
+  }
+
   function put(li, idea) {
     li.style.left = 'calc(' + idea.pos_x + ' * (100% - ' + TILE_W + 'px))';
     li.style.top = idea.pos_y + 'px';
@@ -358,7 +396,9 @@ Homebase.ideas = (function () {
   function fitHeight(canvas) {
     let bottom = 0;
     for (const li of canvas.children) bottom = Math.max(bottom, li.offsetTop + li.offsetHeight);
-    canvas.style.height = Math.max(bottom + 40, 320) + 'px';
+    // The board reaches the bottom of the window, so there's room to spread out.
+    const toBottom = window.innerHeight - canvas.getBoundingClientRect().top - window.scrollY - 24;
+    canvas.style.height = Math.max(bottom + 40, toBottom, 320) + 'px';
   }
 
   async function save(idea, onTop) {
@@ -379,6 +419,7 @@ Homebase.ideas = (function () {
       const startX = down.clientX, startY = down.clientY;
       const left = li.offsetLeft, top = li.offsetTop;
       let dragging = false;
+      let lastX = startX, swing = 0;
 
       function move(event) {
         const dx = event.clientX - startX, dy = event.clientY - startY;
@@ -386,8 +427,13 @@ Homebase.ideas = (function () {
           if (Math.abs(dx) < DRAG_START && Math.abs(dy) < DRAG_START) return;
           dragging = true;
           li.setPointerCapture(down.pointerId);
+          li.classList.remove('is-landing');
           li.classList.add('is-dragging');
         }
+        // The note swings the way it's pulled, like paper held by one corner.
+        swing = Math.max(-12, Math.min(12, swing * 0.6 + (event.clientX - lastX) * 0.5));
+        lastX = event.clientX;
+        li.style.setProperty('--swing', swing.toFixed(1) + 'deg');
         const x = Math.min(Math.max(left + dx, 0), room(canvas));
         const y = Math.max(top + dy, 0);
         li.style.left = x + 'px';
@@ -400,6 +446,9 @@ Homebase.ideas = (function () {
         li.removeEventListener('pointercancel', up);
         if (!dragging) return;
         li.classList.remove('is-dragging');
+        li.style.removeProperty('--swing');
+        landed = { id: idea.id, at: performance.now() };
+        landing(li, 0);                               // pressed back down onto the board
         li.dataset.dragged = 'true';                  // swallow the click that follows
         setTimeout(function () { delete li.dataset.dragged; }, 0);
         const width = room(canvas);
@@ -415,16 +464,80 @@ Homebase.ideas = (function () {
     });
   }
 
-  function renderCanvas(open) {
+  // A Someday note can be dragged up onto the board: a copy follows the pointer,
+  // and letting go over the board brings the idea back right where it was dropped.
+  function draggableToBoard(li, idea) {
+    li.classList.add('can-lift');
+    li.addEventListener('pointerdown', function (down) {
+      if (down.button !== 0 || phone() || down.target.closest('button, a')) return;
+      const canvas = $('ideas-open');
+      const box = li.getBoundingClientRect();
+      const offX = down.clientX - box.left, offY = down.clientY - box.top;
+      let ghost = null;
+
+      function over(event) {
+        const r = canvas.getBoundingClientRect();
+        return !canvas.hidden && event.clientX >= r.left && event.clientX <= r.right &&
+          event.clientY >= r.top && event.clientY <= r.bottom;
+      }
+      function move(event) {
+        if (!ghost) {
+          if (Math.abs(event.clientX - down.clientX) < DRAG_START && Math.abs(event.clientY - down.clientY) < DRAG_START) return;
+          li.setPointerCapture(down.pointerId);
+          ghost = li.cloneNode(true);
+          ghost.classList.add('idea-ghost');
+          ghost.setAttribute('aria-hidden', 'true');
+          document.body.append(ghost);
+          li.classList.add('is-lifted');
+        }
+        ghost.style.left = (event.clientX - offX) + 'px';
+        ghost.style.top = (event.clientY - offY) + 'px';
+        canvas.classList.toggle('is-drop-target', over(event));
+      }
+      function up(event) {
+        li.removeEventListener('pointermove', move);
+        li.removeEventListener('pointerup', up);
+        li.removeEventListener('pointercancel', up);
+        if (!ghost) return;
+        ghost.remove();
+        li.classList.remove('is-lifted');
+        canvas.classList.remove('is-drop-target');
+        li.dataset.dragged = 'true';                  // swallow the click that follows
+        setTimeout(function () { delete li.dataset.dragged; }, 0);
+        if (event.type !== 'pointerup' || !over(event)) return;
+        const r = canvas.getBoundingClientRect(), width = room(canvas);
+        const x = Math.min(Math.max(event.clientX - offX - r.left, 0), width);
+        const y = Math.max(event.clientY - offY - r.top, 0);
+        landed = { id: idea.id, at: performance.now() };
+        act(async function () {
+          await Homebase.api.updateIdea(idea.id, { status: 'open' });
+          await Homebase.api.moveIdea(idea.id, width ? x / width : 0, y);
+        });
+      }
+      li.addEventListener('pointermove', move);
+      li.addEventListener('pointerup', up);
+      li.addEventListener('pointercancel', up);
+    });
+  }
+
+  function landing(li, elapsed) {
+    li.style.animationDelay = -elapsed + 'ms';
+    li.classList.add('is-landing');
+    li.addEventListener('animationend', function () { li.classList.remove('is-landing'); }, { once: true });
+  }
+
+  function renderCanvas(open, dropZone) {
     const canvas = $('ideas-open');
     const tiles = readingOrder(open).map(function (idea) {
       const li = tile(idea);
+      li.style.setProperty('--tilt', tilt(idea.id) + 'deg');
+      if (landed && landed.id === idea.id && performance.now() - landed.at < 500) landing(li, performance.now() - landed.at);
       if (idea.pos_x !== null) put(li, idea);
       draggable(li, idea, canvas);
       return { li: li, idea: idea };
     });
     canvas.replaceChildren.apply(canvas, tiles.map(function (t) { return t.li; }));
-    canvas.hidden = !open.length;
+    canvas.hidden = !open.length && !dropZone;   // kept as a place to drag Someday notes to
     if (phone() || !canvas.clientWidth) { canvas.style.height = ''; return; }
     placeNew(canvas, tiles);
     fitHeight(canvas);
@@ -497,8 +610,12 @@ Homebase.ideas = (function () {
     const open = items.filter(function (i) { return i.status === 'open'; });
     const parked = items.filter(function (i) { return i.status === 'parked'; });
     const started = items.filter(function (i) { return i.status === 'started'; });
-    renderCanvas(open);
+    renderCanvas(open, parked.some(mine));
     section('ideas-parked', parked);
+    for (const li of $('ideas-parked').children) {
+      const idea = parked.find(function (i) { return String(i.id) === li.dataset.id; });
+      if (idea && mine(idea)) draggableToBoard(li, idea);
+    }
     section('ideas-started', started);
     applyFilter();   // also fills the counts and the empty message
     for (const b of document.querySelectorAll('#ideas-scope button')) {

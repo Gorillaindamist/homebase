@@ -465,8 +465,22 @@
 .epic-meta { font-size: 0.8rem; color: var(--text-muted); }
 .epic-overdue { color: var(--danger); font-weight: 600; }
 .epic-progress { display: flex; align-items: center; gap: 12px; }
-.epic-bar { flex: 1; height: 8px; border-radius: 999px; background: var(--badge-bg); overflow: hidden; }
-.epic-fill { height: 100%; background: var(--cat-dot); border-radius: 999px; }
+/* One segment per card (Homebase.epicBar): done is filled, started is striped, the rest is an empty slot. */
+.epic-bar { display: flex; flex: 1; gap: 4px; height: 12px; }
+.epic-bar i {
+  flex: 1 1 0; min-width: 0;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--cat-dot) 14%, var(--bg));   /* sunk: darker than what it's on */
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.28);
+}
+.epic-bar i.is-started { background: repeating-linear-gradient(-45deg,
+  color-mix(in srgb, var(--cat-dot) 70%, var(--surface)) 0 4px, color-mix(in srgb, var(--cat-dot) 35%, var(--surface)) 4px 8px); }
+.epic-bar i.is-done {
+  background: linear-gradient(color-mix(in srgb, var(--cat-dot) 82%, white), var(--cat-dot) 55%, color-mix(in srgb, var(--cat-dot) 84%, black));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 1px 3px color-mix(in srgb, var(--cat-dot) 45%, transparent);
+}
+.epic-bar.is-many { gap: 2px; }
+.epic-bar.is-many i { border-radius: 2px; }
 .epic-count { font-size: 0.78rem; color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .epic-actions { flex-wrap: wrap; flex-shrink: 1; }
 .epic-edit {

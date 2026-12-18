@@ -9,7 +9,7 @@ EXCEPTIONS = {
     ('base.css', 34),    # the search box's icon
     ('shell.css', 11),   # the chosen theme's card: 12 less its thicker border
     ('shell.css', 64),   # the phone's bottom bar
-    ('home.css', 140), ('home.css', 80),   # the move buttons while arranging Home
+    ('home.css', 176), ('home.css', 112),   # the move buttons while arranging Home
 }
 
 

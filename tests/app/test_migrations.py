@@ -18,6 +18,7 @@ NEWER_COLUMNS = {
     'notifications': {'epic_id', 'reminder_id', 'actor_key'},
     'api_keys': {'permissions'},
     'categories': {'color'},
+    'integration_runs': {'expected', 'late'},
     'epics': {'archived_at', 'archived_by'},
     'reminders': {'card_id', 'repeat', 'repeat_from'},
 }

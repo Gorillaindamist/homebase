@@ -18,7 +18,7 @@ There are three layers:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt   # once
-.venv/bin/python -m pytest -q                          # everything (667 tests, about half a minute)
+.venv/bin/python -m pytest -q                          # everything (800 tests, about a minute)
 .venv/bin/python -m pytest -q tests/app/test_activity.py   # one file
 .venv/bin/python -m pytest -q -k reset                 # tests whose name matches
 ```
@@ -48,8 +48,8 @@ scanner example (the `*_script.py` files below).
 | `test_archive.py` | 15 | Archiving hides but keeps cards, deleting an archived card (back to the Attic from the trash), the board, Attic and trash returning the same card fields, Done only, restore and move-to-restore, dense positions, 30-day auto-archive (logged as system, throttled, can be off), search and paging, export-then-purge (JSON and CSV contents, files listed and downloadable, logged), nothing written when nothing qualifies, admin-only and path checks, recurring findings leave the archive, upgrading an older database |
 | `test_automation.py` | 61 | Scan reports: a report up to 1.2 MB while other requests keep 64 KB, all-or-nothing in one commit, two sent at once, one card per fingerprint, no duplicate or noise on repeats, kept previous title and description (truncated to fit when long), the AI owning a card until it's accepted (quiet updates, the report's owner told about new, reopened and reminded cards, accepting hands it over unless already reassigned), severity changes, the default Security category (created once, backfilled, never overriding a chosen one), separate sources, "no longer reported" once and never auto-closing, partial reports, done cards reopening into the inbox, monthly reminders, `close_fixed` closing cards and ringing again if the problem returns, a source that stops reporting, frequent reports kept out of the Activity log, the Systems page (health from the worst open finding, a dismissed critical one, silence, retiring), review and dismiss, trash suppression, whole-report validation, logging, upgrading an older database |
 | `test_tool_pihole.py` | 20 | `homebase/tools/pihole.py`: the DNS test against a small fake server, one alert for a dead Pi-hole, a wrong password never hiding DNS, what counts as a problem in the API's answers, the facts for the Systems page, new devices reported once and not lost |
-| `test_integrations.py` | 54 | Connecting a tool, with the web app and the checks process both running: the key never readable again (database, log, shared folder), locked to its address, a report counting only for its own integration, bad reports and links in the shared folder, pause, change, remove, a lost keys volume, trying settings, and no Homebase secrets in the container's setup |
-| `test_playbooks.py` | 36 | Server checks, with and without a port, and Ansible: results and their cards, `--limit` and `--check`, its key doing nothing else, bad and huge results, the setup script in a real shell, and the plugin with a stand-in for Ansible |
+| `test_integrations.py` | 55 | A second look before a new problem alerts. Connecting a tool, with the web app and the checks process both running: the key never readable again (database, log, shared folder), locked to its address, a report counting only for its own integration, bad reports and links in the shared folder, pause, change, remove, a lost keys volume, trying settings, and no Homebase secrets in the container's setup |
+| `test_playbooks.py` | 52 | Playbooks that should have run and didn't. Resuming a paused server opens and closes the cards it missed; schedules and newer playbooks never push out a problem. Server checks, with and without a port, and Ansible: results and their cards, `--limit` and `--check`, its key doing nothing else, bad and huge results, the setup script in a real shell, and the plugin with a stand-in for Ansible |
 | `test_report_script.py` | 3 | `scanners/report_findings.py`: JSON out of a chatty AI answer, fingerprints, severity aliases and threshold, duplicates and warnings, the sample file |
 | `test_spacing.py` | 1 | Every margin, padding and gap in the CSS is on the spacing scale (CONTRIBUTING.md) |
 | `test_start_date.py` | 6 | An empty start date filled with today on drag, edit or create into In Progress; set dates kept; other moves, reorders and a cleared date left alone; the configured time zone and its UTC fallback |
@@ -64,8 +64,9 @@ scanner example (the `*_script.py` files below).
 | `test_update_script.py` | 15 | `update.sh` against throwaway git repos and a fake `docker`: a normal update, up to date, finishing a cut-off update, refusals (branch, uncommitted changes, local commits), unreachable remote, failed backup and build, rollback, failed rollback, one at a time |
 | `test_ideas.py` | 31 | Ideas: only a title needed and private by default, validation, an AI adding one for someone, private ones hidden from everyone else (admins and AIs included, 404 like a missing one), Mine and All, only the writer changes or starts a public one and admins may delete it, park and bring back, starting makes a card or an epic (the category's color; again once its card is in the trash or its epic deleted; two starts from the same read make one card; a failed epic start leaves no epic), following a category rename or delete, upgrading an older ideas table, no bell for changes, private titles kept out of the Activity log, each person's own canvas layout (positions, stacking, validation, dropped with the idea, moving isn't touching), the monthly nudge (not before 9:00, once a month, parked and recent ideas left out) |
 | `test_reminders.py` | 28 | Private reminders (create, list, edit, done, delete, other accounts get 404, titles kept out of the Activity log), validation, one bell notice per due reminder and a new one after a date change, due-card notices only for your own open cards in the window and again after the due date moves but not after old notifications are pruned, repeat dates (month ends, leap days, no drift), done moving a repeating reminder on and snoozing keeping its schedule, reminders on cards (default title, filter, trashed cards), turning a reminder into a card (the New card dialog's fields win; a refused card leaves the reminder alone), upgrading an older reminders table, the Home activity feed showing only others' changes to your cards without comment text |
-| `test_preferences.py` | 26 | Each person's own settings: the default tab order, each person's own order (also in `/api/auth/me`), tabs left out coming last, `null` resetting, bad settings changing nothing, the server's tab list matching the page's tabs, Home's layout per column count, avatar letters (1 to 3, saved in capitals) and colour (`#rrggbb`) |
+| `test_preferences.py` | 29 | Each person's own settings: the default tab order, each person's own order (also in `/api/auth/me`), tabs left out coming last, `null` resetting, bad settings changing nothing, the server's tab list matching the page's tabs, Home's layout per column count, removed widgets, avatar letters (1 to 3, saved in capitals) and colour (`#rrggbb`) |
 | `test_clock.py` | 3 | The one stored timestamp format: round trip in UTC, other time zones turned into UTC, naive times taken as UTC, other text refused |
+| `test_my_day.py` | 4 | My day: an afternoon's card and an evening's reminder count for one date, the server's; what counts as today's and what doesn't; the API's fields |
 | `test_momentum.py` | 5 | Finished cards: when and who recorded on drag, edit and create into Done, kept when reordering inside Done, cleared when leaving it; credit to the owner else the mover, trashed cards still counted; Momentum's days in the local time zone, the same point last week, no percentage without last week; upgrading a 1.3.0 database estimates cards already done and fills the accomplishments log |
 | `test_hall.py` | 3 | Finished epics: only when every card is Done (none yet, one open, a trashed one not blocking), who finished it, reopening making it unfinished, duration from the start date else creation, archived epics still counting, latest first |
 | `test_achievements.py` | 8 | Hidden achievements: nothing about unfound ones sent, found and announced once, kept after the card is reopened, each person's own, the card ones in local time (on time, late, slow burn, early bird, night owl, weekend, beating a week), five in a day without beating an empty week, epics (whoever moved the last card) and started ideas, the Hall's completed counts, which deleting or purging cards, epics and ideas never lowers and reopening a card does, unique keys |
@@ -184,9 +185,9 @@ writes, at most every 5 minutes per key.
 
 ### Browser checks (`tests/browser/`)
 
-`check.js` drives a real Chromium through the app: about 280 checks in groups
+`check.js` drives a real Chromium through the app: about 340 checks in groups
 `desktop`, `phone`, `sheets`, `home`, `calendar`, `kanban`, `arrange`, `search`,
-`bar`, `stale`, `hall`, `achievements`, `keys`, `avatar` and `systems` (the sidebar and top bar, the avatar menu and
+`bar`, `stale`, `motion`, `surfaces`, `hall`, `achievements`, `keys`, `avatar` and `systems` (the sidebar and top bar, the avatar menu and
 Themes, Momentum, the epic celebration, the Hall and achievements, phone sheets and Back, Home's Reset, the card morph, page edges up to a 1440p screen, the card dialog's unsaved-edits
 question, search, the bottom bar, and more). It runs by hand, not in CI. Run it
 after any frontend change, before deploying.
@@ -222,7 +223,7 @@ test deployment:
       User Mgmt, Activity Log, Server Status, and Trash in the Attic) are
       hidden for a **regular user**.
 - [ ] **Every theme** looks right (avatar menu → **Themes**: Workshop Light,
-      Workshop, Deep Ocean, Evergreen, Ember, Obsidian).
+      Workshop, Deep Ocean, Evergreen, Ember, Obsidian), at **Minimal** and **Vibrant** intensity.
 - [ ] With **HTTPS on**: sign-in works after the browser warning, **Restart app**
       reconnects, and sign-in works over HTTP again after turning it off.
 - [ ] A **narrow window** or phone: nothing is cut off, and buttons wrap. The

@@ -13,6 +13,10 @@ Homebase.hall = (function () {
     '<path d="M34 34h28v12a14 14 0 0 1-28 0zM34 38h-6a6 6 0 0 0 6 10M62 38h6a6 6 0 0 1-6 10M48 60v10M38 72h20" class="hall-cup"/>' +
     '</svg>';
 
+  // The epic's progress, filling up to 100% around the trophy; then the confetti.
+  const RING = '<svg viewBox="0 0 100 100" aria-hidden="true" class="hall-ring">' +
+    '<circle cx="50" cy="50" r="47"/><circle cx="50" cy="50" r="47" pathLength="1" class="hall-ring-fill"/></svg>';
+
   function el(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -49,13 +53,13 @@ Homebase.hall = (function () {
     const { dialog, close } = Homebase.openDialog({ label: 'Epic complete: ' + epic.title });
     dialog.classList.add('hall-celebrate');
     const badge = el('div', 'hall-badge');
-    badge.innerHTML = TROPHY;
+    badge.innerHTML = TROPHY + RING;
     const confetti = el('div', 'hall-confetti');
     confetti.setAttribute('aria-hidden', 'true');
     for (let i = 0; i < 18; i += 1) {
       const bit = el('i');
       bit.style.left = (8 + Math.random() * 84) + '%';
-      bit.style.animationDelay = (Math.random() * 0.6).toFixed(2) + 's';
+      bit.style.animationDelay = (0.9 + Math.random() * 0.6).toFixed(2) + 's';
       bit.style.transform = 'rotate(' + Math.round(Math.random() * 360) + 'deg)';
       confetti.append(bit);
     }

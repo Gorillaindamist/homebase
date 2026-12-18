@@ -22,6 +22,7 @@ from homebase.common.exchange import read_json, write
 from homebase.tools import TOOLS
 
 ROUND_SECONDS = 2
+RECHECK_SECONDS = 60
 RESULT_KEPT_SECONDS = 600
 logger = logging.getLogger("homebase.checks")
 
@@ -30,6 +31,8 @@ class Runner:
     def __init__(self, shared: Path, private: Path):
         self.shared, self.private = Path(shared), Path(private)
         self.last_run = {}   # (id, sealed) -> time.monotonic(); a replaced key runs at once
+        self.reported = {}   # (id, sealed) -> the problems in its last report
+        self.held = set()    # (id, sealed) with a new problem, waiting for a second look
         for folder in (self.shared, self.private):
             folder.mkdir(mode=0o700, parents=True, exist_ok=True)
         key = self.private / "private.pem"
@@ -49,6 +52,19 @@ class Runner:
         except Exception as exc:   # one broken check mustn't stop the others
             logger.exception("A check failed")
             return {"error": f"The check itself failed ({type(exc).__name__}). See: docker logs homebase-checks"}, None
+
+    def hold(self, job: tuple, result: dict) -> bool:
+        """True if this has a problem the last report didn't: look again in a minute before
+        saying so, since a restart or a moment without network is no reason to alert.
+        The second look is always reported, whatever it finds."""
+        problems = {(kind, found["fingerprint"]) for kind, report in result.get("reports", {}).items()
+                    for found in report["findings"]}
+        if job not in self.held and problems - self.reported.get(job, set()):
+            self.held.add(job)
+            return True
+        self.held.discard(job)
+        self.reported[job] = problems
+        return False
 
     def round(self) -> None:
         (self.shared / "alive").touch()
@@ -70,17 +86,20 @@ class Runner:
         # shortcut: one check at a time, fine for a handful; use threads when slow ones delay the rest.
         for number, job in jobs.items():
             report = self.shared / "reports" / f"{int(number)}.json"
-            last = self.last_run.get((number, job["sealed"]))
+            key = (number, job["sealed"])
+            last = self.last_run.get(key)
+            wait = RECHECK_SECONDS if key in self.held else job["every"] * 60
             # A report still there means the web app is away: wait, so none is lost.
-            if job["paused"] or report.exists() or (last and time.monotonic() - last < job["every"] * 60):
+            if job["paused"] or report.exists() or (last and time.monotonic() - last < wait):
                 continue
-            self.last_run[number, job["sealed"]] = time.monotonic()
+            self.last_run[key] = time.monotonic()
             folder = self.private / str(int(number))
             folder.mkdir(mode=0o700, exist_ok=True)
             result, remember = self.check(job["sealed"], folder)
-            write(report, result)
-            if remember:
-                remember()
+            if not self.hold(key, result):
+                write(report, result)
+                if remember:
+                    remember()
             (self.shared / "alive").touch()
 
 

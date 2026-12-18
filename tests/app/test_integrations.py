@@ -58,6 +58,9 @@ def site(make_app, tool, tmp_path):
             runner.last_run.clear()
             worker.tick()
             runner.round()
+            if runner.held:   # a new problem: the second look, a minute later
+                runner.last_run.clear()
+                runner.round()
             worker.tick()
 
         def systems(self):
@@ -340,3 +343,33 @@ def test_the_container_gets_no_secrets_of_homebase():
     checks_service = compose.split('\n  checks:\n', 1)[1].split('\nnetworks:', 1)[0]
     assert 'env_file' not in checks_service and 'homebase-data' not in checks_service and 'ports' not in checks_service
     assert 'homebase-checks-keys' not in compose.split('\n  checks:\n', 1)[0]
+
+
+def test_a_new_problem_gets_a_second_look_before_anyone_is_told(site, tool, monkeypatch):
+    add(site)
+    clock = [1000.0]
+    monkeypatch.setattr(checks.time, 'monotonic', lambda: clock[0])
+
+    def after(seconds, *findings):
+        """What the Systems page says once this much later the tool has these problems."""
+        clock[0] += seconds
+        tool.findings = list(findings)
+        before = len(tool.calls)
+        site.worker.tick()
+        site.runner.round()
+        site.worker.tick()
+        return len(tool.calls) - before, site.systems()[0]['state']
+
+    dns, other = found('dns', 'critical'), found('other')
+    assert after(0) == (1, 'ok')
+    assert after(300, dns) == (1, 'ok') and tool.remembered == 1   # held back, also what it would remember
+    assert after(30, dns) == (0, 'ok')
+    assert after(30) == (1, 'ok') and site.browser.get('/api/cards').json == []   # a blip: nobody was told
+
+    assert after(60) == (0, 'ok')                  # back to every 5 minutes
+    assert after(240, dns) == (1, 'ok')
+    assert after(60, dns) == (1, 'critical')
+    assert after(300, dns) == (1, 'critical')      # already known: reported at once
+    assert after(300, dns, other) == (1, 'critical') and len(site.systems()[0]['findings']) == 1
+    assert after(60, dns, other) == (1, 'critical') and len(site.systems()[0]['findings']) == 2
+    assert after(300) == (1, 'ok')                 # fixed: no need to look twice

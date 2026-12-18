@@ -1,3 +1,11 @@
+/* Short Stack (SIL Open Font License, fonts/short-stack-OFL.txt): the handwriting on the notes. Latin only. */
+@font-face {
+  font-family: 'Short Stack';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('../fonts/short-stack-latin.woff2') format('woff2');
+}
 /* Ideas tab (see ideas.js): sticky-note tiles. Reuses the Automation tab's
    page frame (.auto-wrap, .auto-intro) and the calendar's Mine/All switch. */
 .ideas-add { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; }
@@ -31,7 +39,127 @@
   cursor: grabbing;
   z-index: 100000 !important;  /* above every saved stacking order while moving */
   box-shadow: var(--shadow-pop);
-  opacity: 0.95;
+}
+
+/* Sticky notes on a board. The board is dotted like a pinboard; each note is
+   paper in its category's color (yellow without one), resting at its own slight
+   angle (--tilt, set in ideas.js). Pick one up and it lifts, straightens and
+   swings the way you pull it (--swing); put it down and it presses onto the board. */
+.idea-canvas {
+  background-image: radial-gradient(var(--border) 1.2px, transparent 1.4px);
+  background-size: 24px 24px;
+  border-radius: var(--radius);
+}
+/* How far the bottom-right corner is peeled up; registered so it can animate. */
+@property --fold { syntax: '<length>'; inherits: true; initial-value: 14px; }
+.idea-canvas > .idea-tile {
+  --note: #f5c542;
+  --paper: color-mix(in srgb, var(--note) 30%, var(--surface));
+  --fold: 14px;
+  background: none;   /* the paper is ::before, so its corner can be cut away */
+  border: none;
+  border-radius: 2px;
+  min-height: 150px;
+  padding-bottom: 32px;   /* room for the button pill, which hangs over the bottom edge */
+  rotate: var(--tilt, 0deg);
+  /* A drop shadow, not box-shadow, so it follows the cut corner. */
+  box-shadow: none;
+  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.16)) drop-shadow(0 6px 8px rgb(0 0 0 / 0.14));
+  transition: translate 0.15s ease, filter 0.15s ease, --fold 0.25s ease,
+    rotate 0.25s ease, scale 0.2s ease, opacity 0.15s ease, visibility 0.15s;
+}
+.idea-canvas > .idea-tile.accent-cat { --note: var(--cat-dot); }
+.idea-canvas > .idea-tile.accent-top { border-top: 14px solid color-mix(in srgb, var(--note) 55%, var(--surface)); }
+/* The paper: a soft crease under the sticky strip and light falling across it,
+   with the peeled corner cut off so the board shows through there. */
+.idea-canvas > .idea-tile::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;   /* under the text; the tile's filter keeps it inside the tile */
+  background:
+    linear-gradient(to bottom, rgb(0 0 0 / 0.07), transparent 7px),
+    linear-gradient(165deg, rgb(255 255 255 / 0.16), transparent 45%),
+    var(--paper);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--fold)), calc(100% - var(--fold)) 100%, 0 100%);
+  pointer-events: none;
+}
+/* The peeled corner: the paper's underside, curled over where the corner was. */
+.idea-canvas > .idea-tile::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: var(--fold);
+  height: var(--fold);
+  pointer-events: none;
+  background: linear-gradient(315deg, transparent 50%,
+    color-mix(in srgb, var(--paper) 55%, white) 50%, color-mix(in srgb, var(--paper) 85%, white));
+  border-top-left-radius: 85% 85%;
+  filter: drop-shadow(-1px -1px 1.5px rgb(0 0 0 / 0.22));
+}
+@media (hover: hover) {
+  .idea-canvas > .idea-tile:hover {
+    --fold: 26px;
+    translate: 0 -2px;
+    rotate: calc(var(--tilt, 0deg) * 0.5);
+    box-shadow: none;
+    filter: drop-shadow(0 2px 2px rgb(0 0 0 / 0.16)) drop-shadow(0 12px 16px rgb(0 0 0 / 0.18));
+  }
+}
+.idea-canvas > .idea-tile.is-dragging {
+  scale: 1.07;
+  translate: 0 0;
+  rotate: var(--swing, 0deg);
+  box-shadow: none;
+  filter: drop-shadow(0 3px 3px rgb(0 0 0 / 0.16)) drop-shadow(0 22px 28px rgb(0 0 0 / 0.26));
+  transition: filter 0.15s ease, scale 0.15s ease, rotate 0.08s linear, --fold 0.25s ease;
+}
+.idea-canvas > .idea-tile.is-landing { animation: idea-land 0.35s ease-out; }
+@keyframes idea-land {
+  0% { scale: 1.07; }
+  55% { scale: 0.97; }
+  100% { scale: 1; }
+}
+/* A note's buttons float in a dark pill over its bottom edge, and only pop up
+   when you're at the note, so the board reads as notes. */
+.idea-canvas > .idea-tile .idea-actions {
+  position: absolute;
+  left: 50%;
+  bottom: -14px;
+  translate: -50% 0;
+  z-index: 1;
+  flex-wrap: nowrap;
+  gap: 2px;
+  margin: 0;
+  padding: 4px;
+  white-space: nowrap;
+  background: rgb(24 24 30 / 0.94);
+  border-radius: 12px;
+  box-shadow: 0 6px 16px rgb(0 0 0 / 0.3);
+  transition: opacity 0.15s ease, translate 0.15s ease, visibility 0.15s;
+}
+.idea-canvas > .idea-tile .idea-actions .btn {
+  background: transparent;
+  border-color: transparent;
+  color: #f2f2f5;
+  border-radius: 8px;
+}
+.idea-canvas > .idea-tile .idea-actions .btn:hover { background: rgb(255 255 255 / 0.12); }
+.idea-canvas > .idea-tile .idea-actions .btn-primary { background: var(--primary); color: var(--on-primary); font-weight: 600; }
+.idea-canvas > .idea-tile .idea-actions .btn-primary:hover { background: var(--primary-hover); }
+.idea-canvas > .idea-tile .idea-actions .btn-primary::after { content: ' \2197' / ''; }   /* ↗, off to the board */
+.idea-canvas > .idea-tile .idea-actions .idea-delete { margin-right: 0; }
+.idea-canvas > .idea-tile .idea-actions .idea-gone { color: #c9c9d1; padding: 0 6px; }
+@media (hover: hover) {
+  .idea-canvas > .idea-tile .idea-actions { opacity: 0; visibility: hidden; translate: -50% 6px; }
+  .idea-canvas > .idea-tile:hover .idea-actions,
+  .idea-canvas > .idea-tile:focus-within .idea-actions { opacity: 1; visibility: visible; translate: -50% 0; }
+  .idea-canvas > .idea-tile.is-dragging .idea-actions { opacity: 0; visibility: hidden; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .idea-canvas > .idea-tile, .idea-canvas > .idea-tile.is-dragging { rotate: var(--tilt, 0deg); transition: none; }
+  .idea-canvas > .idea-tile.is-landing { animation: none; }
 }
 
 .idea-grid {
@@ -54,9 +182,14 @@
   min-width: 0;
 }
 .idea-tile { cursor: pointer; }
-.idea-tile:hover { box-shadow: var(--shadow-lift); }
+@media (hover: hover) {
+  .idea-tile:hover { box-shadow: var(--shadow-lift); translate: 0 -2px; border-inline-color: var(--border-lift); border-bottom-color: var(--border-lift); }
+}
 .idea-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .idea-title { margin: 0; font-size: 0.95rem; font-weight: 600; overflow-wrap: anywhere; }
+/* The notes are handwritten; their badges and buttons stay in the app's font. */
+.idea-title, .idea-notes { font-family: 'Short Stack', cursive; }
+.idea-title { font-weight: 400; }   /* Short Stack has one weight; a faked bold smudges it */
 .idea-read-notes { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
 .idea-notes {
   margin: 0;
@@ -76,10 +209,44 @@
 .ideas-fold > summary { margin-bottom: 12px; }
 .ideas-fold .idea-tile { opacity: 0.85; }
 
+/* Start it: the note lifts away and flies to the Kanban tab (--fly-x/y, set in
+   ideas.js). Delete: it crumples up and is gone. Both stay gone until the redraw. */
+.idea-tile.is-starting { animation: idea-start 0.7s forwards; z-index: 100000 !important; pointer-events: none; }
+@keyframes idea-start {
+  0% { animation-timing-function: ease-out; }
+  30% { translate: 0 -18px; scale: 1.08; rotate: 0deg; filter: drop-shadow(0 18px 24px rgb(0 0 0 / 0.3)); animation-timing-function: ease-in; }
+  100% { translate: var(--fly-x, 0) var(--fly-y, -160px); scale: 0.1; rotate: 0deg; opacity: 0; }
+}
+.idea-tile.is-crumpling { animation: idea-crumple 0.55s ease-in forwards; pointer-events: none; overflow: hidden; }
+@keyframes idea-crumple {
+  25% { scale: 0.92 0.85; rotate: 4deg; border-radius: 20% 8% 25% 12%; filter: brightness(0.96); }
+  55% { scale: 0.55 0.5; rotate: -12deg; border-radius: 45% 30% 40% 35%; filter: brightness(0.9); }
+  80% { scale: 0.3; rotate: 20deg; border-radius: 50%; opacity: 1; }
+  100% { scale: 0.05; rotate: 40deg; translate: 0 24px; border-radius: 50%; opacity: 0; }
+}
+
+/* Dragging a Someday note back up onto the board (see draggableToBoard). */
+@media (hover: hover) and (min-width: 861px) {
+  .idea-grid > .idea-tile.can-lift { cursor: grab; }
+}
+.idea-tile.is-lifted { opacity: 0.35; }
+.idea-ghost {
+  position: fixed;
+  z-index: 100000;
+  width: 240px;
+  margin: 0;
+  list-style: none;
+  pointer-events: none;
+  box-shadow: var(--shadow-pop);
+  rotate: 2deg;
+  scale: 1.05;
+}
+.idea-canvas.is-drop-target { outline: 2px dashed var(--primary); outline-offset: 6px; }
+
 /* Search and the category filter: tiles that don't match fade away. On the
    canvas they keep their place (nothing else moves); in the lists below and on
    a phone they're taken out. */
-.idea-tile { transition: box-shadow 0.15s ease, opacity 0.15s ease, visibility 0.15s; }
+.idea-tile { transition: var(--lift-transition), opacity 0.15s ease, visibility 0.15s; }
 .idea-canvas > .idea-tile.is-filtered-out { opacity: 0; visibility: hidden; pointer-events: none; }
 .idea-grid > .idea-tile.is-filtered-out { display: none; }
 
@@ -87,12 +254,19 @@
 @media (max-width: 860px) {
   .idea-canvas { height: auto !important; min-height: 0; display: grid; gap: 12px; }
   .idea-canvas > .idea-tile {
-    position: static;
+    position: relative;   /* holds its paper (::before) */
     width: auto;
     cursor: pointer;
     touch-action: auto;
     user-select: auto;
+    rotate: none;
+    min-height: 0;
   }
+  .idea-canvas > .idea-tile::after { display: none; }
+  .idea-canvas > .idea-tile::before { clip-path: none; }
+  .idea-canvas > .idea-tile { padding-bottom: 12px; }
+  .idea-canvas > .idea-tile .idea-actions { position: static; translate: none; align-self: flex-end; }
+  .idea-canvas { background: none; }
   .idea-canvas > .idea-tile.is-filtered-out { display: none; }
 }
 

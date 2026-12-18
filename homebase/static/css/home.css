@@ -35,10 +35,12 @@
   font: inherit;
   text-align: left;
   box-shadow: var(--shadow-card);
-  transition: box-shadow 0.15s ease;
+  transition: var(--lift-transition);
 }
 button.home-tile { cursor: pointer; }
-button.home-tile:hover { border-color: var(--border-hover); box-shadow: var(--shadow-lift); }
+@media (hover: hover) {
+  button.home-tile:hover { border-color: var(--border-lift); box-shadow: var(--shadow-lift); translate: 0 -2px; }
+}
 button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .home-tile:last-child { background: var(--panel2); }
 .home-tile b { font-size: 1.85rem; letter-spacing: -0.04em; line-height: 1.1; }
@@ -119,8 +121,7 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
 .home-epic-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 4px; }
 .home-epic-line { display: flex; justify-content: space-between; gap: 12px; font-size: 0.85rem; }
 .home-epic-line span { color: var(--text-muted); font-size: 0.78rem; white-space: nowrap; }
-.home-progress { display: block; height: 6px; margin-top: 8px; border-radius: 6px; background: var(--surface); overflow: hidden; }
-.home-progress i { display: block; height: 100%; border-radius: 6px; background: var(--accent); }
+.home-epic .epic-bar { margin-top: 8px; }
 .home-section-title { margin: 0 0 12px; font-size: 1rem; }
 .home-toggle {
   display: flex;
@@ -407,6 +408,7 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
 }
 .home-arrange-bar p { margin: 0; color: var(--text); }
 .home-arrange-actions { display: flex; gap: 8px; }
+.home-shelf { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; width: 100%; color: var(--text-muted); }
 .is-arranging .home-col {
   min-height: 120px; align-content: start;
   padding: 6px; border: 2px dashed var(--border); border-radius: var(--radius);
@@ -418,8 +420,8 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
   touch-action: pinch-zoom; user-select: none;
 }
 .is-arranging .home-section > :not(.home-section-title):not(.home-move) { display: none; }
-.is-arranging .home-section-title { pointer-events: none; padding-right: 140px; }
-.is-arranging .home-head-link { display: none; }
+.is-arranging .home-section-title { pointer-events: none; padding-right: 176px; }
+.is-arranging .home-head-link, .is-arranging .home-count { display: none; }
 /* The sidebar's views while arranging (home.js): drag them into a new order. */
 .view-tabs.is-arranging .tab { cursor: grab; outline: 2px dashed var(--accent); outline-offset: -2px; }
 .is-arranging .sortable-chosen { cursor: grabbing; }
@@ -438,21 +440,37 @@ button.home-tile:focus-visible { outline: 2px solid var(--accent); outline-offse
   .home-move-btn[data-move="left"], .home-move-btn[data-move="right"] { display: none; }
 }
 @media (max-width: 700px) {
-  .is-arranging .home-section-title { padding-right: 80px; }
+  .is-arranging .home-section-title { padding-right: 112px; }
 }
 
 /* Momentum (home.js): this week's finished cards, one bar per day. */
 .momentum-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
 .momentum-head strong { display: block; font-size: 1rem; }
 .momentum-head span { color: var(--text-muted); font-size: 0.82rem; }
-.momentum-head .momentum-flame svg { display: block; width: 26px; height: 26px; fill: none; stroke: var(--medium); stroke-width: 2; stroke-linejoin: round; }
+.momentum-head .momentum-flame svg { display: block; width: 26px; height: 26px; fill: none; stroke: var(--secondary); stroke-width: 2; stroke-linejoin: round; }
 .momentum-head .momentum-change { margin-left: auto; color: var(--low); font-weight: 700; font-size: 0.95rem; }
 .momentum-bars { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; }
 .momentum-day { display: grid; gap: 6px; justify-items: center; }
 .momentum-track { display: flex; align-items: flex-end; width: 100%; height: 72px; border-radius: 6px; background: var(--panel2); overflow: hidden; }
-.momentum-track i { display: block; width: 100%; border-radius: 6px; background: var(--medium); opacity: 0.75; }
+.momentum-track i { display: block; width: 100%; border-radius: 6px; background: var(--secondary); opacity: 0.75; }
 .momentum-day.is-today .momentum-track i { opacity: 1; }
 .momentum-day.is-today .momentum-letter { color: var(--text); font-weight: 700; }
 .momentum-day.is-ahead .momentum-track { opacity: 0.5; }
 .momentum-letter { font-size: 0.75rem; color: var(--text-muted); }
 .momentum-note { margin: 12px 0 0; font-size: 0.75rem; color: var(--text-muted); }
+
+/* My day (home.js): how much of today is done, and its three numbers. */
+.day-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 16px; }
+.day-head strong { display: block; font-size: 1rem; }
+.day-head span { color: var(--text-muted); font-size: 0.88rem; }
+/* The ring is a mask over a filled circle, so the box's gradient shows through its middle. */
+.day-ring { position: relative; display: grid; flex: none; place-items: center; width: 72px; height: 72px; font-weight: 700; }
+.day-ring::before {
+  content: ""; position: absolute; inset: 0; border-radius: 50%;
+  background: conic-gradient(var(--secondary) var(--done), var(--panel2) 0);
+  mask: radial-gradient(closest-side, transparent 76%, #000 78%);
+}
+.day-numbers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.day-number { display: grid; align-content: start; justify-items: center; gap: 2px; padding: 12px 4px; border-radius: 8px; background: var(--panel2); text-align: center; }
+.day-number b { font-size: 1.4rem; line-height: 1.2; }
+.day-number span { color: var(--text-muted); font-size: 0.75rem; }

@@ -109,7 +109,7 @@ Homebase.filters = (function () {
     return Boolean(value('card-search').trim() || value('owner-filter') ||
       value('category-filter') || value('epic-filter'));
   }
-  // One message for every combination of filters. scope: 'board' | 'calendar';
+  // One message for every combination of filters. scope: 'board' | 'table' | 'calendar';
   // where (calendar only) is the period shown, e.g. "in December", "this week".
   function noResultsMessage(scope, where) {
     const query = value('card-search').trim();
@@ -124,7 +124,7 @@ Homebase.filters = (function () {
     else if (epic) text += ' in epic \u201C' + epicTitle() + '\u201D';
     if (scope === 'calendar') text += ' ' + (where || 'in this month');
     return text + '. Change the filters, or clear them to see the whole ' +
-      (scope === 'calendar' ? 'calendar' : 'board') + '.';
+      (scope === 'calendar' || scope === 'table' ? scope : 'board') + '.';
   }
   // Rebuild the category options from Homebase.state.categories, keeping the
   // selection if that category still exists.
@@ -216,6 +216,38 @@ Homebase.epicBadge = function (card) {
   return badge;
 };
 
+// An epic's progress, one segment per card: done, then started (past the first column), then
+// the rest. Above EPIC_SEGMENTS they'd be too thin to see, so each stands for several cards.
+const EPIC_SEGMENTS = 40;
+Homebase.epicBar = function (epic) {
+  const workflows = Homebase.state.workflows || [];
+  const open = workflows.slice(1, -1).map(function (w) { return w.status; });
+  const started = (Homebase.state.cards || []).filter(function (c) {
+    return c.epic_id === epic.id && open.indexOf(c.status) >= 0;
+  }).length;
+  const total = epic.card_count;
+  const bar = document.createElement('span');
+  const color = Homebase.CATEGORY_COLORS.indexOf(epic.color) >= 0 ? epic.color : 'blue';
+  bar.className = 'epic-bar cat-' + color + (total > 15 ? ' is-many' : '');
+  bar.setAttribute('role', 'progressbar');
+  bar.setAttribute('aria-valuemin', '0');
+  bar.setAttribute('aria-valuemax', String(total));
+  bar.setAttribute('aria-valuenow', String(epic.done_count));
+  bar.setAttribute('aria-label', epic.title + ' progress');
+  const text = [epic.done_count + ' done', started + ' started', total - epic.done_count - started + ' to do'].join(', ');
+  bar.setAttribute('aria-valuetext', text);
+  bar.title = text;
+  const shown = Math.min(total, EPIC_SEGMENTS);
+  const upTo = function (count) { return Math.floor(shown * count / total); };   // rounded down: full means finished
+  for (let i = 0; i < (shown || 1); i += 1) {
+    const segment = document.createElement('i');
+    if (i < upTo(epic.done_count)) segment.className = 'is-done';
+    else if (i < upTo(epic.done_count + started)) segment.className = 'is-started';
+    bar.append(segment);
+  }
+  return bar;
+};
+
 Homebase.confirm = function (options) {
   // Own root, so the confirm box can appear on top of an already-open dialog
   // (e.g. the Categories dialog) instead of replacing it.
@@ -258,7 +290,8 @@ Homebase.confirm = function (options) {
 };
 
 Homebase.refresh = async function () {
-  const [cards, epics] = await Promise.all([Homebase.api.getCards(), Homebase.api.getEpics()]);
+  // Also waits for a dialog that is still shrinking back into its card: redrawing would cut that off.
+  const [cards, epics] = await Promise.all([Homebase.api.getCards(), Homebase.api.getEpics(), Homebase.morphing]);
   Homebase.state.cards = cards;
   const epicsBefore = Homebase.state.epics;
   Homebase.state.epics = epics;           // progress changes as cards move
@@ -279,6 +312,7 @@ Homebase.refresh = async function () {
   if (Homebase.filters.anyActive()) {
     Homebase.board.applyFilter(filters.query, filters.ownerId);
   }
+  Homebase.motion.after(document.getElementById('board'), (Homebase.state.workflows.slice(-1)[0] || {}).status);
   if (Homebase.archive) Homebase.archive.refreshIfVisible();
   if (Homebase.attic) Homebase.attic.refreshTrashIfVisible();
   Homebase.table.render(shown, filters.query, filters.ownerId);
@@ -526,7 +560,11 @@ function revealTab(tab) {
   }
 }
 
+let currentView = null;
+
 function switchView(name) {
+  const moved = Homebase.motion.page(document.getElementById('view-' + currentView), document.getElementById('view-' + name));
+  currentView = name;
   for (const key of VIEWS) {
     const view = document.getElementById('view-' + key);
     const tab = document.getElementById('tab-' + key);
@@ -538,6 +576,7 @@ function switchView(name) {
     }
   }
   Homebase.shell.markActive(name);
+  moved();
   if (name === 'attic' && Homebase.attic) Homebase.attic.show();
   if (name === 'hall') Homebase.hall.show();
   if (name === 'systems') { window.scrollTo(0, 0); Homebase.systems.show(); }   // opened from further down Home
@@ -630,6 +669,7 @@ async function boot() {
     Homebase.automation.render(cards);
     const shown = Homebase.automation.onBoard(cards);
     Homebase.board.render(workflows, shown);
+    Homebase.motion.after(document.getElementById('board'));   // from now on changes are animated
     Homebase.table.render(shown);
     Homebase.calendar.render(shown);
     Homebase.home.render();

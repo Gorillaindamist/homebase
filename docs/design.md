@@ -311,18 +311,28 @@ every device (`homebase/features/preferences.py`, one validator per key):
 * **Tab order** (`tab_order`): **More → Edit bottom bar** on a phone, or the
   cog on Home. The first tab is where Homebase opens.
 * **Home layout** (`home_layout`): Home's cog, one arrangement per column count.
+* **Removed widgets** (`home_hidden`): × on a widget while arranging; the bar at
+  the top adds it back. One list for every screen size.
 * **Avatar** (`avatar_text`, `avatar_color`): **Settings → Profile**. One to
   three letters (empty: the first letter of your name) and any colour (unset:
   the theme's). Only you see it; it isn't shown to anyone else.
 
 **Themes** (account menu → **Themes**) are kept per browser instead
 (`localStorage` key `homebase.theme`), applied by an inline script before the
-page draws, so there is no flash. A picker shows each one with four swatches:
+page draws, so there is no flash. A picker shows each one with five swatches:
 Workshop Light, Workshop (dark), Deep Ocean, Evergreen, Ember and Obsidian. The
 last four are dark palettes: `data-theme="dark"` plus `data-palette` on the
-page, so every dark-mode rule still applies. Each sets eight base colours in
+page, so every dark-mode rule still applies. Each sets nine base colours in
 `css/base.css` and a shared block works out the rest. The sign-in page follows
 the same choice (`static/js/core/theme.js`).
+
+Each theme has two colours: the **primary** is for what you can click and where
+you are (buttons, links, the open tab), the **secondary** for information (My
+day's ring, Momentum, owner badges). Amber is left for warnings.
+
+**Color intensity**, in the same dialog and also per browser (`homebase.intensity`,
+`data-intensity` on the page), sets how strong the gradient on raised boxes is:
+Minimal 0%, Subtle 5%, Balanced 10% (the default) or Vibrant 20%.
 
 The **Attic** isn't a tab: it opens from the account menu. It holds **Archived** cards
 (old Done cards, see [api.md](api.md#archive)) and, for admins, the **Trash**. Old
@@ -486,6 +496,11 @@ if it moved (`Homebase.morph` in `core/dialog.js`, with the browser's View
 Transitions). Without browser support, or with reduced motion, the dialog just
 opens.
 
+**Changing page.** The old page sinks back and fades while the new one comes
+forward, and the sidebar's highlight glides to the new tab (250 ms, `Homebase.motion.page` in
+`core/motion.js`). On Home and Systems the boxes also rise into place one after
+another, in reading order (25 ms apart, all within 450 ms; `Homebase.motion.cascade`). With reduced motion the page just changes.
+
 ---
 
 # Responsive Design
@@ -590,7 +605,7 @@ POST   /api/auth/login        sign in (throttled, see below)               publi
 POST   /api/auth/logout       sign out
 GET    /api/auth/me           the signed-in user and a fresh CSRF token
 PATCH  /api/auth/me           change your own name and email
-GET    /api/preferences       your own settings (tab_order, home_layout, avatar_text, avatar_color)
+GET    /api/preferences       your own settings (tab_order, home_layout, home_hidden, avatar_text, avatar_color)
 PATCH  /api/preferences       change some of them; null resets one
 
 GET    /api/users             all accounts, with API key status            admin
@@ -661,6 +676,7 @@ PATCH  /api/reminders/<id>        edit, snooze (remind_on), or tick off ("done")
 POST   /api/reminders/<id>/card   turn it into a card you own
 DELETE /api/reminders/<id>        delete it
 GET    /api/home/activity         others' changes to cards you own or watch (?limit=1-50)
+GET    /api/home/my-day           today's tasks: total, in progress, completed, remaining
 GET    /api/home/momentum         your cards finished each day this week, against last week
 
 GET    /api/ideas                 your ideas and everyone's public ones (?scope=all|mine)
@@ -1022,6 +1038,12 @@ cards, due/overdue, automation findings, unread notifications), then these
 widgets for the signed-in user (`views/home.js`; `preferences.WIDGETS` lists
 them and must match):
 
+* **My day:** today's tasks, how many are in progress and how many you finished,
+  with a ring for the share that's done. Today's tasks are your cards in
+  progress (whenever they're due), your cards and reminders due today or
+  overdue, and what you finished today. The server counts them all for one
+  date, its own (`TIMEZONE`), in `features/my_day.py`; the widget says so when
+  the browser is on another date.
 * **Needs your attention:** your reminders and your unfinished cards coming
   due, grouped Overdue / Today / Coming up, with the add form and **Done
   recently** underneath.

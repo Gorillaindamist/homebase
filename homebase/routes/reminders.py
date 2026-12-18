@@ -13,6 +13,7 @@ from homebase.common.errors import ValidationError
 from homebase.common.requests import json_object
 from homebase.features import activity, auth
 from homebase.features import momentum as momentum_repo
+from homebase.features import my_day as my_day_repo
 from homebase.features import reminders as reminder_repo
 from homebase.routes import cards as card_routes
 
@@ -116,6 +117,12 @@ def _home_entry(entry: dict, title: str) -> dict:
 def home_momentum():
     """Your cards finished each day this week, and this week against last (Home's Momentum)."""
     return jsonify(momentum_repo.momentum(g.conn, g.user["id"]))
+
+
+@bp.get("/home/my-day")
+def home_my_day():
+    """Today's tasks: how many, in progress, completed and left, for the server's date (Home's My day)."""
+    return jsonify(my_day_repo.my_day(g.conn, g.user["id"]))
 
 
 @bp.get("/home/activity")

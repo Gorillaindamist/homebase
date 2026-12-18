@@ -1,5 +1,5 @@
 /* Home tab: what concerns the signed-in user, as a grid of panels (UI
-   refresh). Four number tiles, then: Needs your attention (their cards coming
+   refresh). Four number tiles, then: My day, Momentum, Needs your attention (their cards coming
    due plus private reminders, by Overdue / Today / Coming up) and Watching;
    Active epics and My open cards; the Automation inbox, Ideas, and Recent
    activity (notifications and other people's changes to their cards, merged).
@@ -35,6 +35,7 @@ Homebase.home = (function () {
   let activity = [];
   let ideas = [];
   let momentum = null;   // GET /api/home/momentum
+  let myDay = null;      // GET /api/home/my-day
   let showAllCards = false;   // My open cards: the first CARDS_SHOWN, or all
   let showAddReminder = false;
   let loading = null;
@@ -256,6 +257,42 @@ Homebase.home = (function () {
     return box;
   }
 
+  // My day: today's tasks, how many are in progress, and how many you finished. The server
+  // counts them all for one date, its own (features/my_day.py).
+  function myDaySection() {
+    const box = section('myday', 'My day');
+    if (!myDay) {
+      box.append(el('p', 'home-empty', 'Loading…'));
+      return box;
+    }
+    const total = myDay.total, left = myDay.remaining, finished = myDay.completed, percent = myDay.completion_percent;
+
+    const ring = el('div', 'day-ring', percent + '%');
+    ring.style.setProperty('--done', percent + '%');
+    ring.setAttribute('role', 'img');
+    ring.setAttribute('aria-label', percent + '% of today’s tasks completed');
+    const words = el('div');
+    words.append(el('strong', '', !total ? 'A clear day' : left ? (finished ? 'Keep it going' : 'Ready when you are') : 'All done for today'),
+      el('span', '', !total ? 'Nothing due or in progress.' : left + (left === 1 ? ' more task' : ' more tasks') + ' to complete'));
+    const head = el('div', 'day-head');
+    head.append(words, ring);
+
+    const numbers = el('div', 'day-numbers');
+    [[total, 'Tasks today', 'Your cards in progress, due today or overdue, reminders due by today, and what you finished today'],
+      [myDay.in_progress, 'In progress', 'Your cards in progress, whenever they’re due'],
+      [finished, 'Completed', 'Cards and reminders you finished today']].forEach(function (n) {
+      const number = el('div', 'day-number');
+      number.title = n[2];
+      number.append(el('b', '', String(n[0])), el('span', '', n[1]));
+      numbers.append(number);
+    });
+    box.append(head, numbers);
+    if (myDay.date !== Homebase.todayKey()) {
+      box.append(el('p', 'momentum-note', 'Counted for ' + prettyDate(myDay.date) + ', the server’s date (' + myDay.timezone + ').'));
+    }
+    return box;
+  }
+
   // ---- Active epics ----
 
   // Momentum: cards you finished each day this week, against the same point
@@ -317,16 +354,7 @@ Homebase.home = (function () {
       open.addEventListener('click', function () { Homebase.filters.showEpic(epic.id); go('kanban'); });
       const line = el('span', 'home-epic-line');
       line.append(el('strong', '', epic.title), el('span', '', epic.done_count + ' / ' + epic.card_count + ' cards'));
-      const bar = el('span', 'home-progress');
-      bar.setAttribute('role', 'progressbar');
-      bar.setAttribute('aria-valuemin', '0');
-      bar.setAttribute('aria-valuemax', String(epic.card_count));
-      bar.setAttribute('aria-valuenow', String(epic.done_count));
-      bar.setAttribute('aria-label', epic.title + ' progress');
-      const fill = el('i');
-      fill.style.width = Math.round(100 * epic.done_count / epic.card_count) + '%';
-      bar.append(fill);
-      open.append(line, bar);
+      open.append(line, Homebase.epicBar(epic));
       row.append(open);
       list.append(row);
     }
@@ -593,7 +621,7 @@ Homebase.home = (function () {
     head.append(hello, side);
 
     const panels = {
-      momentum: momentumSection(), attention: attentionSection(), watching: watchingSection(), epics: epicsSection(), cards: cardsSection(),
+      myday: myDaySection(), momentum: momentumSection(), attention: attentionSection(), watching: watchingSection(), epics: epicsSection(), cards: cardsSection(),
       automation: automationSection(), ideas: ideasSection(), activity: activitySection(),
     };
     const systems = systemsSection();
@@ -604,22 +632,28 @@ Homebase.home = (function () {
     for (let i = 0; i < columnCount(); i += 1) columns.push(grid.appendChild(el('div', 'home-col')));
     box.append(head, tiles(), grid);
     place(panels, columns);
+    Homebase.motion.cascade(document.getElementById('view-home'));
   }
 
   // Home's widgets in the default order; preferences.WIDGETS on the server must match.
-  const WIDGETS = ['momentum', 'attention', 'systems', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching'];
+  const WIDGETS = ['myday', 'momentum', 'attention', 'systems', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching'];
 
   // The default layout for each number of columns (in the order people check things).
   const DEFAULTS = {
-    1: [['momentum', 'attention', 'systems', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching']],
-    2: [['momentum', 'attention', 'cards', 'watching'], ['systems', 'automation', 'epics', 'ideas', 'activity']],
-    3: [['attention', 'watching'], ['momentum', 'epics', 'cards'], ['systems', 'automation', 'ideas', 'activity']],
-    4: [['attention', 'watching'], ['momentum', 'epics', 'cards'], ['systems', 'automation', 'ideas'], ['activity']],
+    1: [['myday', 'momentum', 'attention', 'systems', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching']],
+    2: [['myday', 'momentum', 'attention', 'cards', 'watching'], ['systems', 'automation', 'epics', 'ideas', 'activity']],
+    3: [['attention', 'watching'], ['myday', 'momentum', 'epics', 'cards'], ['systems', 'automation', 'ideas', 'activity']],
+    4: [['attention', 'watching'], ['myday', 'momentum', 'epics', 'cards'], ['systems', 'automation', 'ideas'], ['activity']],
   };
 
   // Where you put them for this many columns (the cog), or the default; then any
   // widget not placed (one added in a later release) into the shortest column.
+  // Widgets you removed go on the shelf instead, for the cog to add back.
   function place(panels, columns) {
+    shelf = {};
+    hiddenNow().forEach(function (name) {
+      if (panels[name]) { shelf[name] = panels[name]; delete panels[name]; }
+    });
     const layouts = (Homebase.state.preferences && Homebase.state.preferences.home_layout) || {};
     const saved = layouts[String(columns.length)] || DEFAULTS[columns.length];
     const placed = {};
@@ -656,16 +690,53 @@ Homebase.home = (function () {
   // ---- Arranging (the cog): drag the widgets where you want them, in place ----
 
   let arranging = false;
+  let shelf = {};   // name: panel, the widgets removed from Home
+  function hiddenNow() { return (Homebase.state.preferences && Homebase.state.preferences.home_hidden) || []; }
   let tabsBefore = '';   // the sidebar's order when arranging began
   let sortables = [];
 
   function grid() { return root().querySelector('.home-grid'); }
   function columnsNow() { return Array.from(grid().querySelectorAll(':scope > .home-col')); }
 
-  // Arrows on each widget while arranging: the same moves without a mouse.
+  function widgetTitle(panel) { return (panel.querySelector('.home-toggle span:nth-child(2)') || {}).textContent || 'widget'; }
+
+  function removeWidget(panel) {
+    const name = panel.dataset.widget;
+    shelf[name] = panel;
+    panel.remove();
+    drawShelf();
+    root().querySelector('[data-add="' + name + '"]').focus();
+  }
+
+  // Back at the top of the shortest column, in sight of the bar; drag it from there.
+  function addWidget(name) {
+    const panel = shelf[name];
+    delete shelf[name];
+    columnsNow().reduce(function (a, b) { return b.children.length < a.children.length ? b : a; }).prepend(panel);
+    drawShelf();
+    panel.querySelector('[data-move="remove"]').focus();
+  }
+
+  function drawShelf() {
+    const row = root().querySelector('.home-shelf');
+    const names = WIDGETS.filter(function (name) { return shelf[name]; });
+    row.innerHTML = '';
+    row.hidden = !names.length;
+    row.append(el('span', '', 'Removed:'));
+    names.forEach(function (name) {
+      const button = el('button', 'btn', '+ ' + widgetTitle(shelf[name]));
+      button.type = 'button';
+      button.dataset.add = name;
+      button.setAttribute('aria-label', 'Add ' + widgetTitle(shelf[name]) + ' to Home');
+      button.addEventListener('click', function () { addWidget(name); });
+      row.append(button);
+    });
+  }
+
+  // On each widget while arranging: arrows (the same moves without a mouse) and ×.
   function moveButtons(panel) {
     const bar = el('div', 'home-move');
-    const name = (panel.querySelector('.home-toggle span:nth-child(2)') || {}).textContent || 'widget';
+    const name = widgetTitle(panel);
     [['←', 'left'], ['↑', 'up'], ['↓', 'down'], ['→', 'right']].forEach(function (pair) {
       const button = el('button', 'home-move-btn', pair[0]);
       button.type = 'button';
@@ -674,6 +745,13 @@ Homebase.home = (function () {
       button.addEventListener('click', function () { move(panel, pair[1]); button.focus(); });
       bar.append(button);
     });
+    const remove = el('button', 'home-move-btn', '×');
+    remove.type = 'button';
+    remove.dataset.move = 'remove';
+    remove.title = 'Remove from Home';
+    remove.setAttribute('aria-label', 'Remove ' + name + ' from Home');
+    remove.addEventListener('click', function () { removeWidget(panel); });
+    bar.append(remove);
     panel.prepend(bar);
   }
 
@@ -722,13 +800,13 @@ Homebase.home = (function () {
     bar.setAttribute('role', 'region');
     bar.setAttribute('aria-label', 'Arranging Home');
     const text = el('p', '', columnCount() > 1
-      ? 'Drag the widgets where you want them, or use their arrows. This layout is kept for screens this wide. '
+      ? 'Drag the widgets where you want them, or use their arrows; × removes one on all your devices. This layout is kept for screens this wide. '
         + 'Drag the views in the sidebar to reorder them (or Alt+↑/↓).'
-      : 'Drag the widgets into the order you want, or use their arrows. This order is kept for phones.');
+      : 'Drag the widgets into the order you want, or use their arrows; × removes one on all your devices. This order is kept for phones.');
     const reset = el('button', 'btn', 'Reset');
     reset.type = 'button';
-    reset.title = columnCount() > 1 ? 'Go back to the default layout for screens this wide, and the default sidebar order'
-      : 'Go back to the default layout for phones';
+    reset.title = columnCount() > 1 ? 'Go back to the default layout for screens this wide, every widget, and the default sidebar order'
+      : 'Go back to the default layout for phones, with every widget';
     reset.addEventListener('click', function () { save(null); });
     const cancel = el('button', 'btn', 'Cancel');
     cancel.type = 'button';
@@ -742,10 +820,15 @@ Homebase.home = (function () {
     });
     const actions = el('div', 'home-arrange-actions');
     actions.append(reset, cancel, done);
-    bar.append(text, actions);
+    const shelfRow = el('div', 'home-shelf');
+    shelfRow.setAttribute('role', 'group');
+    shelfRow.setAttribute('aria-label', 'Widgets removed from Home');
+    bar.append(text, actions, shelfRow);
     box.querySelector('.home-intro').after(bar);
 
     box.querySelectorAll('.home-section').forEach(moveButtons);
+    Object.values(shelf).forEach(moveButtons);
+    drawShelf();
     sortables = columnsNow().map(function (column) {
       return Sortable.create(column, {
         group: 'home-widgets',
@@ -801,6 +884,13 @@ Homebase.home = (function () {
       const changes = { home_layout: layout };
       if (columns && tabOrderNow().join() !== tabsBefore) changes.tab_order = tabOrderNow();
       else if (!columns && columnCount() > 1) changes.tab_order = null;
+      // Sent only if it changed, like the sidebar. One with no panel here (Systems without any) stays as it was.
+      const onHome = columns ? columns.flat() : [];
+      const hidden = WIDGETS.filter(function (name) {
+        return shelf[name] || (hiddenNow().indexOf(name) >= 0 && onHome.indexOf(name) < 0);
+      });
+      if (!columns) changes.home_hidden = null;
+      else if (hidden.join() !== hiddenNow().join()) changes.home_hidden = hidden;
       Homebase.state.preferences = await Homebase.api.updatePreferences(changes);
       stopArranging();
       Homebase.toast(columns ? 'Layout saved.' : 'Back to the default layout.');
@@ -818,6 +908,7 @@ Homebase.home = (function () {
       Homebase.api.getHomeActivity(15),
       Homebase.api.getIdeas('mine'),
       Homebase.api.getMomentum(),
+      Homebase.api.getMyDay(),
       Homebase.systems.load(),
     ]).then(function (results) {
       const all = results[0] || [];
@@ -827,6 +918,7 @@ Homebase.home = (function () {
       activity = results[2] || [];
       ideas = results[3] || [];
       momentum = results[4] || null;
+      myDay = results[5] || null;
       draw();
     }, function (error) {
       draw();

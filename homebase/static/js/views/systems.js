@@ -30,12 +30,12 @@ Homebase.systems = (function () {
   function title(system) { return system.address ? system.system + ' ' + system.address : system.system; }
   function link(system) { return 'systems/' + encodeURIComponent(title(system)); }
 
-  // Redraw without losing the keyboard's place: the same button, by position.
+  // Redraw without losing the keyboard's place: the same button or select, by position.
   function redraw(box, draw, samePage) {
-    const at = Array.from(box.querySelectorAll('button')).indexOf(document.activeElement);
+    const at = Array.from(box.querySelectorAll('button, select')).indexOf(document.activeElement);
     box.innerHTML = '';
     draw(box);
-    const button = box.querySelectorAll('button')[samePage ? at : 0];
+    const button = box.querySelectorAll('button, select')[samePage ? at : 0];
     if (at !== -1 && button) button.focus({ preventScroll: true });
   }
 
@@ -132,7 +132,9 @@ Homebase.systems = (function () {
     const runs = it.runs.filter(function (run) { return !run.check; });
     if (!runs.length) return 'Waiting for the first';
     const failing = runs.filter(function (run) { return bad(run).length; }).length;
-    return failing ? failing + ' of ' + runs.length + ' failing' : 'All ' + runs.length + ' worked';
+    const late = runs.filter(function (run) { return run.late; }).length;
+    return [failing ? failing + ' of ' + runs.length + ' failing' : '', late ? late + ' overdue' : ''].filter(Boolean).join(', ')
+      || 'All ' + runs.length + ' worked';
   }
 
   function hostResult(entry, check) {
@@ -143,6 +145,21 @@ Homebase.systems = (function () {
   }
 
   function duration(seconds) { return seconds < 90 ? seconds + ' s' : Math.round(seconds / 60) + ' min'; }
+
+  // How often a playbook should run. Homebase adds a card when it doesn't.
+  function expectation(system, run) {
+    const label = el('label', 'sys-expected', 'Alert if it doesn’t run');
+    const select = el('select');
+    [['', 'Never alert'], ['day', 'Every day'], ['week', 'Every week'], ['month', 'Every month']].forEach(function (option) {
+      select.add(new Option(option[1], option[0], false, option[0] === run.expected));
+    });
+    select.addEventListener('change', function () {
+      change(Homebase.api.request('PATCH', '/api/integrations/' + system.integration.id + '/playbooks',
+        { playbook: run.playbook, expected: select.value }), 'Saved.');
+    });
+    label.append(select);
+    return label;
+  }
 
   let opened = {};   // playbooks and lists opened or closed by hand, so a redraw keeps them that way
 
@@ -157,13 +174,13 @@ Homebase.systems = (function () {
     it.runs.forEach(function (run) {
       const wrong = bad(run);
       const hosts = Object.keys(run.hosts).sort();
-      const row = el('details', 'sys-run' + (wrong.length ? ' is-bad' : ''));
+      const row = el('details', 'sys-run' + (wrong.length || run.late ? ' is-bad' : ''));
       const key = it.id + run.playbook + run.check;
-      row.open = key in opened ? opened[key] : wrong.length > 0 && !run.check;
+      row.open = key in opened ? opened[key] : (wrong.length > 0 || run.late) && !run.check;
       const head = el('summary');
       head.addEventListener('click', function () { opened[key] = !row.open; });
       head.append(el('strong', '', run.playbook + (run.check ? ' (--check)' : '')),
-        el('span', 'home-note', (wrong.length ? wrong.length + ' of ' + hosts.length + ' failed' :
+        el('span', 'home-note', (run.late ? 'Overdue · ' : '') + (wrong.length ? wrong.length + ' of ' + hosts.length + ' failed' :
           'Worked on ' + hosts.length + (hosts.length === 1 ? ' host' : ' hosts')) + ' · ' + ago(run.ran_at) + ' · took ' + duration(run.seconds)));
       const list = el('dl', 'sys-hosts');
       wrong.concat(hosts.filter(function (host) { return wrong.indexOf(host) < 0; })).forEach(function (host) {
@@ -172,6 +189,7 @@ Homebase.systems = (function () {
         list.append(pair);
       });
       row.append(head, list);
+      if (!run.check) row.append(expectation(system, run));
       box.append(row);
     });
     return box;
@@ -392,6 +410,7 @@ Homebase.systems = (function () {
       root.append(grid);
     }, drawn === wanted);
     drawn = wanted;
+    Homebase.motion.cascade(document.getElementById('view-systems'));
   }
 
   // ---- Loading ----

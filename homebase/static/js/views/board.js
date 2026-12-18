@@ -407,6 +407,7 @@ Homebase.board = (function () {
 
   function render(workflows, cards) {
     const board = document.getElementById('board');
+    Homebase.motion.before(board);
     board.innerHTML = '';
     destroySortables();
 

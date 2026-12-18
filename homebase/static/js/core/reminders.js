@@ -104,7 +104,10 @@ Homebase.reminders = (function () {
     check.setAttribute('aria-label', 'Mark “' + reminder.title + '” done');
     check.addEventListener('change', function () {
       check.disabled = true;
-      save(Homebase.api.updateReminder(reminder.id, { done: true }), function (updated) {
+      save(Homebase.api.updateReminder(reminder.id, { done: true }).then(async function (updated) {
+        await Homebase.motion.complete(item, check);   // before the list is redrawn without it
+        return updated;
+      }), function (updated) {
         return updated.repeat ? 'Done. Next: ' + dates().label(updated.remind_on) + '.' : 'Done.';
       }).catch(function () { check.checked = false; check.disabled = false; });
     });

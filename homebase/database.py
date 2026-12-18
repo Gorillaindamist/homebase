@@ -184,6 +184,8 @@ CREATE TABLE IF NOT EXISTS integration_runs (
     hosts          TEXT    NOT NULL,
     seconds        INTEGER NOT NULL,
     ran_at         TEXT    NOT NULL,
+    expected       TEXT    NOT NULL DEFAULT '',   -- how often it should run: a key of playbooks.EXPECTED, or ''
+    late           INTEGER NOT NULL DEFAULT 0,    -- it didn't, and that was reported
     PRIMARY KEY (integration_id, playbook, is_check)
 );
 
@@ -524,6 +526,12 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE integrations ADD COLUMN devices TEXT NOT NULL DEFAULT '[]'")
     if "name" not in integration_columns:
         conn.execute("ALTER TABLE integrations ADD COLUMN name TEXT NOT NULL DEFAULT ''")
+
+    run_columns = {row["name"] for row in conn.execute("PRAGMA table_info(integration_runs)")}
+    if "expected" not in run_columns:
+        conn.execute("ALTER TABLE integration_runs ADD COLUMN expected TEXT NOT NULL DEFAULT ''")
+    if "late" not in run_columns:
+        conn.execute("ALTER TABLE integration_runs ADD COLUMN late INTEGER NOT NULL DEFAULT 0")
 
     reminder_columns = {row["name"] for row in conn.execute("PRAGMA table_info(reminders)")}
     if "repeat" not in reminder_columns:

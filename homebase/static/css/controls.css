@@ -92,7 +92,7 @@
 ::view-transition { pointer-events: none; }
 ::view-transition-group(*) { animation-duration: 0.3s; animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1); }
 ::view-transition-group(card-morph) {
-  overflow: clip; border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-pop);
+  overflow: clip; border-radius: 12px; background: var(--level-3); box-shadow: var(--shadow-pop);
 }
 
 /* The bell's list on phones: its own pop-up (notifications.js), not the drop-down. */

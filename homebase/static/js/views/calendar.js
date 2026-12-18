@@ -266,7 +266,13 @@ Homebase.calendar = (function () {
     }
 
     for (const r of Object.keys(rows)) {
-      rows[r].forEach(function (seg, lane) {
+      // Each bar takes the first lane free on its start day, so bars that
+      // don't overlap share a line. Stable sort keeps board order on ties.
+      const laneEnds = [];
+      rows[r].sort(function (a, b) { return a.s - b.s; }).forEach(function (seg) {
+        let lane = laneEnds.findIndex(function (end) { return end < seg.s; });
+        if (lane < 0) lane = laneEnds.length;
+        laneEnds[lane] = seg.e;
         gridEl.appendChild(barElement(seg.card, seg.s, seg.e, lane));
       });
     }

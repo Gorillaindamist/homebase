@@ -84,9 +84,12 @@ const checks = {
       (await page.$$eval('#user-menu .user-menu-item', els => els.map(e => e.id).join())) === 'menu-settings,menu-attic,menu-hall,menu-themes,menu-logout');
     await page.click('#menu-themes'); await page.waitForTimeout(150);
     ok('desktop: Themes shows six themes',
-      (await page.$$eval('.theme-card', els => els.map(e => e.dataset.themeChoice).join())) === 'light,dark,slate,forest,ember,obsidian');
-    ok('desktop: each theme has four swatches', (await page.$$eval('.theme-swatches span', els => els.length)) === 24);
-    ok('desktop: one theme is ticked', (await page.$$eval('.theme-card[aria-pressed="true"]', els => els.length)) === 1);
+      (await page.$$eval('[data-theme-choice]', els => els.map(e => e.dataset.themeChoice).join())) === 'light,dark,slate,forest,ember,obsidian');
+    ok('desktop: each theme has five swatches', (await page.$$eval('.theme-swatches span', els => els.length)) === 30);
+    ok('desktop: one theme is ticked', (await page.$$eval('[data-theme-choice][aria-pressed="true"]', els => els.length)) === 1);
+    ok('desktop: intensity starts at Balanced',
+      (await page.$$eval('[data-intensity-choice][aria-pressed="true"]', els => els.map(e => e.dataset.intensityChoice).join())) === 'balanced');
+    await page.click('[data-intensity-choice="subtle"]');
     await page.click('.theme-card[data-theme-choice="forest"]');
     ok('desktop: a dark palette is dark plus its palette',
       await page.evaluate(() => document.documentElement.dataset.theme === 'dark' && document.documentElement.dataset.palette === 'forest'));
@@ -95,6 +98,8 @@ const checks = {
     ok('desktop: picked theme ticked', await page.$eval('.theme-card[data-theme-choice="forest"]', e => e.getAttribute('aria-pressed') === 'true'));
     await page.reload(); await page.waitForSelector('#board .card', { state: 'attached' });
     ok('desktop: theme kept after reload', (await page.evaluate(() => document.documentElement.dataset.palette)) === 'forest');
+    ok('desktop: intensity kept after reload',
+      (await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--tint-strength').trim())) === '5%');
     await page.click('#user-menu-button'); await page.click('#menu-themes'); await page.waitForTimeout(150);
     await page.click('.theme-card[data-theme-choice="light"]');
     ok('desktop: light clears theme and palette',
@@ -246,11 +251,11 @@ const checks = {
       const page = await login(browser, { width: w, height: 900 });
       await page.waitForSelector('.home-grid');
       ok(`home ${w}: ${cols} column(s)`, (await page.$$('.home-col')).length === cols);
-      ok(`home ${w}: 9 panels`, (await page.$$('.home-section')).length === 9);
+      ok(`home ${w}: 10 panels`, (await page.$$('.home-section')).length === 10);
       ok(`home ${w}: 4 tiles`, (await page.$$('.home-tile')).length === 4);
       if (w === 390) {
         const order = await page.$$eval('.home-section', els => els.map(e => e.className.match(/home-(\w+)$/)[1]).join());
-        ok('home phone: panel order', order === 'momentum,reminders,systems,automation,cards,epics,activity,ideas,watching', order);
+        ok('home phone: panel order', order === 'myday,momentum,reminders,systems,automation,cards,epics,activity,ideas,watching', order);
       }
       await page.context().close();
     }
@@ -272,9 +277,23 @@ const checks = {
     await page.waitForSelector('.home-grid');
     ok('home: greeting kept', (await page.$eval('.home-intro h2', e => e.textContent)).startsWith('Hi, '));
     ok('home: automation tile = 3', (await page.$eval('.home-tile:nth-child(3) b', e => e.textContent)) === '3');
-    ok('home: epics with progress', (await page.$$('.home-progress')).length === 2);
+    ok('home: epics with progress', (await page.$$('.home-epics .epic-bar')).length === 2);
     ok('home: Momentum counts the three seeded Done cards', /3 cards completed this week/.test(await page.$eval('.home-momentum', e => e.textContent)));
     ok('home: Momentum has seven days, today marked', (await page.$$('.momentum-day')).length === 7 && (await page.$$('.momentum-day.is-today')).length === 1);
+    const day = () => page.$eval('.home-myday', e => [...e.querySelectorAll('b')].map(b => b.textContent).concat(e.querySelector('.day-ring').textContent, parseInt(e.querySelector('.day-head span').textContent, 10)).map(v => parseInt(v, 10)));
+    const dayBefore = await day();
+    ok('home: My day adds up', dayBefore[2] === 3 && dayBefore[0] === dayBefore[2] + dayBefore[4] && dayBefore[1] > 0
+      && dayBefore[3] === Math.floor(100 * dayBefore[2] / dayBefore[0]), dayBefore.join());
+    {
+      // A browser on another date than the server (UTC here): the same numbers, and a line saying whose day it is.
+      const far = new Date().getUTCHours() >= 10 ? 'Pacific/Kiritimati' : 'Pacific/Pago_Pago';
+      const away = await login(browser, { width: 1440, height: 900 }, { timezoneId: far });
+      await away.waitForSelector('.home-myday .day-ring');
+      const numbers = p => p.$$eval('.home-myday b', els => els.map(e => e.textContent).join());
+      ok('home: My day is the server\'s day in any time zone', (await numbers(away)) === (await numbers(page))
+        && /the server’s date \(UTC\)/.test(await away.textContent('.home-myday')), await away.textContent('.home-myday'));
+      await away.context().close();
+    }
     const mentions = await page.$$eval('.home-activity-list, .home-section.home-activity .home-item', els => els.filter(e => /jamie/.test(e.textContent) && /Review Homebase release notes/.test(e.textContent)).length);
     ok('home: mention shown once in Recent activity', mentions === 1, String(mentions));
     await page.click('.home-section.home-watching .home-toggle');
@@ -293,6 +312,8 @@ const checks = {
     await page.waitForTimeout(800);
     const remAfter = await page.$$eval('.home-section.home-reminders .rem-row:not(.rem-done)', els => els.length);
     ok('home: ticking a reminder removes it', remAfter === remBefore - 1, `${remBefore} -> ${remAfter}`);
+    const dayAfter = await day();
+    ok('home: finishing a reminder moves My day on', dayAfter[0] === dayAfter[2] + dayAfter[4] && dayAfter[2] === dayBefore[2] + 1 && dayAfter[3] > dayBefore[3], dayBefore + ' -> ' + dayAfter);
     ok('home: Done recently lists it', (await page.$eval('.home-section.home-reminders', e => e.textContent)).includes('Done recently'));
     await page.click('.home-section.home-reminders .home-add-wrap summary');
     ok('home: Add reminder form opens', await visible(page, '.home-section.home-reminders .rem-form input[type="text"]'));
@@ -419,7 +440,7 @@ const checks = {
     for (let i = 0; i < 5; i += 1) await page.click('[data-widget="activity"] .home-move-btn[data-move="up"]');
     await page.click('.home-arrange-bar .btn-primary'); await page.waitForTimeout(500);
     const phone = (await widgets(page))[0].join();
-    ok('arrange: phone shows the new order', phone.startsWith('momentum,activity,attention'), phone);
+    ok('arrange: phone shows the new order', phone.startsWith('myday,momentum,activity,attention'), phone);
     ok('arrange: arrange mode ends on Done', !(await page.$('.home-arrange-bar')) && !(await page.$('.is-arranging')));
     await page.reload(); await page.waitForSelector('.home-grid'); await page.waitForTimeout(500);
     ok('arrange: phone order kept after reload', (await widgets(page))[0].join() === phone);
@@ -472,6 +493,24 @@ const checks = {
     ok('arrange: Cancel puts the sidebar back', (await sideOrder(desk)) === sideArranged, await sideOrder(desk));
     await desk.click('.home-arrange'); await desk.keyboard.press('Escape'); await desk.waitForTimeout(200);
     ok('arrange: Escape leaves arrange mode', !(await desk.$('.is-arranging')));
+    // Remove widgets with ×, add one back, and keep it after a reload.
+    const onHome = async () => (await widgets(desk)).flat();
+    const take = (name) => desk.click(`[data-widget="${name}"] [data-move="remove"]`);
+    await desk.click('.home-arrange');
+    ok('arrange: nothing to add back at first', !(await visible(desk, '.home-shelf')));
+    await take('momentum'); await take('ideas');
+    ok('arrange: × removes a widget and offers it back', !(await onHome()).includes('momentum') && (await desk.$$eval('.home-shelf button', b => b.map(e => e.textContent).join())) === '+ Momentum,+ Ideas');
+    await desk.keyboard.press('Escape'); await desk.waitForTimeout(200);
+    ok('arrange: Escape keeps the removed ones', (await onHome()).includes('momentum'));
+    await desk.click('.home-arrange'); await take('momentum'); await take('ideas');
+    await desk.click('.home-arrange-bar .btn-primary'); await desk.waitForTimeout(500);
+    await desk.reload(); await desk.waitForSelector('.home-grid'); await desk.waitForTimeout(500);
+    ok('arrange: removed widgets stay removed', (await onHome()).length === 8 && !(await onHome()).includes('ideas'), (await onHome()).join());
+    await desk.click('.home-arrange'); await desk.click('[data-add="ideas"]');
+    ok('arrange: an added widget can be moved at once', await visible(desk, '[data-widget="ideas"] [data-move="up"]'));
+    await desk.click('.home-arrange-bar .btn-primary'); await desk.waitForTimeout(500);
+    await desk.reload(); await desk.waitForSelector('.home-grid'); await desk.waitForTimeout(500);
+    ok('arrange: the added one is back, the other isn\'t', (await onHome()).includes('ideas') && !(await onHome()).includes('momentum'), (await onHome()).join());
     // Reset: back to the default layout for 3 columns.
     await desk.click('.home-arrange'); await desk.click('.home-arrange-bar .btn:nth-child(1)'); await desk.waitForTimeout(500);
     ok('arrange: Reset goes back to the default', JSON.stringify(await widgets(desk)) === JSON.stringify(before), JSON.stringify(await widgets(desk)) + ' vs ' + JSON.stringify(before));
@@ -495,7 +534,7 @@ const checks = {
     const p2 = await login(browser, { width: 390, height: 844 }, { hasTouch: true, isMobile: true });
     await p2.waitForSelector('.home-grid');
     await p2.click('.home-arrange'); await p2.click('.home-arrange-bar .btn:nth-child(1)'); await p2.waitForTimeout(500);
-    ok('arrange: phone reset', (await widgets(p2))[0][0] === 'momentum');
+    ok('arrange: phone reset', (await widgets(p2))[0][0] === 'myday');
     await p2.context().close();
   },
 
@@ -598,6 +637,155 @@ const checks = {
     // Put it back to the default order.
     await page.evaluate(() => Homebase.api.updatePreferences({ tab_order: null }));
     ok('bar: no page errors', page.errors.length === 0, page.errors.join('; '));
+    await page.context().close();
+  },
+  async motion(browser) {
+    for (const reducedMotion of ['no-preference', 'reduce']) {
+      const still = reducedMotion === 'reduce';
+      const says = still ? 'motion off: ' : 'motion: ';
+      const page = await login(browser, { width: 1440, height: 900 }, { reducedMotion });
+      await page.click('#tab-kanban');
+      // Runs a change and the refresh after it; returns what is moving on the board right then.
+      const change = (method, path, body) => page.evaluate(async ([method, path, body]) => {
+        const made = await Homebase.api.request(method, path, body);
+        await Homebase.refresh();
+        const id = made && made.id;
+        const card = id && document.querySelector('#board .card[data-id="' + id + '"]');
+        return { id, own: card ? card.getAnimations().map(a => a.effect.getKeyframes()[0].transform || a.animationName) : [],
+          check: Boolean(card && card.querySelector('.done-mark')), leaving: document.querySelectorAll('.card-leaving').length };
+      }, [method, path, body]);
+      const settled = () => page.waitForFunction(() => !document.querySelector('.done-mark, .card-leaving') && !document.querySelector('.is-completed'));
+
+      const made = await change('POST', '/api/cards', { title: 'Motion check' });
+      ok(says + 'a new card slides in', made.own.includes('translateY(16px)') === !still, JSON.stringify(made));
+      await page.waitForTimeout(400);
+      const moved = await change('PATCH', '/api/cards/' + made.id, { status: 'in_progress', position: 0 });
+      ok(says + 'a card glides to another column, without a check', moved.own.some(t => /^translate\(-/.test(t)) === !still && !moved.check, JSON.stringify(moved));
+      await page.waitForTimeout(400);
+      const done = await change('PATCH', '/api/cards/' + made.id, { status: 'done', position: 0 });
+      ok(says + 'a finished card gets a check and glows', done.check === !still && done.own.includes('done-glow') === !still, JSON.stringify(done));
+      await settled();
+      const same = await page.evaluate(async () => { await Homebase.refresh(); return document.querySelectorAll('.done-mark').length
+        + [...document.querySelectorAll('#board .card')].filter(c => c.getAnimations().length).length; });
+      ok(says + 'nothing moves when nothing changed', same === 0, String(same));
+      await page.evaluate(() => { const q = document.getElementById('card-search'); q.value = 'Motion check'; q.dispatchEvent(new Event('input')); });
+      await page.waitForTimeout(400);
+      const cleared = await page.evaluate(async () => { const q = document.getElementById('card-search'); q.value = ''; q.dispatchEvent(new Event('input'));
+        await Homebase.refresh(); return document.querySelectorAll('.card-leaving').length; });
+      ok(says + 'searching is not a change', cleared === 0, String(cleared));
+      const gone = await change('DELETE', '/api/cards/' + made.id);
+      ok(says + 'a deleted card folds up', gone.leaving === (still ? 0 : 1), JSON.stringify(gone));
+      await settled();
+      ok(says + 'and leaves nothing behind', (await page.$$('body > .card')).length === 0);
+
+      // Through the dialog, as people do it: the save waits for the morph back, then the card gets its check.
+      const viaDialog = await change('POST', '/api/cards', { title: 'Finish me' });
+      await page.waitForTimeout(400);
+      await page.click('#board .card[data-id="' + viaDialog.id + '"]'); await page.waitForSelector('#field-status');
+      await page.waitForTimeout(400);
+      await page.selectOption('#field-status', 'done'); await page.click('.modal .btn-primary');
+      await page.waitForSelector('.card-list[data-status="done"] .card[data-id="' + viaDialog.id + '"]');
+      ok(says + 'finishing it in its dialog too', Boolean(await page.$('.card[data-id="' + viaDialog.id + '"] .done-mark')) === !still);
+      await settled();
+      await page.mouse.move(0, 0);
+      const border = () => page.$eval('#board .card', e => getComputedStyle(e).borderLeftColor + getComputedStyle(e).translate);
+      const top = () => page.$eval('#board .card', e => getComputedStyle(e).borderTopColor);
+      const [plain, stripe] = [await border(), await top()];
+      await page.hover('#board .card'); await page.waitForTimeout(250);
+      ok(says + 'a card under the pointer rises with a brighter border, and keeps its stripe', (await border()) !== plain
+        && (await border()).endsWith('0px -2px') && (await top()) === stripe, plain + ' ' + await border());
+
+      await page.click('#tab-home'); await page.waitForSelector('.rem-row');
+      const rows = (await page.$$('.home-reminders .rem-row')).length;
+      await page.click('.rem-row .home-check');
+      if (!still) ok(says + 'a finished reminder gets a check', Boolean(await page.waitForSelector('.rem-row .done-mark', { timeout: 2000 }).catch(() => null)));
+      await page.waitForSelector('.toast:has-text("Done")');
+      ok(says + 'then it is done', (await page.$$('.home-reminders .rem-row .home-check:checked')).length === 0, String(rows));
+
+      // Pages: what is moving right after a click on a tab.
+      const go = tab => page.evaluate(async tab => {
+        document.getElementById('tab-' + tab).click();
+        await new Promise(r => window.addEventListener('hashchange', () => setTimeout(r, 0), { once: true }));
+        const first = (e, pseudo) => e.getAnimations({ subtree: true }).filter(a => a.effect.target === e && a.effect.pseudoElement === pseudo)
+          .map(a => a.effect.getKeyframes()[0].transform).join();
+        return { page: first(document.getElementById('view-' + tab), null), glide: first(document.getElementById('tab-' + tab), '::before'),
+          leaving: [...document.querySelectorAll('.page-leaving')].map(v => v.id + v.hidden).join(), wide: document.documentElement.scrollWidth > innerWidth };
+      }, tab);
+      await page.waitForTimeout(400);
+      const on = await go('calendar');
+      ok(says + 'a new page comes forward, the old one sinks back', still ? !on.page && !on.leaving
+        : on.page === 'scale(0.96)' && on.leaving === 'view-hometrue' && !on.wide, JSON.stringify(on));
+      ok(says + 'the highlight glides down to its tab', still ? !on.glide : /^translateY\(-\d/.test(on.glide), JSON.stringify(on));
+      const back = await go('home');   // before the first change is over
+      ok(says + 'and back, straight away', still ? !back.page
+        : back.page === 'scale(0.96)' && back.leaving === 'view-calendartrue', JSON.stringify(back));
+      // The boxes' delays, in reading order, and how far the first one is.
+      const rising = view => page.evaluate(view => {
+        const all = [...document.querySelectorAll('#view-' + view + ' :is(.home-tile, .home-section, .sys-window)')].flatMap(b => b.getAnimations()
+          .filter(a => a.effect.getKeyframes()[0].transform === 'translateY(16px)').map(a => [b.getBoundingClientRect().top, a.effect.getTiming().delay, a.currentTime]));
+        return { delays: all.map(a => a[1]), at: all.length ? all[0][2] : 0 };
+      }, view);
+      await go('systems'); await go('home');
+      const rise = await rising('home');
+      ok(says + 'Home’s boxes rise one after another', still ? !rise.delays.length
+        : rise.delays.length > 4 && new Set(rise.delays).size === rise.delays.length && Math.max(...rise.delays) <= 200, JSON.stringify(rise));
+      // Fresh data redraws Home: the new boxes must not start over.
+      const redrawn = await page.evaluate(async () => {
+        document.getElementById('tab-kanban').click(); await new Promise(r => setTimeout(r, 400));
+        document.getElementById('tab-home').click(); await new Promise(r => setTimeout(r, 100));
+        const old = document.querySelector('.home-tile'); Homebase.home.render(); const box = document.querySelector('.home-tile');
+        const a = box.getAnimations()[0]; return { fresh: old !== box, at: a ? a.currentTime : 0 };
+      });
+      ok(says + 'and carry on when Home is redrawn', redrawn.fresh && (still ? !redrawn.at : redrawn.at > 50), JSON.stringify(redrawn));
+      await page.waitForTimeout(700);
+      await page.evaluate(() => Homebase.home.render());
+      ok(says + 'then later redraws move nothing', !(await rising('home')).delays.length);
+      await go('systems'); await page.waitForTimeout(60);
+      ok(says + 'the Systems windows rise too', ((await rising('systems')).delays.length > 0) === !still);
+      await go('home'); await page.waitForTimeout(700);
+      ok(says + 'one page is left, as it was', await page.evaluate(() => !document.querySelector('.page-leaving, .view[inert]')
+        && [...document.querySelectorAll('.view')].filter(v => v.offsetWidth).map(v => v.id + v.style.cssText).join() === 'view-home'));
+      ok(says + 'no page errors', page.errors.length === 0, page.errors.join('; '));
+      await page.context().close();
+    }
+  },
+  async surfaces(browser) {
+    const page = await login(browser, { width: 1440, height: 900 });
+    await page.click('#tab-kanban');
+    const segments = (sel) => page.$$eval(sel, bars => bars.map(b => [...b.children].map(s => s.className.replace('is-', '')[0] || '-').join('')));
+    const epics = await page.evaluate(() => Homebase.state.epics.filter(e => e.card_count).map(e => [e.card_count, e.done_count]));
+    await page.click('#epics-button'); await page.waitForSelector('.modal .epic-bar');
+    const bars = await segments('.modal .epic-bar');
+    ok('surfaces: an epic has one segment per card, done ones first', epics.every(([all, done]) =>
+      bars.some(b => b.length === all && b.startsWith('d'.repeat(done)) && b.split('d').length - 1 === done)) && bars.some(b => /^d+s+-+$/.test(b)), bars.join());
+    const many = await page.evaluate(() => [[200, 199], [200, 200], [0, 0]].map(([card_count, done_count]) => {
+      const bar = Homebase.epicBar({ id: -1, title: 'x', color: 'red', card_count, done_count });
+      return [bar.children.length, bar.querySelectorAll('.is-done').length].join('/');
+    }).join());
+    ok('surfaces: a big epic shares segments, and is only full when finished', many === '40/39,40/40,1/0', many);
+    await page.evaluate(() => Homebase.theme.applyIntensity('vibrant'));   // the hardest to read on
+    for (const theme of ['light', 'dark', 'slate', 'forest', 'ember', 'obsidian']) {
+      const seen = await page.evaluate(theme => {
+        Homebase.theme.apply(theme);
+        const pen = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+        const light = (color) => { pen.fillStyle = color; pen.fillRect(0, 0, 1, 1);
+          const [r, g, b] = [...pen.getImageData(0, 0, 1, 1).data].map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; });
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+        const is = (sel, what) => { const node = document.querySelector(sel); node.style.transition = 'none'; return light(getComputedStyle(node)[what]); };
+        const ratio = (a, b) => (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+        const [bg, column, card, modal] = ['body', '.column', '#board .card', '.modal'].map(s => is(s, 'backgroundColor'));
+        // Text on a box, at the gradient's brightest and darkest: each of its colours over the fill.
+        const on = (text, box) => { const fill = getComputedStyle(document.querySelector(box)); const ink = is(text, 'color');
+          return Math.min(...['transparent', ...(fill.backgroundImage.match(/(rgba?|color|oklch)\([^)]*\)/g) || [])].map(c => { light(fill.backgroundColor); return ratio(ink, light(c)); })); };
+        return { rising: bg < column && column < card && card < modal, apart: ratio(column, card),
+          gradient: ['#board .card', '.home-epics', '.home-tile:last-child', '.modal'].every(s => getComputedStyle(document.querySelector(s)).backgroundImage !== 'none'),
+          text: Math.min(on('#board .badge-owner', '#board .badge-owner'), on('.card-description', '#board .card'), on('#board .due.overdue', '#board .card'), on('.epic-count', '.modal'),
+            on('.home-section .home-head-link', '.home-section:not(.home-epics)'), on('.home-epics .home-head-link', '.home-epics'), on('.home-epic-line span', '.home-epics')) };
+      }, theme);
+      ok('surfaces: ' + theme + ' keeps cards apart from columns, and text readable',
+        seen.gradient && (theme === 'light' || seen.rising) && seen.apart > 1.2 && seen.text >= 4.5, JSON.stringify(seen));
+    }
+    ok('surfaces: no page errors', page.errors.length === 0, page.errors.join('; '));
     await page.context().close();
   },
   async hall(browser) {
@@ -802,6 +990,9 @@ const checks = {
     ok('systems: its window counts failing playbooks', (await page.textContent('.sys-window:has-text("127.0.0.2")')).includes('1 of 1 failing'));
     await page.click('.sys-window:has-text("127.0.0.2")'); await page.waitForSelector('.sys-run[open]');
     ok('systems: its page says which host failed, and at what', (await page.textContent('.sys-hosts')).startsWith('dbFailed at “Install it”webWorked, 2 changed'), await page.textContent('.sys-hosts'));
+    await page.selectOption('.sys-expected select', 'day'); await page.waitForSelector('.toast:has-text("Saved.")');
+    await page.reload(); await page.waitForSelector('.sys-expected select');
+    ok('systems: a playbook can be expected every day', await page.inputValue('.sys-expected select') === 'day');
     await sendRun({ web: { result: 'ok', changed: 0, task: '', updates: { security: ['openssl', 'libc6'], other: ['tmux'], reboot: true } }, db: { result: 'ok', changed: 0, task: '', updates: { security: [], other: [], reboot: false } } });
     await page.reload(); await page.waitForSelector('.sys-packages', { state: 'attached' });
     const waiting = await page.$$eval('.sys-run', all => all.map(d => d.querySelector('summary').textContent));

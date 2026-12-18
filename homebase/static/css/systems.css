@@ -47,9 +47,11 @@
   text-align: left;
   box-shadow: var(--shadow-card);
   cursor: pointer;
-  transition: box-shadow 0.15s ease;
+  transition: var(--lift-transition);
 }
-.sys-window:hover { border-color: var(--border-hover); box-shadow: var(--shadow-lift); }
+@media (hover: hover) {
+  .sys-window:hover { border-color: var(--border-lift); box-shadow: var(--shadow-lift); translate: 0 -2px; }
+}
 .sys-window:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .sys-window .sys-head { margin-bottom: 4px; }
 .sys-window strong { font-size: 1.05rem; overflow-wrap: anywhere; }
@@ -93,7 +95,7 @@
 .integration-script { width: 100%; font-family: ui-monospace, monospace; font-size: 0.78rem; white-space: pre; resize: vertical; }
 
 /* Playbook results: one line each, its hosts when opened. */
-.sys-run { border: 1px solid var(--border); border-radius: var(--radius); background: var(--panel); margin-top: 8px; }
+.sys-run { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); margin-top: 8px; }
 .sys-run summary { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: space-between; align-items: center; padding: 12px 16px; cursor: pointer; }
 .sys-run summary strong { overflow-wrap: anywhere; }
 .sys-run.is-bad summary .home-note, .sys-hosts .is-bad dd { color: var(--high); }
@@ -101,6 +103,8 @@
 .sys-hosts div { display: flex; justify-content: space-between; gap: 16px; }
 .sys-hosts dt { color: var(--text-muted); }
 .sys-hosts dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.sys-expected { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 0 16px 12px; color: var(--text-muted); font-size: 0.88rem; }
+.sys-expected select { font: inherit; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--input-bg); color: var(--text); }
 
 /* The devices a Pi-hole knows. */
 .sys-devices { overflow-x: auto; padding: 0 16px 12px; }

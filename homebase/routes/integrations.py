@@ -62,12 +62,14 @@ def create():
 def update(integration_id: int):
     """Any of {"name", "secret", "every", "owner", "paused"}."""
     row, data = _or_404(integration_id), json_object()
-    new = integrations.update(g.conn, row, data)
+    new, applied = integrations.update(g.conn, row, data)
     changes = {field: [row[field], new[field]] for field in ("name", "every", "owner_id", "paused") if row[field] != new[field]}
     if "secret" in data:
         changes["key"] = ["", "replaced"]
     if changes:
         activity.record("integration.update", name=_name(row), changes=changes)
+    if applied:
+        automation.log_report(g.conn, *applied)
     return jsonify(id=row["id"])
 
 
@@ -91,6 +93,20 @@ def new_key(integration_id: int):
     certificate = current_app.config["HTTPS_CERTIFICATE"]
     return jsonify(setup=TOOLS[row["tool"]].setup({
         "url": "HOMEBASE_URL", "key": token, "ca": (certificate or {}).get("trust", "").splitlines()})), 201
+
+
+@bp.patch("/integrations/<int:integration_id>/playbooks")
+@admin_required
+def expect_run(integration_id: int):
+    """{"playbook", "expected"}: how often it should run, "day", "week", "month", or "" for no matter."""
+    row, data = _or_404(integration_id), json_object()
+    before, applied = integrations.expect_run(g.conn, row, data)
+    if before != data["expected"]:
+        activity.record("integration.update", name=_name(row),
+                        changes={f"{data['playbook']} should run every": [before, data["expected"]]})
+    if applied:
+        automation.log_report(g.conn, *applied)
+    return jsonify(id=row["id"])
 
 
 @bp.post("/integrations/runs")
