@@ -38,6 +38,8 @@ POLICY = {
     ('GET', '/api/dashboard/tasks/<int:card_id>'): SIGNED_IN,
     ('POST', '/api/dashboard/notes'): SIGNED_IN,      # a public idea, like POST /api/ideas
     ('GET', '/api/dashboard/notes'): SIGNED_IN,       # shared notes only
+    ('GET', '/api/dashboard/photos'): SIGNED_IN,      # the screensaver: folders ticked for this account
+    ('GET', '/api/dashboard/photos/<int:photo_id>'): SIGNED_IN,
     ('POST', '/api/dashboard/notes/<int:idea_id>/close'): SIGNED_IN,   # done or removed; the writer is told
     ('GET', '/api/weather'): SIGNED_IN,
     ('GET', '/api/weather/places'): ADMIN,       # asks Open-Meteo from the server

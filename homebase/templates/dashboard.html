@@ -62,6 +62,16 @@
       <button id="dash-signout" class="btn btn-small" type="button">Sign out</button>
     </footer>
   </main>
+  <!-- The screensaver (dashboard.js): after a few idle minutes, photos from the folders ticked for
+       this screen fade through, with the time, date and weather along the bottom. A tap wakes it. -->
+  <div id="dash-saver" class="dash-saver" hidden>
+    <img class="dash-saver-photo" alt="">
+    <img class="dash-saver-photo" alt="">
+    <div class="dash-saver-strip">
+      <div><p id="dash-saver-time" class="dash-saver-time"></p><p id="dash-saver-date"></p></div>
+      <p id="dash-saver-weather" class="dash-saver-weather"></p>
+    </div>
+  </div>
   <!-- Tap a task: read it. -->
   <dialog id="dash-task" class="dash-dialog" aria-labelledby="dash-task-title">
     <h2 id="dash-task-title"></h2>

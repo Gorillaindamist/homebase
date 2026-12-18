@@ -82,6 +82,7 @@ DASHBOARD_ENDPOINTS = {
     ('GET', 'auth.csrf'), ('POST', 'auth.login'), ('POST', 'auth.logout'), ('GET', 'auth.me'),
     ('GET', 'weather.show'), ('GET', 'dashboard.show'), ('GET', 'dashboard.task'), ('POST', 'dashboard.leave_note'),
     ('GET', 'dashboard.shared_notes'), ('POST', 'dashboard.close_note'),
+    ('GET', 'dashboard.photos'), ('GET', 'dashboard.photo'),
 }
 
 

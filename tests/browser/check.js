@@ -1193,6 +1193,39 @@ const checks = {
     await me.context().close();
   },
 
+  async screensaver(browser) {
+    // An admin makes a screen and a folder ticked for it; the screen, left alone, shows the photo.
+    const page = await login(browser, { width: 1440, height: 900 });
+    const jpeg = '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==';
+    await page.evaluate(async (data) => {
+      const screen = await Homebase.api.request('POST', '/api/users', { username: 'hallway', password: 'hallway-screen-pass', role: 'dashboard' });
+      const folder = await Homebase.api.request('POST', '/api/collections', { name: 'On the hallway', visibility: 'public', screens: [screen.id] });
+      const form = new FormData();
+      form.append('photo', new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))], { type: 'image/jpeg' }), 'tree.jpg');
+      await Homebase.api.upload('/api/collections/' + folder.id + '/photos', form);
+    }, jpeg);
+    await page.context().close();
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const tab = await ctx.newPage();
+    tab.errors = []; tab.on('pageerror', e => tab.errors.push(e.message));
+    await tab.clock.install();
+    await tab.goto(BASE + '/login');
+    await tab.fill('#username', 'hallway'); await tab.fill('#password', 'hallway-screen-pass');
+    await Promise.all([tab.waitForURL(u => !String(u).includes('/login')), tab.press('#password', 'Enter')]);
+    await tab.waitForSelector('.dash-person, .dash-empty');
+    ok('screensaver: not while someone is using the screen', await tab.$eval('#dash-saver', s => s.hidden));
+    await tab.clock.runFor('05:01');
+    await tab.waitForSelector('.dash-saver-photo.is-shown');
+    ok('screensaver: after five idle minutes, its folder\'s photo', !(await tab.$eval('#dash-saver', s => s.hidden))
+      && /\/api\/dashboard\/photos\/\d+$/.test(await tab.$eval('.dash-saver-photo.is-shown', i => i.src)));
+    ok('screensaver: with the time along the bottom', (await tab.textContent('#dash-saver-time')) === (await tab.textContent('#dash-time')));
+    await tab.mouse.click(640, 400);
+    ok('screensaver: a tap wakes it, and presses nothing underneath', await tab.$eval('#dash-saver', s => s.hidden)
+      && !(await tab.$('dialog[open]')));
+    ok('screensaver: no page errors', tab.errors.length === 0, tab.errors.join('; '));
+    await ctx.close();
+  },
+
   async collections(browser) {
     const page = await login(browser, { width: 1440, height: 900 });
     const photo = { name: 'IMG_1.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(

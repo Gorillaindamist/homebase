@@ -1197,8 +1197,12 @@ update, restart) and **Settings → HTTPS** (certificates), linked from the page
   a second tap opens the share sheet ("Save Images" puts them in the camera roll). A web
   page can't make a Photos album. Computers use **Download zip**, streamed as it is made.
 - **Backups:** `backup.sh` keeps one shared copy in `backups/photos/` and only adds to it.
-- **Screens:** `photo_folder_screens` lists the dashboards whose screensaver rotates a
-  folder (the screensaver itself is still to come). Private folders get none.
+- **Screensaver:** `photo_folder_screens` lists the dashboards whose screensaver rotates a
+  folder; private folders get none. After 5 idle minutes the dashboard fades through those
+  photos (20 s each, shuffled, a fresh list every round) with the time, date and weather
+  along the bottom; a tap wakes it. It gets only the JPEG copies, through
+  `/api/dashboard/photos/<id>`, never an original. With no folders ticked it shows just
+  the clock and weather. On HTTPS it asks the browser to keep the screen on (Wake Lock).
 
 ## HTTPS
 

@@ -285,6 +285,13 @@ POST /api/dashboard/notes    {"title": "Out of milk", "notes": "", "for": 2 or n
 
 An idea from a dashboard has `"everyones": true`: any person may change, start or delete it.
 
+The screensaver's photos, from the shared folders ticked for this screen (see Collections):
+
+```
+GET  /api/dashboard/photos     → {"photos": [12, 15, 40]}
+GET  /api/dashboard/photos/12  → the photo's JPEG copy (404 if it isn't on this screen)
+```
+
 ## Categories
 
 | Method & path        | Purpose                              | Auth    |

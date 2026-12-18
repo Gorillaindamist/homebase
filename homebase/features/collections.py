@@ -338,6 +338,24 @@ def delete_photo(conn: sqlite3.Connection, photo: dict, photos_dir: Path) -> Non
         path.unlink(missing_ok=True)
 
 
+# ---- a dashboard's screensaver ----
+
+_ON_SCREEN = """
+    SELECT p.id FROM photos p
+    JOIN photo_folders f ON f.id = p.folder_id AND f.visibility = 'public'
+    JOIN photo_folder_screens s ON s.folder_id = f.id AND s.user_id = ?
+"""
+
+
+def screen_photos(conn: sqlite3.Connection, dashboard_id: int) -> list[int]:
+    """The photos this dashboard rotates: those in the shared folders ticked for it."""
+    return [r[0] for r in conn.execute(_ON_SCREEN + " ORDER BY p.id", (dashboard_id,))]
+
+
+def on_screen(conn: sqlite3.Connection, dashboard_id: int, photo_id: int) -> bool:
+    return conn.execute(_ON_SCREEN + " WHERE p.id = ?", (dashboard_id, photo_id)).fetchone() is not None
+
+
 # ---- a folder as one zip, streamed so it never sits on disk or in memory ----
 
 class _Pipe:

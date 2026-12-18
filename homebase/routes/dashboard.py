@@ -1,9 +1,9 @@
 """The dashboard screen's data (mounted at /api by app.py). See features/dashboard.py."""
 
-from flask import Blueprint, abort, g, jsonify, request
+from flask import Blueprint, abort, current_app, g, jsonify, request, send_file
 
 from homebase.common.requests import json_object
-from homebase.features import activity, dashboard
+from homebase.features import activity, collections, dashboard
 
 bp = Blueprint("dashboard", __name__)
 
@@ -33,6 +33,22 @@ def close_note(idea_id: int):
     note = dashboard.close_note(g.conn, idea_id, how, g.user["id"]) or abort(404, description="Note not found.")
     activity.record("idea.delete", idea_id=idea_id, title=note["title"], how=how)
     return "", 204
+
+
+@bp.get("/dashboard/photos")
+def photos():
+    """The screensaver's photos: ids from the shared folders ticked for this screen."""
+    return jsonify(photos=collections.screen_photos(g.conn, g.user["id"]))
+
+
+@bp.get("/dashboard/photos/<int:photo_id>")
+def photo(photo_id: int):
+    """One of them, as Homebase's JPEG copy (no location). Never the original."""
+    if not collections.on_screen(g.conn, g.user["id"], photo_id):
+        abort(404, description="Not on this screen.")
+    response = send_file(current_app.config["PHOTOS_DIR"] / f"{photo_id}.view.jpg", mimetype="image/jpeg")
+    response.headers["Cache-Control"] = "private, max-age=86400"
+    return response
 
 
 @bp.post("/dashboard/notes")

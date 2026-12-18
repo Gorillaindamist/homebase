@@ -169,3 +169,22 @@ def test_zip_of_chosen_photos(app, house):
     got = call(app, house['alex'], 'GET', f"/api/collections/{box['id']}/zip?ids={first['id']},{elsewhere['id']}")
     assert zipfile.ZipFile(io.BytesIO(got.data)).namelist() == ['a.jpg']   # only this folder's
     assert call(app, house['alex'], 'GET', f"/api/collections/{box['id']}/zip?ids=x").status_code == 400
+
+
+def test_a_dashboard_rotates_only_its_shared_folders(app, house):
+    kitchen = add_user(app, house['admin'], 'kitchen', role='dashboard')
+    add_user(app, house['admin'], 'garage', role='dashboard')
+    ticked = folder(app, house['jamie'], 'Ticked')
+    other = folder(app, house['jamie'], 'Not ticked')
+    shown = upload(app, house['jamie'], ticked['id'], photo(size=(100, 100))).json
+    hidden = upload(app, house['jamie'], other['id'], photo(size=(100, 100))).json
+    call(app, house['jamie'], 'PATCH', f"/api/collections/{ticked['id']}", json={'screens': [kitchen['id']]})
+    screen, garage = sign_in(app, 'kitchen'), sign_in(app, 'garage')
+    assert screen.get('/api/dashboard/photos').json == {'photos': [shown['id']]}
+    assert garage.get('/api/dashboard/photos').json == {'photos': []}
+    got = screen.get(f"/api/dashboard/photos/{shown['id']}")
+    assert got.status_code == 200 and not Image.open(io.BytesIO(got.data)).getexif()   # the copy, no location
+    assert screen.get(f"/api/dashboard/photos/{hidden['id']}").status_code == 404
+    assert garage.get(f"/api/dashboard/photos/{shown['id']}").status_code == 404
+    call(app, house['jamie'], 'PATCH', f"/api/collections/{ticked['id']}", json={'visibility': 'private'})
+    assert screen.get('/api/dashboard/photos').json == {'photos': []}   # private: off every screen

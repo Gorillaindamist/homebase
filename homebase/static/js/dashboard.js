@@ -14,8 +14,12 @@
 
   function tick() {
     const now = new Date();
-    document.getElementById('dash-time').textContent = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    document.getElementById('dash-date').textContent = now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+    const time = now.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    const date = now.toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+    document.getElementById('dash-time').textContent = time;
+    document.getElementById('dash-date').textContent = date;
+    document.getElementById('dash-saver-time').textContent = time;
+    document.getElementById('dash-saver-date').textContent = date;
   }
 
   // Names as the rest of Homebase shows them: first letter capitalized.
@@ -79,7 +83,74 @@
     box.replaceChildren(el('span', 'dash-sky', now[1]), el('b', 'dash-temp', reading.temperature + degree));
     box.firstChild.setAttribute('aria-hidden', 'true');
     box.append(el('span', 'dash-sky-words', now[2] + (today ? ' · ' + Math.round(today.high) + '° / ' + Math.round(today.low) + '°' : '')));
+    document.getElementById('dash-saver-weather').textContent = now[1] + ' ' + reading.temperature + degree + ' · ' + now[2];
   }
+
+  // ---- The screensaver ----
+
+  const IDLE_MS = 5 * 60 * 1000;   // untouched this long, it starts
+  const PHOTO_MS = 20 * 1000;      // each photo shows this long
+  const saver = document.getElementById('dash-saver');
+  const layers = saver.querySelectorAll('.dash-saver-photo');
+  let idleTimer = null, photoTimer = null, queue = [], front = 0;
+
+  function shuffle(list) {
+    for (let i = list.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+    return list;
+  }
+
+  // The next photo fades in over the last one, once it has loaded. A fresh list each round,
+  // so photos added or folders unticked show up without a reload.
+  async function nextPhoto() {
+    if (!queue.length) {
+      try { queue = shuffle((await Homebase.api.request('GET', '/api/dashboard/photos')).photos); } catch (_e) { queue = []; }
+    }
+    if (saver.hidden) return;
+    if (!queue.length) { layers.forEach(function (img) { img.classList.remove('is-shown'); }); return; }   // clock and weather only
+    const back = layers[1 - front];
+    back.onload = function () {
+      back.classList.add('is-shown');
+      layers[front].classList.remove('is-shown');
+      front = 1 - front;
+    };
+    back.src = '/api/dashboard/photos/' + queue.pop();
+  }
+
+  function startSaver() {
+    // Not over an open dialog: someone may be halfway through a note.
+    if (document.querySelector('dialog[open]')) { idleTimer = setTimeout(startSaver, IDLE_MS); return; }
+    saver.hidden = false;
+    nextPhoto();
+    photoTimer = setInterval(nextPhoto, PHOTO_MS);
+  }
+
+  function stopSaver() {
+    saver.hidden = true;
+    clearInterval(photoTimer);
+    layers.forEach(function (img) { img.classList.remove('is-shown'); });
+    queue = [];
+  }
+  // Any touch or key starts the idle wait again. The screensaver covers everything, so the
+  // tap that wakes it lands on it, not on a button underneath.
+  function active(event) {
+    if (event.type === 'keydown' && !saver.hidden) stopSaver();
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(startSaver, IDLE_MS);
+  }
+  ['pointerdown', 'keydown'].forEach(function (type) { document.addEventListener(type, active, true); });
+  saver.addEventListener('click', stopSaver);
+  idleTimer = setTimeout(startSaver, IDLE_MS);
+
+  // Keep the screen on (needs HTTPS; on plain HTTP set the tablet itself never to sleep).
+  async function stayAwake() {
+    if (!navigator.wakeLock || document.visibilityState !== 'visible') return;
+    try { await navigator.wakeLock.request('screen'); } catch (_e) { /* not allowed here */ }
+  }
+  document.addEventListener('visibilitychange', stayAwake);
+  stayAwake();
 
   // ---- Today | Shared notes ----
 

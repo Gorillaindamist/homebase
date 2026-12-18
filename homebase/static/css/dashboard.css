@@ -90,3 +90,20 @@
 .dash-notes .dash-empty { grid-column: 1 / -1; }
 .dash-read-actions { display: flex; gap: 8px; margin-right: auto; }
 .dash-read-actions:empty { display: none; }
+
+/* The screensaver: photos fade through full screen; the strip keeps the time, date and weather. */
+.dash-saver { position: fixed; inset: 0; z-index: 100; background: #000; color: #fff; overflow: hidden; cursor: none; }
+.dash-saver[hidden] { display: none; }
+.dash-saver-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity 2s ease-in-out; }
+.dash-saver-photo.is-shown { opacity: 1; }
+.dash-saver-strip {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  display: flex; justify-content: space-between; align-items: flex-end; gap: 24px;
+  padding: 48px max(40px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(40px, env(safe-area-inset-left));
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.65));
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+.dash-saver-strip p { margin: 0; font-size: clamp(1rem, 2vw, 1.4rem); }
+.dash-saver-strip .dash-saver-time { font-size: clamp(2.4rem, 6vw, 4.5rem); font-weight: 700; line-height: 1; }
+.dash-saver-weather { text-align: right; }
+@media (prefers-reduced-motion: reduce) { .dash-saver-photo { transition: none; } }
