@@ -31,7 +31,53 @@
   cursor: grabbing;
   z-index: 100000 !important;  /* above every saved stacking order while moving */
   box-shadow: var(--shadow-pop);
-  opacity: 0.95;
+}
+
+/* Sticky notes on a board. The board is dotted like a pinboard; each note is
+   paper in its category's color (yellow without one), resting at its own slight
+   angle (--tilt, set in ideas.js). Pick one up and it lifts, straightens and
+   swings the way you pull it (--swing); put it down and it presses onto the board. */
+.idea-canvas {
+  background-image: radial-gradient(var(--border) 1.2px, transparent 1.4px);
+  background-size: 24px 24px;
+  border-radius: var(--radius);
+}
+.idea-canvas > .idea-tile {
+  --note: #f5c542;
+  background: color-mix(in srgb, var(--note) 30%, var(--surface));
+  border: none;
+  border-radius: 3px 3px 6px 14px;   /* the bottom corner curls up a little */
+  min-height: 150px;
+  rotate: var(--tilt, 0deg);
+  transition: var(--lift-transition), rotate 0.25s ease, scale 0.2s ease, opacity 0.15s ease, visibility 0.15s;
+}
+.idea-canvas > .idea-tile.accent-cat { --note: var(--cat-dot); }
+.idea-canvas > .idea-tile.accent-top { border-top: 14px solid color-mix(in srgb, var(--note) 55%, var(--surface)); }
+@media (hover: hover) {
+  .idea-canvas > .idea-tile:hover { translate: 0 -2px; rotate: calc(var(--tilt, 0deg) * 0.5); }
+}
+.idea-canvas > .idea-tile.is-dragging {
+  scale: 1.07;
+  translate: 0 0;
+  rotate: var(--swing, 0deg);
+  transition: box-shadow 0.15s ease, scale 0.15s ease, rotate 0.08s linear;
+}
+.idea-canvas > .idea-tile.is-landing { animation: idea-land 0.35s ease-out; }
+@keyframes idea-land {
+  0% { scale: 1.07; }
+  55% { scale: 0.97; }
+  100% { scale: 1; }
+}
+/* Buttons only when you're at the note, so the board reads as notes. */
+@media (hover: hover) {
+  .idea-canvas > .idea-tile .idea-actions { opacity: 0; transition: opacity 0.15s ease; }
+  .idea-canvas > .idea-tile:hover .idea-actions,
+  .idea-canvas > .idea-tile:focus-within .idea-actions { opacity: 1; }
+  .idea-canvas > .idea-tile.is-dragging .idea-actions { opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .idea-canvas > .idea-tile, .idea-canvas > .idea-tile.is-dragging { rotate: var(--tilt, 0deg); transition: none; }
+  .idea-canvas > .idea-tile.is-landing { animation: none; }
 }
 
 .idea-grid {
@@ -94,7 +140,10 @@
     cursor: pointer;
     touch-action: auto;
     user-select: auto;
+    rotate: none;
+    min-height: 0;
   }
+  .idea-canvas { background: none; }
   .idea-canvas > .idea-tile.is-filtered-out { display: none; }
 }
 

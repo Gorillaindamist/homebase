@@ -22,7 +22,8 @@ Homebase.ideas = (function () {
   const PHONE_MAX = '(max-width: 860px)';
   let items = [];
   let scope = 'all';
-  let loading = 0;   // request counter, so a slow old answer can't overwrite a newer one
+  let loading = 0;
+  let landed = null; // { id, at }: the note just put down, so a re-render doesn't restart its landing   // request counter, so a slow old answer can't overwrite a newer one
 
   try { scope = localStorage.getItem(SCOPE_KEY) === 'mine' ? 'mine' : 'all'; } catch (_e) { /* private mode */ }
 
@@ -318,6 +319,13 @@ Homebase.ideas = (function () {
     });
   }
 
+  // Each note rests at its own slight angle, the same every time (from its id).
+  function tilt(id) {
+    let h = 0;
+    for (const c of String(id)) h = (h * 31 + c.charCodeAt(0)) | 0;
+    return ((Math.abs(h) % 50) - 25) / 10;   // -2.5 .. 2.4 degrees
+  }
+
   function put(li, idea) {
     li.style.left = 'calc(' + idea.pos_x + ' * (100% - ' + TILE_W + 'px))';
     li.style.top = idea.pos_y + 'px';
@@ -358,7 +366,9 @@ Homebase.ideas = (function () {
   function fitHeight(canvas) {
     let bottom = 0;
     for (const li of canvas.children) bottom = Math.max(bottom, li.offsetTop + li.offsetHeight);
-    canvas.style.height = Math.max(bottom + 40, 320) + 'px';
+    // The board reaches the bottom of the window, so there's room to spread out.
+    const toBottom = window.innerHeight - canvas.getBoundingClientRect().top - window.scrollY - 24;
+    canvas.style.height = Math.max(bottom + 40, toBottom, 320) + 'px';
   }
 
   async function save(idea, onTop) {
@@ -379,6 +389,7 @@ Homebase.ideas = (function () {
       const startX = down.clientX, startY = down.clientY;
       const left = li.offsetLeft, top = li.offsetTop;
       let dragging = false;
+      let lastX = startX, swing = 0;
 
       function move(event) {
         const dx = event.clientX - startX, dy = event.clientY - startY;
@@ -386,8 +397,13 @@ Homebase.ideas = (function () {
           if (Math.abs(dx) < DRAG_START && Math.abs(dy) < DRAG_START) return;
           dragging = true;
           li.setPointerCapture(down.pointerId);
+          li.classList.remove('is-landing');
           li.classList.add('is-dragging');
         }
+        // The note swings the way it's pulled, like paper held by one corner.
+        swing = Math.max(-12, Math.min(12, swing * 0.6 + (event.clientX - lastX) * 0.5));
+        lastX = event.clientX;
+        li.style.setProperty('--swing', swing.toFixed(1) + 'deg');
         const x = Math.min(Math.max(left + dx, 0), room(canvas));
         const y = Math.max(top + dy, 0);
         li.style.left = x + 'px';
@@ -400,6 +416,9 @@ Homebase.ideas = (function () {
         li.removeEventListener('pointercancel', up);
         if (!dragging) return;
         li.classList.remove('is-dragging');
+        li.style.removeProperty('--swing');
+        landed = { id: idea.id, at: performance.now() };
+        landing(li, 0);                               // pressed back down onto the board
         li.dataset.dragged = 'true';                  // swallow the click that follows
         setTimeout(function () { delete li.dataset.dragged; }, 0);
         const width = room(canvas);
@@ -415,10 +434,18 @@ Homebase.ideas = (function () {
     });
   }
 
+  function landing(li, elapsed) {
+    li.style.animationDelay = -elapsed + 'ms';
+    li.classList.add('is-landing');
+    li.addEventListener('animationend', function () { li.classList.remove('is-landing'); }, { once: true });
+  }
+
   function renderCanvas(open) {
     const canvas = $('ideas-open');
     const tiles = readingOrder(open).map(function (idea) {
       const li = tile(idea);
+      li.style.setProperty('--tilt', tilt(idea.id) + 'deg');
+      if (landed && landed.id === idea.id && performance.now() - landed.at < 500) landing(li, performance.now() - landed.at);
       if (idea.pos_x !== null) put(li, idea);
       draggable(li, idea, canvas);
       return { li: li, idea: idea };
