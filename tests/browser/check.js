@@ -283,11 +283,11 @@ const checks = {
       const page = await login(browser, { width: w, height: 900 });
       await page.waitForSelector('.home-grid');
       ok(`home ${w}: ${cols} column(s)`, (await page.$$('.home-col')).length === cols);
-      ok(`home ${w}: 10 panels`, (await page.$$('.home-section')).length === 10);
+      ok(`home ${w}: 11 panels`, (await page.$$('.home-section')).length === 11);
       ok(`home ${w}: 2 tiles`, (await page.$$('.home-tile')).length === 2);
       if (w === 390) {
         const order = await page.$$eval('.home-section', els => els.map(e => e.className.match(/home-(\w+)$/)[1]).join());
-        ok('home phone: panel order', order === 'myday,automation,reminders,momentum,systems,cards,epics,activity,ideas,watching', order);
+        ok('home phone: panel order', order === 'myday,weather,automation,reminders,momentum,systems,cards,epics,activity,ideas,watching', order);
       }
       await page.context().close();
     }
@@ -338,6 +338,22 @@ const checks = {
       const after = await page.$$eval('.home-section.home-cards .home-item', els => els.length);
       return after > before;
     })());
+    // Weather: no place yet, so the admin gets the town search; the search and forecast are faked (no internet needed).
+    ok('home: weather asks the admin for the town', !!(await page.$('.home-weather .weather-pick input[type=search]')));
+    await page.route('**/api/weather/places*', r => r.fulfill({ json: [{ name: 'Springfield, Illinois, US', latitude: 39.8, longitude: -89.6 }] }));
+    await page.fill('.home-weather .weather-pick input[type=search]', 'Springfield');
+    await page.click('.home-weather .weather-pick button[type=submit]');
+    await page.click('.home-weather .weather-results .home-link');
+    await page.waitForTimeout(400);
+    ok('home: picking a town saves it', (await page.$eval('.home-weather', e => e.textContent)).includes('Springfield'));
+    await page.route('**/api/weather', r => r.fulfill({ json: { place: { name: 'Springfield, Illinois, US', latitude: 39.8, longitude: -89.6, units: 'fahrenheit' },
+      reading: { fetched_at: Math.floor(Date.now() / 1000), temperature: 42, code: 61, days: [
+        { date: '2026-12-18', code: 61, high: 51, low: 38 }, { date: '2026-12-19', code: 0, high: 48, low: 30 }, { date: '2026-12-20', code: 71, high: 33, low: 25 }] } } }));
+    await page.reload(); await page.waitForSelector('.home-weather .weather-temp');
+    ok('home: weather shows now and three days', (await page.$eval('.home-weather .weather-temp', e => e.textContent)) === '42°F'
+      && (await page.$$('.home-weather .weather-day')).length === 3, await page.$eval('.home-weather', e => e.textContent));
+    await page.unroute('**/api/weather');
+    await page.evaluate(() => Homebase.api.clearWeatherPlace());
     ok('home: My day lists today\'s reminder with a lock', await page.$$eval('.home-myday .day-list .rem-row', els =>
       els.some(e => e.textContent.includes('Review backup report') && e.querySelector('.rem-lock'))));
     ok('home: My day lists your tasks with circles', (await page.$$('.home-myday .day-list .task-row .task-circle')).length > 0);
@@ -478,7 +494,7 @@ const checks = {
     for (let i = 0; i < 5; i += 1) await page.click('[data-widget="activity"] .home-move-btn[data-move="up"]');
     await page.click('.home-arrange-bar .btn-primary'); await page.waitForTimeout(500);
     const phone = (await widgets(page))[0].join();
-    ok('arrange: phone shows the new order', phone.startsWith('myday,automation,activity,attention'), phone);
+    ok('arrange: phone shows the new order', phone.startsWith('myday,weather,automation,activity,attention'), phone);
     ok('arrange: arrange mode ends on Done', !(await page.$('.home-arrange-bar')) && !(await page.$('.is-arranging')));
     await page.reload(); await page.waitForSelector('.home-grid'); await page.waitForTimeout(500);
     ok('arrange: phone order kept after reload', (await widgets(page))[0].join() === phone);
@@ -556,7 +572,7 @@ const checks = {
     await desk.click('.home-arrange'); await take('momentum'); await take('ideas');
     await desk.click('.home-arrange-bar .btn-primary'); await desk.waitForTimeout(500);
     await desk.reload(); await desk.waitForSelector('.home-grid'); await desk.waitForTimeout(500);
-    ok('arrange: removed widgets stay removed', (await onHome()).length === 8 && !(await onHome()).includes('ideas'), (await onHome()).join());
+    ok('arrange: removed widgets stay removed', (await onHome()).length === 9 && !(await onHome()).includes('ideas'), (await onHome()).join());
     await desk.click('.home-arrange'); await desk.click('[data-add="ideas"]');
     ok('arrange: an added widget can be moved at once', await visible(desk, '[data-widget="ideas"] [data-move="up"]'));
     await desk.click('.home-arrange-bar .btn-primary'); await desk.waitForTimeout(500);

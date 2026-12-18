@@ -422,6 +422,24 @@ log records idea changes, but leaves out a private idea's title.
 gets one `ideas` notification for each person with open ideas they haven't
 touched in 30 days (`detail` is how many). Parked ideas don't count.
 
+## Weather
+
+The house's forecast, on Home. An admin sets the town once; the checks container
+fetches the forecast from [Open-Meteo](https://open-meteo.com) (no key, no account)
+every 30 minutes, so the browser never calls out. Only the town leaves your network:
+the place is rounded to 0.1° (about 10 km). Without internet Home keeps the last
+reading and says how old it is.
+
+| Method | Path | Who |
+|---|---|---|
+| GET | `/api/weather` | anyone: `{"place": {...} or null, "reading": {...} or null}` |
+| GET | `/api/weather/places?q=Springfield` | admins: up to 5 matching towns |
+| PUT | `/api/weather/place` | admins: `{"name", "latitude", "longitude", "units": "fahrenheit" or "celsius"}` |
+| DELETE | `/api/weather/place` | admins: turn weather off |
+
+`reading` is `{"fetched_at": <unix time>, "temperature", "code", "days": [{"date", "code", "high", "low"}]}`;
+`code` is a WMO weather code.
+
 ## Phone notifications
 
 Browsers only: these need a password sign-in and the CSRF token, like the web

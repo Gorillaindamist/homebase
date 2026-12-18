@@ -194,6 +194,11 @@ Homebase.api = (function () {
     },
     getMyDay: function () { return request('GET', '/api/home/my-day'); },
     getMomentum: function () { return request('GET', '/api/home/momentum'); },
+    // Weather: the house's place is set by an admin; the checks container fetches the forecast.
+    getWeather: function () { return request('GET', '/api/weather'); },
+    findPlaces: function (q) { return request('GET', '/api/weather/places?q=' + encodeURIComponent(q)); },
+    setWeatherPlace: function (place) { return request('PUT', '/api/weather/place', place); },
+    clearWeatherPlace: function () { return request('DELETE', '/api/weather/place'); },
     getHomeActivity: function (limit) { return request('GET', '/api/home/activity?limit=' + (limit || 20)); },
     // Archive: done cards kept off the board; purge is admin-only.
     getArchive: function (q, limit, offset) {

@@ -35,6 +35,9 @@ Homebase.home = (function () {
   let activity = [];
   let ideas = [];
   let momentum = null;   // GET /api/home/momentum
+  let weather = null;    // GET /api/weather: {place, reading}
+  let pickingPlace = false;   // an admin is choosing the house's place
+  let picker = null;          // that form, kept across redraws so a refresh doesn't wipe what's typed
   let myDay = null;      // GET /api/home/my-day
   let showAllCards = false;   // My open cards: the first CARDS_SHOWN, or all
   let showAddReminder = false;
@@ -533,6 +536,128 @@ Homebase.home = (function () {
 
   // ---- Ideas: the open ones ----
 
+  // ---- Weather ----
+
+  // Open-Meteo's weather codes (WMO), by the first code of each group.
+  const SKIES = [[0, '☀️', 'Clear'], [1, '🌤️', 'Mostly clear'], [2, '⛅', 'Partly cloudy'], [3, '☁️', 'Cloudy'],
+    [45, '🌫️', 'Fog'], [51, '🌦️', 'Drizzle'], [61, '🌧️', 'Rain'], [71, '🌨️', 'Snow'], [80, '🌦️', 'Showers'],
+    [85, '🌨️', 'Snow showers'], [95, '⛈️', 'Thunderstorms']];
+  function sky(code) {
+    let found = SKIES[0];
+    for (const s of SKIES) if (code >= s[0]) found = s;
+    return found;
+  }
+
+  function weatherSection() {
+    const admin = Homebase.state.user && Homebase.state.user.role === 'admin';
+    const place = weather && weather.place;
+    const box = section('weather', 'Weather', null, admin && place && !pickingPlace
+      ? ['Change place', function () { pickingPlace = true; draw(); }] : null);
+    if (pickingPlace || (admin && weather && !place)) {
+      picker = picker || placePicker(place);
+      box.append(picker);
+      return box;
+    }
+    if (!place) {
+      box.append(el('p', 'home-empty', weather ? 'An admin can turn weather on by setting the house’s town.' : 'Loading…'));
+      return box;
+    }
+    const reading = weather.reading;
+    if (!reading) {
+      box.append(el('p', 'home-empty', 'Fetching the forecast for ' + place.name + '…'));
+      return box;
+    }
+    const degree = place.units === 'celsius' ? '°C' : '°F';
+    const now = sky(reading.code);
+    const head = el('div', 'weather-now');
+    head.append(el('span', 'weather-icon', now[1]), el('b', 'weather-temp', reading.temperature + degree),
+      el('span', 'weather-words', now[2] + ' · ' + place.name));
+    head.querySelector('.weather-icon').setAttribute('aria-hidden', 'true');
+    const days = el('ul', 'weather-days');
+    reading.days.forEach(function (d, i) {
+      const s = sky(d.code);
+      const day = el('li', 'weather-day');
+      const name = i === 0 ? 'Today' : new Date(d.date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' });
+      day.title = s[2];
+      day.append(el('span', 'weather-day-name', name), el('span', 'weather-icon', s[1]),
+        el('span', 'weather-range', Math.round(d.high) + '° / ' + Math.round(d.low) + '°'));
+      days.append(day);
+    });
+    box.append(head, days);
+    const minutes = Math.round((Date.now() / 1000 - reading.fetched_at) / 60);
+    if (minutes > 90) {   // the checks container couldn't reach the internet for a while
+      box.append(el('p', 'home-note', 'Last updated ' + (minutes < 120 ? 'over an hour' : Math.floor(minutes / 60) + ' hours') + ' ago.'));
+    }
+    return box;
+  }
+
+  // For admins: find the town, pick one, choose °F or °C. Only the town (rounded to ~10 km) leaves the house.
+  function placePicker(place) {
+    const form = el('form', 'weather-pick');
+    const intro = el('p', 'home-note', 'Show the forecast on everyone’s Home. Type the house’s town; only the town leaves your network.');
+    const row = el('div', 'weather-pick-row');
+    const input = el('input');
+    input.type = 'search';
+    input.placeholder = 'Town or city';
+    input.setAttribute('aria-label', 'Town or city');
+    input.maxLength = 100;
+    const units = el('select');
+    units.setAttribute('aria-label', 'Units');
+    [['fahrenheit', '°F'], ['celsius', '°C']].forEach(function (u) {
+      const option = el('option', '', u[1]);
+      option.value = u[0];
+      units.append(option);
+    });
+    units.value = (place && place.units) || 'fahrenheit';
+    const find = el('button', 'btn', 'Find');
+    find.type = 'submit';
+    row.append(input, units, find);
+    const results = el('ul', 'weather-results');
+    form.append(intro, row, results);
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      results.replaceChildren();
+      try {
+        const found = await Homebase.api.findPlaces(input.value);
+        if (!found.length) results.append(el('li', 'home-empty', 'No town by that name. Try the nearest bigger one.'));
+        found.forEach(function (p) {
+          const pick = el('button', 'home-link', p.name);
+          pick.type = 'button';
+          pick.addEventListener('click', async function () {
+            try {
+              weather = await Homebase.api.setWeatherPlace(Object.assign({}, p, { units: units.value }));
+              pickingPlace = false; picker = null;
+              draw();
+            } catch (error) { Homebase.toast(error.message, 'error'); }
+          });
+          const item = el('li');
+          item.append(pick);
+          results.append(item);
+        });
+      } catch (error) { Homebase.toast(error.message, 'error'); }
+    });
+    const actions = el('div', 'weather-pick-row');
+    if (place) {
+      const cancel = el('button', 'home-head-link', 'Cancel');
+      cancel.type = 'button';
+      cancel.addEventListener('click', function () { pickingPlace = false; picker = null; draw(); });
+      const off = el('button', 'home-head-link', 'Turn weather off');
+      off.type = 'button';
+      off.addEventListener('click', async function () {
+        try {
+          await Homebase.api.clearWeatherPlace();
+          weather = { place: null, reading: null };
+          pickingPlace = false; picker = null;
+          draw();
+        } catch (error) { Homebase.toast(error.message, 'error'); }
+      });
+      actions.append(cancel, off);
+      form.append(actions);
+    }
+    setTimeout(function () { if (form.isConnected && document.activeElement === document.body) input.focus(); });
+    return form;
+  }
+
   function ideasSection() {
     const open = ideas.filter(function (i) { return i.status === 'open'; });
     const box = section('ideas', 'Ideas', open.length, ['Open canvas', function () { go('ideas'); }]);
@@ -672,7 +797,7 @@ Homebase.home = (function () {
 
     const panels = {
       myday: myDaySection(), momentum: momentumSection(), attention: attentionSection(), watching: watchingSection(), epics: epicsSection(), cards: cardsSection(),
-      automation: automationSection(), ideas: ideasSection(), activity: activitySection(),
+      automation: automationSection(), ideas: ideasSection(), activity: activitySection(), weather: weatherSection(),
     };
     const systems = systemsSection();
     if (systems) panels.systems = systems;
@@ -686,14 +811,14 @@ Homebase.home = (function () {
   }
 
   // Home's widgets in the default order; preferences.WIDGETS on the server must match.
-  const WIDGETS = ['myday', 'momentum', 'attention', 'systems', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching'];
+  const WIDGETS = ['myday', 'momentum', 'attention', 'systems', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching', 'weather'];
 
   // The default layout for each number of columns (in the order people check things).
   const DEFAULTS = {
-    1: [['myday', 'automation', 'attention', 'momentum', 'systems', 'cards', 'epics', 'activity', 'ideas', 'watching']],
-    2: [['myday', 'automation', 'attention', 'cards', 'watching'], ['momentum', 'systems', 'epics', 'ideas', 'activity']],
-    3: [['automation', 'attention', 'watching'], ['myday', 'momentum', 'epics', 'cards'], ['systems', 'ideas', 'activity']],
-    4: [['automation', 'attention', 'watching'], ['myday', 'momentum', 'epics', 'cards'], ['systems', 'ideas'], ['activity']],
+    1: [['myday', 'weather', 'automation', 'attention', 'momentum', 'systems', 'cards', 'epics', 'activity', 'ideas', 'watching']],
+    2: [['myday', 'automation', 'attention', 'cards', 'watching'], ['weather', 'momentum', 'systems', 'epics', 'ideas', 'activity']],
+    3: [['automation', 'attention', 'watching'], ['myday', 'momentum', 'epics', 'cards'], ['weather', 'systems', 'ideas', 'activity']],
+    4: [['automation', 'attention', 'watching'], ['myday', 'momentum', 'epics', 'cards'], ['weather', 'systems', 'ideas'], ['activity']],
   };
 
   // Where you put them for this many columns (the cog), or the default; then any
@@ -1012,6 +1137,7 @@ Homebase.home = (function () {
       Homebase.api.getMomentum(),
       Homebase.api.getMyDay(),
       Homebase.systems.load(),
+      Homebase.api.getWeather().catch(function () { return null; }),   // weather never blocks Home
     ]).then(function (results) {
       const all = results[0] || [];
       reminders = all.filter(function (r) { return !r.done_at; });
@@ -1021,6 +1147,7 @@ Homebase.home = (function () {
       ideas = results[3] || [];
       momentum = results[4] || null;
       myDay = results[5] || null;
+      weather = results[7] || weather;
       draw();
     }, function (error) {
       draw();

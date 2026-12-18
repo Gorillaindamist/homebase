@@ -46,6 +46,8 @@ step.
 - **Make it yours:** put the sidebar in your own order and arrange Home (saved to
   your account; the first tab is where Homebase opens), pick one of six
   colour themes, and set your avatar's letters and colour.
+- **Weather** on Home: an admin sets the town, and the forecast comes from
+  Open-Meteo (free, no key; only the town leaves your network).
 - **Momentum and achievements:** a Home widget with the cards you finished
   each day this week against last week (no streaks), a trophy when you finish
   an epic, and the **Hall of Accomplishments** with your totals and 14 hidden

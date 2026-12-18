@@ -33,6 +33,11 @@ POLICY = {
     ('GET', '/api/auth/me'): SIGNED_IN,
     ('PATCH', '/api/auth/me'): SIGNED_IN,
     ('GET', '/api/preferences'): SIGNED_IN,
+    # Weather: anyone sees it, admins pick the place
+    ('GET', '/api/weather'): SIGNED_IN,
+    ('GET', '/api/weather/places'): ADMIN,       # asks Open-Meteo from the server
+    ('PUT', '/api/weather/place'): ADMIN,
+    ('DELETE', '/api/weather/place'): ADMIN,
     ('PATCH', '/api/preferences'): SIGNED_IN,
     # Cards
     ('GET', '/api/workflow'): SIGNED_IN,

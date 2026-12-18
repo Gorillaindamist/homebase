@@ -340,6 +340,12 @@ CREATE TABLE IF NOT EXISTS idea_nudges (
     month    TEXT    NOT NULL
 );
 
+-- Settings for the whole house, one JSON value per key (weather.py: the weather's place).
+CREATE TABLE IF NOT EXISTS app_settings (
+    key    TEXT PRIMARY KEY,
+    value  TEXT NOT NULL
+);
+
 -- Sliding-window rate limits (see push.py), shared by every worker like login_failures.
 CREATE TABLE IF NOT EXISTS rate_events (
     id   INTEGER PRIMARY KEY AUTOINCREMENT,

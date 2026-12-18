@@ -34,7 +34,8 @@ TABS = ("home", "ideas", "tasks", "calendar", "systems")
 OLD_TABS = {"kanban": "tasks", "table": "tasks"}
 
 # Home's widgets, in the default order. Must match the panels in views/home.js.
-WIDGETS = ("myday", "momentum", "attention", "systems", "automation", "cards", "epics", "activity", "ideas", "watching")
+WIDGETS = ("myday", "momentum", "attention", "systems", "automation", "cards", "epics", "activity", "ideas", "watching",
+           "weather")
 
 # Home's number tiles; the first ones are on by default. Must match TILES in views/home.js.
 TILES = ("tasks", "ideas", "reminders", "projects", "done")
