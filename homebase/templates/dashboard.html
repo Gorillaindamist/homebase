@@ -32,6 +32,8 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/controls.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dialogs.css') }}"><!-- category colors -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/ideas.css') }}"><!-- the handwriting and the pin -->
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
 </head>
 <body class="dash">
@@ -46,10 +48,14 @@
     </header>
     <section class="dash-today" aria-labelledby="dash-today-heading">
       <div class="dash-today-head">
-        <h1 id="dash-today-heading">Today for everyone</h1>
+        <h1 id="dash-today-heading" class="dash-switch" role="group" aria-label="Show">
+          <button type="button" data-show="today" aria-pressed="true">Today for everyone</button>
+          <button type="button" data-show="notes" aria-pressed="false">Shared notes</button>
+        </h1>
         <button id="dash-note" class="btn btn-primary" type="button">+ Leave a note</button>
       </div>
       <div id="dash-people" class="dash-people"></div>
+      <ul id="dash-notes" class="dash-notes" hidden></ul>
     </section>
     <footer class="dash-foot">
       <p id="dash-systems" class="dash-systems" hidden></p>

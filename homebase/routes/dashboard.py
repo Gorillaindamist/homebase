@@ -20,6 +20,12 @@ def task(card_id: int):
     return jsonify(dashboard.task(g.conn, card_id) or abort(404, description="Task not found."))
 
 
+@bp.get("/dashboard/notes")
+def shared_notes():
+    """The shared notes board (no private notes), for the screen's Notes view."""
+    return jsonify(dashboard.shared_notes(g.conn))
+
+
 @bp.post("/dashboard/notes")
 def leave_note():
     """A note left on the screen: a public idea on everyone's Ideas canvas (or one person's)."""

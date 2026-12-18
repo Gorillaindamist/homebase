@@ -136,3 +136,15 @@ def test_the_screen_opens_a_task(house):
     assert task['owner'] == 'alice' and task['status'] == 'Not yet' and 'comments' not in task
     app.test_client(use_cookies=False).delete(f"/api/cards/{card['id']}", headers=bearer(alice['key']))
     assert screen.get(f"/api/dashboard/tasks/{card['id']}").status_code == 404   # in the trash
+
+
+def test_the_screen_shows_shared_notes_only(house):
+    app, _admin, alice, _kitchen = house
+    client = app.test_client(use_cookies=False)
+    for title, private in (('Shared one', False), ('Secret one', True)):
+        client.post('/api/ideas', headers=bearer(alice['key']), json={'title': title, 'private': private})
+    screen = sign_in(app, 'kitchen', PASSWORD)
+    screen.post('/api/dashboard/notes', json={'title': 'From the screen'})
+    notes = screen.get('/api/dashboard/notes').json
+    assert [n['title'] for n in notes] == ['From the screen', 'Shared one']
+    assert notes[0]['everyones'] and not notes[1]['everyones'] and notes[1]['author'] == 'alice'

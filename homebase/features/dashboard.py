@@ -3,7 +3,7 @@
 It isn't a person. It reads only what this module gives it and the weather (auth.DASHBOARD_ENDPOINTS
 lists every endpoint it may call), never anything private: no reminders, no ideas, no findings' details,
 no addresses. It can't own, watch or be @mentioned (people lookups skip role 'dashboard').
-It can open a task to read it, and leave a note: a public idea, for everyone to pick up or for one
+It can open a task to read it, read the shared notes board (never a private note), and leave a note: a public idea, for everyone to pick up or for one
 person. It can't change tasks: ticking one off here would need a "who are you?" tap, so the right
 person gets the credit.
 """
@@ -75,6 +75,27 @@ def task(conn: sqlite3.Connection, card_id: int) -> Optional[dict]:
             "status": workflow.label_for(card["status"]), "due_date": card["due_date"],
             "start_date": card["start_date"], "owner": owner and owner["name"], "project": card["epic_title"],
             "category": card["category"]}
+
+
+MAX_NOTES = 60
+
+
+def shared_notes(conn: sqlite3.Connection) -> list[dict]:
+    """The open shared notes (public ideas), newest first, with their category's color for the paper and pin."""
+    rows = conn.execute(
+        """
+        SELECT i.id, i.title, i.notes, i.category, c.color, i.created_by,
+               COALESCE(NULLIF(u.name, ''), u.username) AS author, u.role = 'dashboard' AS everyones
+        FROM ideas i
+        LEFT JOIN users u ON u.id = i.created_by
+        LEFT JOIN categories c ON c.name = i.category
+        WHERE i.visibility = 'public' AND i.status = 'open'
+        ORDER BY i.updated_at DESC, i.id DESC
+        LIMIT ?
+        """,
+        (MAX_NOTES,),
+    ).fetchall()
+    return [{**dict(row), "everyones": bool(row["everyones"])} for row in rows]
 
 
 def leave_note(conn: sqlite3.Connection, data: dict, screen_id: int) -> dict:

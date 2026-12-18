@@ -81,20 +81,73 @@
     box.append(el('span', 'dash-sky-words', now[2] + (today ? ' · ' + Math.round(today.high) + '° / ' + Math.round(today.low) + '°' : '')));
   }
 
+  // ---- Today | Shared notes ----
+
+  let showing = 'today';
+  for (const b of document.querySelectorAll('.dash-switch button')) {
+    b.addEventListener('click', function () { show(b.dataset.show); });
+  }
+  function show(what) {
+    showing = what;
+    for (const b of document.querySelectorAll('.dash-switch button')) b.setAttribute('aria-pressed', String(b.dataset.show === what));
+    document.getElementById('dash-people').hidden = what !== 'today';
+    document.getElementById('dash-notes').hidden = what !== 'notes';
+    if (what === 'notes') refreshNotes();
+  }
+
+  // A note's tilt, the same every time for the same note.
+  function tilt(id) { return ((id * 37) % 7) - 3; }
+
+  function drawNotes(notes) {
+    const board = document.getElementById('dash-notes');
+    board.replaceChildren();
+    if (!notes.length) {
+      board.append(el('li', 'dash-empty', 'No shared notes. Leave one for the house.'));
+      return;
+    }
+    for (const note of notes) {
+      const item = el('li', 'dash-note' + (note.color ? ' cat-' + note.color : ''));
+      item.style.setProperty('--tilt', tilt(note.id) + 'deg');
+      const pin = el('span', 'idea-pin');
+      pin.setAttribute('aria-hidden', 'true');
+      pin.innerHTML = Homebase.PIN;
+      const open = el('button', 'dash-note-body');
+      open.type = 'button';
+      open.append(el('span', 'idea-title', note.title));
+      if (note.notes) open.append(el('span', 'idea-notes', note.notes));
+      open.append(el('span', 'dash-note-by', (note.everyones ? 'From the ' : 'By ') + display(note.author)));
+      open.addEventListener('click', function () { openNote(note); });
+      item.append(pin, open);
+      board.append(item);
+    }
+  }
+
+  async function refreshNotes() {
+    try { drawNotes(await Homebase.api.request('GET', '/api/dashboard/notes')); } catch (_e) { /* keep what's shown */ }
+  }
+
+  function readOut(title, facts, text) {
+    document.getElementById('dash-task-title').textContent = title;
+    document.getElementById('dash-task-meta').textContent = facts.join(' · ');
+    const body = document.getElementById('dash-task-text');
+    body.textContent = text || 'No details.';
+    body.classList.toggle('is-empty', !text);
+    document.getElementById('dash-task').showModal();
+  }
+
+  function openNote(note) {
+    readOut(note.title, ['Shared note', (note.everyones ? 'from the ' : 'by ') + display(note.author)].concat(note.category ? [note.category] : []),
+      note.notes);
+  }
+
   async function openTask(id) {
-    const dialog = document.getElementById('dash-task');
     try {
       const task = await Homebase.api.request('GET', '/api/dashboard/tasks/' + id);
-      document.getElementById('dash-task-title').textContent = task.title;
       const facts = [task.status, task.owner ? display(task.owner) : 'Anyone'];
       if (task.due_date) facts.push('due ' + new Date(task.due_date + 'T12:00:00').toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }));
       if (task.project) facts.push('for ' + task.project);
       if (task.category) facts.push(task.category);
-      document.getElementById('dash-task-meta').textContent = facts.join(' · ');
-      const text = document.getElementById('dash-task-text');
-      text.textContent = task.description || 'No details.';
-      text.classList.toggle('is-empty', !task.description);
-      dialog.showModal();
+      readOut(task.title, facts, task.description);
     } catch (_e) { refresh(); }   // gone since the list was drawn
   }
 
@@ -124,6 +177,7 @@
         for: who ? Number(who) : null,
       });
       noteDialog.close();
+      if (showing === 'notes') refreshNotes();
       toast(who ? 'Note left for ' + document.getElementById('dash-note-for').selectedOptions[0].textContent : 'Note left for everyone');
     } catch (error) {
       document.getElementById('dash-note-error').textContent = error.message;
@@ -141,6 +195,7 @@
     try {
       const data = await Homebase.api.getDashboard();
       fillPeople(data.people);
+      if (showing === 'notes') refreshNotes();
       drawToday(data.today);
       drawSystems(data.systems);
     } catch (error) {
