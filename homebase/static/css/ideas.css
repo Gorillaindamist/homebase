@@ -48,12 +48,7 @@
   --note: #f5c542;
   --paper: color-mix(in srgb, var(--note) 30%, var(--surface));
   --fold: 14px;
-  /* A soft crease under the sticky strip, light falling across the paper, and
-     the paper itself, with its peeled corner cut away so the board shows through. */
-  background:
-    linear-gradient(to bottom, rgb(0 0 0 / 0.07), transparent 7px),
-    linear-gradient(165deg, rgb(255 255 255 / 0.16), transparent 45%),
-    linear-gradient(315deg, transparent calc(var(--fold) * 0.7071), var(--paper) 0);
+  background: none;   /* the paper is ::before, so its corner can be cut away */
   border: none;
   border-radius: 2px;
   min-height: 150px;
@@ -66,6 +61,20 @@
 }
 .idea-canvas > .idea-tile.accent-cat { --note: var(--cat-dot); }
 .idea-canvas > .idea-tile.accent-top { border-top: 14px solid color-mix(in srgb, var(--note) 55%, var(--surface)); }
+/* The paper: a soft crease under the sticky strip and light falling across it,
+   with the peeled corner cut off so the board shows through there. */
+.idea-canvas > .idea-tile::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;   /* under the text; the tile's filter keeps it inside the tile */
+  background:
+    linear-gradient(to bottom, rgb(0 0 0 / 0.07), transparent 7px),
+    linear-gradient(165deg, rgb(255 255 255 / 0.16), transparent 45%),
+    var(--paper);
+  clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--fold)), calc(100% - var(--fold)) 100%, 0 100%);
+  pointer-events: none;
+}
 /* The peeled corner: the paper's underside, curled over where the corner was. */
 .idea-canvas > .idea-tile::after {
   content: '';
@@ -186,7 +195,7 @@
 @media (max-width: 860px) {
   .idea-canvas { height: auto !important; min-height: 0; display: grid; gap: 12px; }
   .idea-canvas > .idea-tile {
-    position: static;
+    position: relative;   /* holds its paper (::before) */
     width: auto;
     cursor: pointer;
     touch-action: auto;
@@ -195,7 +204,7 @@
     min-height: 0;
   }
   .idea-canvas > .idea-tile::after { display: none; }
-  .idea-canvas > .idea-tile { background: var(--paper); }
+  .idea-canvas > .idea-tile::before { clip-path: none; }
   .idea-canvas { background: none; }
   .idea-canvas > .idea-tile.is-filtered-out { display: none; }
 }
