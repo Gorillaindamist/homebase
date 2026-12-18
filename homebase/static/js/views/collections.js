@@ -223,18 +223,17 @@ Homebase.collections = (function () {
   }
 
   function chosen() {
-    return selecting && selected.size ? open.photos.filter(function (p) { return selected.has(p.id); }) : open.photos;
+    return selecting ? open.photos.filter(function (p) { return selected.has(p.id); }) : open.photos;
   }
 
   // "Save to phone": fetch a batch of originals, then a second tap opens the share
   // sheet (it needs a fresh tap; the downloads take too long to count as one).
-  async function saveToPhone(status) {
-    const photos = chosen();
+  function canSaveToPhone() {
     const probe = typeof File === 'function' && new File([''], 'x.jpg', { type: 'image/jpeg' });
-    if (!navigator.canShare || !navigator.canShare({ files: [probe] })) {
-      Homebase.toast('This browser can’t save to Photos. Use Download zip instead.', 'error');
-      return;
-    }
+    return Boolean(navigator.canShare && navigator.canShare({ files: [probe] }));
+  }
+
+  async function saveToPhone(photos, status) {
     async function batch(start) {
       const part = photos.slice(start, start + BATCH);
       const range = photos.length > BATCH ? ' (' + (start + 1) + '–' + (start + part.length) + ' of ' + photos.length + ')' : '';
@@ -255,10 +254,38 @@ Homebase.collections = (function () {
           if (err.name !== 'AbortError') { status.textContent = 'Couldn’t open the share sheet: ' + err.message; return; }
         }
         if (start + BATCH < photos.length) batch(start + BATCH);
-        else status.textContent = 'Done. They’re in your camera roll.';
+        else status.textContent = 'Done. Look for them in your Photos app.';
       }));
     }
     batch(0);
+  }
+
+  // Download all (or the selected ones): to a phone's photos, or as one zip.
+  function downloadDialog(photos) {
+    const { dialog, close } = Homebase.openDialog({ label: 'Download' });
+    const status = el('div', 'col-status');
+    status.setAttribute('aria-live', 'polite');
+    const choices = el('div', 'col-choices');
+    const phone = button('btn btn-primary', 'Save to phone', function () {
+      choices.hidden = true;
+      saveToPhone(photos, status);
+    });
+    if (!canSaveToPhone()) {
+      phone.disabled = true;
+      phone.title = 'This browser can’t save to a phone’s photos.';
+    }
+    const zip = el('a', 'btn', 'Download zip');
+    zip.href = '/api/collections/' + open.folder.id + '/zip'
+      + (photos.length < open.photos.length ? '?ids=' + photos.map(function (p) { return p.id; }).join(',') : '');
+    zip.download = '';
+    zip.addEventListener('click', function () { setTimeout(close, 300); });
+    choices.append(phone, zip);
+    const actions = el('div', 'form-actions');
+    actions.append(button('btn', 'Close', close));
+    dialog.append(el('h2', '', 'Download ' + (photos.length === open.photos.length ? 'all ' : '') + plural(photos.length, 'photo')),
+      el('p', 'status-note', 'Save to phone puts them in your Photos app. Download zip is one file, for a computer.'),
+      choices, status, actions);
+    (phone.disabled ? zip : phone).focus();
   }
 
   async function addPhotos(files, status) {
@@ -295,12 +322,11 @@ Homebase.collections = (function () {
     picker.addEventListener('change', function () { addPhotos(Array.from(picker.files), status); });
     bar.append(picker, button('btn btn-primary', '+ Add photos', function () { picker.click(); }));
     if (open.photos.length) {
-      const count = selecting && selected.size ? ' (' + selected.size + ')' : '';
-      bar.append(button('btn', 'Save to phone' + count, function () { saveToPhone(status); }));
-      const zip = el('a', 'btn', 'Download zip');
-      zip.href = '/api/collections/' + open.folder.id + '/zip';
-      zip.download = '';
-      bar.append(zip, button('btn', selecting ? 'Done selecting' : 'Select', function () {
+      const download = button('btn', selecting ? 'Download (' + selected.size + ')' : 'Download all', function () {
+        downloadDialog(chosen());
+      });
+      download.disabled = selecting && !selected.size;
+      bar.append(download, button('btn', selecting ? 'Done selecting' : 'Select', function () {
         selecting = !selecting;
         selected = new Set();
         drawFolder();
@@ -380,6 +406,21 @@ Homebase.collections = (function () {
       actions.append(button('btn', 'Close', close));
       dialog.append(img, caption, actions);
     }
+    // Swipe sideways to the next or previous photo (phones and tablets).
+    let startX = null, startY = null;
+    dialog.addEventListener('touchstart', function (event) {
+      startX = event.touches[0].clientX;
+      startY = event.touches[0].clientY;
+    }, { passive: true });
+    dialog.addEventListener('touchend', function (event) {
+      if (startX === null || event.target.closest('button, a')) return;
+      const dx = event.changedTouches[0].clientX - startX;
+      const dy = event.changedTouches[0].clientY - startY;
+      startX = null;
+      if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy)) return;   // a tap, or scrolling
+      if (dx < 0 && index < open.photos.length - 1) { index += 1; draw(); }
+      if (dx > 0 && index > 0) { index -= 1; draw(); }
+    });
     dialog.addEventListener('keydown', function (event) {
       if (event.key === 'ArrowLeft' && index > 0) { index -= 1; draw(); }
       if (event.key === 'ArrowRight' && index < open.photos.length - 1) { index += 1; draw(); }

@@ -158,3 +158,14 @@ def test_zip_has_every_original_with_unique_names(app, house):
     archive = zipfile.ZipFile(io.BytesIO(got.data))
     assert archive.namelist() == ['IMG.jpg', 'img (2).jpg']
     assert [archive.read(n) for n in archive.namelist()] == [one, two]
+
+
+def test_zip_of_chosen_photos(app, house):
+    box = folder(app, house['jamie'])
+    first = upload(app, house['jamie'], box['id'], photo(size=(100, 100)), 'a.jpg').json
+    upload(app, house['jamie'], box['id'], photo(size=(120, 100)), 'b.jpg')
+    other = folder(app, house['jamie'], 'Other')
+    elsewhere = upload(app, house['jamie'], other['id'], photo(size=(100, 100)), 'c.jpg').json
+    got = call(app, house['alex'], 'GET', f"/api/collections/{box['id']}/zip?ids={first['id']},{elsewhere['id']}")
+    assert zipfile.ZipFile(io.BytesIO(got.data)).namelist() == ['a.jpg']   # only this folder's
+    assert call(app, house['alex'], 'GET', f"/api/collections/{box['id']}/zip?ids=x").status_code == 400

@@ -489,7 +489,7 @@ any metadata: `view` (2560 px at most) and `thumb` (480 px).
 | PATCH | `/api/collections/<id>` | owner or admin: any of `name`, `visibility`, `screens` (private folders get none) |
 | DELETE | `/api/collections/<id>` | owner or admin: the folder and its photos |
 | POST | `/api/collections/<id>/photos` | multipart field `photo`, one per request, 100 MB at most: JPEG, HEIC, PNG, WebP or GIF |
-| GET | `/api/collections/<id>/zip` | every original, as one zip |
+| GET | `/api/collections/<id>/zip` | every original as one zip, or only `?ids=1,2,3` |
 | GET | `/api/photos/<id>/thumb`, `/view`, `/original` | the file; `?download` saves the original under its name |
 | DELETE | `/api/photos/<id>` | whoever added it, the folder's owner or an admin |
 | PUT | `/api/collections/limit` | admins: `{"limit_gb": 20}`, or `null` for the default (40% of the disk) |

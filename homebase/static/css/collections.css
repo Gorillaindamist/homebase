@@ -46,3 +46,4 @@
 .col-screens { display: flex; flex-direction: column; gap: 4px; margin: 16px 0 0; padding: 0; border: 0; }
 .col-screens legend { margin-bottom: 4px; font-weight: 600; }
 .modal .ideas-who { width: fit-content; margin-top: 12px; }
+.col-choices { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 8px; }

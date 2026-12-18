@@ -1205,12 +1205,32 @@ const checks = {
     await page.setInputFiles('#col-actions input[type=file]', [photo]);
     await page.waitForSelector('.col-photo', { timeout: 10000 });
     ok('collections: an added photo shows in the grid', (await page.$$('.col-photo')).length === 1);
-    ok('collections: Download zip links to the folder', /\/zip$/.test(await page.getAttribute('#col-actions a', 'href')));
+    await page.setInputFiles('#col-actions input[type=file]', [{ ...photo, name: 'IMG_2.jpg' }]);
+    await page.waitForFunction(() => document.querySelectorAll('.col-photo').length === 2, null, { timeout: 10000 });
+    await page.click('#col-actions .btn:has-text("Download all")'); await page.waitForSelector('.col-choices');
+    ok('collections: Download all offers the phone and a zip of the folder', (await page.textContent('.col-choices')).includes('Save to phone')
+      && /\/zip$/.test(await page.getAttribute('.col-choices a', 'href')));
+    await page.keyboard.press('Escape');
+    await page.click('#col-actions .btn:has-text("Select")');
+    ok('collections: nothing selected, nothing to download', await page.$eval('#col-actions .btn:has-text("Download (0)")', b => b.disabled));
+    await page.click('.col-photo >> nth=1'); await page.click('#col-actions .btn:has-text("Download (1)")'); await page.waitForSelector('.col-choices');
+    ok('collections: a selected photo downloads on its own', /\/zip\?ids=\d+$/.test(await page.getAttribute('.col-choices a', 'href')));
+    await page.keyboard.press('Escape');
+    await page.click('#col-actions .btn:has-text("Done selecting")');
     await page.click('.col-photo'); await page.waitForSelector('.col-big');
     ok('collections: tapping a photo opens it', await page.$eval('.col-big', i => i.complete && i.naturalWidth > 0));
+    const swipe = (from, to) => page.evaluate(([a, b]) => {
+      const box = document.querySelector('.col-viewer');
+      const touch = x => new Touch({ identifier: 1, target: box, clientX: x, clientY: 300 });
+      box.dispatchEvent(new TouchEvent('touchstart', { touches: [touch(a)], changedTouches: [touch(a)], bubbles: true }));
+      box.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [touch(b)], bubbles: true }));
+      return document.querySelector('.col-big').alt;
+    }, [from, to]);
+    ok('collections: swiping left shows the next photo', (await swipe(400, 200)) === 'IMG_2.jpg');
+    ok('collections: swiping right goes back', (await swipe(200, 400)) === 'IMG_1.jpg');
     await page.keyboard.press('Escape');
     await page.click('.sys-back'); await page.waitForSelector('.col-folder');
-    ok('collections: the folder lists with its photo', (await page.textContent('.col-folder')).includes('1 photo'));
+    ok('collections: the folder lists with its photos', (await page.textContent('.col-folder')).includes('2 photos'));
     ok('collections: no page errors', page.errors.length === 0, page.errors.join('; '));
     await page.context().close();
   },

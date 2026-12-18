@@ -71,8 +71,16 @@ def upload(folder_id):
 
 @bp.get("/collections/<int:folder_id>/zip")
 def download_zip(folder_id):
+    """Every original, or only ?ids=1,2,3 (photos of this folder)."""
     folder = collections.get_folder(g.conn, folder_id, g.user)
-    entries = collections.zip_entries(collections.list_photos(g.conn, folder, g.user), _dir())
+    photos = collections.list_photos(g.conn, folder, g.user)
+    if "ids" in request.args:
+        try:
+            wanted = {int(part) for part in request.args["ids"].split(",")}
+        except ValueError:
+            raise ValidationError("ids must be photo ids separated by commas.") from None
+        photos = [p for p in photos if p["id"] in wanted]
+    entries = collections.zip_entries(photos, _dir())
     name = folder["name"] + ".zip"
     return Response(collections.zip_stream(entries), mimetype="application/zip", headers={
         "Content-Disposition": f"attachment; filename=\"photos.zip\"; filename*=UTF-8''{quote(name)}"})
