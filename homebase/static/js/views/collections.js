@@ -382,6 +382,44 @@ Homebase.collections = (function () {
     return b;
   }
 
+  // The viewer's share icon. On a phone it opens the share sheet with this photo ("Save
+  // Image" puts it in Photos). The original is fetched as soon as the photo is shown,
+  // because the share sheet only opens straight from a tap, not after a download.
+  // Elsewhere it downloads the original.
+  function shareButton(photo) {
+    if (!canSaveToPhone()) {
+      const save = el('a', 'col-icon');
+      save.href = '/api/photos/' + photo.id + '/original?download';
+      save.download = photo.name;
+      save.setAttribute('aria-label', 'Download');
+      save.title = 'Download';
+      save.append(icon('share'));
+      return save;
+    }
+    let file = null;
+    const share = iconButton('share', 'Save or share', async function () {
+      if (!file) { Homebase.toast('Getting the photo ready… tap again in a moment.'); return; }
+      try {
+        await navigator.share({ files: [file] });
+      } catch (err) {
+        if (err.name !== 'AbortError') Homebase.toast('Couldn’t open the share sheet: ' + err.message, 'error');
+      }
+    });
+    share.classList.add('is-loading');
+    fetch('/api/photos/' + photo.id + '/original').then(function (response) {
+      if (!response.ok) throw new Error(response.status);
+      return response.blob();
+    }).then(function (blob) {
+      file = new File([blob], photo.name, { type: photo.mime });
+      share.classList.remove('is-loading');
+    }).catch(function () {
+      share.classList.remove('is-loading');
+      share.disabled = true;
+      share.title = 'Couldn’t get the photo';
+    });
+    return share;
+  }
+
   // One photo, full screen on black, like the phone's own Photos app: ‹ and the date on
   // top, Save and Delete below. Tap the photo to hide the bars; swipe sideways for the
   // next one, down to close. Arrow keys and the side arrows work on a computer.
@@ -418,13 +456,7 @@ Homebase.collections = (function () {
       stage.querySelectorAll('.col-icon').forEach(function (b) { b.classList.add('col-side'); });
 
       const bottom = el('footer', 'col-bar col-bottom');
-      const save = el('a', 'col-icon');
-      save.href = '/api/photos/' + photo.id + '/original?download';
-      save.download = photo.name;
-      save.setAttribute('aria-label', 'Download');
-      save.title = 'Download';
-      save.append(icon('share'));
-      bottom.append(save, el('span', 'col-name', photo.name));
+      bottom.append(shareButton(photo), el('span', 'col-name', photo.name));
       if (photo.can_delete) {
         bottom.append(iconButton('trash', 'Delete', function () {
           Homebase.confirm({

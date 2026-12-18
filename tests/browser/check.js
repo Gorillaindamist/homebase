@@ -1237,6 +1237,15 @@ const checks = {
       box.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [touch(400)], bubbles: true }));
     });
     ok('collections: swiping down closes it', !(await page.$('.col-viewer')));
+    await page.evaluate(() => {   // a phone's share sheet, standing in
+      navigator.canShare = () => true;
+      navigator.share = async data => { window.shared = data.files.map(f => f.name + ' ' + f.type); };
+    });
+    await page.click('.col-photo'); await page.waitForSelector('.col-bottom button.col-icon:not(.is-loading)');
+    await page.click('.col-bottom button.col-icon');
+    ok('collections: the share icon hands that one photo to the share sheet',
+      JSON.stringify(await page.evaluate(() => window.shared)) === '["IMG_1.jpg image/jpeg"]', await page.evaluate(() => JSON.stringify(window.shared)));
+    await page.keyboard.press('Escape');
     await page.click('.sys-back'); await page.waitForSelector('.col-folder');
     ok('collections: the folder lists with its photos', (await page.textContent('.col-folder')).includes('2 photos'));
     ok('collections: no page errors', page.errors.length === 0, page.errors.join('; '));
