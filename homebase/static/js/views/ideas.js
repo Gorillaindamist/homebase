@@ -12,6 +12,7 @@
 window.Homebase = window.Homebase || {};
 
 Homebase.ideas = (function () {
+  let addWho = null;   // the page's Just me | Everyone switch
   const SIZES = { afternoon: 'An afternoon', weekend: 'A weekend', project: 'A project' };
   const SCOPE_KEY = 'homebase.ideas.scope';
   const TILE_W = 240;      // px; matches --idea-tile-w in ideas.css
@@ -77,13 +78,17 @@ Homebase.ideas = (function () {
       event.preventDefault();
       Homebase.morph(li, function () { open(idea); });
     });
-    li.append(el('h3', 'idea-title', idea.title));
+    // Shared notes are pinned to the household's board; private ones carry a lock instead.
+    const mark = el('span', idea.private ? 'idea-lock' : 'idea-pin');
+    mark.setAttribute('aria-hidden', 'true');
+    if (idea.private) mark.textContent = '🔒';
+    li.append(mark, el('h3', 'idea-title', idea.title));
     if (idea.notes) li.append(el('p', 'idea-notes', idea.notes));
 
     const meta = el('div', 'idea-meta');
     if (idea.category) meta.append(Homebase.categoryBadge(idea.category));
     if (idea.size) meta.append(el('span', 'idea-size', SIZES[idea.size]));
-    meta.append(el('span', 'idea-vis', idea.private ? '🔒 Private' : 'Public'));
+    meta.append(el('span', 'idea-vis', idea.private ? 'Private' : 'Shared'));
     if (idea.created_by !== me().id) meta.append(el('span', '', (idea.everyones ? 'from ' : 'by ') + Homebase.displayName({ name: idea.creator_display, username: idea.creator_name })));
     if (idea.added_by && idea.added_by !== idea.created_by) {
       meta.append(el('span', '', 'added by ' + (idea.added_by_name ? Homebase.displayName({ username: idea.added_by_name }) : 'someone')));
@@ -286,7 +291,7 @@ Homebase.ideas = (function () {
     const categories = (Homebase.state.categories || []).map(function (c) { return [c.name, c.name]; });
     const category = select([['', 'None']].concat(categories), idea.category);
     const size = select([['', 'Not sure']].concat(Object.entries(SIZES)), idea.size);
-    const visibility = select([['private', '🔒 Private: only me'], ['public', 'Public: everyone, AIs included']],
+    const visibility = select([['private', 'Private: just me'], ['public', 'Shared: everyone, AIs included']],
       idea.private ? 'private' : 'public');
 
     const actions = el('div', 'form-actions');
@@ -640,13 +645,14 @@ Homebase.ideas = (function () {
     const form = $('ideas-add');
     if (!form || form.dataset.wired === 'true') return;
     form.dataset.wired = 'true';
+    addWho = whoSwitch($('ideas-add-who'));
     form.addEventListener('submit', async function (event) {
       event.preventDefault();
       const input = $('ideas-add-title');
       const text = input.value.trim();
       if (!text) return;
       try {
-        await Homebase.api.createIdea({ title: text, private: $('ideas-add-private').checked });
+        await Homebase.api.createIdea({ title: text, private: addWho.isPrivate() });
         input.value = '';
         await load();
       } catch (error) {
@@ -668,5 +674,27 @@ Homebase.ideas = (function () {
     }
   }
 
-  return { load: function () { wire(); return load(); }, applyFilter: applyFilter };
+  // Who sees a new note: "Just me | Everyone" (the house's two-way switch, like Mine | All).
+  // Given the group from the page, or makes one. Starts on Just me.
+  function whoSwitch(group) {
+    if (!group) {
+      group = el('div', 'cal-modes ideas-who');
+      group.setAttribute('role', 'group');
+      group.setAttribute('aria-label', 'Who sees it');
+      [['true', 'Just me'], ['false', 'Everyone']].forEach(function (choice) {
+        const b = el('button', 'cal-mode', choice[1]);
+        b.type = 'button';
+        b.dataset.private = choice[0];
+        group.append(b);
+      });
+    }
+    const buttons = Array.from(group.querySelectorAll('button'));
+    function pick(value) { for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.private === value)); }
+    for (const b of buttons) b.addEventListener('click', function () { pick(b.dataset.private); });
+    pick('true');
+    return { node: group, isPrivate: function () { return group.querySelector('[aria-pressed="true"]').dataset.private === 'true'; },
+      reset: function () { pick('true'); } };
+  }
+
+  return { load: function () { wire(); return load(); }, applyFilter: applyFilter, whoSwitch: whoSwitch };
 })();

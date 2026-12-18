@@ -20,7 +20,19 @@
   color: var(--text);
 }
 .ideas-add input[type="text"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--primary); }
-.ideas-add-private { display: flex; align-items: center; gap: 4px; font-size: 0.85rem; color: var(--text-muted); white-space: nowrap; }
+.ideas-who { flex: none; }
+.quick-idea .ideas-who { align-self: flex-start; }
+
+/* Shared notes are pinned to the board; private ones have a lock in the corner (see tile() in ideas.js). */
+.idea-tile { position: relative; }
+.idea-pin {
+  position: absolute; top: -6px; left: 50%; translate: -50% 0; z-index: 2;
+  width: 16px; height: 16px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #ff9b9b 0 12%, #d33a3a 45%, #8e1c1c 100%);
+  box-shadow: 0 2px 2px rgb(0 0 0 / 0.35), 1px 4px 4px rgb(0 0 0 / 0.15);
+}
+.idea-lock { position: absolute; top: 12px; right: 12px; z-index: 2; font-size: 0.85rem; line-height: 1; opacity: 0.75; }
+.idea-tile:has(.idea-lock) .idea-title { padding-right: 20px; }
 
 /* The free canvas for open ideas (see ideas.js): tiles sit where they were
    dragged. A tile is TILE_W (ideas.js) wide. */

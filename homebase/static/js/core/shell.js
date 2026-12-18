@@ -173,11 +173,7 @@ Homebase.shell = (function () {
     input.autocomplete = 'off';
     input.placeholder = 'Jot down a note…';
     input.setAttribute('aria-label', 'New note');
-    const privacy = el('label', 'ideas-add-private');
-    const box = el('input');
-    box.type = 'checkbox';
-    box.checked = true;
-    privacy.append(box, ' Private');
+    const who = Homebase.ideas.whoSwitch();
     const actions = el('div', 'form-actions');
     const cancel = el('button', 'btn', 'Cancel');
     cancel.type = 'button';
@@ -185,14 +181,14 @@ Homebase.shell = (function () {
     const add = el('button', 'btn btn-primary', 'Add note');
     add.type = 'submit';
     actions.append(cancel, add);
-    form.append(input, privacy, actions);
+    form.append(input, who.node, actions);
     form.addEventListener('submit', async function (event) {
       event.preventDefault();
       const title = input.value.trim();
       if (!title) return;
       add.disabled = true;
       try {
-        await Homebase.api.createIdea({ title: title, private: box.checked });
+        await Homebase.api.createIdea({ title: title, private: who.isPrivate() });
         frame.close();
         Homebase.toast('Note added.');
         if (!$('view-ideas').hidden) Homebase.ideas.load();

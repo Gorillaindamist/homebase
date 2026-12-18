@@ -301,7 +301,10 @@
         <form id="ideas-add" class="ideas-add">
           <input id="ideas-add-title" type="text" maxlength="200" autocomplete="off"
                  placeholder="Jot down a note…" aria-label="New note">
-          <label class="ideas-add-private"><input id="ideas-add-private" type="checkbox" checked> Private</label>
+          <div id="ideas-add-who" class="cal-modes ideas-who" role="group" aria-label="Who sees it">
+            <button class="cal-mode" type="button" data-private="true" aria-pressed="true">Just me</button>
+            <button class="cal-mode" type="button" data-private="false" aria-pressed="false">Everyone</button>
+          </div>
           <button class="btn btn-primary" type="submit">Add</button>
         </form>
         <p id="ideas-empty" class="auto-empty" hidden></p>
