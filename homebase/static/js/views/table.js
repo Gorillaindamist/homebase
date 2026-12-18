@@ -159,7 +159,7 @@ Homebase.table = (function () {
     const noResEl = document.getElementById('table-no-results');
     if (noResEl) {
       if (total > 0 && visible.length === 0) {
-        noResEl.textContent = Homebase.filters.noResultsMessage('board');
+        noResEl.textContent = Homebase.filters.noResultsMessage('table');
         noResEl.hidden = false;
       } else {
         noResEl.hidden = true;

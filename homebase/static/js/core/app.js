@@ -109,7 +109,7 @@ Homebase.filters = (function () {
     return Boolean(value('card-search').trim() || value('owner-filter') ||
       value('category-filter') || value('epic-filter'));
   }
-  // One message for every combination of filters. scope: 'board' | 'calendar';
+  // One message for every combination of filters. scope: 'board' | 'table' | 'calendar';
   // where (calendar only) is the period shown, e.g. "in December", "this week".
   function noResultsMessage(scope, where) {
     const query = value('card-search').trim();
@@ -124,7 +124,7 @@ Homebase.filters = (function () {
     else if (epic) text += ' in epic \u201C' + epicTitle() + '\u201D';
     if (scope === 'calendar') text += ' ' + (where || 'in this month');
     return text + '. Change the filters, or clear them to see the whole ' +
-      (scope === 'calendar' ? 'calendar' : 'board') + '.';
+      (scope === 'calendar' || scope === 'table' ? scope : 'board') + '.';
   }
   // Rebuild the category options from Homebase.state.categories, keeping the
   // selection if that category still exists.
