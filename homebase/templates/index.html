@@ -290,7 +290,7 @@
         <header class="auto-intro intro-row">
           <div>
             <h2>Ideas</h2>
-            <p>Things you might want to do, before they're on the board. Drag them anywhere to sort
+            <p>Things you might want to do, before they're tasks. Drag them anywhere to sort
                your thoughts; they stay where you put them. Start one when you're ready, set it aside
                with Not now, or let it go.</p>
           </div>
@@ -323,7 +323,7 @@
         <header class="auto-intro">
           <h2>Security automation updates</h2>
           <p>Findings reported by automated scans of your systems. New ones wait here until you
-             accept them onto the board or dismiss them.</p>
+             make them a task or dismiss them.</p>
         </header>
         <div id="automation-root"></div>
       </div>
@@ -336,7 +336,7 @@
         <header class="auto-intro intro-row">
           <div>
             <h2 id="attic-heading">Attic</h2>
-            <p>Cards that are off the board, but not gone.</p>
+            <p>Tasks that are put away, but not gone.</p>
           </div>
           <div id="attic-modes" class="cal-modes" role="group" aria-label="Attic section">
             <button class="cal-mode" type="button" data-mode="archived" aria-pressed="true">Archived</button>
@@ -344,21 +344,21 @@
           </div>
         </header>
         <div id="attic-archived">
-        <p class="auto-empty attic-explain"><strong>Finished cards.</strong> Done cards land here after 30 days
-           untouched, or when you archive them (an archived epic brings its cards). Restore them anytime, comments
+        <p class="auto-empty attic-explain"><strong>Finished tasks.</strong> Done tasks land here after 30 days
+           untouched, or when you archive them (an archived project brings its tasks). Restore them anytime, comments
            and all.</p>
         <input id="archive-search" class="search-input archive-search" type="search"
-               placeholder="Search archived cards and epics" aria-label="Search archived cards and epics" autocomplete="off">
+               placeholder="Search archived tasks and projects" aria-label="Search archived tasks and projects" autocomplete="off">
         <section id="archive-epics" class="auto-section" hidden>
-          <h3 class="auto-section-title">Epics</h3>
+          <h3 class="auto-section-title">Projects</h3>
           <ul id="archive-epic-list" class="auto-list"></ul>
         </section>
         <p id="archive-summary" class="auto-empty" aria-live="polite"></p>
         <ul id="archive-list" class="auto-list"></ul>
         <button id="archive-more" class="btn archive-more" type="button" hidden>Load more</button>
         <details id="archive-purge" class="auto-section archive-purge" hidden>
-          <summary class="auto-section-title">Purge old archived cards (admin)</summary>
-          <p class="auto-empty">Permanently deletes archived cards archived before the date you pick.
+          <summary class="auto-section-title">Purge old archived tasks (admin)</summary>
+          <p class="auto-empty">Permanently deletes archived tasks archived before the date you pick.
              A full export (JSON with comments and history, plus a CSV) is saved first and downloaded
              to you.</p>
           <div class="archive-purge-row">
@@ -374,7 +374,7 @@
         </div>
         <div id="attic-trash" hidden>
           <div class="attic-trash-head">
-            <p class="auto-empty attic-explain"><strong>Deleted cards.</strong> They wait here, comments and all,
+            <p class="auto-empty attic-explain"><strong>Deleted tasks.</strong> They wait here, comments and all,
                until you restore them or delete them for good. Deleting for good can’t be undone.</p>
             <button id="trash-empty" class="btn btn-small btn-danger" type="button" disabled>Empty trash</button>
           </div>
@@ -390,9 +390,9 @@
           <p>What you've got done. Only you see these.</p>
         </header>
         <div class="hall-counters">
-          <div class="hall-counter is-gold"><span class="hall-emblem"></span><strong id="hall-epics-count">–</strong><span>Epics completed</span></div>
-          <div class="hall-counter is-silver"><span class="hall-emblem"></span><strong id="hall-cards-count">–</strong><span>Cards completed</span></div>
-          <div class="hall-counter is-bronze"><span class="hall-emblem"></span><strong id="hall-ideas-count">–</strong><span>Ideas turned into cards</span></div>
+          <div class="hall-counter is-gold"><span class="hall-emblem"></span><strong id="hall-epics-count">–</strong><span>Projects completed</span></div>
+          <div class="hall-counter is-silver"><span class="hall-emblem"></span><strong id="hall-cards-count">–</strong><span>Tasks completed</span></div>
+          <div class="hall-counter is-bronze"><span class="hall-emblem"></span><strong id="hall-ideas-count">–</strong><span>Ideas turned into tasks</span></div>
         </div>
         <header class="auto-intro hall-achievements-head">
           <h2 id="achievements-heading">Your achievements <span id="achievements-count" class="hall-count"></span></h2>

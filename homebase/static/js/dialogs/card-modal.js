@@ -78,8 +78,8 @@ Homebase.modal = (function () {
       deleteButton.addEventListener('click', function () {
         close();
         Homebase.confirm({
-          title: 'Delete card',
-          message: 'Move this card to the trash? An admin can restore it from Trash.',
+          title: 'Delete task',
+          message: 'Move this task to the trash? An admin can restore it from Trash.',
           confirmLabel: 'Delete',
           onConfirm: options.onDelete,
         });
@@ -144,7 +144,7 @@ Homebase.modal = (function () {
         })
         .catch(function (error) {
           if (error.status === 409) {
-            conflict.textContent = error.message + ' Copy your text, then close and reopen the card.';
+            conflict.textContent = error.message + ' Copy your text, then close and reopen the task.';
             conflict.hidden = false;
           } else {
             Homebase.toast(error.message, 'error');
@@ -249,7 +249,7 @@ Homebase.modal = (function () {
 
   // Open epics, plus the card's current epic even if it's done or archived.
   function epicOptions(currentId, currentTitle) {
-    const options = [['', 'No epic']];
+    const options = [['', 'No project']];
     (Homebase.state.epics || []).forEach(function (e) {
       if (e.status === 'open' || e.id === currentId) {
         options.push([String(e.id), e.status === 'done' ? e.title + ' (done)' : e.title]);

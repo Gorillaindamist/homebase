@@ -2,10 +2,10 @@
 window.Homebase = window.Homebase || {};
 Homebase.activity = (function () {
   const ACTIONS = {
-    'card.create': 'Created card',
-    'card.update': 'Edited card',
-    'card.move': 'Moved card',
-    'card.delete': 'Deleted card',
+    'card.create': 'Created task',
+    'card.update': 'Edited task',
+    'card.move': 'Moved task',
+    'card.delete': 'Deleted task',
     'category.create': 'Created category',
     'category.rename': 'Renamed category',
     'category.delete': 'Deleted category',
@@ -17,16 +17,16 @@ Homebase.activity = (function () {
     'apikey.revoke': 'Revoked API key',
     'user.create': 'Created user',
     'user.update': 'Edited user',
-    'card.restore': 'Restored card',
-    'card.purge': 'Deleted card forever',
-    'card.revert': 'Reverted card',
+    'card.restore': 'Restored task',
+    'card.purge': 'Deleted task forever',
+    'card.revert': 'Reverted task',
     'comment.create': 'Commented on',
     'comment.delete': 'Deleted a comment on',
-    'epic.create': 'Created epic',
-    'epic.update': 'Edited epic',
-    'epic.delete': 'Deleted epic',
-    'epic.archive': 'Archived epic',
-    'epic.unarchive': 'Restored epic',
+    'epic.create': 'Created project',
+    'epic.update': 'Edited project',
+    'epic.delete': 'Deleted project',
+    'epic.archive': 'Archived project',
+    'epic.unarchive': 'Restored project',
     'integration.create': 'Connected',
     'integration.update': 'Changed the connection to',
     'integration.delete': 'Removed the connection to',
@@ -42,7 +42,7 @@ Homebase.activity = (function () {
     'push.device_remove': 'Phone notifications stopped:',
   };
   const FIELD_LABELS = {
-    owner_name: 'owner', start_date: 'start', due_date: 'due', epic_title: 'epic', epic_archived_at: 'epic archived',
+    owner_name: 'owner', start_date: 'start', due_date: 'due', epic_title: 'project', epic_archived_at: 'project archived',
   };
   // Shown elsewhere or redundant with another field.
   const HIDDEN_FIELDS = { owner_id: true, epic_id: true };
@@ -134,14 +134,14 @@ Homebase.activity = (function () {
     if (!entry.card_id || (!editable && !restorable)) return null;
     const btn = el('button', 'btn btn-small activity-undo', restorable ? 'Restore' : 'Revert');
     btn.type = 'button';
-    btn.title = restorable ? 'Take this card out of the trash'
+    btn.title = restorable ? 'Take this task out of the trash'
       : 'Put back the old values from this change (fields edited again since are left alone)';
     btn.addEventListener('click', async function () {
       btn.disabled = true;
       try {
         if (restorable) {
           await Homebase.api.restoreCard(entry.card_id);
-          Homebase.toast('Card restored.');
+          Homebase.toast('Task restored.');
         } else {
           const result = await Homebase.api.revertCard(entry.card_id, entry.changes);
           Homebase.toast(result.skipped && result.skipped.length

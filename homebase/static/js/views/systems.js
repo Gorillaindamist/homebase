@@ -303,7 +303,7 @@ Homebase.systems = (function () {
         title: 'Delete ' + title(system) + '?',
         message: (it ? 'Homebase stops watching it and deletes its key and results.'
           : 'A script of yours reports this one. It comes back with the next report, so turn that script off too.')
-          + ' Cards it made stay.' + (it && it.runs && it.connected ? ' Its server keeps two small files: see docs/integrations.md.' : ''),
+          + ' Tasks it made stay.' + (it && it.runs && it.connected ? ' Its server keeps two small files: see docs/integrations.md.' : ''),
         confirmLabel: 'Delete',
         onConfirm: function () {
           location.hash = 'systems';

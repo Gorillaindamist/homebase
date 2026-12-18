@@ -60,13 +60,13 @@ URGENT_KINDS = {"reminder", "due", "mention", "assigned", "automation"}
 # ones that come in bursts while someone tidies the board.
 PUSH_TYPES = {
     "mention": ("Someone mentions me", True, False),
-    "comment": ("Comments on my cards", True, False),
-    "assigned": ("Cards or epics assigned to me", True, False),
-    "watch_comment": ("Comments on cards I watch, and being added as a watcher", True, False),
-    "watch_change": ("Other changes to cards I watch", False, False),
-    "moved": ("Someone moves my card", False, False),
+    "comment": ("Comments on my tasks", True, False),
+    "assigned": ("Tasks or projects assigned to me", True, False),
+    "watch_comment": ("Comments on tasks I watch, and being added as a watcher", True, False),
+    "watch_change": ("Other changes to tasks I watch", False, False),
+    "moved": ("Someone moves my task", False, False),
     "reminder": ("My reminders", True, False),
-    "due": ("My cards coming due", True, False),
+    "due": ("My tasks coming due", True, False),
     "automation": ("Automated findings assigned to me", True, False),
     "ideas": ("Monthly nudge about my ideas", True, False),
     "certificate": ("HTTPS certificate expiring", True, True),
@@ -369,14 +369,14 @@ def describe(item: dict, today: str) -> str:
             return f"{actor} commented on {card}"
         return f"{actor} changed {card}: {_watch_changes(detail, today)}"
     if kind == "epic_assigned":
-        return f"{actor} made you the owner of the epic “{item.get('epic_title') or 'a deleted epic'}”"
+        return f"{actor} made you the owner of the project “{item.get('epic_title') or 'a deleted project'}”"
     if kind == "automation" and detail == "fixed":
         return f"{actor} reports this fixed: {card}"
     verbs = {
         "mention": f"{actor} mentioned you on {card}",
-        "comment": f"{actor} commented on your card {card}",
+        "comment": f"{actor} commented on your task {card}",
         "assigned": f"{actor} assigned you {card}",
-        "moved": f"{actor} moved your card {card} to {detail or 'another column'}",
+        "moved": f"{actor} moved your task {card} to {detail or 'another column'}",
         "automation": f"{actor} flagged a {detail or 'new'} finding: {card}",
     }
     return verbs.get(kind, f"{actor} updated {card}")

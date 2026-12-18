@@ -102,13 +102,13 @@ Homebase.notifications = (function () {
       const label = due ? Homebase.dates.label(due) : '';
       // "is due tomorrow", "was due yesterday", "is due on Fri, Dec 11"
       const when = !label ? 'soon' : /^(Today|Tomorrow|Yesterday)$/.test(label) ? label.toLowerCase() : 'on ' + label;
-      line.append(el('strong', '', '“' + (item.card_title || 'a deleted card') + '”'),
+      line.append(el('strong', '', '“' + (item.card_title || 'a deleted task') + '”'),
         due && due < today ? ' was due ' + when : ' is due ' + when);
       return line;
     }
     if (item.kind === 'watch' || item.kind === 'watch_added') {
       const actor = el('strong', '', actorName(item));
-      const title = el('strong', '', '“' + (item.card_title || 'a deleted card') + '”');
+      const title = el('strong', '', '“' + (item.card_title || 'a deleted task') + '”');
       if (item.kind === 'watch_added') {
         line.append(actor, ' added you as a watcher on ', title);
       } else if (item.detail === 'commented') {
@@ -121,14 +121,14 @@ Homebase.notifications = (function () {
     }
     const who = el('strong', '', actorName(item));
     const card = el('strong', '', '“' + (item.kind === 'epic_assigned'
-      ? (item.epic_title || 'a deleted epic')
-      : (item.card_title || 'a deleted card')) + '”');
+      ? (item.epic_title || 'a deleted project')
+      : (item.card_title || 'a deleted task')) + '”');
     const verbs = {
       mention: [' mentioned you on '],
-      comment: [' commented on your card '],
+      comment: [' commented on your task '],
       assigned: [' assigned you '],
-      moved: [' moved your card ', ' to ' + (item.detail || 'another column')],
-      epic_assigned: [' made you the owner of the epic '],
+      moved: [' moved your task ', ' to ' + (item.detail || 'another column')],
+      epic_assigned: [' made you the owner of the project '],
       automation: [item.detail === 'fixed' ? ' reports this fixed: '
         : ' flagged a ' + (item.detail || 'new') + ' finding: '],
     };
@@ -143,7 +143,7 @@ Homebase.notifications = (function () {
     panel.innerHTML = '';
     if (!sheet) panel.append(el('div', 'notif-title', 'Notifications'));   // the pop-up has its own heading
     if (!items.length) {
-      panel.append(el('p', 'notif-empty', 'Nothing yet. You’ll see mentions, comments on your cards, and cards assigned to you here.'));
+      panel.append(el('p', 'notif-empty', 'Nothing yet. You’ll see mentions, comments on your tasks, and tasks assigned to you here.'));
       return;
     }
     const list = el('ul', 'notif-list');
@@ -186,7 +186,7 @@ Homebase.notifications = (function () {
     if (item.kind === 'reminder' && !item.card_id) { location.hash = 'home'; return; }
     if (item.kind === 'epic_assigned') {
       if (item.epic_id && Homebase.epicFor(item.epic_id)) Homebase.epics.open(item.epic_id);
-      else Homebase.toast('That epic was archived or deleted.', 'error');
+      else Homebase.toast('That project was archived or deleted.', 'error');
       return;
     }
     if (item.kind === 'certificate') { Homebase.status.open(); return; }
@@ -196,7 +196,7 @@ Homebase.notifications = (function () {
     if (card) { Homebase.modal.openEdit(card); return; }
     // Not on the board: it may be archived.
     Homebase.api.getCard(item.card_id).then(Homebase.modal.openEdit, function () {
-      Homebase.toast('That card no longer exists.', 'error');
+      Homebase.toast('That task no longer exists.', 'error');
     });
   }
 

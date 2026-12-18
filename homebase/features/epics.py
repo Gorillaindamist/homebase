@@ -160,7 +160,7 @@ def update_epic(conn: sqlite3.Connection, epic_id: int, data: dict) -> Optional[
         if epic is None:
             return None
         if epic["archived_at"]:
-            raise ValidationError("That epic is archived; restore it before editing it.")
+            raise ValidationError("That project is archived; restore it before editing it.")
         check_expected("epic", epic, expected, _COLUMNS)
         title = validate_title(data["title"]) if "title" in data else epic["title"]
         description = validate_description(data["description"]) if "description" in data else epic["description"]

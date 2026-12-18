@@ -24,7 +24,7 @@ NOTIFICATIONS_MAX = 100
 def _card_or_404(card_id: int) -> dict:
     card = card_repo.get_card(g.conn, card_id)
     if card is None:
-        abort(404, description="Card not found.")
+        abort(404, description="Task not found.")
     return card
 
 

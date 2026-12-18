@@ -18,7 +18,7 @@ REPORT_MAX_BYTES = 1_200_000
 def _finding_or_404(card_id: int) -> dict:
     finding = automation.get_finding(g.conn, card_id)
     if finding is None or card_repo.get_card(g.conn, card_id) is None:
-        abort(404, description="No automated finding is linked to that card.")
+        abort(404, description="No automated finding is linked to that task.")
     return finding
 
 

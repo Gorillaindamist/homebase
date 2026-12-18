@@ -93,9 +93,9 @@ Homebase.ideas = (function () {
     if (mine(idea)) {
       if (idea.status === 'started') {
         if (idea.card_title) {
-          actions.append(button('Open card', 'btn btn-small', function () { openCard(idea.card_id); }));
+          actions.append(button('Open task', 'btn btn-small', function () { openCard(idea.card_id); }));
         } else if (idea.epic_title) {
-          actions.append(button('Open epic', 'btn btn-small', function () { openEpic(idea.epic_id); }));
+          actions.append(button('Open project', 'btn btn-small', function () { openEpic(idea.epic_id); }));
         } else {
           actions.append(el('span', 'idea-gone', 'What it became was deleted.'),
             button('Start again', 'btn btn-small', function () { start(idea); }));
@@ -105,7 +105,7 @@ Homebase.ideas = (function () {
           const later = button('Not now', 'btn btn-small', function () {
             act(function () { return Homebase.api.updateIdea(idea.id, { status: 'parked' }); }, 'Moved to Someday.');
           });
-          later.title = 'Set it aside in Someday, below the board. Bring it back any time.';
+          later.title = 'Set it aside in Someday, below your notes. Bring it back any time.';
           actions.append(later);
         } else {
           actions.append(button('Bring back', 'btn btn-small', function () {
@@ -179,13 +179,13 @@ Homebase.ideas = (function () {
     const card = (Homebase.state.cards || []).find(function (c) { return c.id === cardId; });
     if (card) { Homebase.modal.openEdit(card); return; }
     Homebase.api.getCard(cardId).then(Homebase.modal.openEdit, function () {
-      Homebase.toast('That card no longer exists.', 'error');
+      Homebase.toast('That task no longer exists.', 'error');
     });
   }
 
   function openEpic(epicId) {
     if (Homebase.epicFor(epicId)) Homebase.epics.open(epicId, { edit: false });
-    else Homebase.toast('That epic was archived or deleted.', 'error');
+    else Homebase.toast('That project was archived or deleted.', 'error');
   }
 
   // Start it: as one card, or as an epic for an idea too big for one card.
@@ -234,7 +234,7 @@ Homebase.ideas = (function () {
     Homebase.confirm({
       title: 'Delete idea',
       message: 'Delete “' + idea.title + '”? This can’t be undone.' +
-        (idea.card_id ? ' Its card stays on the board.' : idea.epic_id ? ' Its epic stays on the board.' : ''),
+        (idea.card_id ? ' Its task stays in Tasks.' : idea.epic_id ? ' Its project stays in Tasks.' : ''),
       confirmLabel: 'Delete',
       onConfirm: async function () {
         await Homebase.api.deleteIdea(idea.id);

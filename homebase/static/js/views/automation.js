@@ -57,7 +57,7 @@ Homebase.automation = (function () {
     const sev = el('span', 'badge auto-sev auto-sev-' + card.automation_severity, card.automation_severity);
     const title = el('button', 'auto-title', card.title);
     title.type = 'button';
-    title.title = 'Open card';
+    title.title = 'Open task';
     title.addEventListener('click', function () { Homebase.modal.openEdit(card); });
     head.append(sev, title);
     row.append(head);
@@ -83,10 +83,10 @@ Homebase.automation = (function () {
 
     const actions = el('div', 'auto-actions');
     if (kind === 'inbox') {
-      const accept = el('button', 'btn btn-primary', 'Accept to board');
+      const accept = el('button', 'btn btn-primary', 'Create task');
       accept.type = 'button';
       accept.addEventListener('click', function () {
-        act(Homebase.api.reviewFinding(card.id), 'Added to the board.');
+        act(Homebase.api.reviewFinding(card.id), 'Added to Tasks.');
       });
       actions.append(accept);
     }
@@ -107,7 +107,7 @@ Homebase.automation = (function () {
     if (card.automation_dismissed_at) {
       const undo = el('button', 'btn', 'Stop ignoring');
       undo.type = 'button';
-      undo.title = 'Let later scans reopen this card again';
+      undo.title = 'Let later scans reopen this task again';
       undo.addEventListener('click', function () {
         act(Homebase.api.dismissFinding(card.id, false), 'Later scans will reopen it if it comes back.');
       });
@@ -161,7 +161,7 @@ Homebase.automation = (function () {
     root.innerHTML = '';
     root.append(
       section('Needs review', 'Nothing waiting. New findings from automated scans show up here first.', inbox, 'inbox'),
-      section('On the board', 'No accepted findings are open.', open, 'open'),
+      section('In Tasks', 'No accepted findings are open.', open, 'open'),
       section('Closed', 'Nothing closed yet.', closed, 'closed', true),
     );
   }

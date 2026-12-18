@@ -59,7 +59,7 @@ Homebase.attic = (function () {
       actions.append(
         action('Restore', '', async function () {
           await Homebase.api.restoreCard(card.id);
-          Homebase.toast('Card restored.');
+          Homebase.toast('Task restored.');
           await Homebase.refresh();
           await loadTrash();
         }),
@@ -70,7 +70,7 @@ Homebase.attic = (function () {
             confirmLabel: 'Delete forever',
             onConfirm: async function () {
               await Homebase.api.purgeCard(card.id);
-              Homebase.toast('Card deleted for good.');
+              Homebase.toast('Task deleted for good.');
               await loadTrash();
             },
           });
@@ -120,7 +120,7 @@ Homebase.attic = (function () {
       $('trash-empty').addEventListener('click', function () {
         Homebase.confirm({
           title: 'Empty the trash?',
-          message: 'Every card in the trash, and its comments, will be removed for good.',
+          message: 'Every task in the trash, and its comments, will be removed for good.',
           confirmLabel: 'Empty trash',
           onConfirm: async function () {
             const result = await Homebase.api.emptyTrash();

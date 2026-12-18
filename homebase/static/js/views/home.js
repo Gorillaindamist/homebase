@@ -26,7 +26,7 @@ Homebase.home = (function () {
   };
 
   // Log fields that are one thing to a person (an id and its display name).
-  const FIELD_NAMES = { owner_id: 'owner', owner_name: 'owner', epic_id: 'epic', epic_title: 'epic' };
+  const FIELD_NAMES = { owner_id: 'owner', owner_name: 'owner', epic_id: 'project', epic_title: 'project' };
 
   let reminders = [];
   let done = [];
@@ -128,7 +128,7 @@ Homebase.home = (function () {
   function cardButton(card) {
     const button = el('button', 'home-link', card.title);
     button.type = 'button';
-    button.title = 'Open card';
+    button.title = 'Open task';
     button.addEventListener('click', function () { Homebase.morph(button, function () { Homebase.modal.openEdit(card); }); });
     return button;
   }
@@ -260,7 +260,7 @@ Homebase.home = (function () {
         box.append(list);
       }
     } else {
-      box.append(el('p', 'home-empty', 'Nothing coming up. Cards you own that are due within '
+      box.append(el('p', 'home-empty', 'Nothing coming up. Tasks you own that are due within '
         + DUE_SOON_DAYS + ' days show here too.'));
     }
     const add = el('details', 'home-add-wrap');
@@ -335,7 +335,7 @@ Homebase.home = (function () {
     const words = el('div');
     const headline = m.total === 0 ? 'A fresh week' : (m.change_percent !== null && m.change_percent > 0) ? 'You’re on a roll' : 'Keep it moving';
     words.append(el('strong', '', headline),
-      el('span', '', m.total === 0 ? 'Finish a card to get things going.'
+      el('span', '', m.total === 0 ? 'Finish a task to get things going.'
         : m.total + (m.total === 1 ? ' task' : ' tasks') + ' completed this week'));
     const flame = el('span', 'momentum-flame');
     flame.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 3.5 5 6 5 11a5 5 0 0 1-10 0c0-2.2 1-3.8 2.3-5 .2 1.6 1 2.8 2.2 3.4C11 8.5 11.4 5 12 2z"/></svg>';
@@ -354,7 +354,7 @@ Homebase.home = (function () {
       bars.append(day);
     });
     bars.setAttribute('role', 'img');
-    bars.setAttribute('aria-label', 'Cards completed: ' + m.days.slice(0, m.today + 1).map(function (n, i) {
+    bars.setAttribute('aria-label', 'Tasks completed: ' + m.days.slice(0, m.today + 1).map(function (n, i) {
       return DAY_NAMES[i] + ' ' + n;
     }).join(', '));
     box.append(head, bars);
@@ -367,7 +367,7 @@ Homebase.home = (function () {
       .sort(function (a, b) { return (b.card_count - b.done_count) - (a.card_count - a.done_count); });
     const box = section('epics', 'Active projects', epics.length, ['All projects', function () { Homebase.epics.open(); }]);
     if (!epics.length) {
-      box.append(el('p', 'home-empty', 'No epics with cards yet.'));
+      box.append(el('p', 'home-empty', 'No projects with tasks yet.'));
       return box;
     }
     const list = el('ul', 'home-list home-epic-list');
@@ -375,7 +375,7 @@ Homebase.home = (function () {
       const row = el('li', 'home-epic');
       const open = el('button', 'home-epic-link');
       open.type = 'button';
-      open.title = 'Show this epic’s cards on the board';
+      open.title = 'Show this project’s tasks';
       open.addEventListener('click', function () { Homebase.filters.showEpic(epic.id); go('tasks'); });
       const line = el('span', 'home-epic-line');
       line.append(el('strong', '', epic.title), el('span', '', epic.done_count + ' / ' + epic.card_count + ' tasks'));
@@ -393,7 +393,7 @@ Homebase.home = (function () {
     const cards = myOpenCards();
     const box = section('cards', 'My open tasks', cards.length, ['All tasks', function () { Homebase.filters.showMine(); go('tasks'); }]);
     if (!cards.length) {
-      box.append(el('p', 'home-empty', 'No open cards assigned to you.'));
+      box.append(el('p', 'home-empty', 'No open tasks assigned to you.'));
       return box;
     }
     const today = Homebase.todayKey();
@@ -422,7 +422,7 @@ Homebase.home = (function () {
     }
     if (cards.length > CARDS_SHOWN) {
       const more = el('button', 'home-head-link home-more',
-        showAllCards ? 'Show fewer' : 'Show all ' + cards.length + ' open cards');
+        showAllCards ? 'Show fewer' : 'Show all ' + cards.length + ' open tasks');
       more.type = 'button';
       more.addEventListener('click', function () { showAllCards = !showAllCards; draw(); });
       box.append(more);
@@ -446,7 +446,7 @@ Homebase.home = (function () {
       });
     const box = section('watching', 'Watching', cards.length);
     if (!cards.length) {
-      box.append(el('p', 'home-empty', 'Open a card and choose Watch to follow it here. You watch cards you create.'));
+      box.append(el('p', 'home-empty', 'Open a task and choose Watch to follow it here. You watch tasks you create.'));
       return box;
     }
     const today = Homebase.todayKey();
@@ -624,7 +624,7 @@ Homebase.home = (function () {
     }] : null;
     const box = section('activity', 'Recent activity', unread.length, link);
     if (!entries.length) {
-      box.append(el('p', 'home-empty', 'Nothing new. Mentions, reminders and changes to your cards show here.'));
+      box.append(el('p', 'home-empty', 'Nothing new. Mentions, reminders and changes to your tasks show here.'));
       return box;
     }
     const list = el('ul', 'home-list');

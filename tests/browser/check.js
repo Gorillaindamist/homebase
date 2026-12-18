@@ -145,7 +145,7 @@ const checks = {
     await page.click('.card-kind .cal-mode:nth-child(2)'); await page.waitForTimeout(300);
     ok('desktop: Project switches to the Projects dialog with the title',
       (await page.$eval('#modal-root', e => e.textContent)).includes('Projects') && !(await page.$('.card-kind'))
-      && (await page.$eval('input[aria-label="New epic title"]', e => e.value === 'Garage remodel' && document.activeElement === e)));
+      && (await page.$eval('input[aria-label="New project title"]', e => e.value === 'Garage remodel' && document.activeElement === e)));
     await page.keyboard.press('Escape');
     ok('desktop: no page errors', page.errors.length === 0, page.errors.join('; '));
     await page.context().close();
@@ -377,7 +377,7 @@ const checks = {
     ok('calendar: tapping a card opens it', !!(await page.$('#modal-root .modal')));
     await page.goBack(); await page.waitForTimeout(300);
     await page.click('.cal-agenda-more .cal-add'); await page.waitForTimeout(300);
-    ok('calendar: add card from Agenda', (await page.$eval('#modal-root', e => e.textContent)).includes('New card'));
+    ok('calendar: add card from Agenda', (await page.$eval('#modal-root', e => e.textContent)).includes('New task'));
     await page.goBack(); await page.waitForTimeout(300);
     // Overdue from before the four weeks shown: an open card is listed, a Done one never is.
     const old = await page.evaluate(async () => {
@@ -594,7 +594,7 @@ const checks = {
     const all = await page.$$eval('#board .card', els => els.filter(e => e.offsetParent).length);
     ok('search: whole board shows again', all > 3, String(all));
     await page.click('#card-search'); await page.keyboard.type('zzzz'); await page.waitForTimeout(200);
-    ok('search: no-match message', (await page.$eval('#search-results', e => e.textContent)).includes('No cards match'));
+    ok('search: no-match message', (await page.$eval('#search-results', e => e.textContent)).includes('No tasks match'));
     await page.click('.home-grid, #board', { force: true }).catch(() => {});
     await page.keyboard.press('Escape'); await page.waitForTimeout(100);
     ok('search: dropdown closes', await page.$eval('#search-results', e => e.hidden));

@@ -382,7 +382,7 @@ def flag_silent(conn: sqlite3.Connection, since: datetime, now: Optional[datetim
                                    f"{row['expect_within']} minutes and the last one came at "
                                    f"{row['reported_at']}. Until it reports again, problems it watches "
                                    "for go unnoticed.\n\nCheck the machine and schedule it runs on. "
-                                   "This card closes by itself on the next report; if you retired the "
+                                   "This task closes by itself on the next report; if you retired the "
                                    "scanner, dismiss it.",
                 }],
             }, row["reporter_id"], now)
@@ -400,7 +400,7 @@ def _close(conn, report: dict, row: dict, actor_id: int, now_iso: str) -> None:
     conn.execute(
         "UPDATE automation_findings SET missing_since = NULL, reviewed_at = COALESCE(reviewed_at, ?) "
         "WHERE id = ?", (now_iso, row["id"]))
-    _comment(conn, card["id"], actor_id, f"Fixed: no longer detected at {now_iso}, so this card is done.")
+    _comment(conn, card["id"], actor_id, f"Fixed: no longer detected at {now_iso}, so this task is done.")
     comment_repo.notify(conn, recipient, actor_id, "automation", card["id"], detail="fixed")
 
 
@@ -528,7 +528,7 @@ def _apply(conn: sqlite3.Connection, report: dict, actor_id: int, now: datetime)
         conn.execute("UPDATE automation_findings SET missing_since = ? WHERE id = ?",
                      (now_iso, row["id"]))
         _comment(conn, row["card_id"], actor_id,
-                 f"No longer reported by the scan on {today}. If it's fixed, move this card to Done.")
+                 f"No longer reported by the scan on {today}. If it's fixed, mark this task Done.")
         result["missing"].append(row["card_id"])
 
     return result

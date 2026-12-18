@@ -17,7 +17,7 @@ Homebase.apiKeys = (function () {
     return node;
   }
 
-  const SHORT = { read: 'Read', cards: 'Cards', epics: 'Epics', ideas: 'Ideas', reminders: 'Reminders', reports: 'Automation reports',
+  const SHORT = { read: 'Read', cards: 'Tasks', epics: 'Projects', ideas: 'Ideas', reminders: 'Reminders', reports: 'Automation reports',
     runs: 'Results of its integration (see Systems)' };
 
   async function open(user) {

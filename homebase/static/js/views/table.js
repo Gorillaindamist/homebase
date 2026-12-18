@@ -37,7 +37,7 @@ Homebase.table = (function () {
     row.dataset.id = String(card.id);
     row.tabIndex = 0;
     row.setAttribute('role', 'button');
-    row.setAttribute('aria-label', 'Edit card: ' + card.title);
+    row.setAttribute('aria-label', 'Edit task: ' + card.title);
 
     const titleCell = document.createElement('td');
     titleCell.className = 'cell-title';

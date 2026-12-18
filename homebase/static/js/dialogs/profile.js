@@ -201,7 +201,7 @@ Homebase.profile = (function () {
           body.append(el('p', 'status-note', blocker));
         } else {
           body.append(el('p', 'status-note',
-            'Get comments, changes to cards you watch, and reminders on this device, even when Homebase is closed.'));
+            'Get comments, changes to tasks you watch, and reminders on this device, even when Homebase is closed.'));
           const buttons = el('div', 'status-buttons');
           const on = smallButton('Turn on for this device');
           on.classList.add('btn-primary');

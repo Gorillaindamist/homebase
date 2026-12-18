@@ -166,7 +166,7 @@ def create_idea(conn: sqlite3.Connection, data: dict, user_id: int) -> dict:
 def update_idea(conn: sqlite3.Connection, idea: dict, data: dict, user_id: int) -> dict:
     """Change the fields given. The caller has checked `idea` is the user's own."""
     if idea["status"] == "started" and "status" in data:
-        raise ValidationError("This idea is already started; its card is on the board.")
+        raise ValidationError("This idea is already started; it's in Tasks.")
     fields = {}
     if "title" in data:
         fields["title"] = validate_title(data["title"])

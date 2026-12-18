@@ -103,7 +103,7 @@ def create_from(data: dict, **logged) -> dict:
 def get_card(card_id: int):
     card = card_repo.get_card(g.conn, card_id)
     if card is None:
-        abort(404, description="Card not found.")
+        abort(404, description="Task not found.")
     return jsonify(card)
 
 
@@ -113,7 +113,7 @@ def update_card(card_id: int):
     before = card_repo.get_card(g.conn, card_id)
     card = card_repo.update_card(g.conn, card_id, data, g.user["id"])
     if card is None:
-        abort(404, description="Card not found.")
+        abort(404, description="Task not found.")
     logger.info("Card updated: id=%s", card_id)
     changes = activity.card_changes(before or {}, card)
     if changes:
@@ -131,7 +131,7 @@ def move_card(card_id: int):
     before = card_repo.get_card(g.conn, card_id)
     card = card_repo.move_card(g.conn, card_id, data.get("status"), data.get("position", 0), g.user["id"])
     if card is None:
-        abort(404, description="Card not found.")
+        abort(404, description="Task not found.")
     logger.info(
         "Card moved: id=%s status=%s position=%s", card_id, card["status"], card["position"]
     )
@@ -147,11 +147,11 @@ def delete_card(card_id: int):
     """Move a card to the trash: admins any card, everyone else only cards they created."""
     before = card_repo.get_card(g.conn, card_id)
     if before is None:
-        abort(404, description="Card not found.")
+        abort(404, description="Task not found.")
     if g.user["role"] != "admin" and before.get("created_by") != g.user["id"]:
-        abort(403, description="You can only delete cards you created.")
+        abort(403, description="You can only delete tasks you created.")
     if not card_repo.trash_card(g.conn, card_id, g.user["id"]):
-        abort(404, description="Card not found.")
+        abort(404, description="Task not found.")
     logger.info("Card moved to trash: id=%s", card_id)
     # Keep the whole card so it can be recreated from the log too.
     activity.record("card.delete", card_id=card_id, title=before["title"], card=before)
@@ -174,7 +174,7 @@ def restore_card(card_id: int):
     before = card_repo.get_card(g.conn, card_id, include_deleted=True)
     card = card_repo.restore_card(g.conn, card_id)
     if card is None:
-        abort(404, description="That card isn't in the trash.")
+        abort(404, description="That task isn't in the trash.")
     logger.info("Card restored from trash: id=%s", card_id)
     activity.record("card.restore", card_id=card_id, title=card["title"],
                     **activity.epic_returned(before, card))
@@ -196,7 +196,7 @@ def purge_card(card_id: int):
     """Delete a trashed card for good."""
     card = card_repo.get_card(g.conn, card_id, include_deleted=True)
     if card is None or card.get("deleted_at") is None:
-        abort(404, description="That card isn't in the trash.")
+        abort(404, description="That task isn't in the trash.")
     _purge(card)
     return "", 204
 
@@ -240,7 +240,7 @@ def revert_card(card_id: int):
         raise ValidationError("changes must be the activity entry's {field: [old, new]} object.")
     card = card_repo.get_card(g.conn, card_id)
     if card is None:
-        abort(404, description="Card not found (it may be in the trash; restore it first).")
+        abort(404, description="Task not found (it may be in the trash; restore it first).")
     payload, reverted, skipped = {}, [], []
     for field, pair in changes.items():
         if field not in _REVERTIBLE:
@@ -258,7 +258,7 @@ def revert_card(card_id: int):
                        skipped=skipped), 409
     after = card_repo.update_card(g.conn, card_id, payload, g.user["id"])
     if after is None:
-        abort(404, description="Card not found.")
+        abort(404, description="Task not found.")
     activity.record("card.revert", card_id=card_id, title=after["title"],
                     changes=activity.card_changes(card, after), skipped=skipped)
     _notify_changes(card, after)

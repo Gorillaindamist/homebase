@@ -56,7 +56,7 @@ Homebase.search = (function () {
     input.removeAttribute('aria-activedescendant');
     if (!input.value.trim()) { close(); return; }
     if (!matches.length) {
-      list.append(el('li', 'search-empty', 'No cards match.'));
+      list.append(el('li', 'search-empty', 'No tasks match.'));
     }
     matches.forEach(function (card, i) {
       const item = el('li', 'search-item');

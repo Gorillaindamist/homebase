@@ -261,8 +261,8 @@ Homebase.status = (function () {
       actions.append(button('Stop using Homebase’s CA', function () {
         Homebase.confirm({
           title: 'Stop using Homebase’s CA?',
-          message: 'Its key is deleted, and after a restart the board goes back to a self-signed certificate. ' +
-            'Phones stop trusting the board, so phone notifications stop, and making a CA again means ' +
+          message: 'Its key is deleted, and after a restart Homebase goes back to a self-signed certificate. ' +
+            'Phones stop trusting Homebase, so phone notifications stop, and making a CA again means ' +
             'installing it on every phone again.',
           confirmLabel: 'Delete the CA',
           onConfirm: async function () { https = await Homebase.api.removeCa(); draw(); },
@@ -453,7 +453,7 @@ Homebase.status = (function () {
           ['Failed deliveries (24h)', services.failed_24h],
           ['Last successful backup', formatWhen(services.last_backup)],
         ]),
-        section('Cards', [
+        section('Tasks', [
           ['Created, all time', cards.created],
           ['Archived', cards.archived],
           ['Deleted for good', cards.purged],

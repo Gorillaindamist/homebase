@@ -59,7 +59,7 @@ def list_achievements():
 def get_epic(epic_id: int):
     epic = epic_repo.get_epic(g.conn, epic_id)
     if epic is None:
-        abort(404, description="Epic not found.")
+        abort(404, description="Project not found.")
     return jsonify(epic)
 
 
@@ -79,7 +79,7 @@ def update_epic(epic_id: int):
     before = epic_repo.get_epic(g.conn, epic_id)
     epic = epic_repo.update_epic(g.conn, epic_id, data)
     if epic is None:
-        abort(404, description="Epic not found.")
+        abort(404, description="Project not found.")
     changes = _changes(before or {}, epic)
     if changes:
         activity.record("epic.update", epic_id=epic_id, title=epic["title"], changes=changes)
@@ -93,7 +93,7 @@ def delete_epic(epic_id: int):
     before = epic_repo.get_epic(g.conn, epic_id)
     unlinked = epic_repo.delete_epic(g.conn, epic_id)
     if unlinked is None:
-        abort(404, description="Epic not found.")
+        abort(404, description="Project not found.")
     logger.info("Epic deleted: id=%s (unlinked %s cards)", epic_id, len(unlinked))
     # Keep the epic and the cards it had, so it can be rebuilt from the log.
     activity.record("epic.delete", epic_id=epic_id, title=before["title"] if before else None,

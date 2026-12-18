@@ -11,7 +11,7 @@
      open cards overdue from before them come first, under Overdue. Made for phones.
    A card is "planned" on a day when the day falls within its range. The
    arrows and Today move by the period shown. Clicking a card opens the
-   shared edit modal; clicking a month day cell (or a day's "+ Add card")
+   shared edit modal; clicking a month day cell (or a day's "+ Add task")
    opens the create modal with that date as the start; clicking a day number
    or a week column's heading opens that day. The header search box and
    filters narrow every mode through the same matchesQuery() the board uses.
@@ -126,12 +126,12 @@ Homebase.calendar = (function () {
 
   function openNewForDate(key) {
     Homebase.modal.open({
-      title: 'New card',
-      saveLabel: 'Create card',
+      title: 'New task',
+      saveLabel: 'Create task',
       value: { start_date: key },
       onSubmit: function (data) { return Homebase.api.createCard(data); },
       onSaved: async function () {
-        Homebase.toast('Card created.');
+        Homebase.toast('Task created.');
         await Homebase.refresh();
       },
     });
@@ -170,7 +170,7 @@ Homebase.calendar = (function () {
     el.textContent = card.title;
     const label = card.title + ' (' + rangeLabel(card) + ')';
     el.title = label;
-    el.setAttribute('aria-label', 'Edit card: ' + label);
+    el.setAttribute('aria-label', 'Edit task: ' + label);
     // Week rows start at grid row 2 (row 1 holds the weekday header).
     el.style.gridRow = String(Math.floor(segStart / 7) + 2);
     el.style.gridColumn = (segStart % 7) + 1 + ' / span ' + (segEnd - segStart + 1);
@@ -203,7 +203,7 @@ Homebase.calendar = (function () {
 
       cell.tabIndex = 0;
       cell.setAttribute('role', 'button');
-      cell.setAttribute('aria-label', 'New card starting ' + key);
+      cell.setAttribute('aria-label', 'New task starting ' + key);
       cell.addEventListener('click', function () { openNewForDate(key); });
       cell.addEventListener('keydown', function (event) {
         if (event.key === 'Enter' || event.key === ' ') {
@@ -296,7 +296,7 @@ Homebase.calendar = (function () {
     item.type = 'button';
     item.className = 'cal-item' + (card.priority ? ' cal-item-' + card.priority : '');
     if (isOverdue(card)) item.classList.add('cal-item-overdue');
-    item.setAttribute('aria-label', 'Edit card: ' + card.title + ' (' + rangeLabel(card) + ')');
+    item.setAttribute('aria-label', 'Edit task: ' + card.title + ' (' + rangeLabel(card) + ')');
     item.addEventListener('click', function () { Homebase.morph(item, function () { Homebase.modal.openEdit(card); }); });
 
     const title = document.createElement('span');
@@ -345,8 +345,8 @@ Homebase.calendar = (function () {
     const add = document.createElement('button');
     add.type = 'button';
     add.className = 'cal-add';
-    add.textContent = '+ Add card';
-    add.setAttribute('aria-label', 'New card starting ' + key);
+    add.textContent = '+ Add task';
+    add.setAttribute('aria-label', 'New task starting ' + key);
     add.addEventListener('click', function () { openNewForDate(key); });
     return add;
   }
@@ -532,9 +532,9 @@ Homebase.calendar = (function () {
 
     let text = '';
     if (total === 0) {
-      text = 'No cards yet';
+      text = 'No tasks yet';
     } else if (totalDated === 0) {
-      text = 'No cards have dates yet. Set a start date on a card to place it here.';
+      text = 'No tasks have dates yet. Set a start date on a task to place it here.';
     } else if (visibleCount === 0 && mode !== 'week') {
       // The week view already says "Nothing planned" under each day.
       text = 'Nothing scheduled ' + periodPhrase() + '.';
