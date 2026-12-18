@@ -102,9 +102,11 @@ Homebase.ideas = (function () {
         }
       } else {
         if (idea.status === 'open') {
-          actions.append(button('Not now', 'btn btn-small', function () {
+          const later = button('Not now', 'btn btn-small', function () {
             act(function () { return Homebase.api.updateIdea(idea.id, { status: 'parked' }); }, 'Moved to Someday.');
-          }));
+          });
+          later.title = 'Set it aside in Someday, below the board. Bring it back any time.';
+          actions.append(later);
         } else {
           actions.append(button('Bring back', 'btn btn-small', function () {
             act(function () { return Homebase.api.updateIdea(idea.id, { status: 'open' }); });
