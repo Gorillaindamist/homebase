@@ -517,13 +517,26 @@ const checks = {
     ok('arrange: Cancel puts the sidebar back', (await sideOrder(desk)) === sideArranged, await sideOrder(desk));
     await desk.click('.home-arrange'); await desk.keyboard.press('Escape'); await desk.waitForTimeout(200);
     ok('arrange: Escape leaves arrange mode', !(await desk.$('.is-arranging')));
+    // Tiles: × takes one off, the shelf adds others, kept after a reload; a tile doesn't navigate while arranging.
+    const tileNames = () => desk.$$eval('.home-tiles .home-tile', els => els.map(e => e.dataset.tile).join());
+    await desk.click('.home-arrange');
+    await desk.click('.home-tile[data-tile="tasks"]'); await desk.waitForTimeout(150);
+    ok('arrange: clicking a tile while arranging stays on Home', await shown(desk, 'home') && await visible(desk, '.home-arrange-bar'));
+    await desk.click('.home-tile[data-tile="ideas"] [data-move="remove"]');
+    await desk.click('[data-add-tile="done"]'); await desk.click('[data-add-tile="reminders"]');
+    ok('arrange: tiles removed and added', (await tileNames()) === 'tasks,done,reminders', await tileNames());
+    await desk.click('.home-arrange-bar .btn-primary'); await desk.waitForTimeout(500);
+    await desk.reload(); await desk.waitForSelector('.home-grid'); await desk.waitForTimeout(400);
+    ok('arrange: tiles kept after reload', (await tileNames()) === 'tasks,done,reminders', await tileNames());
+    await desk.evaluate(() => Homebase.api.updatePreferences({ home_tiles: null }));
+    await desk.reload(); await desk.waitForSelector('.home-grid'); await desk.waitForTimeout(400);
     // Remove widgets with ×, add one back, and keep it after a reload.
     const onHome = async () => (await widgets(desk)).flat();
     const take = (name) => desk.click(`[data-widget="${name}"] [data-move="remove"]`);
     await desk.click('.home-arrange');
-    ok('arrange: nothing to add back at first', !(await visible(desk, '.home-shelf')));
+    ok('arrange: at first only the spare tiles to add back', (await desk.$$eval('.home-shelf button', b => b.map(e => e.dataset.addTile).join())) === 'reminders,projects,done');
     await take('momentum'); await take('ideas');
-    ok('arrange: × removes a widget and offers it back', !(await onHome()).includes('momentum') && (await desk.$$eval('.home-shelf button', b => b.map(e => e.textContent).join())) === '+ Momentum,+ Ideas');
+    ok('arrange: × removes a widget and offers it back', !(await onHome()).includes('momentum') && (await desk.$$eval('.home-shelf button[data-add]', b => b.map(e => e.textContent).join())) === '+ Momentum,+ Ideas');
     await desk.keyboard.press('Escape'); await desk.waitForTimeout(200);
     ok('arrange: Escape keeps the removed ones', (await onHome()).includes('momentum'));
     await desk.click('.home-arrange'); await take('momentum'); await take('ideas');

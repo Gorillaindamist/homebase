@@ -155,24 +155,60 @@ Homebase.home = (function () {
   // ---- Number tiles ----
 
   function tile(label, value, note, tone, onClick) {
-    const box = el(onClick ? 'button' : 'div', 'home-tile');
-    if (onClick) { box.type = 'button'; box.addEventListener('click', onClick); }
+    // A div acting as a button, so the cog's × button can sit inside it (a button can't hold one).
+    const box = el('div', 'home-tile');
+    if (onClick) {
+      box.tabIndex = 0;
+      box.setAttribute('role', 'button');
+      box.addEventListener('click', onClick);
+      box.addEventListener('keydown', function (event) {
+        if (event.target === box && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onClick(event); }
+      });
+    }
     box.append(el('span', 'home-eyebrow', label), el('b', tone ? 'is-' + tone : '', String(value)), el('small', '', note));
     return box;
   }
 
+  // Every tile there is, in the order the cog's shelf offers them; preferences.TILES on the server must match.
+  // Homebase isn't work: no due/overdue, decision or unread tiles (the widgets, the Home tab's badge and the bell show those).
+  const TILES = ['tasks', 'ideas', 'reminders', 'projects', 'done'];
+  const TILE_NAMES = { tasks: 'Open tasks', ideas: 'Ideas', reminders: 'Reminders', projects: 'Projects', done: 'Done this week' };
+  function tilesNow() { return (Homebase.state.preferences && Homebase.state.preferences.home_tiles) || ['tasks', 'ideas']; }
+
+  function makeTile(name) {
+    const today = Homebase.todayKey();
+    if (name === 'tasks') {
+      const cards = myOpenCards();
+      const first = workflows().length ? workflows()[0].status : 'todo';
+      const started = cards.filter(function (c) { return c.status !== first; }).length;
+      return tile(TILE_NAMES.tasks, cards.length, started + ' on it', '', function () { Homebase.filters.showMine(); go('tasks'); });
+    }
+    if (name === 'ideas') {
+      const someday = ideas.filter(function (i) { return i.status === 'parked'; }).length;
+      return tile(TILE_NAMES.ideas, ideas.filter(function (i) { return i.status === 'open'; }).length,
+        someday + ' for someday', '', function () { go('ideas'); });
+    }
+    if (name === 'reminders') {
+      const due = reminders.filter(function (r) { return r.remind_on <= today; }).length;
+      return tile(TILE_NAMES.reminders, reminders.length, due + ' for today', '');
+    }
+    if (name === 'projects') {
+      const open = (Homebase.state.epics || []).filter(function (e) { return e.status !== 'done'; });
+      const left = open.reduce(function (sum, e) { return sum + e.card_count - e.done_count; }, 0);
+      return tile(TILE_NAMES.projects, open.length, left + (left === 1 ? ' task' : ' tasks') + ' to go', '',
+        function () { Homebase.epics.open(); });
+    }
+    const total = momentum ? momentum.total : 0;
+    return tile(TILE_NAMES.done, total, total === 1 ? 'task finished' : 'tasks finished', '');
+  }
+
   function tiles() {
-    const cards = myOpenCards();
-    const first = workflows().length ? workflows()[0].status : 'todo';
-    const started = cards.filter(function (c) { return c.status !== first; }).length;
-    const open = ideas.filter(function (i) { return i.status === 'open'; }).length;
-    const someday = ideas.filter(function (i) { return i.status === 'parked'; }).length;
-    // Homebase isn't work: no due/overdue, decision or unread tiles (the widgets, the Home tab's badge and the bell show those).
     const row = el('div', 'home-tiles');
-    row.append(
-      tile('Open tasks', cards.length, started + ' on it', '', function () { Homebase.filters.showMine(); go('tasks'); }),
-      tile('Ideas', open, someday + ' for someday', '', function () { go('ideas'); }),
-    );
+    tilesNow().filter(function (name) { return TILES.indexOf(name) !== -1; }).forEach(function (name) {
+      const box = makeTile(name);
+      box.dataset.tile = name;
+      row.append(box);
+    });
     return row;
   }
 
@@ -725,12 +761,50 @@ Homebase.home = (function () {
     panel.querySelector('[data-move="remove"]').focus();
   }
 
+  function tileRow() { return root().querySelector('.home-tiles'); }
+  function tileOrderNow() { return Array.from(tileRow().children).map(function (box) { return box.dataset.tile; }); }
+
+  function removeTile(box) {
+    box.remove();
+    drawShelf();
+    root().querySelector('[data-add-tile="' + box.dataset.tile + '"]').focus();
+  }
+  function addTile(name) {
+    const box = makeTile(name);
+    box.dataset.tile = name;
+    tileButtons(box);
+    tileRow().append(box);
+    drawShelf();
+    box.querySelector('[data-move="remove"]').focus();
+  }
+  function tileButtons(box) {
+    const bar = el('div', 'home-move');
+    const remove = el('button', 'home-move-btn', '×');
+    remove.type = 'button';
+    remove.dataset.move = 'remove';
+    remove.title = 'Remove from Home';
+    remove.setAttribute('aria-label', 'Remove the ' + TILE_NAMES[box.dataset.tile] + ' tile from Home');
+    remove.addEventListener('click', function (event) { event.stopPropagation(); removeTile(box); });   // not the tile's own click
+    bar.append(remove);
+    box.prepend(bar);
+  }
+  // While arranging, a tile is something to drag, not a link.
+  function holdTile(event) { if (!event.target.closest('[data-move]')) event.stopPropagation(); }
+
   function drawShelf() {
     const row = root().querySelector('.home-shelf');
     const names = WIDGETS.filter(function (name) { return shelf[name]; });
+    const offTiles = TILES.filter(function (name) { return tileOrderNow().indexOf(name) === -1; });
     row.innerHTML = '';
-    row.hidden = !names.length;
+    row.hidden = !names.length && !offTiles.length;
     row.append(el('span', '', 'Removed:'));
+    offTiles.forEach(function (name) {
+      const button = el('button', 'btn', '+ ' + TILE_NAMES[name] + ' tile');
+      button.type = 'button';
+      button.dataset.addTile = name;
+      button.addEventListener('click', function () { addTile(name); });
+      row.append(button);
+    });
     names.forEach(function (name) {
       const button = el('button', 'btn', '+ ' + widgetTitle(shelf[name]));
       button.type = 'button';
@@ -808,9 +882,9 @@ Homebase.home = (function () {
     bar.setAttribute('role', 'region');
     bar.setAttribute('aria-label', 'Arranging Home');
     const text = el('p', '', columnCount() > 1
-      ? 'Drag the widgets where you want them, or use their arrows; × removes one on all your devices. This layout is kept for screens this wide. '
+      ? 'Drag the tiles and widgets where you want them, or use the widgets’ arrows; × removes one on all your devices. The widget layout is kept for screens this wide. '
         + 'Drag the views in the sidebar to reorder them (or Alt+↑/↓).'
-      : 'Drag the widgets into the order you want, or use their arrows; × removes one on all your devices. This order is kept for phones.');
+      : 'Drag the tiles and widgets into the order you want, or use the widgets’ arrows; × removes one on all your devices. The widget order is kept for phones.');
     const reset = el('button', 'btn', 'Reset');
     reset.type = 'button';
     reset.title = columnCount() > 1 ? 'Go back to the default layout for screens this wide, every widget, and the default sidebar order'
@@ -835,9 +909,21 @@ Homebase.home = (function () {
     box.querySelector('.home-intro').after(bar);
 
     box.querySelectorAll('.home-section').forEach(moveButtons);
+    tileRow().querySelectorAll('.home-tile').forEach(tileButtons);
+    tileRow().addEventListener('click', holdTile, true);
     Object.values(shelf).forEach(moveButtons);
     drawShelf();
-    sortables = columnsNow().map(function (column) {
+    sortables = [Sortable.create(tileRow(), {
+      draggable: '.home-tile',
+      filter: '.home-move',
+      preventOnFilter: false,
+      animation: 150,
+      ghostClass: 'sortable-ghost',
+      chosenClass: 'sortable-chosen',
+      delay: 200,
+      delayOnTouchOnly: true,
+      touchStartThreshold: 8,
+    })].concat(columnsNow().map(function (column) {
       return Sortable.create(column, {
         group: 'home-widgets',
         draggable: '.home-section',
@@ -850,7 +936,7 @@ Homebase.home = (function () {
         delayOnTouchOnly: true,
         touchStartThreshold: 8,
       });
-    });
+    }));
     const tabs = sidebarTabs();
     tabsBefore = tabOrderNow().join();
     tabs.classList.add('is-arranging');
@@ -899,6 +985,8 @@ Homebase.home = (function () {
       });
       if (!columns) changes.home_hidden = null;
       else if (hidden.join() !== hiddenNow().join()) changes.home_hidden = hidden;
+      if (!columns) changes.home_tiles = null;
+      else if (tileOrderNow().join() !== tilesNow().join()) changes.home_tiles = tileOrderNow();
       Homebase.state.preferences = await Homebase.api.updatePreferences(changes);
       stopArranging();
       Homebase.toast(columns ? 'Layout saved.' : 'Back to the default layout.');

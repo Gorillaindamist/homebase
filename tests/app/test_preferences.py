@@ -29,7 +29,7 @@ def test_the_tabs_match_the_page():
 
 def test_default_order_until_changed(ctx):
     client, _admin, alice = ctx
-    assert prefs(client, alice) == {'tab_order': DEFAULT, 'home_layout': {}, 'home_hidden': [], **NO_AVATAR}
+    assert prefs(client, alice) == {'tab_order': DEFAULT, 'home_layout': {}, 'home_hidden': [], 'home_tiles': ['tasks', 'ideas'], **NO_AVATAR}
 
 
 def test_each_person_has_their_own_order(ctx):
@@ -73,6 +73,9 @@ def test_null_resets_to_the_default(ctx):
     ({'home_layout': {'2': [['cards'], ['cards']]}}, 'twice'),
     ({'home_hidden': 'cards'}, 'list'),
     ({'home_hidden': ['kanban']}, 'unknown widget'),
+    ({'home_tiles': 'tasks'}, 'list'),
+    ({'home_tiles': ['overdue']}, 'unknown tile'),
+    ({'home_tiles': ['ideas', 'ideas']}, 'twice'),
     ({'avatar_text': ''}, 'avatar_text'),
     ({'avatar_text': 'ABCD'}, 'avatar_text'),
     ({'avatar_text': 'S J'}, 'avatar_text'),
@@ -85,7 +88,7 @@ def test_bad_settings_change_nothing(ctx, body, message):
     client, _admin, alice = ctx
     response = client.patch('/api/preferences', json=body, headers=bearer(alice))
     assert response.status_code == 400 and message in response.json['error']
-    assert prefs(client, alice) == {'tab_order': DEFAULT, 'home_layout': {}, 'home_hidden': [], **NO_AVATAR}
+    assert prefs(client, alice) == {'tab_order': DEFAULT, 'home_layout': {}, 'home_hidden': [], 'home_tiles': ['tasks', 'ideas'], **NO_AVATAR}
 
 
 def test_home_layout_follows_the_person(ctx):
@@ -137,3 +140,18 @@ def test_removed_widgets_are_each_persons_own_and_come_back(ctx):
     assert saved.json['home_hidden'] == ['momentum', 'ideas'] and saved.json['home_layout'] == {}
     assert prefs(client, admin)['home_hidden'] == []
     assert client.patch('/api/preferences', json={'home_hidden': None}, headers=bearer(alice)).json['home_hidden'] == []
+
+
+def test_home_tiles_keep_their_order_and_can_all_go(ctx):
+    client, _admin, alice = ctx
+    saved = client.patch('/api/preferences', json={'home_tiles': ['done', 'tasks']}, headers=bearer(alice))
+    assert saved.status_code == 200 and prefs(client, alice)['home_tiles'] == ['done', 'tasks']
+    client.patch('/api/preferences', json={'home_tiles': []}, headers=bearer(alice))
+    assert prefs(client, alice)['home_tiles'] == []
+    client.patch('/api/preferences', json={'home_tiles': None}, headers=bearer(alice))
+    assert prefs(client, alice)['home_tiles'] == ['tasks', 'ideas']
+
+
+def test_the_tiles_match_the_page():
+    script = (Path(preferences.__file__).parents[1] / 'static' / 'js' / 'views' / 'home.js').read_text()
+    assert re.search(r"const TILES = \[([^\]]*)\]", script).group(1).replace("'", '').split(', ') == list(preferences.TILES)

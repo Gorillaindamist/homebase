@@ -13,6 +13,8 @@ setting needs a validator here, not a database change.
   only the column counts sent (null forgets one), so a page open since before
   another device saved doesn't erase that device's layout.
 - home_hidden: the widgets that person removed from Home, on every screen.
+- home_tiles: the number tiles across the top of Home, in order; the ones left
+  out are off (the cog adds them back). Same on every screen.
 - avatar_text: what the round avatar in the top bar says, 1 to 3 letters or
   digits (a letter or initials). Unset: the first letter of the person's name.
 - avatar_color: the avatar's colour, "#rrggbb". Unset: the theme's colour.
@@ -33,6 +35,10 @@ OLD_TABS = {"kanban": "tasks", "table": "tasks"}
 
 # Home's widgets, in the default order. Must match the panels in views/home.js.
 WIDGETS = ("myday", "momentum", "attention", "systems", "automation", "cards", "epics", "activity", "ideas", "watching")
+
+# Home's number tiles; the first ones are on by default. Must match TILES in views/home.js.
+TILES = ("tasks", "ideas", "reminders", "projects", "done")
+DEFAULT_TILES = ["tasks", "ideas"]
 
 COLUMN_COUNTS = ("1", "2", "3", "4")
 
@@ -84,6 +90,17 @@ def _home_hidden(value: Any) -> list[str]:
     return [name for name in WIDGETS if name in value]
 
 
+def _home_tiles(value: Any) -> list[str]:
+    if not isinstance(value, list) or not all(isinstance(name, str) for name in value):
+        raise ValidationError("home_tiles must be a list of tile names.")
+    unknown = [name for name in value if name not in TILES]
+    if unknown:
+        raise ValidationError(f"home_tiles: unknown tile {unknown[0]!r}; the tiles are: {', '.join(TILES)}.")
+    if len(set(value)) != len(value):
+        raise ValidationError("home_tiles lists a tile twice.")
+    return value
+
+
 def _avatar_text(value: Any) -> str:
     if not isinstance(value, str) or not re.fullmatch(r"\w{1,3}", value.strip()) or "_" in value:
         raise ValidationError("avatar_text must be 1 to 3 letters or digits, like \"S\" or \"SJ\".")
@@ -101,6 +118,7 @@ SETTINGS = {
     "tab_order": (_tab_order, list(TABS)),
     "home_layout": (_home_layout, {}),
     "home_hidden": (_home_hidden, []),
+    "home_tiles": (_home_tiles, DEFAULT_TILES),
     "avatar_text": (_avatar_text, None),
     "avatar_color": (_avatar_color, None),
 }
