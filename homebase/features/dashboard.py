@@ -13,7 +13,10 @@ from datetime import datetime, timedelta
 from typing import Optional
 
 from homebase.common.clock import now_local
+from homebase import database
+from homebase.common.errors import ValidationError
 from homebase.features import automation, ideas, integrations, workflow
+from homebase.features.comments import _notify
 from homebase.features.cards import get_card
 
 WEEK_DAYS = 7
@@ -96,6 +99,25 @@ def shared_notes(conn: sqlite3.Connection) -> list[dict]:
         (MAX_NOTES,),
     ).fetchall()
     return [{**dict(row), "everyones": bool(row["everyones"])} for row in rows]
+
+
+CLOSE_AS = ("done", "removed")
+
+
+def close_note(conn: sqlite3.Connection, idea_id: int, how: str, screen_id: int) -> Optional[dict]:
+    """Take a shared note off the board, done or just removed, and tell whoever wrote it (bell and phone):
+    kind 'note', detail "done|<title>" since the note itself is gone. A note the screen left belongs to
+    nobody, so nobody is told. None if it isn't an open shared note."""
+    if how not in CLOSE_AS:
+        raise ValidationError("how must be done or removed.")
+    with database.transaction(conn):
+        note = conn.execute("SELECT id, title, created_by FROM ideas WHERE id = ? AND visibility = 'public' AND status = 'open'",
+                            (idea_id,)).fetchone()
+        if note is None:
+            return None
+        conn.execute("DELETE FROM ideas WHERE id = ?", (idea_id,))
+        _notify(conn, note["created_by"], screen_id, "note", None, detail=f"{how}|{note['title']}")
+    return dict(note)
 
 
 def leave_note(conn: sqlite3.Connection, data: dict, screen_id: int) -> dict:

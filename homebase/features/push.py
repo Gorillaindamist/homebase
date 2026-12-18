@@ -69,6 +69,7 @@ PUSH_TYPES = {
     "due": ("My tasks coming due", True, False),
     "automation": ("Automated findings assigned to me", True, False),
     "ideas": ("Monthly nudge about my notes", True, False),
+    "note": ("My notes done or removed on a shared screen", True, False),
     "certificate": ("HTTPS certificate expiring", True, True),
 }
 # A notification's type, from its kind (and detail, for watchers), in SQL.
@@ -360,6 +361,9 @@ def describe(item: dict, today: str) -> str:
         return "Reminder: " + detail
     if kind == "ideas":
         return _ideas_words(detail)
+    if kind == "note":   # detail: "done|<title>" or "removed|<title>" (dashboard.close_note)
+        how, _, title = detail.partition("|")
+        return f"{actor} marked your note “{title}” done" if how == "done" else f"{actor} removed your note “{title}”"
     if kind == "due":
         return f"{card} {_due_words(detail, today)}"
     if kind == "watch_added":

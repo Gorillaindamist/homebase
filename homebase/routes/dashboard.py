@@ -1,6 +1,6 @@
 """The dashboard screen's data (mounted at /api by app.py). See features/dashboard.py."""
 
-from flask import Blueprint, abort, g, jsonify
+from flask import Blueprint, abort, g, jsonify, request
 
 from homebase.common.requests import json_object
 from homebase.features import activity, dashboard
@@ -24,6 +24,15 @@ def task(card_id: int):
 def shared_notes():
     """The shared notes board (no private notes), for the screen's Notes view."""
     return jsonify(dashboard.shared_notes(g.conn))
+
+
+@bp.post("/dashboard/notes/<int:idea_id>/close")
+def close_note(idea_id: int):
+    """{"how": "done" or "removed"}: off the shared board; its writer gets a notification."""
+    how = (request.get_json(silent=True) or {}).get("how")
+    note = dashboard.close_note(g.conn, idea_id, how, g.user["id"]) or abort(404, description="Note not found.")
+    activity.record("idea.delete", idea_id=idea_id, title=note["title"], how=how)
+    return "", 204
 
 
 @bp.post("/dashboard/notes")

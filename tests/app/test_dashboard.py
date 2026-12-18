@@ -148,3 +148,23 @@ def test_the_screen_shows_shared_notes_only(house):
     notes = screen.get('/api/dashboard/notes').json
     assert [n['title'] for n in notes] == ['From the screen', 'Shared one']
     assert notes[0]['everyones'] and not notes[1]['everyones'] and notes[1]['author'] == 'alice'
+
+
+def test_done_or_removed_on_the_screen_tells_whoever_wrote_it(house):
+    app, _admin, alice, _kitchen = house
+    from homebase.features import push
+    client = app.test_client(use_cookies=False)
+    first = client.post('/api/ideas', headers=bearer(alice['key']), json={'title': 'Buy milk', 'private': False}).json
+    second = client.post('/api/ideas', headers=bearer(alice['key']), json={'title': 'Fix the gate', 'private': False}).json
+    secret = client.post('/api/ideas', headers=bearer(alice['key']), json={'title': 'Secret', 'private': True}).json
+    screen = sign_in(app, 'kitchen', PASSWORD)
+    own = screen.post('/api/dashboard/notes', json={'title': 'From the screen'}).json
+    assert screen.post(f"/api/dashboard/notes/{first['id']}/close", json={'how': 'done'}).status_code == 204
+    assert screen.post(f"/api/dashboard/notes/{second['id']}/close", json={'how': 'removed'}).status_code == 204
+    assert screen.post(f"/api/dashboard/notes/{own['id']}/close", json={'how': 'done'}).status_code == 204
+    assert screen.post(f"/api/dashboard/notes/{secret['id']}/close", json={'how': 'done'}).status_code == 404   # private: not the screen's
+    assert screen.post(f"/api/dashboard/notes/{second['id']}/close", json={'how': 'shredded'}).status_code == 400
+    assert [n['title'] for n in screen.get('/api/dashboard/notes').json] == []
+    bell = client.get('/api/notifications', headers=bearer(alice['key'])).json['items']
+    words = sorted(push.describe(item, '2026-12-18') for item in bell if item['kind'] == 'note')
+    assert words == ['kitchen marked your note “Buy milk” done', 'kitchen removed your note “Fix the gate”']

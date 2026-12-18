@@ -127,7 +127,8 @@
     try { drawNotes(await Homebase.api.request('GET', '/api/dashboard/notes')); } catch (_e) { /* keep what's shown */ }
   }
 
-  function readOut(title, facts, text) {
+  function readOut(title, facts, text, actions) {
+    document.getElementById('dash-read-actions').replaceChildren.apply(document.getElementById('dash-read-actions'), actions || []);
     document.getElementById('dash-task-title').textContent = title;
     document.getElementById('dash-task-meta').textContent = facts.join(' · ');
     const body = document.getElementById('dash-task-text');
@@ -136,9 +137,28 @@
     document.getElementById('dash-task').showModal();
   }
 
+  // Done or Remove: off the board; whoever wrote it gets a notification (not for the screen's own notes).
   function openNote(note) {
+    const done = el('button', 'btn btn-primary', '✓ Done');
+    done.type = 'button';
+    done.addEventListener('click', function () { closeNote(note, 'done'); });
+    const remove = el('button', 'btn', 'Remove');
+    remove.type = 'button';
+    remove.addEventListener('click', function () {
+      if (confirm('Remove “' + note.title + '” from the board?')) closeNote(note, 'removed');
+    });
     readOut(note.title, ['Shared note', (note.everyones ? 'from the ' : 'by ') + display(note.author)].concat(note.category ? [note.category] : []),
-      note.notes);
+      note.notes, [done, remove]);
+  }
+
+  async function closeNote(note, how) {
+    try {
+      await Homebase.api.request('POST', '/api/dashboard/notes/' + note.id + '/close', { how: how });
+      const told = note.everyones ? '' : ' ' + display(note.author) + ' will be told.';
+      toast((how === 'done' ? 'Done: ' : 'Removed: ') + note.title + '.' + told);
+    } catch (_e) { /* already gone */ }
+    document.getElementById('dash-task').close();
+    refreshNotes();
   }
 
   async function openTask(id) {
