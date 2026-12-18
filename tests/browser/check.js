@@ -1264,7 +1264,12 @@ const checks = {
     await page.keyboard.press('Escape');
     await page.click('#col-actions .btn:has-text("Done selecting")');
     await page.click('.col-photo'); await page.waitForSelector('.col-big');
-    ok('collections: tapping a photo opens it', await page.$eval('.col-big', i => i.complete && i.naturalWidth > 0));
+    await page.waitForFunction(() => { const i = document.querySelector('.col-big'); return i && i.complete; });
+    ok('collections: tapping a photo opens it', await page.$eval('.col-big', i => i.naturalWidth > 0));
+    ok('collections: the photo fits inside the viewer', await page.$eval('.col-big', i => {
+      const box = i.getBoundingClientRect(), stage = i.parentElement.getBoundingClientRect();
+      return box.height <= stage.height + 1 && box.width <= stage.width + 1;
+    }));
     const swipe = (from, to) => page.evaluate(([a, b]) => {
       const box = document.querySelector('.col-viewer');
       const touch = x => new Touch({ identifier: 1, target: box, clientX: x, clientY: 300 });
