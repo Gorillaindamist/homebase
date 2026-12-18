@@ -12,14 +12,14 @@ bp = Blueprint("ideas", __name__)
 def _visible_or_404(idea_id: int) -> dict:
     idea = ideas.get_idea(g.conn, idea_id, g.user["id"])
     if idea is None:
-        abort(404, description="Idea not found.")
+        abort(404, description="Note not found.")
     return idea
 
 
 def _own_or_403(idea_id: int) -> dict:
     idea = _visible_or_404(idea_id)
     if idea["created_by"] != g.user["id"] and not idea["everyones"]:   # a note from a shared screen is anyone's
-        abort(403, description="Only the person who wrote an idea can change it.")
+        abort(403, description="Only the person who wrote a note can change it.")
     return idea
 
 
@@ -68,7 +68,7 @@ def delete_idea(idea_id: int):
     """Your own ideas; admins may also delete someone's public one."""
     idea = _visible_or_404(idea_id)
     if idea["created_by"] != g.user["id"] and g.user["role"] != "admin":
-        abort(403, description="Only the person who wrote an idea, or an admin, can delete it.")
+        abort(403, description="Only the person who wrote a note, or an admin, can delete it.")
     ideas.delete_idea(g.conn, idea_id)
     _log("idea.delete", idea)
     return "", 204

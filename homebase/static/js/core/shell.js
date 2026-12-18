@@ -164,15 +164,15 @@ Homebase.shell = (function () {
   }
 
   function quickIdea() {
-    const frame = Homebase.openDialog({ label: 'New idea' });
+    const frame = Homebase.openDialog({ label: 'New note' });
     const form = el('form', 'quick-idea');
     const input = el('input');
     input.type = 'text';
     input.maxLength = 200;
     input.required = true;
     input.autocomplete = 'off';
-    input.placeholder = 'Jot down an idea…';
-    input.setAttribute('aria-label', 'New idea');
+    input.placeholder = 'Jot down a note…';
+    input.setAttribute('aria-label', 'New note');
     const privacy = el('label', 'ideas-add-private');
     const box = el('input');
     box.type = 'checkbox';
@@ -182,7 +182,7 @@ Homebase.shell = (function () {
     const cancel = el('button', 'btn', 'Cancel');
     cancel.type = 'button';
     cancel.addEventListener('click', frame.close);
-    const add = el('button', 'btn btn-primary', 'Add idea');
+    const add = el('button', 'btn btn-primary', 'Add note');
     add.type = 'submit';
     actions.append(cancel, add);
     form.append(input, privacy, actions);
@@ -194,7 +194,7 @@ Homebase.shell = (function () {
       try {
         await Homebase.api.createIdea({ title: title, private: box.checked });
         frame.close();
-        Homebase.toast('Idea added.');
+        Homebase.toast('Note added.');
         if (!$('view-ideas').hidden) Homebase.ideas.load();
         if (Homebase.home) Homebase.home.render();
       } catch (error) {
@@ -203,7 +203,7 @@ Homebase.shell = (function () {
         add.disabled = false;
       }
     });
-    frame.dialog.append(el('h2', '', 'New idea'), form);
+    frame.dialog.append(el('h2', '', 'New note'), form);
     Homebase.focusField(frame.dialog, input);
   }
 

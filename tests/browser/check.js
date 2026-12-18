@@ -30,7 +30,7 @@ const checks = {
     for (const v of ['ideas', 'tasks', 'calendar', 'systems', 'home']) {
       await page.click('#tab-' + v);
       await page.waitForTimeout(150);
-      ok(`desktop: sidebar tab ${v} opens its view`, await shown(page, v) && (await hash(page)) === '#' + v);
+      ok(`desktop: sidebar tab ${v} opens its view`, await shown(page, v) && (await hash(page)) === '#' + (v === 'ideas' ? 'notes' : v));
     }
     ok('desktop: no Kanban, Table or Automation tab', !(await page.$('#tab-kanban, #tab-table, #tab-automation')));
     await page.click('#tab-tasks'); await page.waitForTimeout(150);
@@ -376,9 +376,9 @@ const checks = {
     await page.click('.home-section.home-automation .home-head-link'); await page.waitForTimeout(200);
     ok('home: See all → findings', (await hash(page)) === '#automation');
     await page.click('#tab-home'); await page.waitForTimeout(400);
-    ok('home: second tile counts open ideas', (await page.$eval('.home-tile:nth-child(2)', e => e.textContent)).startsWith('Ideas'));
+    ok('home: second tile counts open notes', (await page.$eval('.home-tile:nth-child(2)', e => e.textContent)).startsWith('Notes'));
     await page.click('.home-tile:nth-child(2)'); await page.waitForTimeout(300);
-    ok('home: Ideas tile opens Ideas', (await hash(page)) === '#ideas');
+    ok('home: Notes tile opens Notes', (await hash(page)) === '#notes');
     ok('home: no page errors', page.errors.length === 0, page.errors.join('; '));
     await page.context().close();
   },
@@ -566,7 +566,7 @@ const checks = {
     await desk.click('.home-arrange');
     ok('arrange: at first only the spare tiles to add back', (await desk.$$eval('.home-shelf button', b => b.map(e => e.dataset.addTile).join())) === 'reminders,projects,done');
     await take('momentum'); await take('ideas');
-    ok('arrange: × removes a widget and offers it back', !(await onHome()).includes('momentum') && (await desk.$$eval('.home-shelf button[data-add]', b => b.map(e => e.textContent).join())) === '+ Momentum,+ Ideas');
+    ok('arrange: × removes a widget and offers it back', !(await onHome()).includes('momentum') && (await desk.$$eval('.home-shelf button[data-add]', b => b.map(e => e.textContent).join())) === '+ Momentum,+ Notes');
     await desk.keyboard.press('Escape'); await desk.waitForTimeout(200);
     ok('arrange: Escape keeps the removed ones', (await onHome()).includes('momentum'));
     await desk.click('.home-arrange'); await take('momentum'); await take('ideas');
@@ -686,7 +686,7 @@ const checks = {
     const pressed = () => page.$$eval('.edit-bar-item[aria-pressed="true"]', els => els.map(e => e.dataset.tab).join());
     const barNow = () => page.$$eval('.mobile-bar .mobile-label', els => els.map(e => e.textContent).join());
     ok('bar: no Inbox in the bar', !(await barNow()).includes('Inbox'), await barNow());
-    ok('bar: three views, Create, More', (await barNow()) === 'Home,Ideas,Tasks,More', await barNow());
+    ok('bar: three views, Create, More', (await barNow()) === 'Home,Notes,Tasks,More', await barNow());
     ok('bar: current three picked', (await pressed()) === 'home,ideas,tasks', await pressed());
     ok('bar: with three picked, the others are off', await page.$eval('.edit-bar-item[data-tab="calendar"]', e => e.disabled));
     await page.click('.edit-bar-item[data-tab="home"]');
@@ -920,8 +920,8 @@ const checks = {
       await Homebase.refresh();
     });
     await page.waitForTimeout(600);
-    ok('achievements: a new one is announced', await page.$$eval('.toast', els => els.some(e => /Achievement unlocked: From idea to action/.test(e.textContent))));
-    ok('achievements: and listed', await page.$$eval('.hall-achievement:not(.is-hidden) strong', els => els.some(e => e.textContent === 'From idea to action')));
+    ok('achievements: a new one is announced', await page.$$eval('.toast', els => els.some(e => /Achievement unlocked: From note to action/.test(e.textContent))));
+    ok('achievements: and listed', await page.$$eval('.hall-achievement:not(.is-hidden) strong', els => els.some(e => e.textContent === 'From note to action')));
     await page.evaluate(() => Homebase.refresh()); await page.waitForTimeout(600);
     ok('achievements: announced once', (await page.$$eval('.toast', els => els.filter(e => /From idea to action/.test(e.textContent)).length)) <= 1);
     ok('achievements: no page errors', page.errors.length === 0, page.errors.join('; '));
@@ -1165,8 +1165,8 @@ const checks = {
     const me = await login(browser, { width: 1440, height: 900 });
     await me.waitForSelector('.home-grid'); await me.waitForTimeout(400);
     ok('dashboard: a note for everyone shows on Home', (await me.textContent('.home-section.home-ideas')).includes('Kitchen note 390')
-      && (await me.textContent('.home-section.home-ideas')).includes('Note from the Kitchen'));
-    await me.goto(BASE + '/#ideas'); await me.waitForTimeout(500);
+      && (await me.textContent('.home-section.home-ideas')).includes('From the Kitchen'));
+    await me.goto(BASE + '/#notes'); await me.waitForTimeout(500);
     ok('dashboard: anyone can start a note for everyone', await me.locator('.idea-tile', { hasText: 'Kitchen note 390' }).locator('button:has-text("Start")').count() > 0);
     // A note brought to the front many times (a big saved z) still stays under an open dialog.
     await me.evaluate(() => document.querySelectorAll('#ideas-open .idea-tile').forEach(t => { t.style.zIndex = '99999'; }));

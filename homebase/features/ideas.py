@@ -172,7 +172,7 @@ def create_idea(conn: sqlite3.Connection, data: dict, user_id: int) -> dict:
 def update_idea(conn: sqlite3.Connection, idea: dict, data: dict, user_id: int) -> dict:
     """Change the fields given. The caller has checked `idea` is the user's own."""
     if idea["status"] == "started" and "status" in data:
-        raise ValidationError("This idea is already started; it's in Tasks.")
+        raise ValidationError("This note is already started; it's in Tasks.")
     fields = {}
     if "title" in data:
         fields["title"] = validate_title(data["title"])
@@ -234,10 +234,10 @@ def start_idea(conn: sqlite3.Connection, idea: dict, user_id: int, kind: Any = "
         # Checked again under the write lock, so two requests can't both start it.
         idea = get_idea(conn, idea["id"], user_id)
         if idea is None:
-            raise ConflictError("This idea was just deleted.")
+            raise ConflictError("This note was just deleted.")
         if is_live(idea):
-            raise ValidationError("This idea is already started; its " +
-                                  ("epic" if idea["epic_title"] is not None else "card") + " is on the board.")
+            raise ValidationError("This note is already started; its " +
+                                  ("project" if idea["epic_title"] is not None else "task") + " is in Tasks.")
         if kind == "epic":
             made = _start_as_epic(conn, idea, user_id)
         else:

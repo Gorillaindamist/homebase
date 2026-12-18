@@ -552,6 +552,7 @@ function viewFromHash() {
   let name = (location.hash || '').replace(/^#\/?/, '').split('/')[0];   // "systems/Pi-hole" is in systems
   if (name === 'archive') name = 'attic';
   if (name === 'profile') name = 'hall';
+  if (name === 'notes') name = 'ideas';   // Notes is the Ideas view's name now; #ideas still works
   return VIEWS.indexOf(name) !== -1 ? name : firstView;
 }
 
@@ -618,9 +619,10 @@ function wireTabs() {
     const tab = document.getElementById('tab-' + name);
     if (!tab || tab.dataset.wired === 'true') continue;
     tab.dataset.wired = 'true';
+    const address = name === 'ideas' ? 'notes' : name;
     tab.addEventListener('click', function () {
-      if (location.hash !== '#' + name) {
-        location.hash = name; // the hashchange listener performs the switch
+      if (location.hash !== '#' + address) {
+        location.hash = address; // the hashchange listener performs the switch
       } else {
         switchView(name);
       }

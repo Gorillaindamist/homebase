@@ -155,7 +155,7 @@ def test_a_big_idea_starts_as_an_epic(app, ctx):
     assert after['status'] == 'started' and after['epic_id'] == epic['id'] and after['card_id'] is None
     assert after['epic_title'] == 'Build a cabin'
     bad = client.post(f"/api/ideas/{idea['id']}/start", json={'as': 'card'}, headers=bearer(alice))
-    assert bad.status_code == 400 and 'epic' in bad.json['error']
+    assert bad.status_code == 400 and 'project' in bad.json['error']
     assert [e['action'] for e in activity_log(app, 'epic.create')] == ['epic.create']
     # Its epic deleted (admins only): the idea can be started again.
     client.delete(f"/api/epics/{epic['id']}", headers=bearer(admin))
@@ -331,7 +331,7 @@ def test_monthly_nudge_for_ideas_left_alone(app, ctx):
     # Once a month.
     assert _nudge(app, now.replace(hour=ideas.NUDGE_HOUR + 5)) == 0
     assert _nudge(app, now.replace(hour=ideas.NUDGE_HOUR) + timedelta(days=32)) == 1
-    assert push.describe(bell[0], now.date().isoformat()).startswith("You have 2 ideas you haven't touched")
+    assert push.describe(bell[0], now.date().isoformat()).startswith("You have 2 notes you haven't touched")
 
 
 def test_no_nudge_without_ideas_left_alone(app, ctx):

@@ -39,7 +39,7 @@ step.
 - **Reminders:** private, dated, optionally repeating; snooze them, set them on
   a card, or turn one into a card. The bell tells you when they, and your
   cards, come due.
-- **Ideas:** a scratch pad for things you might do, before they're on the
+- **Notes:** sticky notes for things you might do, before they're on the
   board. Private or shared, arranged freely on a canvas, set aside for
   someday, or started as a card or an epic, with a once-a-month nudge about
   the ones you've left alone.
@@ -48,7 +48,7 @@ step.
   colour themes, and set your avatar's letters and colour.
 - **Dashboard accounts** for a shared screen such as a kitchen tablet: the clock,
   weather, today's tasks for everyone (tap one to read it) and whether the network is
-  up. Anyone can leave a note there, which lands in Ideas for someone to pick up.
+  up. Anyone can leave a note there, which lands in Notes for someone to pick up.
 - **Weather** on Home: an admin sets the town, and the forecast comes from
   Open-Meteo (free, no key; only the town leaves your network).
 - **Momentum and achievements:** a Home widget with the cards you finished

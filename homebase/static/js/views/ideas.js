@@ -66,7 +66,7 @@ Homebase.ideas = (function () {
     // Like a Kanban card: click (or Enter) anywhere on the tile opens it.
     li.tabIndex = 0;
     li.setAttribute('role', 'button');
-    li.setAttribute('aria-label', 'Idea: ' + idea.title + '. Press Enter to open.');
+    li.setAttribute('aria-label', 'Note: ' + idea.title + '. Press Enter to open.');
     li.addEventListener('click', function (event) {
       if (event.target.closest('button, a')) return;   // its own buttons do their own thing
       if (li.dataset.dragged) return;                   // the end of a drag, not a click
@@ -84,9 +84,9 @@ Homebase.ideas = (function () {
     if (idea.category) meta.append(Homebase.categoryBadge(idea.category));
     if (idea.size) meta.append(el('span', 'idea-size', SIZES[idea.size]));
     meta.append(el('span', 'idea-vis', idea.private ? '🔒 Private' : 'Public'));
-    if (idea.created_by !== me().id) meta.append(el('span', '', (idea.everyones ? 'note from ' : 'by ') + Homebase.displayName({ name: idea.creator_display, username: idea.creator_name })));
+    if (idea.created_by !== me().id) meta.append(el('span', '', (idea.everyones ? 'from ' : 'by ') + Homebase.displayName({ name: idea.creator_display, username: idea.creator_name })));
     if (idea.added_by && idea.added_by !== idea.created_by) {
-      meta.append(el('span', '', 'added by ' + (idea.added_by_name || 'someone')));
+      meta.append(el('span', '', 'added by ' + (idea.added_by_name ? Homebase.displayName({ username: idea.added_by_name }) : 'someone')));
     }
     li.append(meta);
 
@@ -164,7 +164,7 @@ Homebase.ideas = (function () {
     const heading = el('h2', '', idea.title);
     heading.id = 'idea-heading';
     dialog.append(heading);
-    dialog.append(idea.notes ? el('p', 'idea-read-notes', idea.notes) : el('p', '', 'No notes.'));
+    dialog.append(idea.notes ? el('p', 'idea-read-notes', idea.notes) : el('p', '', 'No details.'));
     const meta = el('div', 'idea-meta');
     if (idea.category) meta.append(Homebase.categoryBadge(idea.category));
     if (idea.size) meta.append(el('span', 'idea-size', SIZES[idea.size]));
@@ -194,7 +194,7 @@ Homebase.ideas = (function () {
     const { dialog, close } = Homebase.openDialog({ labelledBy: 'start-heading' });
     const heading = el('h2', '', 'Start “' + idea.title + '”');
     heading.id = 'start-heading';
-    const intro = el('p', '', 'What should it become? Either way it’s yours, with the idea’s title and notes.' +
+    const intro = el('p', '', 'What should it become? Either way it’s yours, with the note’s title and details.' +
       (idea.private ? ' It goes on the shared board, so everyone can see it.' : ''));
 
     function choice(kind, title, text) {
@@ -233,14 +233,14 @@ Homebase.ideas = (function () {
 
   function drop(idea) {
     Homebase.confirm({
-      title: 'Delete idea',
+      title: 'Delete note',
       message: 'Delete “' + idea.title + '”? This can’t be undone.' +
         (idea.card_id ? ' Its task stays in Tasks.' : idea.epic_id ? ' Its project stays in Tasks.' : ''),
       confirmLabel: 'Delete',
       onConfirm: async function () {
         await Homebase.api.deleteIdea(idea.id);
         await play(noteFor(idea), 'is-crumpling');
-        Homebase.toast('Idea deleted.');
+        Homebase.toast('Note deleted.');
         await load();
       },
     });
@@ -271,7 +271,7 @@ Homebase.ideas = (function () {
 
   function edit(idea) {
     const { dialog, close } = Homebase.openDialog({ labelledBy: 'idea-heading' });
-    const heading = el('h2', '', 'Edit idea');
+    const heading = el('h2', '', 'Edit note');
     heading.id = 'idea-heading';
     const form = document.createElement('form');
 
@@ -313,7 +313,7 @@ Homebase.ideas = (function () {
         size: size.value || null, private: visibility.value === 'private',
       });
     }
-    form.append(field('Title', title), field('Notes', notes), field('Category', category),
+    form.append(field('Title', title), field('Details', notes), field('Category', category),
       field('Size', size), field('Who can see it', visibility), actions);
     form.addEventListener('submit', async function (event) {
       event.preventDefault();
@@ -588,14 +588,14 @@ Homebase.ideas = (function () {
     $('ideas-started-count').textContent = count(shown.started, total.started);
     const empty = $('ideas-empty');
     if (filtering && total.open && !shown.open) {
-      empty.textContent = 'No open ideas match' + (needle ? ' “' + query() + '”' : '') +
+      empty.textContent = 'No open notes match' + (needle ? ' “' + query() + '”' : '') +
         (category ? ' in “' + category + '”' : '') + '.';
       empty.hidden = false;
     } else {
       empty.hidden = total.open > 0;
       empty.textContent = items.length
-        ? 'Nothing open right now. Ideas you set aside are under Someday.'
-        : 'No ideas yet. Jot one down above: a title is enough.';
+        ? 'Nothing open right now. Notes you set aside are under Someday.'
+        : 'No notes yet. Jot one down above: a title is enough.';
     }
   }
 

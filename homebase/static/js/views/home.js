@@ -175,7 +175,7 @@ Homebase.home = (function () {
   // Every tile there is, in the order the cog's shelf offers them; preferences.TILES on the server must match.
   // Homebase isn't work: no due/overdue, decision or unread tiles (the widgets, the Home tab's badge and the bell show those).
   const TILES = ['tasks', 'ideas', 'reminders', 'projects', 'done'];
-  const TILE_NAMES = { tasks: 'Open tasks', ideas: 'Ideas', reminders: 'Reminders', projects: 'Projects', done: 'Done this week' };
+  const TILE_NAMES = { tasks: 'Open tasks', ideas: 'Notes', reminders: 'Reminders', projects: 'Projects', done: 'Done this week' };
   function tilesNow() { return (Homebase.state.preferences && Homebase.state.preferences.home_tiles) || ['tasks', 'ideas']; }
 
   function makeTile(name) {
@@ -189,7 +189,7 @@ Homebase.home = (function () {
     if (name === 'ideas') {
       const someday = ideas.filter(function (i) { return i.status === 'parked'; }).length;
       return tile(TILE_NAMES.ideas, ideas.filter(function (i) { return i.status === 'open'; }).length,
-        someday + ' for someday', '', function () { go('ideas'); });
+        someday + ' for someday', '', function () { go('notes'); });
     }
     if (name === 'reminders') {
       const due = reminders.filter(function (r) { return r.remind_on <= today; }).length;
@@ -652,7 +652,7 @@ Homebase.home = (function () {
 
   function ideasSection() {
     const open = ideas.filter(function (i) { return i.status === 'open'; });
-    const box = section('ideas', 'Ideas', open.length, ['Open canvas', function () { go('ideas'); }]);
+    const box = section('ideas', 'Notes', open.length, ['Open canvas', function () { go('notes'); }]);
     if (open.length) {
       const list = el('ul', 'home-list');
       for (const idea of open.slice(0, PANEL_ROWS)) {
@@ -660,17 +660,17 @@ Homebase.home = (function () {
         const body = el('div', 'home-item-body');
         const link = el('button', 'home-link', idea.title);
         link.type = 'button';
-        link.addEventListener('click', function () { go('ideas'); });
-        body.append(link, el('span', 'home-note', idea.everyones ? 'Note from the ' + Homebase.displayName({ username: idea.creator_name })
-          : 'Idea · ' + (idea.private ? 'Private' : 'Shared')));
+        link.addEventListener('click', function () { go('notes'); });
+        body.append(link, el('span', 'home-note', idea.everyones ? 'From the ' + Homebase.displayName({ username: idea.creator_name })
+          : (idea.private ? 'Private' : 'Shared')));
         row.append(badge('◇'), body);
         list.append(row);
       }
       box.append(list);
     } else {
-      box.append(el('p', 'home-empty', 'No open ideas. Jot one down before it slips away.'));
+      box.append(el('p', 'home-empty', 'No open notes. Jot one down before it slips away.'));
     }
-    const add = el('button', 'home-head-link home-more', '+ Jot down an idea');
+    const add = el('button', 'home-head-link home-more', '+ Jot down a note');
     add.type = 'button';
     add.addEventListener('click', function () { Homebase.shell.quickIdea(); });
     box.append(add);
@@ -781,7 +781,7 @@ Homebase.home = (function () {
     const reminder = el('button', 'btn', '+ Reminder');
     reminder.type = 'button';
     reminder.addEventListener('click', function () { Homebase.shell.quickReminder(); });
-    const idea = el('button', 'btn', '+ Idea');
+    const idea = el('button', 'btn', '+ Note');
     idea.type = 'button';
     idea.addEventListener('click', function () { Homebase.shell.quickIdea(); });
     quick.append(reminder, idea);

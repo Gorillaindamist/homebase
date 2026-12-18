@@ -262,8 +262,8 @@ An admin adds one in User Mgmt with the role **Dashboard (shared screen)**, for
 example "kitchen", and signs it in on the tablet once. It sees one full screen:
 the clock, the weather, **Today for everyone** (open tasks someone is on or that
 are due within a week, by person) and whether the watched systems are up. Tapping
-a task opens it to read. It can **leave a note**: a public idea on everyone's Ideas
-(and Home's Ideas widget) that anyone can start, so whoever picks it up owns the
+a task opens it to read. It can **leave a note**: a public idea on everyone's Notes
+(and Home's Notes widget) that anyone can start, so whoever picks it up owns the
 task; a note *for* someone is that person's idea. It changes nothing else and
 sees nothing private (no reminders, others' ideas or addresses). It can't have
 API keys. To sign it out remotely, reset its password or deactivate it.
@@ -411,10 +411,12 @@ The bell (`GET /api/notifications`) adds, once each:
 - `due`: a card you own that isn't done and is due tomorrow, today, or up to 7
   days ago (`detail` is the due date). Changing the due date notifies again.
 
-## Ideas
+## Ideas (Notes in the app)
 
-Ideas are things someone might do, before they're committed to the board. An
-idea needs only a title. It has no due date, priority or owner, and changing
+The app calls these **Notes** (sticky notes); the API still says ideas, until
+the API names are brought in line. Ideas are things someone might do, before
+they're committed to the board. An idea needs only a title (`notes` is the
+note's details). It has no due date, priority or owner, and changing
 one never rings anyone's bell.
 
 * **Private** (the default) ideas are seen only by the account that wrote them.

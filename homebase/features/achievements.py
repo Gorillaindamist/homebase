@@ -35,9 +35,9 @@ ACHIEVEMENTS = (
      lambda f: any(d["at"].hour >= 23 or d["at"].hour < 4 for d in f["done"])),
     ("weekend_warrior", "Weekend warrior", "Finish a task on a Saturday or Sunday.", lambda f: any(d["day"].weekday() >= 5 for d in f["done"])),
     ("momentum_builder", "Momentum builder", "Finish more tasks in a week than the week before.", lambda f: _beat_a_week(f["done"])),
-    ("idea_card_done", "Big Brain", "Finish a task that started as an idea.", lambda f: any(d["from_idea"] for d in f["done"])),
+    ("idea_card_done", "Big Brain", "Finish a task that started as a note.", lambda f: any(d["from_idea"] for d in f["done"])),
     ("first_epic", "Epic", "Finish the last card of an epic.", lambda f: f["epics"] >= 1),
-    ("idea_to_action", "From idea to action", "Start one of your ideas.", lambda f: f["ideas_started"] >= 1),
+    ("idea_to_action", "From note to action", "Start one of your notes.", lambda f: f["ideas_started"] >= 1),
 )
 
 

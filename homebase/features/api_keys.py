@@ -19,10 +19,10 @@ NAME_MAX_LENGTH = 50
 
 # key: label, in the order the dialog lists them.
 PERMISSIONS = {
-    'read': 'Read everything its account can see (the board, its ideas and reminders)',
+    'read': 'Read everything its account can see (the board, its notes and reminders)',
     'cards': 'Add and change cards and comments',
     'epics': 'Add and change epics',
-    'ideas': 'Add and change its ideas',
+    'ideas': 'Add and change its notes',
     'reminders': 'Add and change its reminders',
     'reports': 'Send automation reports',
 }

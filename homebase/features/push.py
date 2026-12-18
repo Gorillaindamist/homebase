@@ -68,7 +68,7 @@ PUSH_TYPES = {
     "reminder": ("My reminders", True, False),
     "due": ("My tasks coming due", True, False),
     "automation": ("Automated findings assigned to me", True, False),
-    "ideas": ("Monthly nudge about my ideas", True, False),
+    "ideas": ("Monthly nudge about my notes", True, False),
     "certificate": ("HTTPS certificate expiring", True, True),
 }
 # A notification's type, from its kind (and detail, for watchers), in SQL.
@@ -339,7 +339,7 @@ def _watch_changes(detail: str, today: str) -> str:
 
 def _ideas_words(detail: str) -> str:
     count = int(detail) if detail.isdigit() else 0
-    return (f"You have {count} idea{'' if count == 1 else 's'} you haven't touched in a month. "
+    return (f"You have {count} note{'' if count == 1 else 's'} you haven't touched in a month. "
             "Start one, park it, or let it go?")
 
 
