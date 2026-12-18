@@ -1156,6 +1156,13 @@ const checks = {
       if (w === 1280) await tab.selectOption('#dash-note-for', { label: 'Jamie' });
       await tab.click('#dash-note-form button[type=submit]'); await tab.waitForTimeout(400);
       ok(`dashboard ${w}: a note is left`, !(await tab.$('#dash-note-dialog[open]')) && (await tab.textContent('.dash-toast')).includes('Note left'));
+      await tab.click('[data-show="notes"]'); await tab.waitForSelector('.dash-note, #dash-notes .dash-empty');
+      ok(`dashboard ${w}: shared notes board, pinned paper notes`, (await tab.$$('.dash-note .idea-pin svg')).length > 0
+        && !(await tab.textContent('#dash-notes')).includes('undefined')
+        && await tab.$eval('.dash-note', n => getComputedStyle(n, '::before').clipPath !== 'none'));
+      await tab.click('.dash-note-body'); await tab.waitForSelector('#dash-task[open]');
+      ok(`dashboard ${w}: a tapped note opens`, (await tab.textContent('#dash-task-meta')).includes('Shared note'));
+      await tab.click('#dash-task button'); await tab.click('[data-show="today"]');
       ok(`dashboard ${w}: dialogs fit the screen`, await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       ok(`dashboard ${w}: no page errors`, tab.errors.length === 0, tab.errors.join());
       if (w === 1280) await tab.screenshot({ path: (process.env.SHOTS || '/tmp') + '/dashboard.png' }).catch(() => {});

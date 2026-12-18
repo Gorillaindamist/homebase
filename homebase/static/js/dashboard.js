@@ -106,7 +106,8 @@
       return;
     }
     for (const note of notes) {
-      const item = el('li', 'dash-note' + (note.color ? ' cat-' + note.color : ''));
+      // The Notes page's paper (ideas.css): strip, crease, peeled corner; colored by category like there.
+      const item = el('li', 'dash-note accent-top' + (note.color ? ' accent-cat cat-' + note.color : ''));
       item.style.setProperty('--tilt', tilt(note.id) + 'deg');
       const pin = el('span', 'idea-pin');
       pin.setAttribute('aria-hidden', 'true');

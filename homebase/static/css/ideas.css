@@ -65,7 +65,7 @@
   box-shadow: var(--shadow-pop);
 }
 
-/* Sticky notes on a board. The board is dotted like a pinboard; each note is
+/* Sticky notes on a board (also the dashboard's shared notes board, .dash-note). The board is dotted like a pinboard; each note is
    paper in its category's color (yellow without one), resting at its own slight
    angle (--tilt, set in ideas.js). Pick one up and it lifts, straightens and
    swings the way you pull it (--swing); put it down and it presses onto the board. */
@@ -76,7 +76,7 @@
 }
 /* How far the bottom-right corner is peeled up; registered so it can animate. */
 @property --fold { syntax: '<length>'; inherits: true; initial-value: 14px; }
-.idea-canvas > .idea-tile {
+:is(.idea-canvas > .idea-tile, .dash-notes > .dash-note) {
   --note: #f5c542;
   --paper: color-mix(in srgb, var(--note) 30%, var(--surface));
   --fold: 14px;
@@ -92,11 +92,11 @@
   transition: translate 0.15s ease, filter 0.15s ease, --fold 0.25s ease,
     rotate 0.25s ease, scale 0.2s ease, opacity 0.15s ease, visibility 0.15s;
 }
-.idea-canvas > .idea-tile.accent-cat { --note: var(--cat-dot); }
-.idea-canvas > .idea-tile.accent-top { border-top: 14px solid color-mix(in srgb, var(--note) 55%, var(--surface)); }
+:is(.idea-canvas > .idea-tile, .dash-notes > .dash-note).accent-cat { --note: var(--cat-dot); }
+:is(.idea-canvas > .idea-tile, .dash-notes > .dash-note).accent-top { border-top: 14px solid color-mix(in srgb, var(--note) 55%, var(--surface)); }
 /* The paper: a soft crease under the sticky strip and light falling across it,
    with the peeled corner cut off so the board shows through there. */
-.idea-canvas > .idea-tile::before {
+:is(.idea-canvas > .idea-tile, .dash-notes > .dash-note)::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -109,7 +109,7 @@
   pointer-events: none;
 }
 /* The peeled corner: the paper's underside, curled over where the corner was. */
-.idea-canvas > .idea-tile::after {
+:is(.idea-canvas > .idea-tile, .dash-notes > .dash-note)::after {
   content: '';
   position: absolute;
   right: 0;
@@ -123,7 +123,7 @@
   filter: drop-shadow(-1px -1px 1.5px rgb(0 0 0 / 0.22));
 }
 @media (hover: hover) {
-  .idea-canvas > .idea-tile:hover {
+  :is(.idea-canvas > .idea-tile, .dash-notes > .dash-note):hover {
     --fold: 26px;
     translate: 0 -2px;
     rotate: calc(var(--tilt, 0deg) * 0.5);

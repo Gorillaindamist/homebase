@@ -70,14 +70,8 @@
 /* The shared notes board: sticky notes in their category's color (yellow without one), pinned. */
 .dash-notes { list-style: none; margin: 0; padding: 24px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 40px 24px; align-items: start; }
 .dash-notes[hidden] { display: none; }
-.dash-note {
-  --note: var(--cat-dot, #f5c542);
-  position: relative; rotate: var(--tilt, 0deg);
-  background: color-mix(in srgb, var(--note) 30%, var(--surface));
-  border-top: 14px solid color-mix(in srgb, var(--note) 55%, var(--surface));
-  border-radius: 2px;
-  filter: drop-shadow(0 1px 1px rgb(0 0 0 / 0.16)) drop-shadow(0 6px 8px rgb(0 0 0 / 0.14));
-}
+/* The paper itself (strip, crease, light, peeled corner, lift on hover) is the Notes page's, in ideas.css. */
+.dash-notes > .dash-note { position: relative; padding-bottom: 0; }
 .dash-note-body { display: flex; flex-direction: column; gap: 8px; width: 100%; min-height: 140px; padding: 16px; box-sizing: border-box;
   background: none; border: 0; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
 .dash-note .idea-title { font-size: 1.2rem; overflow-wrap: anywhere; }
