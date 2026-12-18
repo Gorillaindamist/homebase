@@ -225,6 +225,24 @@
   100% { scale: 0.05; rotate: 40deg; translate: 0 24px; border-radius: 50%; opacity: 0; }
 }
 
+/* Dragging a Someday note back up onto the board (see draggableToBoard). */
+@media (hover: hover) and (min-width: 861px) {
+  .idea-grid > .idea-tile.can-lift { cursor: grab; }
+}
+.idea-tile.is-lifted { opacity: 0.35; }
+.idea-ghost {
+  position: fixed;
+  z-index: 100000;
+  width: 240px;
+  margin: 0;
+  list-style: none;
+  pointer-events: none;
+  box-shadow: var(--shadow-pop);
+  rotate: 2deg;
+  scale: 1.05;
+}
+.idea-canvas.is-drop-target { outline: 2px dashed var(--primary); outline-offset: 6px; }
+
 /* Search and the category filter: tiles that don't match fade away. On the
    canvas they keep their place (nothing else moves); in the lists below and on
    a phone they're taken out. */

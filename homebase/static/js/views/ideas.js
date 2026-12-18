@@ -464,13 +464,69 @@ Homebase.ideas = (function () {
     });
   }
 
+  // A Someday note can be dragged up onto the board: a copy follows the pointer,
+  // and letting go over the board brings the idea back right where it was dropped.
+  function draggableToBoard(li, idea) {
+    li.classList.add('can-lift');
+    li.addEventListener('pointerdown', function (down) {
+      if (down.button !== 0 || phone() || down.target.closest('button, a')) return;
+      const canvas = $('ideas-open');
+      const box = li.getBoundingClientRect();
+      const offX = down.clientX - box.left, offY = down.clientY - box.top;
+      let ghost = null;
+
+      function over(event) {
+        const r = canvas.getBoundingClientRect();
+        return !canvas.hidden && event.clientX >= r.left && event.clientX <= r.right &&
+          event.clientY >= r.top && event.clientY <= r.bottom;
+      }
+      function move(event) {
+        if (!ghost) {
+          if (Math.abs(event.clientX - down.clientX) < DRAG_START && Math.abs(event.clientY - down.clientY) < DRAG_START) return;
+          li.setPointerCapture(down.pointerId);
+          ghost = li.cloneNode(true);
+          ghost.classList.add('idea-ghost');
+          ghost.setAttribute('aria-hidden', 'true');
+          document.body.append(ghost);
+          li.classList.add('is-lifted');
+        }
+        ghost.style.left = (event.clientX - offX) + 'px';
+        ghost.style.top = (event.clientY - offY) + 'px';
+        canvas.classList.toggle('is-drop-target', over(event));
+      }
+      function up(event) {
+        li.removeEventListener('pointermove', move);
+        li.removeEventListener('pointerup', up);
+        li.removeEventListener('pointercancel', up);
+        if (!ghost) return;
+        ghost.remove();
+        li.classList.remove('is-lifted');
+        canvas.classList.remove('is-drop-target');
+        li.dataset.dragged = 'true';                  // swallow the click that follows
+        setTimeout(function () { delete li.dataset.dragged; }, 0);
+        if (event.type !== 'pointerup' || !over(event)) return;
+        const r = canvas.getBoundingClientRect(), width = room(canvas);
+        const x = Math.min(Math.max(event.clientX - offX - r.left, 0), width);
+        const y = Math.max(event.clientY - offY - r.top, 0);
+        landed = { id: idea.id, at: performance.now() };
+        act(async function () {
+          await Homebase.api.updateIdea(idea.id, { status: 'open' });
+          await Homebase.api.moveIdea(idea.id, width ? x / width : 0, y);
+        });
+      }
+      li.addEventListener('pointermove', move);
+      li.addEventListener('pointerup', up);
+      li.addEventListener('pointercancel', up);
+    });
+  }
+
   function landing(li, elapsed) {
     li.style.animationDelay = -elapsed + 'ms';
     li.classList.add('is-landing');
     li.addEventListener('animationend', function () { li.classList.remove('is-landing'); }, { once: true });
   }
 
-  function renderCanvas(open) {
+  function renderCanvas(open, dropZone) {
     const canvas = $('ideas-open');
     const tiles = readingOrder(open).map(function (idea) {
       const li = tile(idea);
@@ -481,7 +537,7 @@ Homebase.ideas = (function () {
       return { li: li, idea: idea };
     });
     canvas.replaceChildren.apply(canvas, tiles.map(function (t) { return t.li; }));
-    canvas.hidden = !open.length;
+    canvas.hidden = !open.length && !dropZone;   // kept as a place to drag Someday notes to
     if (phone() || !canvas.clientWidth) { canvas.style.height = ''; return; }
     placeNew(canvas, tiles);
     fitHeight(canvas);
@@ -554,8 +610,12 @@ Homebase.ideas = (function () {
     const open = items.filter(function (i) { return i.status === 'open'; });
     const parked = items.filter(function (i) { return i.status === 'parked'; });
     const started = items.filter(function (i) { return i.status === 'started'; });
-    renderCanvas(open);
+    renderCanvas(open, parked.some(mine));
     section('ideas-parked', parked);
+    for (const li of $('ideas-parked').children) {
+      const idea = parked.find(function (i) { return String(i.id) === li.dataset.id; });
+      if (idea && mine(idea)) draggableToBoard(li, idea);
+    }
     section('ideas-started', started);
     applyFilter();   // also fills the counts and the empty message
     for (const b of document.querySelectorAll('#ideas-scope button')) {
