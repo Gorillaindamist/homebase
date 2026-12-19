@@ -57,9 +57,25 @@ keep_copy /app/data/push/vapid_private.pem vapid.pem
 keep_copy /app/data/https/ca.key ca.key
 keep_copy /app/data/https/ca.crt ca.crt
 
-# Tell the app when the last good backup was (Server Status reads it).
+# Collections' photos: one shared copy in backups/photos, not one per backup. A photo's
+# files never change, so only new ones are copied. Deleted photos stay here, so every
+# kept database copy can be restored with its photos.
+# shortcut: backups/photos only grows (deleted photos are never pruned); prune by the kept databases if that gets big.
+if docker exec "$CONTAINER" test -d /app/data/photos; then
+  mkdir -p backups/photos
+  chmod 700 backups/photos
+  docker exec "$CONTAINER" sh -c 'cd /app/data/photos && ls -1 | grep -v "\.part$"' | LC_ALL=C sort >backups/photos/.in-app || true
+  (cd backups/photos && ls -1 | LC_ALL=C sort) | LC_ALL=C comm -23 backups/photos/.in-app - >backups/photos/.new
+  if [ -s backups/photos/.new ]; then
+    docker exec -i "$CONTAINER" tar -cf - -C /app/data/photos -T - <backups/photos/.new |
+      (umask 077 && tar -xf - -C backups/photos)
+  fi
+  rm -f backups/photos/.in-app backups/photos/.new
+fi
+
+# Tell the app when the last good backup was (Homebase's page on the Systems tab reads it).
 docker exec "$CONTAINER" sh -c 'date -u +%Y-%m-%dT%H:%M:%SZ > /app/data/last-backup' ||
-  echo "WARNING: backup made, but Server Status couldn't be told about it." >&2
+  echo "WARNING: backup made, but Homebase couldn't be told about it." >&2
 
 # Prune old automatic backups, newest first; keep $KEEP.
 if [[ $KEEP =~ ^[1-9][0-9]{0,3}$ ]]; then

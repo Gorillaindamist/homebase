@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Homebase</title>
+  <script>
+    /* The theme picked in the app (same as index.html's), else the OS preference. */
+    (function () {
+      var theme = null;
+      try { theme = localStorage.getItem('homebase.theme'); } catch (e) {}
+      if (['light', 'dark', 'slate', 'forest', 'ember', 'obsidian', 'frost', 'frost-dark'].indexOf(theme) < 0) {
+        theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      }
+      if (theme !== 'light' && theme !== 'frost') document.documentElement.setAttribute('data-theme', 'dark');
+      if (theme !== 'light' && theme !== 'dark') document.documentElement.setAttribute('data-palette', theme);
+      try {
+        var intensity = localStorage.getItem('homebase.intensity');
+        if (intensity) document.documentElement.setAttribute('data-intensity', intensity);
+      } catch (e) {}
+    })();
+  </script>
+  <link rel="icon" type="image/png" sizes="32x32" href="{{ url_for('static', filename='Bold_Blue_HB_App_Icon_1_32x32.png', v=3) }}">
+  <link rel="icon" type="image/png" sizes="192x192" href="{{ url_for('static', filename='Bold_Blue_HB_App_Icon_192x192.png', v=3) }}">
+  <link rel="apple-touch-icon" sizes="180x180" href="{{ url_for('static', filename='Bold_Blue_HB_App_Icon_180x180.png', v=3) }}">
+  <meta name="homebase-version" content="{{ config.BUILD_ID }}">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#6352ad">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Homebase">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/base.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/controls.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dialogs.css') }}"><!-- category colors -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/ideas.css') }}"><!-- the handwriting and the pin -->
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+</head>
+<body class="dash">
+  <!-- A dashboard account's whole app (features/dashboard.py): the household at a glance, read-only. -->
+  <main class="dash-wrap">
+    <header class="dash-head">
+      <div>
+        <p id="dash-time" class="dash-time"></p>
+        <p id="dash-date" class="dash-date"></p>
+      </div>
+      <div id="dash-weather" class="dash-weather" hidden></div>
+    </header>
+    <section class="dash-today" aria-labelledby="dash-today-heading">
+      <div class="dash-today-head">
+        <h1 id="dash-today-heading" class="dash-switch" role="group" aria-label="Show">
+          <button type="button" data-show="today" aria-pressed="true">Today for everyone</button>
+          <button type="button" data-show="notes" aria-pressed="false">Shared notes</button>
+          <button type="button" data-show="calendar" aria-pressed="false">Calendar</button>
+        </h1>
+        <button id="dash-note" class="btn btn-primary" type="button">+ Leave a note</button>
+      </div>
+      <div id="dash-people" class="dash-people"></div>
+      <ul id="dash-notes" class="dash-notes" hidden></ul>
+      <div id="dash-calendar" class="dash-cal" hidden>
+        <div class="dash-cal-head">
+          <button id="dash-cal-prev" class="btn" type="button" aria-label="Previous month">‹</button>
+          <h2 id="dash-cal-month"></h2>
+          <button id="dash-cal-next" class="btn" type="button" aria-label="Next month">›</button>
+          <button id="dash-cal-today" class="btn" type="button">This month</button>
+        </div>
+        <div id="dash-cal-grid" class="dash-cal-grid"></div>
+      </div>
+    </section>
+    <footer class="dash-foot">
+      <p id="dash-systems" class="dash-systems" hidden></p>
+      <button id="dash-signout" class="btn btn-small" type="button">Sign out</button>
+    </footer>
+  </main>
+  <!-- The screensaver (dashboard.js): after a few idle minutes, photos from the folders ticked for
+       this screen fade through, with the time, date and weather along the bottom. A tap wakes it. -->
+  <div id="dash-saver" class="dash-saver" hidden>
+    <img class="dash-saver-photo" alt="">
+    <img class="dash-saver-photo" alt="">
+    <div class="dash-saver-strip">
+      <div><p id="dash-saver-time" class="dash-saver-time"></p><p id="dash-saver-date"></p></div>
+      <p id="dash-saver-weather" class="dash-saver-weather"></p>
+    </div>
+  </div>
+  <!-- Tap a task: read it. -->
+  <dialog id="dash-task" class="dash-dialog" aria-labelledby="dash-task-title">
+    <h2 id="dash-task-title"></h2>
+    <p id="dash-task-meta" class="dash-task-meta"></p>
+    <p id="dash-task-text" class="dash-task-text"></p>
+    <form method="dialog" class="dash-actions">
+      <span id="dash-read-actions" class="dash-read-actions"></span>
+      <button class="btn" type="submit">Close</button>
+    </form>
+  </dialog>
+  <!-- A note: on everyone's Notes, or one person's. -->
+  <dialog id="dash-note-dialog" class="dash-dialog" aria-labelledby="dash-note-heading">
+    <form id="dash-note-form" class="dash-note-form form-field">
+      <h2 id="dash-note-heading">Leave a note</h2>
+      <input id="dash-note-title" type="text" maxlength="200" required autocomplete="off"
+             placeholder="We're out of milk…" aria-label="Note">
+      <textarea id="dash-note-notes" rows="3" maxlength="5000" placeholder="More detail (optional)" aria-label="More detail"></textarea>
+      <label class="dash-note-for">For <select id="dash-note-for"><option value="">Anyone</option></select></label>
+      <p class="dash-hint">It shows up in Notes, where they can pick it up.</p>
+      <p id="dash-note-error" class="dash-error" role="alert"></p>
+      <div class="dash-actions">
+        <button id="dash-note-cancel" class="btn" type="button">Cancel</button>
+        <button class="btn btn-primary" type="submit">Leave note</button>
+      </div>
+    </form>
+  </dialog>
+  <script src="{{ url_for('static', filename='js/core/api.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/core/sky.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/core/pin.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+</body>
+</html>

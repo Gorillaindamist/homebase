@@ -145,7 +145,7 @@ Homebase.integration = (function () {
       every.prepend(new Option(existing.every + ' minutes', existing.every, true, true));
     }
     const owner = select((Homebase.state.users || []).filter(function (u) { return u.username !== 'integrations'; })
-      .map(function (u) { return [u.id, u.name || u.username]; }), existing ? existing.owner_id : Homebase.state.user.id);
+      .map(function (u) { return [u.id, Homebase.displayName(u)]; }), existing ? existing.owner_id : Homebase.state.user.id);
     const terms = el('div', 'integration-terms');
     const secretField = field('integration-secret', '', secret);
     secretField.append(help);

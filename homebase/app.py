@@ -13,7 +13,7 @@ from pathlib import Path
 from flask import Flask, abort, g, jsonify, redirect, render_template, request, url_for
 from werkzeug.exceptions import HTTPException
 
-from homebase import cli, config, database
+from homebase import api_names, cli, config, database
 from homebase.common.errors import ConflictError, ValidationError
 from homebase.features import auth
 from homebase.routes.activity import bp as activity_bp
@@ -22,10 +22,13 @@ from homebase.routes.auth import bp as auth_bp
 from homebase.routes.automation import bp as automation_bp
 from homebase.routes.cards import bp as cards_bp
 from homebase.routes.categories import bp as categories_bp
+from homebase.routes.collections import bp as collections_bp
 from homebase.routes.comments import bp as comments_bp
 from homebase.routes.epics import bp as epics_bp
 from homebase.routes.ideas import bp as ideas_bp
 from homebase.routes.integrations import bp as integrations_bp
+from homebase.routes.weather import bp as weather_bp
+from homebase.routes.dashboard import bp as dashboard_bp
 from homebase.routes.push import bp as push_bp
 from homebase.routes.reminders import bp as reminders_bp
 from homebase.routes.status import bp as status_bp
@@ -81,12 +84,14 @@ def create_app(database_path: Path | None = None, scheduler: bool = False) -> Fl
     app.config["ARCHIVE_EXPORT_DIR"] = db_path.parent / "archive-exports"
     # The push notification key and the background worker's lock (see push_keys.py).
     app.config["PUSH_DIR"] = db_path.parent / "push"
+    # Collections' photo files (see collections.py).
+    app.config["PHOTOS_DIR"] = db_path.parent / "photos"
 
     # Read once at startup: the code that is running, not what's on disk later.
     app.config["INSTALLED_COMMIT"] = status.installed_commit(config.BASE_DIR)
     # What open pages compare with, to reload after an update (see version.py).
     app.config["BUILD_ID"] = version.build_id(Path(__file__).parent, app.config["INSTALLED_COMMIT"])
-    # The release people know it by, shown in Server Status.
+    # The release people know it by, shown on the Systems tab's Homebase page.
     app.config["RELEASE_VERSION"] = version.release_version(config.BASE_DIR)
     app.config["HTTPS_CERTIFICATE"] = certificates.active(config.HTTPS_DIR) if config.HTTPS else None
 
@@ -123,6 +128,7 @@ def create_app(database_path: Path | None = None, scheduler: bool = False) -> Fl
     app.register_blueprint(users_bp, url_prefix="/api")
     app.register_blueprint(activity_bp, url_prefix="/api")
     app.register_blueprint(comments_bp, url_prefix="/api")
+    app.register_blueprint(collections_bp, url_prefix="/api")
     app.register_blueprint(epics_bp, url_prefix="/api")
     app.register_blueprint(automation_bp, url_prefix="/api")
     app.register_blueprint(archive_bp, url_prefix="/api")
@@ -132,6 +138,8 @@ def create_app(database_path: Path | None = None, scheduler: bool = False) -> Fl
     app.register_blueprint(push_bp, url_prefix="/api")
     app.register_blueprint(ideas_bp, url_prefix="/api")
     app.register_blueprint(integrations_bp, url_prefix="/api")
+    app.register_blueprint(weather_bp, url_prefix="/api")
+    app.register_blueprint(dashboard_bp, url_prefix="/api")
     cli.register_cli(app)
 
     @app.get("/")
@@ -142,6 +150,8 @@ def create_app(database_path: Path | None = None, scheduler: bool = False) -> Fl
             if request.query_string:
                 return redirect(url_for('login_page', next=request.full_path))
             return redirect(url_for('login_page'))
+        if g.user["role"] == "dashboard":
+            return render_template("dashboard.html")   # one full screen, no tabs
         return render_template("index.html")
 
     @app.get('/login')
@@ -156,10 +166,10 @@ def create_app(database_path: Path | None = None, scheduler: bool = False) -> Fl
         response = app.response_class(json.dumps(MANIFEST), mimetype='application/manifest+json')
         return response
 
-    # Homebase's own CA (Server Status → Make a certificate phones can trust),
+    # Homebase's own CA (Settings → HTTPS → Make a certificate phones can trust),
     # for phones and computers to install. Public, because people install it
     # before they can sign in without a warning; it holds no secret. They check
-    # its fingerprint against Server Status, since a CA fetched over a
+    # its fingerprint against Settings → HTTPS, since a CA fetched over a
     # connection that isn't trusted yet could have been swapped.
     @app.get('/homebase-ca.cer')
     def homebase_ca():
@@ -191,6 +201,9 @@ def create_app(database_path: Path | None = None, scheduler: bool = False) -> Fl
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['X-Frame-Options'] = 'DENY'
         return response
+
+    app.after_request(lambda response: api_names.rename_response(request, response))
+    app.wsgi_app = api_names.Middleware(app.wsgi_app)
 
     _register_error_handlers(app)
 

@@ -7,9 +7,9 @@ import pytest
 from helpers import add_user, admin_session, bearer
 from homebase.features import preferences
 
-NO_AVATAR = {'avatar_text': None, 'avatar_color': None}
-DEFAULT = ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'systems']
-WIDGETS = ['myday', 'momentum', 'attention', 'systems', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching']
+UNSET = {'avatar_text': None, 'avatar_color': None, 'background': None, 'avatar_photo': None, 'tour_done': False, 'account_tour_done': False, 'theme': None}
+DEFAULT = ['home', 'ideas', 'tasks', 'collections', 'calendar', 'systems']
+WIDGETS = ['myday', 'momentum', 'attention', 'systems', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching', 'weather']
 
 
 @pytest.fixture
@@ -29,12 +29,12 @@ def test_the_tabs_match_the_page():
 
 def test_default_order_until_changed(ctx):
     client, _admin, alice = ctx
-    assert prefs(client, alice) == {'tab_order': DEFAULT, 'home_layout': {}, 'home_hidden': [], **NO_AVATAR}
+    assert prefs(client, alice) == {'tab_order': DEFAULT, 'home_layout': {}, 'home_hidden': [], 'home_tiles': ['tasks', 'ideas'], **UNSET}
 
 
 def test_each_person_has_their_own_order(ctx):
     client, admin, alice = ctx
-    order = ['kanban', 'ideas', 'home', 'calendar', 'table', 'automation', 'systems']
+    order = ['tasks', 'ideas', 'home', 'calendar', 'collections', 'systems']
     saved = client.patch('/api/preferences', json={'tab_order': order}, headers=bearer(alice))
     assert saved.status_code == 200 and saved.json['tab_order'] == order
     assert prefs(client, alice)['tab_order'] == order
@@ -45,8 +45,13 @@ def test_each_person_has_their_own_order(ctx):
 
 def test_tabs_left_out_come_last_in_default_order(ctx):
     client, _admin, alice = ctx
-    saved = client.patch('/api/preferences', json={'tab_order': ['ideas', 'kanban']}, headers=bearer(alice))
-    assert saved.json['tab_order'] == ['ideas', 'kanban', 'home', 'table', 'calendar', 'automation', 'systems']
+    saved = client.patch('/api/preferences', json={'tab_order': ['calendar', 'tasks']}, headers=bearer(alice))
+    assert saved.json['tab_order'] == ['calendar', 'tasks', 'home', 'ideas', 'collections', 'systems']
+
+
+def test_an_order_saved_before_tasks_keeps_its_place():
+    # Kanban and Table became Tasks; Automation moved onto Home.
+    assert preferences._complete(['automation', 'table', 'ideas', 'kanban']) == ['tasks', 'ideas', 'home', 'collections', 'calendar', 'systems']
 
 
 def test_null_resets_to_the_default(ctx):
@@ -60,7 +65,7 @@ def test_null_resets_to_the_default(ctx):
     ({'theme': 'dark'}, 'Unknown setting'),
     ({'tab_order': 'kanban'}, 'list'),
     ({'tab_order': ['kanban', 'attic']}, 'unknown tab'),
-    ({'tab_order': ['kanban', 'kanban']}, 'twice'),
+    ({'tab_order': ['tasks', 'tasks']}, 'twice'),
     ({'home_layout': ['cards']}, 'object'),
     ({'home_layout': {'5': [[], [], [], [], []]}}, 'column count'),
     ({'home_layout': {'2': [['cards']]}}, 'list of 2 columns'),
@@ -68,6 +73,9 @@ def test_null_resets_to_the_default(ctx):
     ({'home_layout': {'2': [['cards'], ['cards']]}}, 'twice'),
     ({'home_hidden': 'cards'}, 'list'),
     ({'home_hidden': ['kanban']}, 'unknown widget'),
+    ({'home_tiles': 'tasks'}, 'list'),
+    ({'home_tiles': ['overdue']}, 'unknown tile'),
+    ({'home_tiles': ['ideas', 'ideas']}, 'twice'),
     ({'avatar_text': ''}, 'avatar_text'),
     ({'avatar_text': 'ABCD'}, 'avatar_text'),
     ({'avatar_text': 'S J'}, 'avatar_text'),
@@ -75,12 +83,14 @@ def test_null_resets_to_the_default(ctx):
     ({'avatar_text': 5}, 'avatar_text'),
     ({'avatar_color': 'red'}, 'avatar_color'),
     ({'avatar_color': '#fff'}, 'avatar_color'),
+    ({'tour_done': 'yes'}, 'tour_done'),
+    ({'account_tour_done': 1}, 'account_tour_done'),
 ])
 def test_bad_settings_change_nothing(ctx, body, message):
     client, _admin, alice = ctx
     response = client.patch('/api/preferences', json=body, headers=bearer(alice))
     assert response.status_code == 400 and message in response.json['error']
-    assert prefs(client, alice) == {'tab_order': DEFAULT, 'home_layout': {}, 'home_hidden': [], **NO_AVATAR}
+    assert prefs(client, alice) == {'tab_order': DEFAULT, 'home_layout': {}, 'home_hidden': [], 'home_tiles': ['tasks', 'ideas'], **UNSET}
 
 
 def test_home_layout_follows_the_person(ctx):
@@ -126,9 +136,30 @@ def test_avatar_letters_and_colour_are_each_persons_own(ctx):
     assert (reset.json['avatar_text'], reset.json['avatar_color']) == (None, None)
 
 
+def test_the_tour_is_seen_once_per_person(ctx):
+    client, admin, alice = ctx
+    assert client.patch('/api/preferences', json={'tour_done': True}, headers=bearer(alice)).json['tour_done'] is True
+    assert prefs(client, admin)['tour_done'] is False
+
+
 def test_removed_widgets_are_each_persons_own_and_come_back(ctx):
     client, admin, alice = ctx
     saved = client.patch('/api/preferences', json={'home_hidden': ['ideas', 'momentum', 'ideas']}, headers=bearer(alice))
     assert saved.json['home_hidden'] == ['momentum', 'ideas'] and saved.json['home_layout'] == {}
     assert prefs(client, admin)['home_hidden'] == []
     assert client.patch('/api/preferences', json={'home_hidden': None}, headers=bearer(alice)).json['home_hidden'] == []
+
+
+def test_home_tiles_keep_their_order_and_can_all_go(ctx):
+    client, _admin, alice = ctx
+    saved = client.patch('/api/preferences', json={'home_tiles': ['done', 'tasks']}, headers=bearer(alice))
+    assert saved.status_code == 200 and prefs(client, alice)['home_tiles'] == ['done', 'tasks']
+    client.patch('/api/preferences', json={'home_tiles': []}, headers=bearer(alice))
+    assert prefs(client, alice)['home_tiles'] == []
+    client.patch('/api/preferences', json={'home_tiles': None}, headers=bearer(alice))
+    assert prefs(client, alice)['home_tiles'] == ['tasks', 'ideas']
+
+
+def test_the_tiles_match_the_page():
+    script = (Path(preferences.__file__).parents[1] / 'static' / 'js' / 'views' / 'home.js').read_text()
+    assert re.search(r"const TILES = \[([^\]]*)\]", script).group(1).replace("'", '').split(', ') == list(preferences.TILES)

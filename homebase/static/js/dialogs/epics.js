@@ -33,7 +33,7 @@ Homebase.epics = (function () {
   function progress(epic) {
     const wrap = el('div', 'epic-progress');
     wrap.append(Homebase.epicBar(epic), el('span', 'epic-count',
-      epic.card_count ? epic.done_count + ' of ' + epic.card_count + ' done' : 'No cards yet'));
+      epic.card_count ? epic.done_count + ' of ' + epic.card_count + ' done' : 'No tasks yet'));
     return wrap;
   }
 
@@ -42,7 +42,7 @@ Homebase.epics = (function () {
     none.value = '';
     select.appendChild(none);
     for (const u of Homebase.state.users || []) {
-      const option = el('option', '', u.name || u.username);
+      const option = el('option', '', Homebase.displayName(u));
       option.value = String(u.id);
       select.appendChild(option);
     }
@@ -84,7 +84,7 @@ Homebase.epics = (function () {
     let color = epic.color;
     const palette = el('div', 'epic-palette');
     palette.setAttribute('role', 'group');
-    palette.setAttribute('aria-label', 'Epic color');
+    palette.setAttribute('aria-label', 'Project color');
     for (const c of Homebase.CATEGORY_COLORS) {
       const swatch = el('button', 'category-swatch' + (c === color ? ' is-current' : ''));
       swatch.type = 'button';
@@ -107,7 +107,7 @@ Homebase.epics = (function () {
 
     const error = el('p', 'category-error');
     error.setAttribute('role', 'alert');
-    const save = el('button', 'btn btn-primary btn-small', 'Save epic');
+    const save = el('button', 'btn btn-primary btn-small', 'Save project');
     save.type = 'submit';
     const cancel = button('Cancel', '', function () { editingId = null; render(); });
     const actions = el('div', 'epic-edit-actions');
@@ -167,7 +167,7 @@ Homebase.epics = (function () {
 
     const meta = el('div', 'epic-meta');
     const parts = [];
-    if (epic.owner_name) parts.push('Owner: ' + epic.owner_name);
+    if (epic.owner_name) parts.push('Owner: ' + Homebase.personName(epic.owner_id, epic.owner_name));
     if (epic.start_date || epic.due_date) {
       parts.push((epic.start_date || '…') + ' → ' + (epic.due_date || '…'));
     }
@@ -178,12 +178,12 @@ Homebase.epics = (function () {
 
     const actions = el('div', 'category-actions epic-actions');
     actions.append(
-      button('+ Add card', 'btn-primary', function () { addCard(epic); }),
-      // The epic filter set to this epic, on the Kanban board.
-      button('Show cards', '', function () {
+      button('+ Add task', 'btn-primary', function () { addCard(epic); }),
+      // The project filter set to this project, on Tasks.
+      button('Show tasks', '', function () {
         Homebase.filters.showEpic(epic.id);
         closeDialog();
-        location.hash = 'kanban';
+        location.hash = 'tasks';
       }),
       button('Edit', '', function () {
         editingId = editingId === epic.id ? null : epic.id;
@@ -192,17 +192,17 @@ Homebase.epics = (function () {
       button('Archive', '', function () {
         const left = epic.card_count - epic.done_count;
         if (left) {
-          Homebase.toast('Move all of its cards to Done first. ' + left + (left === 1 ? ' isn’t' : ' aren’t') + ' there yet.', 'error');
+          Homebase.toast('Move all of its tasks to Done first. ' + left + (left === 1 ? ' isn’t' : ' aren’t') + ' there yet.', 'error');
           return;
         }
         Homebase.confirm({
-          title: 'Archive epic',
-          message: 'Archive “' + epic.title + '”' + (epic.card_count ? ' and its cards' : '') +
+          title: 'Archive project',
+          message: 'Archive “' + epic.title + '”' + (epic.card_count ? ' and its tasks' : '') +
             '? You can restore it from the Attic.',
           confirmLabel: 'Archive',
           onConfirm: async function () {
             await Homebase.api.archiveEpic(epic.id);
-            Homebase.toast('Epic archived.');
+            Homebase.toast('Project archived.');
             await Homebase.refresh();
           },
         });
@@ -211,14 +211,14 @@ Homebase.epics = (function () {
     if (isAdmin()) {
       actions.append(button('Delete', 'btn-danger', function () {
         Homebase.confirm({
-          title: 'Delete epic',
+          title: 'Delete project',
           message: 'Delete “' + epic.title + '”? ' + (epic.card_count
-            ? epic.card_count + (epic.card_count === 1 ? ' card stays' : ' cards stay') + ' on the board without an epic.'
-            : 'It has no cards.'),
+            ? epic.card_count + (epic.card_count === 1 ? ' task stays' : ' tasks stay') + ' in Tasks without a project.'
+            : 'It has no tasks.'),
           confirmLabel: 'Delete',
           onConfirm: async function () {
             await Homebase.api.deleteEpic(epic.id);
-            Homebase.toast('Epic deleted.');
+            Homebase.toast('Project deleted.');
             await Homebase.refresh();
           },
         });
@@ -240,7 +240,7 @@ Homebase.epics = (function () {
     listEl.innerHTML = '';
     if (!shown.length) {
       listEl.append(el('li', 'category-empty',
-        all.length ? 'No open epics. Tick "Show done" to see finished ones.' : 'No epics yet. Add one above.'));
+        all.length ? 'No open projects. Tick "Show done" to see finished ones.' : 'No projects yet. Add one above.'));
       return;
     }
     // The rest keep the server's order (open by due date, undated last).
@@ -252,12 +252,12 @@ Homebase.epics = (function () {
   // this dialog's place); saving brings you back here for the next one.
   function addCard(epic) {
     Homebase.modal.open({
-      title: 'New card in “' + epic.title + '”',
-      saveLabel: 'Create card',
+      title: 'New task in “' + epic.title + '”',
+      saveLabel: 'Create task',
       value: { epic_id: epic.id, epic_title: epic.title },
       onSubmit: function (data) { return Homebase.api.createCard(data); },
       onSaved: async function () {
-        Homebase.toast('Card added to “' + epic.title + '”.');
+        Homebase.toast('Task added to “' + epic.title + '”.');
         await Homebase.refresh();
         open(epic.id, { edit: false });
       },
@@ -272,15 +272,15 @@ Homebase.epics = (function () {
     // Back from + Add card keeps a new epic on top; opening afresh puts it in its place.
     if (!focusId) newId = null;
     const { dialog, close } = Homebase.openDialog({
-      label: 'Epics',
+      label: 'Projects',
       wide: true,
-      returnFocus: document.getElementById('epics-button'),
+      returnFocus: document.activeElement,
       onClose: function () { listEl = null; editingId = null; },
     });
     closeDialog = close;
 
     const header = el('div', 'activity-header');
-    header.append(el('h2', '', 'Epics'));
+    header.append(el('h2', '', 'Projects'));
     const doneToggle = el('label', 'epic-done-toggle');
     const doneBox = el('input');
     doneBox.type = 'checkbox';
@@ -293,11 +293,11 @@ Homebase.epics = (function () {
     const input = el('input');
     input.type = 'text';
     input.maxLength = 200;
-    input.placeholder = 'New epic, e.g. "Garage remodel"';
-    input.setAttribute('aria-label', 'New epic title');
+    input.placeholder = 'New project, e.g. "Garage remodel"';
+    input.setAttribute('aria-label', 'New project title');
     input.required = true;
     if (options && options.title) input.value = options.title;
-    const add = el('button', 'btn btn-primary btn-small', 'Add epic');
+    const add = el('button', 'btn btn-primary btn-small', 'Add project');
     add.type = 'submit';
     form.append(input, add);
     const error = el('p', 'category-error');
@@ -320,7 +320,7 @@ Homebase.epics = (function () {
       try {
         const epic = await Homebase.api.createEpic({ title: title });
         input.value = '';
-        Homebase.toast('Epic created. Use + Add card to fill it.');
+        Homebase.toast('Project created. Use + Add task to fill it.');
         editingId = epic.id;     // open its details right away
         newId = epic.id;
         await Homebase.refresh();

@@ -99,7 +99,7 @@ rsync -avz -e ssh \
   --exclude='*.pyc' \
   --exclude='.env' --exclude='backups/' --exclude='update/' --exclude='homelab/' \
   ./ deploy@SERVER:$DEPLOY_DIR/        # run from the repo root
-git describe --always --dirty --abbrev=40 --exclude='*' | ssh deploy@SERVER "cat > $DEPLOY_DIR/COMMIT"   # for Server Status
+git describe --always --dirty --abbrev=40 --exclude='*' | ssh deploy@SERVER "cat > $DEPLOY_DIR/COMMIT"   # for Settings → Updates
 ```
 
 The exclusions keep the host virtualenv, VCS metadata, local caches, and any
@@ -223,7 +223,7 @@ docker compose logs -f               # follow
 docker exec homebase tail -n 50 /app/data/activity.log
 ```
 
-Admins can also read the activity log in the app: account menu → **Activity Log**.
+Admins can also read the activity log in the app: **Settings → Activity Log**.
 
 ### Update / redeploy
 
@@ -346,7 +346,7 @@ click through without checking, it doesn't stop someone who actively
 impersonates the server.
 
 **AIs and scripts** refuse the certificate until they're told to trust it. As an
-admin, open **Server Status** → **Download certificate**, and save `homebase.crt`
+admin, open **Settings → HTTPS** → **Download certificate**, and save `homebase.crt`
 on the machine that runs them, for example in `~/.config/homebase/`. It isn't
 secret; the `.key` file is, and it can't be downloaded. Without a browser:
 `docker cp homebase:/app/data/https/homebase.crt .`
@@ -368,7 +368,7 @@ browsers then warn again and AIs need the new file. The bell reminds admins 30 a
 
 **Phones need a CA.** A phone can't be told to trust a self-signed certificate,
 only a certificate authority (CA), and phone notifications need the phone to trust
-the board. Homebase can be its own CA: as an admin, open **Server Status** →
+the board. Homebase can be its own CA: as an admin, open **Settings → HTTPS** →
 **Make a certificate phones can trust**, then **Restart app**. From then on:
 
 - Homebase signs its certificate with that CA at every start, including renewals,
@@ -383,13 +383,13 @@ the board. Homebase can be its own CA: as an admin, open **Server Status** →
   described above, without anyone noticing.
 - Its key stays in `data/https/` (mode 600) and `backup.sh` copies it.
 
-Each person installs it once. Server Status has a **Download for this device**
+Each person installs it once. Settings → HTTPS has a **Download for this device**
 button for you, and the link to send everyone else. On an iPhone: open
 `https://SERVER:PORT/homebase-ca.cer` in Safari (it can be opened without signing
 in), allow the download, install the profile under **Settings → General → VPN &
 Device Management**, then turn on full trust under **Settings → General → About →
 Certificate Trust Settings**. Compare its SHA-256 with the **CA SHA-256** in
-Server Status first: the file came over a connection the phone didn't trust yet.
+Settings → HTTPS first: the file came over a connection the phone didn't trust yet.
 On a computer, open the same address and add it to the system's trusted root
 certificates. AIs use **Download CA certificate** as above.
 
@@ -399,7 +399,7 @@ Homebase's CA** deletes it and goes back to the self-signed certificate after a
 restart.
 
 **Your own certificate** (for example from your own CA) can replace the
-self-signed one. With HTTPS on, open **Server Status** → **Use your own
+self-signed one. With HTTPS on, open **Settings → HTTPS** → **Use your own
 certificate** as an admin, then either:
 
 - **Signing request (recommended):** download it, have your CA sign it, and
@@ -410,7 +410,7 @@ certificate** as an admin, then either:
 
 Files must be PEM (Base-64). Put any intermediate certificates after the server's
 own in the certificate file. Add your **CA certificate** too if AIs or scripts use
-the board: admins can then download it from Server Status for them to trust, and
+the board: admins can then download it from Settings → HTTPS for them to trust, and
 it stays the same when you renew. Python 3.13 and newer refuse a CA made without a key usage; if you make one with
 `openssl req -x509`, add `-addext keyUsage=critical,keyCertSign,cRLSign`. If phones will
 trust your CA, give it name constraints for Homebase's addresses, and cover
@@ -423,7 +423,7 @@ Homebase checks that the key matches, that the certificate hasn't expired and is
 valid for the address you're using, and that the CA signed it. Otherwise nothing
 changes. **Restart app** puts the new certificate to use.
 
-Homebase can't renew your certificate. Server Status shows when it expires, with
+Homebase can't renew your certificate. The Homebase tile on the Systems tab shows when it expires, with
 a warning in the last 30 days, and admins get the same bell notifications. Renew by
 making a new request. **Use the self-signed one** deletes yours and goes back.
 
@@ -563,6 +563,21 @@ docker run --rm --user 0 \
 
 At the next start Homebase signs a new certificate with it, as long as
 `HTTPS_HOSTS` lists the same addresses as before.
+
+**Photos (Collections):** all backups share one copy in `backups/photos/`. Each night
+only new photos are copied, and photos deleted in the app are kept there, so any
+database backup can be restored with its photos. Restore the folder with the
+database, still with the app stopped:
+
+```bash
+docker run --rm --user 0 \
+  -v "$VOL":/data \
+  -v "$PWD/backups":/backup:ro \
+  --entrypoint sh "$IMG" -c \
+  'mkdir -p /data/photos && cp -a /backup/photos/. /data/photos/ && chown -R appuser:appuser /data/photos'
+```
+
+Photos the restored database doesn't know about are ignored, but take disk space.
 
 ### Reset the admin password (lost access)
 

@@ -1,0 +1,130 @@
+/* The dashboard screen (templates/dashboard.html): read from across the kitchen, so big and plain. */
+.dash { margin: 0; background: var(--bg); color: var(--text); }
+/* A background photo, veiled in the theme's colour so the clock and headings stay readable. */
+.dash.has-photo { background: linear-gradient(color-mix(in srgb, var(--bg) 60%, transparent), color-mix(in srgb, var(--bg) 60%, transparent)), var(--photo) center / cover no-repeat fixed; }
+/* Exactly the visible screen: 100dvh, not 100vh, which on an iPad includes the space behind Safari's bars and
+   pushed the clock off the top. The clock, weather and status line stay put; only the tasks or notes scroll. */
+.dash-wrap { box-sizing: border-box; height: 100vh; height: 100dvh; overflow: hidden;
+  padding: max(24px, env(safe-area-inset-top)) max(40px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(40px, env(safe-area-inset-left));
+  display: flex; flex-direction: column; gap: 24px; }
+.dash-head { display: flex; justify-content: space-between; align-items: flex-end; gap: 24px; flex-wrap: wrap; }
+.dash-head p { margin: 0; }
+.dash-time { font-size: clamp(2.6rem, min(8vw, 11dvh), 6rem); font-weight: 700; line-height: 1; letter-spacing: -0.02em; }
+.dash-date { font-size: clamp(1.1rem, 2.4vw, 1.6rem); color: var(--text-muted); margin-top: 8px; }
+.dash-weather { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: flex-end; }
+.dash-sky { font-size: clamp(2rem, min(5vw, 7dvh), 3.6rem); line-height: 1; }
+.dash-temp { font-size: clamp(2rem, min(5vw, 7dvh), 3.4rem); line-height: 1; }
+.dash-sky-words { flex-basis: 100%; text-align: right; color: var(--text-muted); font-size: 1.1rem; }
+
+.dash-head, .dash-foot { flex: none; }
+.dash-today { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+.dash-today-head { flex: none; }
+/* The part that scrolls. Padding inside it, so the pins, tilt and shadows aren't cut at its edges. */
+/* The Calendar: the month fills what's left of the screen; a busy day shows "+N more". */
+.dash-cal { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding-bottom: 16px; }
+.dash-cal-head { display: flex; align-items: center; gap: 8px; }
+.dash-cal-head h2 { margin: 0 8px; font-size: 1.2rem; min-width: 10em; text-align: center; }
+.dash-cal-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.dash-cal-weekday { text-align: center; font-size: 0.8rem; font-weight: 600; text-transform: uppercase; color: var(--text-muted); }
+.dash-cal-day { display: flex; flex-direction: column; gap: 4px; min-height: 0; padding: 6px; border: 1px solid var(--border);
+  border-radius: 8px; background: var(--surface); overflow: hidden; }
+.dash-cal-day.is-out { visibility: hidden; }
+.dash-cal-day.is-today { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+.dash-cal-num { font-weight: 700; font-size: 0.9rem; }
+.dash-cal-day.is-today .dash-cal-num { color: var(--primary); }
+.dash-cal-tasks { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
+.dash-cal-task, .dash-cal-more { flex: none; padding: 4px 6px; border: 0; border-radius: 6px; font: inherit; font-size: 0.85rem;
+  text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.dash-cal-task { background: color-mix(in srgb, var(--primary) 12%, var(--surface)); color: var(--text); }
+.dash-cal-task.is-overdue { color: var(--danger); font-weight: 600; }
+.dash-cal-task.is-done { color: var(--text-muted); text-decoration: line-through; background: none; }
+.dash-cal-more { background: none; color: var(--primary); font-weight: 600; }
+#dash-people, #dash-notes { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
+  margin: 0 -16px; padding-left: 16px; padding-right: 16px; padding-bottom: 24px; }
+.dash-today h1 { font-size: 1.4rem; margin: 0 0 16px; }
+.dash-people { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; align-items: start; }
+.dash-person { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow); padding: 16px; }
+.dash-person h2 { margin: 0 0 12px; font-size: 1.2rem; color: var(--secondary); }
+.dash-tasks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.dash-task { display: flex; align-items: baseline; gap: 8px; font-size: 1.1rem; }
+.dash-dot { flex: none; width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--border-hover); box-sizing: border-box; translate: 0 1px; }
+.dash-task.is-started .dash-dot { border-color: var(--primary); background: linear-gradient(90deg, var(--primary) 50%, transparent 50%); }
+.dash-title { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+.dash-when { flex: none; font-size: 0.9rem; color: var(--text-muted); }
+.dash-when.is-late { color: var(--danger); font-weight: 600; }
+.dash-empty { font-size: 1.2rem; color: var(--text-muted); margin: 0; }
+
+.dash-foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+.dash-systems { margin: 0; font-size: 1.05rem; display: flex; align-items: center; gap: 8px; }
+.dash-systems::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: var(--low); }
+.dash-systems.is-warn::before { background: var(--medium); }
+.dash-systems.is-bad::before { background: var(--danger); }
+.dash-foot .btn { margin-left: auto; opacity: 0.6; }
+
+@media (max-width: 600px) {
+  .dash-wrap { padding: 16px; gap: 24px; }
+  .dash-sky-words { text-align: left; }
+  .dash-weather { justify-content: flex-start; }
+}
+
+/* Tasks open when tapped; a note is left from a dialog. */
+.dash-today-head { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 16px; }
+.dash-today-head h1 { margin: 0; }
+.dash-tasks li { display: block; }
+.dash-task { width: 100%; background: none; border: 0; padding: 4px; margin: -4px; border-radius: 8px; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.dash-task:hover, .dash-task:focus-visible { background: var(--panel2); }
+.dash-dialog { border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text);
+  box-shadow: var(--shadow-pop); padding: 24px; width: min(560px, calc(100vw - 32px)); box-sizing: border-box; }
+.dash-dialog::backdrop { background: rgba(0, 0, 0, 0.4); }
+.dash-dialog h2 { margin: 0 0 8px; font-size: 1.4rem; }
+.dash-task-meta { margin: 0 0 16px; color: var(--text-muted); }
+.dash-task-text { margin: 0 0 24px; white-space: pre-wrap; font-size: 1.1rem; overflow-wrap: anywhere; }
+.dash-task-text.is-empty { color: var(--text-muted); }
+.dash-note-form { display: flex; flex-direction: column; gap: 12px; margin: 0; }
+.dash-note-form input, .dash-note-form textarea, .dash-note-form select { font: inherit; font-size: 1.1rem; }
+.dash-note-for { display: flex; align-items: center; gap: 8px; }
+.dash-note-for select { width: auto; flex: 1 1 auto; font-weight: normal; }
+.dash-hint { margin: 0; color: var(--text-muted); font-size: 0.9rem; }
+.dash-error { margin: 0; color: var(--danger); }
+.dash-error:empty { display: none; }
+.dash-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.dash-toast { position: fixed; left: 50%; bottom: 24px; translate: -50% 0; background: var(--text); color: var(--bg);
+  padding: 12px 20px; border-radius: var(--radius); font-size: 1.05rem; }
+
+/* Today | Shared notes: the heading is the switch. */
+.dash-switch { display: flex; gap: 24px; flex-wrap: wrap; }
+.dash-switch button { background: none; border: 0; padding: 0 0 4px; font: inherit; font-size: 1.4rem; font-weight: 700;
+  color: var(--text-muted); cursor: pointer; border-bottom: 3px solid transparent; }
+.dash-switch button[aria-pressed="true"] { color: var(--text); border-bottom-color: var(--primary); }
+
+/* The shared notes board: sticky notes in their category's color (yellow without one), pinned. */
+.dash-notes { list-style: none; margin: 0; padding: 24px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 40px 24px; align-items: start; }
+.dash-notes[hidden] { display: none; }
+/* The paper itself (strip, crease, light, peeled corner, lift on hover) is the Notes page's, in ideas.css. */
+.dash-notes > .dash-note { position: relative; padding-bottom: 0; }
+.dash-note-body { display: flex; flex-direction: column; gap: 8px; width: 100%; min-height: 140px; padding: 16px; box-sizing: border-box;
+  background: none; border: 0; color: var(--text); text-align: left; font: inherit; cursor: pointer; }
+.dash-note .idea-title { font-size: 1.2rem; overflow-wrap: anywhere; }
+.dash-note .idea-notes { font-size: 1rem; color: var(--text-muted); overflow-wrap: anywhere;
+  display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+.dash-note-by { margin-top: auto; font-size: 0.85rem; color: var(--text-muted); }
+.dash-notes .dash-empty { grid-column: 1 / -1; }
+.dash-read-actions { display: flex; gap: 8px; margin-right: auto; }
+.dash-read-actions:empty { display: none; }
+
+/* The screensaver: photos fade through full screen; the strip keeps the time, date and weather. */
+.dash-saver { position: fixed; inset: 0; z-index: 100; background: #000; color: #fff; overflow: hidden; cursor: none; }
+.dash-saver[hidden] { display: none; }
+.dash-saver-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity 2s ease-in-out; }
+.dash-saver-photo.is-shown { opacity: 1; }
+.dash-saver-strip {
+  position: absolute; left: 0; right: 0; bottom: 0;
+  display: flex; justify-content: space-between; align-items: flex-end; gap: 24px;
+  padding: 48px max(40px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(40px, env(safe-area-inset-left));
+  background: linear-gradient(transparent, rgba(0, 0, 0, 0.65));
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
+}
+.dash-saver-strip p { margin: 0; font-size: clamp(1rem, 2vw, 1.4rem); }
+.dash-saver-strip .dash-saver-time { font-size: clamp(2.4rem, 6vw, 4.5rem); font-weight: 700; line-height: 1; }
+.dash-saver-weather { text-align: right; }
+@media (prefers-reduced-motion: reduce) { .dash-saver-photo { transition: none; } }

@@ -35,7 +35,7 @@ Homebase.modal = (function () {
       editing ? (value.owner_id != null ? String(value.owner_id) : '')
               : String((Homebase.state.user && Homebase.state.user.id) || ''),
       { options: ownerOptions(editing, editing ? value.owner_id : undefined) }));
-    form.appendChild(makeField('select', 'epic', 'Epic',
+    form.appendChild(makeField('select', 'epic', 'Project',
       value.epic_id != null ? String(value.epic_id) : '',
       { options: epicOptions(value.epic_id, value.epic_title) }));
     form.appendChild(makeField('select', 'priority', 'Priority', value.priority || '', {
@@ -78,8 +78,8 @@ Homebase.modal = (function () {
       deleteButton.addEventListener('click', function () {
         close();
         Homebase.confirm({
-          title: 'Delete card',
-          message: 'Move this card to the trash? An admin can restore it from Trash.',
+          title: 'Delete task',
+          message: 'Move this task to the trash? An admin can restore it from Trash.',
           confirmLabel: 'Delete',
           onConfirm: options.onDelete,
         });
@@ -144,7 +144,7 @@ Homebase.modal = (function () {
         })
         .catch(function (error) {
           if (error.status === 409) {
-            conflict.textContent = error.message + ' Copy your text, then close and reopen the card.';
+            conflict.textContent = error.message + ' Copy your text, then close and reopen the task.';
             conflict.hidden = false;
           } else {
             Homebase.toast(error.message, 'error');
@@ -159,8 +159,8 @@ Homebase.modal = (function () {
       const kind = document.createElement('div');
       kind.className = 'cal-modes card-kind';
       kind.setAttribute('role', 'group');
-      kind.setAttribute('aria-label', 'Create a card or an epic');
-      [['Card', true], ['Epic', false]].forEach(function (pair) {
+      kind.setAttribute('aria-label', 'Create a task or a project');
+      [['Task', true], ['Project', false]].forEach(function (pair) {
         const choice = document.createElement('button');
         choice.type = 'button';
         choice.className = 'cal-mode';
@@ -234,7 +234,7 @@ Homebase.modal = (function () {
     const options = [];
     if (includeUnassigned) options.push(['', 'Unassigned']);
     ((Homebase.state && Homebase.state.users) || []).forEach(function (u) {
-      options.push([String(u.id), u.name || u.username]);
+      options.push([String(u.id), Homebase.displayName(u)]);
     });
     // A deactivated user may still own cards; keep a placeholder option for
     // them so saving the card cannot silently drop that ownership.
@@ -249,7 +249,7 @@ Homebase.modal = (function () {
 
   // Open epics, plus the card's current epic even if it's done or archived.
   function epicOptions(currentId, currentTitle) {
-    const options = [['', 'No epic']];
+    const options = [['', 'No project']];
     (Homebase.state.epics || []).forEach(function (e) {
       if (e.status === 'open' || e.id === currentId) {
         options.push([String(e.id), e.status === 'done' ? e.title + ' (done)' : e.title]);

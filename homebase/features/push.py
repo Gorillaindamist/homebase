@@ -60,15 +60,16 @@ URGENT_KINDS = {"reminder", "due", "mention", "assigned", "automation"}
 # ones that come in bursts while someone tidies the board.
 PUSH_TYPES = {
     "mention": ("Someone mentions me", True, False),
-    "comment": ("Comments on my cards", True, False),
-    "assigned": ("Cards or epics assigned to me", True, False),
-    "watch_comment": ("Comments on cards I watch, and being added as a watcher", True, False),
-    "watch_change": ("Other changes to cards I watch", False, False),
-    "moved": ("Someone moves my card", False, False),
+    "comment": ("Comments on my tasks", True, False),
+    "assigned": ("Tasks or projects assigned to me", True, False),
+    "watch_comment": ("Comments on tasks I watch, and being added as a watcher", True, False),
+    "watch_change": ("Other changes to tasks I watch", False, False),
+    "moved": ("Someone moves my task", False, False),
     "reminder": ("My reminders", True, False),
-    "due": ("My cards coming due", True, False),
+    "due": ("My tasks coming due", True, False),
     "automation": ("Automated findings assigned to me", True, False),
-    "ideas": ("Monthly nudge about my ideas", True, False),
+    "ideas": ("Monthly nudge about my notes", True, False),
+    "note": ("My notes done or removed on a shared screen", True, False),
     "certificate": ("HTTPS certificate expiring", True, True),
 }
 # A notification's type, from its kind (and detail, for watchers), in SQL.
@@ -339,7 +340,7 @@ def _watch_changes(detail: str, today: str) -> str:
 
 def _ideas_words(detail: str) -> str:
     count = int(detail) if detail.isdigit() else 0
-    return (f"You have {count} idea{'' if count == 1 else 's'} you haven't touched in a month. "
+    return (f"You have {count} note{'' if count == 1 else 's'} you haven't touched in a month. "
             "Start one, park it, or let it go?")
 
 
@@ -356,10 +357,16 @@ def describe(item: dict, today: str) -> str:
         expires = rest.split(" ")[0] if rest else ""
         return (f"The HTTPS certificate expired on {expires}." if notice == "0"
                 else f"The HTTPS certificate expires on {expires}.")
+    if kind == "photos":   # detail: "<used>|<limit>" (collections.add_photo)
+        used, _, limit = detail.partition("|")
+        return f"Photos are nearly full: {used} of {limit} used."
     if kind == "reminder":
         return "Reminder: " + detail
     if kind == "ideas":
         return _ideas_words(detail)
+    if kind == "note":   # detail: "done|<title>" or "removed|<title>" (dashboard.close_note)
+        how, _, title = detail.partition("|")
+        return f"{actor} marked your note “{title}” done" if how == "done" else f"{actor} removed your note “{title}”"
     if kind == "due":
         return f"{card} {_due_words(detail, today)}"
     if kind == "watch_added":
@@ -369,14 +376,14 @@ def describe(item: dict, today: str) -> str:
             return f"{actor} commented on {card}"
         return f"{actor} changed {card}: {_watch_changes(detail, today)}"
     if kind == "epic_assigned":
-        return f"{actor} made you the owner of the epic “{item.get('epic_title') or 'a deleted epic'}”"
+        return f"{actor} made you the owner of the project “{item.get('epic_title') or 'a deleted project'}”"
     if kind == "automation" and detail == "fixed":
         return f"{actor} reports this fixed: {card}"
     verbs = {
         "mention": f"{actor} mentioned you on {card}",
-        "comment": f"{actor} commented on your card {card}",
+        "comment": f"{actor} commented on your task {card}",
         "assigned": f"{actor} assigned you {card}",
-        "moved": f"{actor} moved your card {card} to {detail or 'another column'}",
+        "moved": f"{actor} moved your task {card} to {detail or 'another column'}",
         "automation": f"{actor} flagged a {detail or 'new'} finding: {card}",
     }
     return verbs.get(kind, f"{actor} updated {card}")

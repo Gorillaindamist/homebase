@@ -1,4 +1,4 @@
-# Scanners → Homebase Automation tab
+# Scanners → Homebase "Needs your decision"
 
 The weekly server scan below is a template to adapt. To watch a Pi-hole, connect
 it on the Systems page instead ([docs/integrations.md](../docs/integrations.md)).
@@ -14,7 +14,7 @@ send JSON to `POST /api/automation/report` can do the same (see
 ```
 Ansible scan playbook → facts on disk → local AI (llm-prompt.md)
   → findings JSON → report_findings.py → POST /api/automation/report
-  → cards in the Automation tab (+ bell notification for the owner)
+  → tasks in Home's Needs your decision (+ bell notification for the owner)
 ```
 
 | File | What it is |
@@ -37,7 +37,7 @@ export HOMEBASE_API_KEY=<a key that can send automation reports>   # e.g. from ~
 The second run creates nothing: each finding's fingerprint (`host:check`)
 already has a card. Remove one finding from the file and run again: its card
 gets a "no longer reported" comment. Move a card to Done and send it again:
-it reopens into the Automation tab.
+it reopens into Home's Needs your decision.
 
 ## Weekly run (example cron on the Ansible server)
 

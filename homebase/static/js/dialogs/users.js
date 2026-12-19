@@ -43,10 +43,12 @@ Homebase.users = (function () {
     email.maxLength = 254;
     const role = document.createElement('select');
     role.setAttribute('aria-label', 'Role');
-    for (const value of ['user', 'admin']) {
+    // A dashboard is a shared screen such as the kitchen tablet: it shows the household, read-only.
+    const ROLE_NAMES = { user: 'User', admin: 'Admin', dashboard: 'Dashboard (shared screen)' };
+    for (const value of ['user', 'admin', 'dashboard']) {
       const opt = document.createElement('option');
       opt.value = value;
-      opt.textContent = value === 'admin' ? 'Admin' : 'User';
+      opt.textContent = ROLE_NAMES[value];
       role.appendChild(opt);
     }
     const submit = document.createElement('button');
@@ -114,7 +116,28 @@ Homebase.users = (function () {
     }
     const activeTab = makeTab(true);
     const deactivatedTab = makeTab(false);
+
+    // Who to show, by role.
+    const KINDS = [
+      ['all', 'All', function () { return true; }],
+      ['admin', 'Admins', function (u) { return u.role === 'admin'; }],
+      ['user', 'Users', function (u) { return u.role === 'user'; }],
+      ['dashboard', 'Dashboards', function (u) { return u.role === 'dashboard'; }],
+    ];
+    let kind = KINDS[0];
+    const kinds = document.createElement('div');
+    kinds.className = 'cal-modes user-kinds';
+    kinds.setAttribute('role', 'group');
+    kinds.setAttribute('aria-label', 'Show');
+    const kindButtons = KINDS.map(function (k) {
+      const choice = button(k[1], function () { kind = k; draw(); });
+      choice.className = 'cal-mode';
+      choice.dataset.kind = k[0];
+      kinds.append(choice);
+      return choice;
+    });
     function drawTabs() {
+      kindButtons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.kind === kind[0])); });
       const activeCount = users.filter(function (user) { return user.active; }).length;
       activeTab.textContent = 'Active (' + activeCount + ')';
       deactivatedTab.textContent = 'Deactivated (' + (users.length - activeCount) + ')';
@@ -132,7 +155,7 @@ Homebase.users = (function () {
     const footer = document.createElement('div');
     footer.className = 'form-actions';
     footer.append(closeButton);
-    dialog.append(heading, tabs, form, error, list, footer);
+    dialog.append(heading, tabs, kinds, form, error, list, footer);
 
     async function update(user, changes) {
       error.textContent = '';
@@ -145,7 +168,7 @@ Homebase.users = (function () {
           }
           Homebase.state.user = updated;
           const label = document.getElementById('user-menu-label');
-          if (label) label.textContent = updated.name || updated.username;
+          if (label) label.textContent = Homebase.displayName(updated);
         }
         await render();
       } catch (err) { error.textContent = err.message; }
@@ -157,11 +180,12 @@ Homebase.users = (function () {
     function draw() {
       drawTabs();
       list.innerHTML = '';
-      const shown = users.filter(function (user) { return !!user.active === showActive; });
+      const shown = users.filter(function (user) { return !!user.active === showActive && kind[2](user); });
       if (!shown.length) {
         const empty = document.createElement('p');
         empty.className = 'category-empty';
-        empty.textContent = showActive ? 'No active users.' : 'No deactivated users.';
+        const which = kind[0] === 'all' ? 'users' : kind[1].toLowerCase();
+        empty.textContent = showActive ? 'No active ' + which + '.' : 'No deactivated ' + which + '.';
         list.appendChild(empty);
       }
       for (const user of shown) {
@@ -217,7 +241,8 @@ Homebase.users = (function () {
             list.insertBefore(edit, row.nextSibling);
             nameField.focus();
           }),
-          button(user.role === 'admin' ? 'Make User' : 'Make Admin', function () {
+          // A dashboard stays one (it's signed in on a shared screen); a person switches between user and admin.
+          user.role === 'dashboard' ? '' : button(user.role === 'admin' ? 'Make User' : 'Make Admin', function () {
             update(user, { role: user.role === 'admin' ? 'user' : 'admin' });
           }),
           button(user.active ? 'Deactivate' : 'Activate', function () {
@@ -259,8 +284,19 @@ Homebase.users = (function () {
             field.focus();
           })
         );
-        // A deactivated user can't have a key.
-        if (user.active) actions.append(
+        // A shared screen's theme: set here, since nobody uses Themes on it.
+        if (user.role === 'dashboard') {
+          const theme = document.createElement('select');
+          theme.className = 'btn btn-small';
+          theme.setAttribute('aria-label', 'Theme for ' + user.username);
+          theme.append(new Option('Screen theme: the tablet’s own', ''));
+          Homebase.theme.THEMES.forEach(function (t) { theme.append(new Option('Theme: ' + t[1], t[0])); });
+          theme.value = user.theme || '';
+          theme.addEventListener('change', function () { update(user, { theme: theme.value || null }); });
+          actions.append(theme);
+        }
+        // A deactivated user can't have a key, nor can a dashboard.
+        if (user.active && user.role !== 'dashboard') actions.append(
           button('API keys', function () {
             Homebase.apiKeys.open(user);   // in this dialog's place; its Back button returns here
           })

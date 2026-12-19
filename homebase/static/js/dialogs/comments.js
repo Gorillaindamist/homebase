@@ -93,13 +93,13 @@ Homebase.comments = (function () {
     function commentElement(comment) {
       const item = el('li', 'comment');
       const head = el('div', 'comment-head');
-      head.append(el('span', 'comment-author', comment.name || comment.username));
+      head.append(el('span', 'comment-author', Homebase.displayName(comment)));
       const time = el('time', 'comment-time', timeLabel(comment.created_at));
       time.dateTime = comment.created_at;
       head.append(time);
       const me = Homebase.state.user;
       if (me && (me.id === comment.user_id || me.role === 'admin')) {
-        const del = el('button', 'comment-delete', 'Delete');
+        const del = el('button', 'btn btn-small comment-delete', 'Delete');
         del.type = 'button';
         del.setAttribute('aria-label', 'Delete comment by ' + comment.username);
         del.addEventListener('click', async function () {

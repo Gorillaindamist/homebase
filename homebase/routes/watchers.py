@@ -17,7 +17,7 @@ bp = Blueprint("watchers", __name__)
 def _card_or_404(card_id: int) -> dict:
     card = card_repo.get_card(g.conn, card_id)
     if card is None:
-        abort(404, description="Card not found.")
+        abort(404, description="Task not found.")
     return card
 
 
@@ -52,10 +52,10 @@ def remove_watcher(card_id: int, user_id: int):
     card = _card_or_404(card_id)
     watcher = watcher_repo.get(g.conn, card_id, user_id)
     if watcher is None:
-        abort(404, description="Not watching this card.")
+        abort(404, description="Not watching this task.")
     me = g.user["id"]
     if me != user_id and me != card.get("created_by") and me != watcher["added_by"] and g.user["role"] != "admin":
-        abort(403, description="Only they, the card's creator, whoever added them, or an administrator can remove a watcher.")
+        abort(403, description="Only they, the task's creator, whoever added them, or an administrator can remove a watcher.")
     watcher_repo.remove(g.conn, card_id, user_id)
     name = g.conn.execute("SELECT username FROM users WHERE id = ?", (user_id,)).fetchone()
     activity.record("card.unwatch", card_id=card_id, title=card["title"], watcher=name["username"] if name else None)

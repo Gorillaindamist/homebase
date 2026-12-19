@@ -8,7 +8,7 @@
 }
 /* Ideas tab (see ideas.js): sticky-note tiles. Reuses the Automation tab's
    page frame (.auto-wrap, .auto-intro) and the calendar's Mine/All switch. */
-.ideas-add { display: flex; gap: 8px; align-items: center; margin-bottom: 16px; }
+.ideas-add { display: flex; gap: 8px; align-items: center; }
 .ideas-add input[type="text"] {
   flex: 1;
   min-width: 0;
@@ -20,11 +20,35 @@
   color: var(--text);
 }
 .ideas-add input[type="text"]:focus { outline: 2px solid var(--accent); outline-offset: 1px; border-color: var(--primary); }
-.ideas-add-private { display: flex; align-items: center; gap: 4px; font-size: 0.85rem; color: var(--text-muted); white-space: nowrap; }
+.ideas-who { flex: none; }
+.quick-idea .ideas-who { align-self: flex-start; }
+
+/* Shared notes are pinned to the board; private ones have a lock in the corner (see tile() in ideas.js). */
+.idea-tile { position: relative; }
+/* A leaning pushpin in the note's category color (red without one); drawn in ideas.js (PIN). */
+.idea-pin {
+  position: absolute; top: -28px; left: 50%; z-index: 2;
+  width: 36px; height: 44px; translate: -50% 0; rotate: 20deg; transform-origin: 50% 95%;
+  --pin: var(--cat-dot, #d33a3a);
+  filter: drop-shadow(2px 4px 2px rgb(0 0 0 / 0.3));
+  pointer-events: none;
+}
+.idea-pin svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.idea-pin .pin-body { fill: var(--pin); }
+.idea-pin .pin-shade { fill: rgb(0 0 0 / 0.28); }
+.idea-pin .pin-shine { fill: rgb(255 255 255 / 0.55); }
+.idea-pin .pin-needle { stroke: #a7a9ad; stroke-width: 2.2; stroke-linecap: round; }
+.idea-lock { position: absolute; top: 12px; right: 12px; z-index: 2; font-size: 0.85rem; line-height: 1; opacity: 0.75; }
+.idea-tile:has(.idea-lock) .idea-title { padding-right: 20px; }
 
 /* The free canvas for open ideas (see ideas.js): tiles sit where they were
    dragged. A tile is TILE_W (ideas.js) wide. */
-.idea-canvas { position: relative; list-style: none; margin: 0 0 20px; padding: 0; min-height: 320px; }
+.idea-canvas { position: relative; list-style: none; margin: 0; padding: 0; min-height: 320px; }
+/* Notes stack among themselves only: their saved order (z) keeps growing as they're brought to the
+   front, and outside this layer it would rise above dialogs. While one flies to the Tasks tab
+   (Start it), the whole canvas goes above the sidebar so the note isn't cut off on its way. */
+.idea-canvas { isolation: isolate; }
+.idea-canvas:has(> .is-starting) { z-index: 100; }
 .idea-canvas > .idea-tile {
   position: absolute;
   top: 0;
@@ -41,7 +65,7 @@
   box-shadow: var(--shadow-pop);
 }
 
-/* Sticky notes on a board. The board is dotted like a pinboard; each note is
+/* Sticky notes on a board (also the dashboard's shared notes board, .dash-note). The board is dotted like a pinboard; each note is
    paper in its category's color (yellow without one), resting at its own slight
    angle (--tilt, set in ideas.js). Pick one up and it lifts, straightens and
    swings the way you pull it (--swing); put it down and it presses onto the board. */
@@ -52,7 +76,7 @@
 }
 /* How far the bottom-right corner is peeled up; registered so it can animate. */
 @property --fold { syntax: '<length>'; inherits: true; initial-value: 14px; }
-.idea-canvas > .idea-tile {
+:is(.idea-canvas > .idea-tile, .dash-notes > .dash-note) {
   --note: #f5c542;
   --paper: color-mix(in srgb, var(--note) 30%, var(--surface));
   --fold: 14px;
@@ -68,11 +92,11 @@
   transition: translate 0.15s ease, filter 0.15s ease, --fold 0.25s ease,
     rotate 0.25s ease, scale 0.2s ease, opacity 0.15s ease, visibility 0.15s;
 }
-.idea-canvas > .idea-tile.accent-cat { --note: var(--cat-dot); }
-.idea-canvas > .idea-tile.accent-top { border-top: 14px solid color-mix(in srgb, var(--note) 55%, var(--surface)); }
+:is(.idea-canvas > .idea-tile, .dash-notes > .dash-note).accent-cat { --note: var(--cat-dot); }
+:is(.idea-canvas > .idea-tile, .dash-notes > .dash-note).accent-top { border-top: 14px solid color-mix(in srgb, var(--note) 55%, var(--surface)); }
 /* The paper: a soft crease under the sticky strip and light falling across it,
    with the peeled corner cut off so the board shows through there. */
-.idea-canvas > .idea-tile::before {
+:is(.idea-canvas > .idea-tile, .dash-notes > .dash-note)::before {
   content: '';
   position: absolute;
   inset: 0;
@@ -85,7 +109,7 @@
   pointer-events: none;
 }
 /* The peeled corner: the paper's underside, curled over where the corner was. */
-.idea-canvas > .idea-tile::after {
+:is(.idea-canvas > .idea-tile, .dash-notes > .dash-note)::after {
   content: '';
   position: absolute;
   right: 0;
@@ -99,7 +123,7 @@
   filter: drop-shadow(-1px -1px 1.5px rgb(0 0 0 / 0.22));
 }
 @media (hover: hover) {
-  .idea-canvas > .idea-tile:hover {
+  :is(.idea-canvas > .idea-tile, .dash-notes > .dash-note):hover {
     --fold: 26px;
     translate: 0 -2px;
     rotate: calc(var(--tilt, 0deg) * 0.5);
@@ -205,7 +229,6 @@
 .idea-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; align-items: center; justify-content: flex-end; }
 .idea-delete { margin-right: auto; }
 .idea-gone { font-size: 0.8rem; color: var(--text-muted); }
-.ideas-fold { margin-top: 8px; }
 .ideas-fold > summary { margin-bottom: 12px; }
 .ideas-fold .idea-tile { opacity: 0.85; }
 

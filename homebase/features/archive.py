@@ -60,9 +60,9 @@ def archive_card(conn: sqlite3.Connection, card_id: int, user_id: Optional[int])
         if card is None:
             return None
         if card["archived_at"]:
-            raise ValidationError("That card is already archived.")
+            raise ValidationError("That task is already archived.")
         if card["status"] != workflow.done_status():
-            raise ValidationError(f"Only cards in {workflow.label_for(workflow.done_status())} can be archived.")
+            raise ValidationError(f"Only tasks in {workflow.label_for(workflow.done_status())} can be archived.")
         conn.execute(
             "UPDATE cards SET archived_at = ?, archived_by = ? WHERE id = ?",
             (utcnow_iso(), user_id, card_id),
@@ -99,11 +99,11 @@ def archive_epic(conn: sqlite3.Connection, epic_id: int, user_id: Optional[int])
         if epic is None:
             return None
         if epic["archived_at"]:
-            raise ValidationError("That epic is already archived.")
+            raise ValidationError("That project is already archived.")
         left = epic["card_count"] - epic["done_count"]
         if left:
             done = workflow.label_for(workflow.done_status())
-            raise ValidationError(f"Not archived: {left} of this epic's cards {'is' if left == 1 else 'are'} "
+            raise ValidationError(f"Not archived: {left} of this project's tasks {'is' if left == 1 else 'are'} "
                                   f"not in {done} yet.")
         ids = [row["id"] for row in conn.execute(
             "SELECT id FROM cards WHERE epic_id = ? AND archived_at IS NULL AND deleted_at IS NULL ORDER BY id",

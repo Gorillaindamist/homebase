@@ -6,6 +6,8 @@
     tests/<token>.json  web app -> container: try these settings once
     results/<token>.json   the answer to that
     reports/<id>.json   container -> web app: one round of checks
+    weather-place.json  web app -> container: where the house is (features/weather.py)
+    weather.json        container -> web app: the forecast for it
 
 Neither side trusts what it reads here: sizes are capped and links not followed.
 """

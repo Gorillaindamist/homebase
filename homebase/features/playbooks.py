@@ -177,7 +177,7 @@ def _waiting(host: str, seen: dict) -> dict:
     what = " and ".join(["security updates"] * bool(seen["security"]) + ["a restart"] * seen["reboot"])
     return {"fingerprint": f"updates:{host}", "severity": "high" if seen["security"] else "medium",
             "title": f"{host} needs {what}",
-            "description": "\n\n".join(parts) + "\n\nThis card closes by itself once the playbook that checks for "
+            "description": "\n\n".join(parts) + "\n\nThis task closes by itself once the playbook that checks for "
                            "updates runs again and finds nothing."}
 
 
@@ -187,7 +187,7 @@ def _late(run: dict) -> dict:
             "title": f"Playbook {run['playbook']} didn't run"[:200],
             "description": f"It should run every {run['expected']}, and Homebase got its last result at {run['ran_at']}. "
                            "Until it runs again, problems it looks for go unnoticed.\n\nOn the Ansible server, check its "
-                           "schedule (cron or a timer) and run it by hand to see any error. This card closes by itself on "
+                           "schedule (cron or a timer) and run it by hand to see any error. This task closes by itself on "
                            "its next result. If it no longer needs to run, change that under Playbooks on the server's "
                            "page in Systems."}
 
@@ -208,7 +208,7 @@ def findings(runs: list[dict]) -> list[dict]:
         found.append({
             "fingerprint": run["playbook"], "severity": "high",
             "title": f"Playbook {run['playbook']} didn't work on every host"[:200],
-            "description": f"{text}\n\nAnsible's own output on its server says why. This card closes by itself "
+            "description": f"{text}\n\nAnsible's own output on its server says why. This task closes by itself "
                            "once the playbook works on these hosts."})
     return found + [_waiting(host, seen) for host, seen in sorted(updates(runs).items())
                     if seen["security"] or seen["reboot"]]

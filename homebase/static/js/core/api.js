@@ -144,6 +144,19 @@ Homebase.api = (function () {
     purgeCard: function (id) { return request('DELETE', '/api/trash/' + id); },
     emptyTrash: function () { return request('DELETE', '/api/trash'); },
     revertCard: function (id, changes) { return request('POST', '/api/cards/' + id + '/revert', { changes: changes }); },
+    // A file as multipart form data (Collections' photos); same headers and errors as request().
+    upload: async function (path, form, method) {
+      const headers = { 'X-CSRF-Token': Homebase.csrfToken || '' };
+      if (Homebase.version.loaded) headers[Homebase.version.header] = Homebase.version.loaded;
+      const response = await fetch(path, { method: method || 'POST', headers: headers, body: form });
+      let payload = null;
+      try { payload = await response.json(); } catch (_err) { /* e.g. a proxy's error page */ }
+      if (!response.ok) {
+        throw new Error(response.status === 413 ? 'That file is too big.'
+          : (payload && payload.error) || 'Upload failed (' + response.status + ')');
+      }
+      return payload;
+    },
     // Server status (admins).
     getStatus: function () { return request('GET', '/api/status'); },
     checkUpdate: function () { return request('POST', '/api/status/check-update'); },
@@ -194,6 +207,12 @@ Homebase.api = (function () {
     },
     getMyDay: function () { return request('GET', '/api/home/my-day'); },
     getMomentum: function () { return request('GET', '/api/home/momentum'); },
+    // Weather: the house's place is set by an admin; the checks container fetches the forecast.
+    getWeather: function () { return request('GET', '/api/weather'); },
+    getDashboard: function () { return request('GET', '/api/dashboard'); },
+    findPlaces: function (q) { return request('GET', '/api/weather/places?q=' + encodeURIComponent(q)); },
+    setWeatherPlace: function (place) { return request('PUT', '/api/weather/place', place); },
+    clearWeatherPlace: function () { return request('DELETE', '/api/weather/place'); },
     getHomeActivity: function (limit) { return request('GET', '/api/home/activity?limit=' + (limit || 20)); },
     // Archive: done cards kept off the board; purge is admin-only.
     getArchive: function (q, limit, offset) {

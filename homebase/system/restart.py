@@ -1,4 +1,4 @@
-"""Restarting the app from Server Status.
+"""Restarting the app from Settings → Updates.
 
 In the Docker image, gunicorn is the container's first process. Asking it to
 stop ends the container, and the compose file's `restart: unless-stopped`

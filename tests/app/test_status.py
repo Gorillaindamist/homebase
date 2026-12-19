@@ -141,3 +141,24 @@ def test_update_check_without_an_answer(app, monkeypatch):
     monkeypatch.setattr(config, 'UPDATE_REPO', '')
     assert check().json == {'state': 'disabled'}
     assert asked == []
+
+
+def test_warnings():
+    good = {'disk': {'total_bytes': 10 * 1024 ** 3, 'free_bytes': 5 * 1024 ** 3},
+            'services': {'last_backup': ago(hours=3), 'push_enabled': True, 'pending': 0}}
+    assert status.warnings(good, {'expires_soon': False}) == []
+    assert status.warnings(good, None) == []
+    bad = {'disk': {'total_bytes': 10 * 1024 ** 3, 'free_bytes': 1024 ** 3},
+           'services': {'last_backup': ago(days=3), 'push_enabled': True, 'pending': 25}}
+    assert status.warnings(bad, {'expires_soon': True}) == [
+        'The disk is nearly full', 'The last backup is more than two days old',
+        'The HTTPS certificate expires soon', 'Phone notifications are piling up']
+    never = {'disk': None, 'services': {'last_backup': None, 'push_enabled': False, 'pending': 0}}
+    assert status.warnings(never, None) == ['No backup has been made yet', 'Phone notifications are off']
+
+
+def test_status_has_disk_and_warnings(app):
+    data = app.test_client(use_cookies=False).get('/api/status', headers=admin_session(app)).json
+    assert data['disk']['free_bytes'] <= data['disk']['total_bytes']
+    assert data['disk']['photos_bytes'] == 0 < data['disk']['homebase_bytes']   # the database, at least
+    assert 'No backup has been made yet' in data['warnings']

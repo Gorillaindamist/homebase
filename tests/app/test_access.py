@@ -32,7 +32,25 @@ POLICY = {
     ('POST', '/api/auth/logout'): SIGNED_IN,
     ('GET', '/api/auth/me'): SIGNED_IN,
     ('PATCH', '/api/auth/me'): SIGNED_IN,
+    ('PUT', '/api/auth/me/photo'): SIGNED_IN,
+    ('DELETE', '/api/auth/me/photo'): SIGNED_IN,
+    ('GET', '/api/avatars/<int:user_id>/<int:version>'): SIGNED_IN,
     ('GET', '/api/preferences'): SIGNED_IN,
+    # Weather: anyone sees it, admins pick the place
+    ('GET', '/api/dashboard'): SIGNED_IN,           # nothing private: today's tasks, systems' health
+    ('GET', '/api/dashboard/tasks/<int:card_id>'): SIGNED_IN,
+    ('GET', '/api/dashboard/calendar'): SIGNED_IN,
+    ('POST', '/api/dashboard/notes'): SIGNED_IN,      # a public idea, like POST /api/ideas
+    ('GET', '/api/dashboard/notes'): SIGNED_IN,       # shared notes only
+    ('GET', '/api/dashboard/photos'): SIGNED_IN,      # the screensaver: folders ticked for this account
+    ('GET', '/api/dashboard/photos/<int:photo_id>'): SIGNED_IN,
+    ('GET', '/api/dashboard/background'): SIGNED_IN,
+    ('PUT', '/api/collections/background'): SIGNED_IN,   # your own; a dashboard's needs an admin
+    ('POST', '/api/dashboard/notes/<int:idea_id>/close'): SIGNED_IN,   # done or removed; the writer is told
+    ('GET', '/api/weather'): SIGNED_IN,
+    ('GET', '/api/weather/places'): ADMIN,       # asks Open-Meteo from the server
+    ('PUT', '/api/weather/place'): ADMIN,
+    ('DELETE', '/api/weather/place'): ADMIN,
     ('PATCH', '/api/preferences'): SIGNED_IN,
     # Cards
     ('GET', '/api/workflow'): SIGNED_IN,
@@ -120,7 +138,18 @@ POLICY = {
     ('PATCH', '/api/api-keys/<int:key_id>'): ADMIN,
     ('DELETE', '/api/api-keys/<int:key_id>'): ADMIN,
     ('GET', '/api/activity'): ADMIN,
-    # Server Status
+    # Collections: folders and photos (who sees which is checked in test_collections.py)
+    ('GET', '/api/collections'): SIGNED_IN,
+    ('POST', '/api/collections'): SIGNED_IN,
+    ('GET', '/api/collections/<int:folder_id>'): SIGNED_IN,
+    ('PATCH', '/api/collections/<int:folder_id>'): SIGNED_IN,   # its owner or an admin
+    ('DELETE', '/api/collections/<int:folder_id>'): SIGNED_IN,  # its owner or an admin
+    ('POST', '/api/collections/<int:folder_id>/photos'): SIGNED_IN,
+    ('GET', '/api/collections/<int:folder_id>/zip'): SIGNED_IN,
+    ('DELETE', '/api/photos/<int:photo_id>'): SIGNED_IN,        # who added it, the folder's owner or an admin
+    ('GET', '/api/photos/<int:photo_id>/<kind>'): SIGNED_IN,
+    ('PUT', '/api/collections/limit'): ADMIN,
+    # Server status (the Homebase tile, Settings → Updates and HTTPS)
     ('GET', '/api/status'): ADMIN,
     ('POST', '/api/status/check-update'): ADMIN,
     ('GET', '/api/status/update'): ADMIN,
@@ -150,7 +179,16 @@ KEY_PERMISSION = {
     ('POST', '/api/integrations/runs'): None,
     ('POST', '/api/auth/logout'): None,
     ('PATCH', '/api/auth/me'): None,
+    ('PUT', '/api/auth/me/photo'): None,
+    ('DELETE', '/api/auth/me/photo'): None,
     ('PATCH', '/api/preferences'): None,
+    # Photos: only a key that can do everything (no permission covers them yet).
+    ('POST', '/api/collections'): None,
+    ('PATCH', '/api/collections/<int:folder_id>'): None,
+    ('DELETE', '/api/collections/<int:folder_id>'): None,
+    ('POST', '/api/collections/<int:folder_id>/photos'): None,
+    ('DELETE', '/api/photos/<int:photo_id>'): None,
+    ('PUT', '/api/collections/background'): None,
     ('POST', '/api/cards'): 'cards',
     ('PUT', '/api/cards/<int:card_id>'): 'cards',
     ('PATCH', '/api/cards/<int:card_id>'): 'cards',
@@ -170,6 +208,8 @@ KEY_PERMISSION = {
     ('POST', '/api/automation/cards/<int:card_id>/review'): 'cards',
     ('POST', '/api/automation/cards/<int:card_id>/dismiss'): 'cards',
     ('POST', '/api/ideas'): 'ideas',
+    ('POST', '/api/dashboard/notes'): 'ideas',
+    ('POST', '/api/dashboard/notes/<int:idea_id>/close'): 'ideas',
     ('PUT', '/api/ideas/<int:idea_id>'): 'ideas',
     ('DELETE', '/api/ideas/<int:idea_id>'): 'ideas',
     ('POST', '/api/ideas/<int:idea_id>/start'): 'ideas',        # and cards or epics: test_key_permissions.py

@@ -36,15 +36,15 @@ three are recorded in the activity log (key prefixes only).
 
 | Permission | The key can |
 |---|---|
-| `read` | read everything its account can see: the board, its own ideas and reminders |
-| `cards` | add and change cards, comments and watchers, archive cards, accept or dismiss findings |
-| `epics` | add, change and archive epics |
-| `ideas` | add and change its account's ideas (starting one also needs `cards` or `epics`) |
-| `reminders` | add and change its account's reminders (making a card from one also needs `cards`) |
+| `read` | read everything its account can see: the board, its own notes and reminders |
+| `cards` | add and change tasks, comments and watchers, archive tasks, accept or dismiss findings |
+| `epics` | add, change and archive projects |
+| `ideas` | add and change its account's notes (starting one also needs `cards` or `epics`) |
+| `reminders` | add and change its account's reminders (making a task from one also needs `cards`) |
 | `reports` | send `POST /api/automation/report`, and nothing else |
 
 Anything not chosen gets `403`, with the missing permission named. Changing
-something returns it, so `cards` without `read` still shows the cards it changes.
+something returns it, so `cards` without `read` still shows the tasks it changes.
 Keys from before permissions, and keys made with `create-api-key`, can do all of
 this until an administrator chooses their permissions. A notification shows the
 key's name when it differs from the account's: "local-ai (pihole) flagged…".
@@ -70,7 +70,7 @@ Authorization: Bearer hb_your-key-here
   (a bad key never falls back to the session cookie).
 * The key acts as the account it belongs to, but **always with regular-user
   rights**, even if the account is an administrator. Every key gets 403 on
-  deleting cards its account didn't create, category writes, `/api/users`, and
+  deleting tasks its account didn't create, category writes, `/api/users`, and
   everything else marked admin here. Those need a password sign-in.
 * `GET /api/auth/me` with a key therefore reports `"role": "user"`.
 
@@ -85,6 +85,18 @@ with HTTPS on:    https://SERVER_IP:9443   (HTTP is off; see "Connecting an AI")
 The examples below use `http://localhost:8080`; replace it with your board's
 address.
 
+## Names: tasks, projects, notes
+
+The API uses the app's words: `/api/tasks`, `/api/projects` and `/api/notes`,
+with fields such as `task_id`, `project_id`, `project_title` and `task_count`.
+They used to be `/api/cards`, `/api/epics` and `/api/ideas` with `card_id`,
+`epic_id`, `epic_title` and `card_count`. **The old paths still work for now and
+answer in the old names**, so older scripts keep running; move them over, as the
+old ones will go. A few places still use the old field names on any path:
+reminders (`card_id`, `card_title`, `POST /api/reminders/<id>/card`), the Home
+activity feed, categories' `card_count`, achievements' `completed`, automation
+reports, and the key permissions `cards`, `epics` and `ideas`.
+
 ## Workflow columns
 
 ```
@@ -97,27 +109,27 @@ GET /api/workflow
 Valid `status` values: `todo`, `in_progress`, `done`. Query this endpoint
 rather than hard-coding them.
 
-## Card endpoints
+## Task endpoints
 
 | Method & path            | Purpose                          | Auth        |
 |--------------------------|----------------------------------|-------------|
-| `GET /api/cards`         | all cards, in column order       | any user    |
-| `POST /api/cards`        | create a card                    | any user    |
-| `GET /api/cards/<id>`    | fetch one card                   | any user    |
-| `PUT /api/cards/<id>`    | update fields (incl. status)     | any user    |
-| `PATCH /api/cards/<id>`  | move/reorder (status, position)  | any user    |
-| `DELETE /api/cards/<id>` | move a card to the trash         | **admin**, or the card's creator |
+| `GET /api/tasks`         | all tasks, in column order       | any user    |
+| `POST /api/tasks`        | create a task                    | any user    |
+| `GET /api/tasks/<id>`    | fetch one task                   | any user    |
+| `PUT /api/tasks/<id>`    | update fields (incl. status)     | any user    |
+| `PATCH /api/tasks/<id>`  | move/reorder (status, position)  | any user    |
+| `DELETE /api/tasks/<id>` | move a task to the trash         | **admin**, or the task's creator |
 
 ### Create
 
 ```bash
-curl -X POST http://localhost:8080/api/cards \
+curl -X POST http://localhost:8080/api/tasks \
   -H "Authorization: Bearer hb_..." -H 'Content-Type: application/json' \
   -d '{"title": "Ship the report", "description": "Q3 numbers for the client",
        "priority": "high", "category": "Work", "due_date": "2026-11-15"}'
 ```
 
-`201` + the created card, at the end of the column given by `status`
+`201` + the created task, at the end of the column given by `status`
 (`todo` if omitted). Body fields:
 
 | Field         | Rules                                                        |
@@ -126,78 +138,78 @@ curl -X POST http://localhost:8080/api/cards \
 | `status`      | starting column (see `GET /api/workflow`); omitted → `todo`   |
 | `description` | optional, ≤ 5000 characters (default `""`)                   |
 | `priority`    | `low` \| `medium` \| `high` or omitted                       |
-| `owner`       | user id from `GET /api/users/active`, or `null` for unassigned; omitted → defaults to the account creating the card |
+| `owner`       | user id from `GET /api/users/active`, or `null` for unassigned; omitted → defaults to the account creating the task |
 | `category`    | name of an existing category (see below) or omitted          |
-| `start_date`  | `YYYY-MM-DD` or omitted. Left empty, it's filled with today when the card is created in or moved to `in_progress`. |
+| `start_date`  | `YYYY-MM-DD` or omitted. Left empty, it's filled with today when the task is created in or moved to `in_progress`. |
 | `due_date`    | `YYYY-MM-DD` or omitted                                      |
 
 ### Read
 
 ```bash
-curl http://localhost:8080/api/cards -H "Authorization: Bearer hb_..."
-curl http://localhost:8080/api/cards/7 -H "Authorization: Bearer hb_..."
+curl http://localhost:8080/api/tasks -H "Authorization: Bearer hb_..."
+curl http://localhost:8080/api/tasks/7 -H "Authorization: Bearer hb_..."
 ```
 
-`200` + list of cards / one card.
+`200` + list of tasks / one task.
 
 ### Update (including status change)
 
 `PUT` applies only the fields present in the body (`title` is auto-filled
-from the existing card if omitted). If `status` changes, the card is
+from the existing task if omitted). If `status` changes, the task is
 **appended to the end** of the new column:
 
 ```bash
-curl -X PUT http://localhost:8080/api/cards/7 \
+curl -X PUT http://localhost:8080/api/tasks/7 \
   -H "Authorization: Bearer hb_..." -H 'Content-Type: application/json' \
   -d '{"status": "done"}'
 ```
 
-`200` + the updated card.
+`200` + the updated task.
 
 The same `PUT` assigns or clears ownership — `{"owner": 2}` reassigns the
-card to user 2 (any signed-in user may do this), `{"owner": null}` clears
+task to user 2 (any signed-in user may do this), `{"owner": null}` clears
 it. An `owner` value that is not an existing user id is rejected with `400`.
 
 **Don't overwrite someone else's change.** Send only the fields you mean to change.
-To be sure nobody changed them since you read the card, add the old values you saw:
+To be sure nobody changed them since you read the task, add the old values you saw:
 
 ```json
 {"description": "New text", "expected": {"description": "Old text"}}
 ```
 
-If one of them is different now, nothing is saved and you get `409`: read the card
+If one of them is different now, nothing is saved and you get `409`: read the task
 again and decide. `expected` is optional and takes the same field names as `PUT`.
 
 ### Move / reorder (explicit position)
 
-`PATCH` moves a card to an exact 0-based `position` in a column (omit
+`PATCH` moves a task to an exact 0-based `position` in a column (omit
 `status` to reorder within the current column; `position` defaults to 0):
 
 ```bash
-curl -X PATCH http://localhost:8080/api/cards/7 \
+curl -X PATCH http://localhost:8080/api/tasks/7 \
   -H "Authorization: Bearer hb_..." -H 'Content-Type: application/json' \
   -d '{"status": "in_progress", "position": 2}'
 ```
 
-`200` + the moved card. Columns are renumbered densely, so `position` is a
-stable index you can compute from `GET /api/cards`.
+`200` + the moved task. Columns are renumbered densely, so `position` is a
+stable index you can compute from `GET /api/tasks`.
 
-**Rule of thumb:** use `PUT` to change a card's status (appends to the end of
+**Rule of thumb:** use `PUT` to change a task's status (appends to the end of
 the new column); use `PATCH` when the AI needs a specific slot in a column.
 
 ### Delete (to the trash)
 
-An AI can delete only cards it created; admins can delete any card. A deleted
-card goes to the trash, where an admin can restore it, so use this to clean
-up your own mistakes (a duplicate you just made, a card in the wrong place).
+An AI can delete only tasks it created; admins can delete any task. A deleted
+task goes to the trash, where an admin can restore it, so use this to clean
+up your own mistakes (a duplicate you just made, a task in the wrong place).
 
 ```bash
-curl -X DELETE http://localhost:8080/api/cards/7 -H "Authorization: Bearer hb_..."
+curl -X DELETE http://localhost:8080/api/tasks/7 -H "Authorization: Bearer hb_..."
 ```
 
 `204` no body.
 
-## Card object
+## Task object
 
 ```json
 {
@@ -219,11 +231,11 @@ curl -X DELETE http://localhost:8080/api/cards/7 -H "Authorization: Bearer hb_..
 }
 ```
 
-`owner_id`/`owner_name` are `null` when the card has no owner. The owner is
+`owner_id`/`owner_name` are `null` when the task has no owner. The owner is
 independent of the creator — any signed-in user can assign or clear it.
 
-`completed_at` / `completed_by` say when a card last went to Done and who
-moved it there (`null` outside Done; moving it out clears them). Cards already
+`completed_at` / `completed_by` say when a task last went to Done and who
+moved it there (`null` outside Done; moving it out clears them). Tasks already
 in Done when this arrived got their last change as an estimate, with no
 `completed_by`.
 
@@ -242,6 +254,8 @@ its default. Unknown settings or bad values answer `400` and change nothing.
 | `home_hidden` | The widgets you removed from Home, on every screen size, by the same names: `["ideas", "momentum"]`. `[]` or `null` shows them all. |
 | `avatar_text` | What the round avatar in the top bar says: 1 to 3 letters or digits (`"S"`, `"SJ"`), saved in capitals. Unset (`null`): the first letter of your name. |
 | `avatar_color` | The avatar's colour, `"#rrggbb"`. Unset (`null`): the theme's colour. |
+| `tour_done` | `true` once the first-run tour was finished or skipped; `false` shows it at the next sign-in. Settings → "Show the tour again" replays it. |
+| `account_tour_done` | The same for admins' short tour of User Mgmt, shown the first time they open the avatar menu. "Show the tour again" sets it back to `false`. |
 
 ## Users (owner lookup)
 
@@ -253,7 +267,48 @@ GET /api/users/active
 
 Active users only — the ids here are the valid `owner` values for
 `POST`/`PUT`. Readable by any signed-in account (the full `/api/users`
-management list stays admin-only).
+management list stays admin-only). Dashboard accounts aren't listed: they
+can't own, watch or be @mentioned.
+
+## Dashboard accounts (a shared screen)
+
+An admin adds one in User Mgmt with the role **Dashboard (shared screen)**, for
+example "kitchen", and signs it in on the tablet once. It sees one full screen:
+the clock, the weather, **Today for everyone** (open tasks someone is on or that
+are due within a week, by person), the shared notes board, a month **Calendar** of
+dated tasks and whether the watched systems are up. Tapping a task opens it to read. It can **leave a note**: a public note on everyone's Notes
+(and Home's Notes widget) that anyone can start, so whoever picks it up owns the
+task; a note *for* someone is that person's note. It changes nothing else and
+sees nothing private (no reminders, others' notes or addresses). It can't have
+API keys. To sign it out remotely, reset its password or deactivate it.
+
+```
+GET /api/dashboard
+→ {"today": {"date": "2026-12-18", "people": [{"owner_id": 2, "name": "Alice",
+     "tasks": [{"id": 7, "title": "Hang shelves", "due_date": "2026-12-20", "started": false}]}]},
+   "systems": {"counts": {"ok": 3, "warning": 1}, "trouble": []}}
+```
+
+`owner_id` null is the tasks nobody owns. Any signed-in account can read it;
+the answer also lists `people` (id, name) a note can be left for.
+
+```
+GET  /api/dashboard/tasks/7  → {"id", "title", "description", "status", "due_date", "start_date", "owner", "project", "category"}
+POST /api/dashboard/notes    {"title": "Out of milk", "notes": "", "for": 2 or null} → the note (201)
+GET  /api/dashboard/calendar?month=2026-12  → {"month", "tasks": [{id, title, date, owner, done}]}: dated tasks, each on its due date (else start date)
+```
+
+An admin sets a screen's theme in User Mgmt (`PATCH /api/users/<id>` `{"theme": "frost"}`, `null` for the
+tablet's own); `GET /api/dashboard` answers it as `theme` and the screen switches at its next refresh (a minute).
+
+A note from a dashboard has `"everyones": true`: any person may change, start or delete it.
+
+The screensaver's photos, from the shared folders ticked for this screen (see Collections):
+
+```
+GET  /api/dashboard/photos     → {"photos": [12, 15, 40]}
+GET  /api/dashboard/photos/12  → the photo's JPEG copy (404 if it isn't on this screen)
+```
 
 ## Categories
 
@@ -262,78 +317,78 @@ management list stays admin-only).
 | `GET /api/categories`  | all categories with `card_count`     | any user |
 | `POST /api/categories` | create (`{"name": "Work"}`)          | **admin** |
 | `PUT /api/categories/<id>` | rename                              | **admin** |
-| `DELETE /api/categories/<id>` | delete (clears the tag from cards) | **admin** |
+| `DELETE /api/categories/<id>` | delete (clears the tag from tasks) | **admin** |
 
-A card may only reference an existing category — check `GET /api/categories`
-before creating a card with a new name, otherwise the request is `400`.
+A task may only reference an existing category — check `GET /api/categories`
+before creating a task with a new name, otherwise the request is `400`.
 
-## Epics
+## Projects
 
-An epic groups cards toward one goal. Any key can create and edit epics;
+A project groups tasks toward one goal. Any key can create and edit projects;
 deleting needs an admin.
 
 ```bash
-# Create an epic (owner defaults to you; color is picked if omitted)
-curl -X POST http://localhost:8080/api/epics \
+# Create an project (owner defaults to you; color is picked if omitted)
+curl -X POST http://localhost:8080/api/projects \
   -H "Authorization: Bearer hb_..." -H 'Content-Type: application/json' \
   -d '{"title": "Garage remodel", "description": "Shelving, lights, workbench", "due_date": "2026-12-20"}'
 
-# Put an existing card in it (or create a card with "epic" set)
-curl -X PUT http://localhost:8080/api/cards/7 \
+# Put an existing task in it (or create a task with "project" set)
+curl -X PUT http://localhost:8080/api/tasks/7 \
   -H "Authorization: Bearer hb_..." -H 'Content-Type: application/json' \
-  -d '{"epic": 3}'
+  -d '{"project": 3}'
 ```
 
-- `GET /api/epics` lists epics with `card_count` and `done_count`; open
-  epics come first, by due date.
-- An epic is **finished** when it has cards and every one is Done (trashed
-  cards don't count). Then `finished_at` is when the last one got there,
+- `GET /api/projects` lists projects with `task_count` and `done_count`; open
+  projects come first, by due date.
+- A project is **finished** when it has tasks and every one is Done (trashed
+  tasks don't count). Then `finished_at` is when the last one got there,
   `finished_by` who moved it, and `duration_days` the days from its
   `start_date` (else its creation) to then, at least 1; all three are `null`
-  otherwise. This is separate from the epic's own `status` field.
+  otherwise. This is separate from the project's own `status` field.
 - `GET /api/achievements`: your hidden achievements. Found ones come first
   with `key`, `name`, `description` and `unlocked_at`; the rest are only
   `{"key": null, "hidden": true}`. Also `found`, `total`, and `new` (keys found
   by this very call: asking records anything newly earned), and `completed`:
-  `{"cards": n, "epics": n, "ideas": n}`, the cards you've finished
-  (credited like Momentum), epics whose last card you moved to Done, and your
-  ideas you've started. Each account has its
+  `{"cards": n, "epics": n, "ideas": n}`, the tasks you've finished
+  (credited like Momentum), projects whose last task you moved to Done, and your
+  notes you've started. Each account has its
   own, an API key's account included.
-- Epic fields: `title` (required), `description`, `color` (the category
+- Project fields: `title` (required), `description`, `color` (the category
   palette), `owner` (user id or `null`), `status` (`open` | `done`),
   `start_date`, `due_date` (`start_date` can't be after `due_date`).
-- `PUT /api/epics/<id>` applies only the fields you send, and takes
-  [`expected`](#update-including-status-change) like cards do (`409` if one changed).
-- Cards carry `epic_id` and `epic_title`; set `"epic": <id>` or
-  `"epic": null` on `POST`/`PUT /api/cards`.
-- Before creating an epic, check `GET /api/epics` for an existing one with
+- `PUT /api/projects/<id>` applies only the fields you send, and takes
+  [`expected`](#update-including-status-change) like tasks do (`409` if one changed).
+- Tasks carry `project_id` and `project_title`; set `"project": <id>` or
+  `"project": null` on `POST`/`PUT /api/tasks`.
+- Before creating an project, check `GET /api/projects` for an existing one with
   the same goal.
 
 ## Comments and mentions
 
 ```bash
-curl -X POST http://localhost:8080/api/cards/7/comments \
+curl -X POST http://localhost:8080/api/tasks/7/comments \
   -H "Authorization: Bearer hb_..." -H 'Content-Type: application/json' \
   -d '{"body": "Done the first half. @alice can you check the totals?"}'
 ```
 
 `201` + the comment. `@username` notifies that user through their bell, so
-use it when a person needs to act. `GET /api/cards/<id>/comments` lists a
-card's comments; an AI can delete only its own (`DELETE /api/comments/<id>`).
+use it when a person needs to act. `GET /api/tasks/<id>/comments` lists a
+task's comments; an AI can delete only its own (`DELETE /api/comments/<id>`).
 `GET /api/notifications` returns the AI account's own notifications, for
 example when someone @mentions it.
 
 ## Watchers
 
-Whoever creates a card watches it. Watchers get the bell for the card's
+Whoever creates a task watches it. Watchers get the bell for the task's
 comments, column moves, owner changes and due date changes, besides the owner's
 own notifications (nobody hears about their own changes, or twice about one).
 
 | Endpoint | Does |
 |---|---|
-| `GET /api/cards/<id>/watchers` | `[{id, username, name, added_by, created_at}]`. Card objects also carry `watcher_ids`. |
-| `POST /api/cards/<id>/watchers` | `{}` to watch it yourself, or `{"user_id": n}` to add someone (they get a `watch_added` notice). `201` if added, `200` if already watching; the list either way. |
-| `DELETE /api/cards/<id>/watchers/<user_id>` | Stop watching. Others may be removed by the card's creator, whoever added them, or an admin (else `403`). Returns the list. |
+| `GET /api/tasks/<id>/watchers` | `[{id, username, name, added_by, created_at}]`. Task objects also carry `watcher_ids`. |
+| `POST /api/tasks/<id>/watchers` | `{}` to watch it yourself, or `{"user_id": n}` to add someone (they get a `watch_added` notice). `201` if added, `200` if already watching; the list either way. |
+| `DELETE /api/tasks/<id>/watchers/<user_id>` | Stop watching. Others may be removed by the task's creator, whoever added them, or an admin (else `403`). Returns the list. |
 
 Watch notifications have kind `watch`; `detail` is `commented` (with the
 comment's excerpt) or changes such as `moved:Done;assigned:alice;due:2027-01-10`
@@ -353,14 +408,14 @@ curl -X POST http://localhost:8080/api/reminders \
 
 | Endpoint | Does |
 |---|---|
-| `GET /api/reminders` | Your open reminders, soonest first. `?done=1` includes finished ones; `?card_id=` only those on one card. |
-| `POST /api/reminders` | `{"title", "remind_on": "YYYY-MM-DD", "note"?, "repeat"?, "card_id"?}` → `201` + the reminder. With `card_id`, `title` may be left out and the card's title is used. |
+| `GET /api/reminders` | Your open reminders, soonest first. `?done=1` includes finished ones; `?card_id=` only those on one task. |
+| `POST /api/reminders` | `{"title", "remind_on": "YYYY-MM-DD", "note"?, "repeat"?, "card_id"?}` → `201` + the reminder. With `card_id`, `title` may be left out and the task's title is used. |
 | `PATCH /api/reminders/<id>` | Any of `title`, `note`, `remind_on`, `repeat`, `card_id`, `done` (true/false). A new date notifies again. |
-| `POST /api/reminders/<id>/card` | Turn it into a card: any `POST /api/cards` field in the body, the rest from the reminder (title, note as description, due on its date; yours). Then mark it done and link it to the card. A refused card changes nothing. `201` + `{"card", "reminder"}`. |
+| `POST /api/reminders/<id>/card` | Turn it into a task: any `POST /api/tasks` field in the body, the rest from the reminder (title, note as description, due on its date; yours). Then mark it done and link it to the task. A refused task changes nothing. `201` + `{"card", "reminder"}`. |
 | `DELETE /api/reminders/<id>` | `204`. |
-| `GET /api/home/activity?limit=` | Changes other people made to cards you own or watch, newest first (1-50, default 20): `ts`, `user`, `action`, `card_id`, `title`, `fields` changed, and `status` for moves. Never comment text or old values. |
-| `GET /api/home/my-day` | Your day: `{"date": "2026-12-12", "timezone": "America/Chicago", "total": 12, "in_progress": 3, "completed": 8, "remaining": 4, "completion_percent": 66}`. Tasks are your cards in progress, your cards and reminders due by `date`, and what you finished on it; findings still in the Automation inbox don't count. `date` is the server's, in its `TIMEZONE`; use it rather than your own. The percentage is rounded down, and 0 without tasks. |
-| `GET /api/home/momentum` | Your Momentum: cards finished each day this week, Monday first (`days`, 7 counts), `today` (0 = Monday), `total`, `last_week_so_far` (finished last week up to this same moment) and `change_percent` (`null` when last week had none yet). A card counts for its owner, or, unowned, for whoever moved it to Done; trashed cards don't count. Days are in the server's time zone. |
+| `GET /api/home/activity?limit=` | Changes other people made to tasks you own or watch, newest first (1-50, default 20): `ts`, `user`, `action`, `card_id`, `title`, `fields` changed, and `status` for moves. Never comment text or old values. |
+| `GET /api/home/my-day` | Your day: `{"date": "2026-12-12", "timezone": "America/Chicago", "total": 12, "in_progress": 3, "completed": 8, "remaining": 4, "completion_percent": 66}`. Tasks are your tasks in progress, your tasks and reminders due by `date`, and what you finished on it; findings still in the Automation inbox don't count. `date` is the server's, in its `TIMEZONE`; use it rather than your own. The percentage is rounded down, and 0 without tasks. |
+| `GET /api/home/momentum` | Your Momentum: tasks finished each day this week, Monday first (`days`, 7 counts), `today` (0 = Monday), `total`, `last_week_so_far` (finished last week up to this same moment) and `change_percent` (`null` when last week had none yet). A task counts for its owner, or, unowned, for whoever moved it to Done; trashed tasks don't count. Days are in the server's time zone. |
 
 **Repeating:** `repeat` is `daily`, `weekly`, `monthly`, `yearly` or `null`.
 Marking a repeating reminder done moves `remind_on` to the next date on its
@@ -371,56 +426,105 @@ back to the 31st after them. **Snoozing** is just a new `remind_on` (send
 `"done": false` too so a finished one comes back); it keeps the schedule.
 
 Reminder objects: `id`, `title`, `note`, `remind_on`, `done_at`, `created_at`,
-`repeat`, `repeat_from`, `card_id`, `card_title` (`null` if the card is in the
+`repeat`, `repeat_from`, `card_id`, `card_title` (`null` if the task is in the
 trash).
 
 The bell (`GET /api/notifications`) adds, once each:
 
 - `reminder`: a reminder whose date has come (`detail` is its title,
-  `reminder_id` and `reminder_repeat` identify it, and `card_id` is set if it is on a card);
-- `due`: a card you own that isn't done and is due tomorrow, today, or up to 7
+  `reminder_id` and `reminder_repeat` identify it, and `card_id` is set if it is on a task);
+- `due`: a task you own that isn't done and is due tomorrow, today, or up to 7
   days ago (`detail` is the due date). Changing the due date notifies again.
 
-## Ideas
+## Notes
 
-Ideas are things someone might do, before they're committed to the board. An
-idea needs only a title. It has no due date, priority or owner, and changing
+Notes (sticky notes in the app) are things someone might do, before
+they're committed to the board. A note needs only a title (`notes` is the
+note's details). It has no due date, priority or owner, and changing
 one never rings anyone's bell.
 
-* **Private** (the default) ideas are seen only by the account that wrote them.
+* **Private** (the default) notes are seen only by the account that wrote them.
   Anyone else, admins and AI accounts included, gets `404`, as if it didn't exist.
-* **Public** ideas are seen by everyone. Only the account that wrote one can
+* **Public** notes are seen by everyone. Only the account that wrote one can
   change or start it (`403` for others); an admin may delete it.
 
 ```bash
-curl -X POST http://localhost:8080/api/ideas \
+curl -X POST http://localhost:8080/api/notes \
   -H "Authorization: Bearer hb_..." -H 'Content-Type: application/json' \
   -d '{"title": "Build a smoker", "notes": "offset, 1/4\" steel", "size": "project", "private": false}'
 ```
 
 | Endpoint | Does |
 |---|---|
-| `GET /api/ideas` | `?scope=all` (default): your ideas and everyone's public ones. `?scope=mine`: only yours. Most recently changed first. |
-| `POST /api/ideas` | `{"title", "notes"?, "category"?, "size"?, "private"?, "for"?}` → `201` + the idea. `private` defaults to `true`. `for` (a username or id) adds it to someone else's ideas: it becomes theirs, `added_by` records you, and a private one is hidden from you afterwards. |
-| `GET /api/ideas/<id>` | One idea. |
-| `PUT /api/ideas/<id>` | Any of `title`, `notes`, `category`, `size`, `private`, `status` (`open` or `parked`). Your own ideas only. |
-| `POST /api/ideas/<id>/start` | `{"as": "card"}` (the default; no body works too): a card in the first column, owned by you (title, notes as description, category) → `201` + `{"idea", "card"}`. `{"as": "epic"}`: an epic for an idea too big for one card, owned by you (title, notes as description, the category's color) → `201` + `{"idea", "epic"}`. The idea becomes `started` and links to it. A private idea's card or epic is on the shared board. |
-| `PUT /api/ideas/<id>/position` | `{"x": 0-1, "y": pixels}`: where the idea sits on **your** Ideas canvas, on top of the others. Any idea you can see; each person has their own layout, so this never moves it for anyone else. Not logged, rings nobody, and doesn't count as touching it for the nudge. |
-| `DELETE /api/ideas/<id>` | `204`. Its card, if started, stays. |
+| `GET /api/notes` | `?scope=all` (default): your notes and everyone's public ones. `?scope=mine`: only yours. Most recently changed first. |
+| `POST /api/notes` | `{"title", "notes"?, "category"?, "size"?, "private"?, "for"?}` → `201` + the note. `private` defaults to `true`. `for` (a username or id) adds it to someone else's notes: it becomes theirs, `added_by` records you, and a private one is hidden from you afterwards. |
+| `GET /api/notes/<id>` | One note. |
+| `PUT /api/notes/<id>` | Any of `title`, `notes`, `category`, `size`, `private`, `status` (`open` or `parked`). Your own notes only. |
+| `POST /api/notes/<id>/start` | `{"as": "task"}` (the default; no body works too): a task in the first column, owned by you (title, notes as description, category) → `201` + `{"note", "task"}`. `{"as": "project"}`: an project for an note too big for one task, owned by you (title, notes as description, the category's color) → `201` + `{"note", "project"}`. The note becomes `started` and links to it. A private note's task or project is on the shared board. |
+| `PUT /api/notes/<id>/position` | `{"x": 0-1, "y": pixels}`: where the note sits on **your** Notes canvas, on top of the others. Any note you can see; each person has their own layout, so this never moves it for anyone else. Not logged, rings nobody, and doesn't count as touching it for the nudge. |
+| `DELETE /api/notes/<id>` | `204`. Its task, if started, stays. |
 
 `size` is `afternoon`, `weekend`, `project` or `null`; `category` must be an
-existing category. Idea objects: `id`, `title`, `notes`, `category`, `size`,
-`private`, `status` (`open`, `parked`, `started`), `card_id`, `card_title` and
-`card_status` (`null` once the card is in the trash), `epic_id` and `epic_title`
-(`null` once the epic is deleted; either way it can then be started again), `created_by`, `creator_name`, `added_by`, `added_by_name`, `created_at`,
+existing category. Note objects: `id`, `title`, `notes`, `category`, `size`,
+`private`, `status` (`open`, `parked`, `started`), `task_id`, `task_title` and
+`task_status` (`null` once the task is in the trash), `project_id` and `project_title`
+(`null` once the project is deleted; either way it can then be started again), `created_by`, `creator_name`, `added_by`, `added_by_name`, `created_at`,
 `updated_at`, and your canvas position `pos_x` (a fraction of the width a tile
 can move in), `pos_y` (pixels from the top) and `pos_z` (stacking order), all
 `null` until it's placed: the page then puts it in the first free spot. The Activity
-log records idea changes, but leaves out a private idea's title.
+log records note changes, but leaves out a private note's title.
 
 **Monthly nudge:** once a month, from 9:00 in the server's time zone, the bell
-gets one `ideas` notification for each person with open ideas they haven't
-touched in 30 days (`detail` is how many). Parked ideas don't count.
+gets one `ideas` notification for each person with open notes they haven't
+touched in 30 days (`detail` is how many). Parked notes don't count.
+
+## Weather
+
+The house's forecast, on Home. An admin sets the town once; the checks container
+fetches the forecast from [Open-Meteo](https://open-meteo.com) (no key, no account)
+every 30 minutes, so the browser never calls out. Only the town leaves your network:
+the place is rounded to 0.1° (about 10 km). Without internet Home keeps the last
+reading and says how old it is.
+
+| Method | Path | Who |
+|---|---|---|
+| GET | `/api/weather` | anyone: `{"place": {...} or null, "reading": {...} or null}` |
+| GET | `/api/weather/places?q=Springfield` | admins: up to 5 matching towns |
+| PUT | `/api/weather/place` | admins: `{"name", "latitude", "longitude", "units": "fahrenheit" or "celsius"}` |
+| DELETE | `/api/weather/place` | admins: turn weather off |
+
+`reading` is `{"fetched_at": <unix time>, "temperature", "code", "days": [{"date", "code", "high", "low"}]}`;
+`code` is a WMO weather code.
+
+## Collections (photos)
+
+Folders of photos. A folder is `private` (its owner only) or `public` (everyone with
+an account). Anyone who sees a folder can add photos; its owner or an admin renames,
+shares or deletes it; a photo is deleted by whoever added it, the folder's owner or an
+admin. Only API keys that can do everything may change them. Homebase keeps each
+original exactly as uploaded (location included) and makes two JPEG copies without
+any metadata: `view` (2560 px at most) and `thumb` (480 px).
+
+| Method | Path | Who |
+|---|---|---|
+| GET | `/api/collections` | anyone: `{"folders": [...], "storage": {used_bytes, limit_bytes, limit_gb, free_bytes, total_bytes}, "dashboards": [{id, name}]}` |
+| POST | `/api/collections` | anyone: `{"name", "visibility", "screens": [dashboard ids]}` |
+| GET | `/api/collections/<id>` | `{"folder", "photos": [...]}`, oldest taken first |
+| PATCH | `/api/collections/<id>` | owner or admin: any of `name`, `visibility`, `screens` (private folders get none) |
+| DELETE | `/api/collections/<id>` | owner or admin: the folder and its photos |
+| POST | `/api/collections/<id>/photos` | multipart field `photo`, one per request, 100 MB at most: JPEG, HEIC, PNG, WebP or GIF |
+| GET | `/api/collections/<id>/zip` | every original as one zip, or only `?ids=1,2,3` |
+| GET | `/api/photos/<id>/thumb`, `/view`, `/original` | the file; `?download` saves the original under its name |
+| DELETE | `/api/photos/<id>` | whoever added it, the folder's owner or an admin |
+| PUT | `/api/auth/me/photo` | your profile photo, multipart field `photo` (the page sends it cropped; kept as a 256 px square JPEG, no metadata); returns `{"avatar_photo": version}`, also in `/api/preferences` |
+| DELETE | `/api/auth/me/photo` | remove it |
+| GET | `/api/avatars/<user id>/<version>` | someone's profile photo |
+| PUT | `/api/collections/background` | `{"photo_id": id or null}`: your own background photo (in `/api/preferences` as `background`); admins add `"user_id"` for a dashboard's, from a shared folder |
+| PUT | `/api/collections/limit` | admins: `{"limit_gb": 20}`, or `null` for the default (40% of the disk) |
+
+An upload is refused (400) when photos would pass the limit, or when the disk would
+be left with less than 1 GB free. Admins get a `photos` notification when photos pass
+90% of the limit.
 
 ## Phone notifications
 
@@ -437,7 +541,7 @@ per account (`429` with `Retry-After`).
 | `PATCH /api/push/devices/<id>` | `label` and/or `hide_content`. |
 | `DELETE /api/push/devices/<id>` | `204`. |
 | `GET /api/push/preferences` | `types`: each kind you can choose (`key`, `label`, `enabled`, `default`). The same for all your devices; the bell always keeps everything. |
-| `PUT /api/push/preferences` | `{"moved": true, "mention": false, ...}`: only the kinds given change. Kinds: `mention`, `comment`, `assigned` (cards and epics), `watch_comment` (comments on cards you watch, and being added as a watcher), `watch_change` (other changes to them), `moved`, `reminder`, `due`, `automation`, and `certificate` for admins. `watch_change` and `moved` are off until turned on. |
+| `PUT /api/push/preferences` | `{"moved": true, "mention": false, ...}`: only the kinds given change. Kinds: `mention`, `comment`, `assigned` (tasks and projects), `watch_comment` (comments on tasks you watch, and being added as a watcher), `watch_change` (other changes to them), `moved`, `reminder`, `due`, `automation`, and `certificate` for admins. `watch_change` and `moved` are off until turned on. |
 | `POST /api/push/test` | Sends a test alert to this session's device only. `200 {"sent": true}`, or `502` with the push service's answer. |
 
 Every bell notification made after a device was added is sent to it. Signing
@@ -452,35 +556,35 @@ or the push service saying the subscription no longer exists (logged by
 
 ## Archive
 
-Done cards that haven't changed in 30 days are archived automatically
-(`ARCHIVE_AFTER_DAYS`, `0` = off). Archived cards are left out of
-`GET /api/cards` but keep their comments and history; `GET /api/cards/<id>`
+Done tasks that haven't changed in 30 days are archived automatically
+(`ARCHIVE_AFTER_DAYS`, `0` = off). Archived tasks are left out of
+`GET /api/tasks` but keep their comments and history; `GET /api/tasks/<id>`
 still returns them, with `archived_at` set.
 
-* `GET /api/archive?q=&limit=&offset=`: archived cards, newest first
+* `GET /api/archive?q=&limit=&offset=`: archived tasks, newest first
   (`{"total": n, "items": [...]}`; `limit` up to 200).
-* `POST /api/cards/<id>/archive`: archive a card in Done (400 otherwise).
+* `POST /api/tasks/<id>/archive`: archive a task in Done (400 otherwise).
 * `POST /api/archive/<id>/restore`: back to the end of its column. Moving an
-  archived card to another column (`PUT` with `status`, or `PATCH`) restores
+  archived task to another column (`PUT` with `status`, or `PATCH`) restores
   it too.
-* `POST /api/epics/<id>/archive`: archive an epic and its cards. `400` unless all of
-  them are in Done (cards in the trash don't count). `GET /api/archive/epics` lists
-  archived epics; `GET /api/epics` leaves them out.
-* `POST /api/epics/<id>/restore`: bring it back, with the cards archived with it. Both
-  return `{"epic": {...}, "card_ids": [...]}`.
-* An archived epic can't be edited or given cards (`400`). If one of its cards returns
-  to the board, the epic comes back too.
+* `POST /api/projects/<id>/archive`: archive an project and its tasks. `400` unless all of
+  them are in Done (tasks in the trash don't count). `GET /api/archive/projects` lists
+  archived projects; `GET /api/projects` leaves them out.
+* `POST /api/projects/<id>/restore`: bring it back, with the tasks archived with it. Both
+  return `{"project": {...}, "task_ids": [...]}`.
+* An archived project can't be edited or given tasks (`400`). If one of its tasks returns
+  to the board, the project comes back too.
 * Admins only: `GET /api/archive/purge-preview?before=YYYY-MM-DD`, then
-  `POST /api/archive/purge` `{"before": "YYYY-MM-DD"}` deletes cards archived
-  before that date, after saving a JSON export (cards, comments, finding
+  `POST /api/archive/purge` `{"before": "YYYY-MM-DD"}` deletes tasks archived
+  before that date, after saving a JSON export (tasks, comments, finding
   history) and a CSV to `archive-exports/` beside the database.
   `GET /api/archive/exports` lists them; `GET /api/archive/exports/<name>`
   downloads one.
 
 ## Automated findings (scanners)
 
-For scan results, don't create cards one by one: send everything one run
-found in a single report, and the board keeps **one card per issue** across
+For scan results, don't create tasks one by one: send everything one run
+found in a single report, and the board keeps **one task per issue** across
 runs.
 
 ```bash
@@ -495,11 +599,11 @@ curl -X POST http://localhost:8080/api/automation/report \
 |---|---|
 | `source` | required; scanner name. Fingerprints are unique per source. |
 | `findings` | required list (may be empty, at most 200; the whole report at most 1.2 MB, while other requests are limited to 64 KB). Each: `fingerprint` (stable id of the issue, e.g. `host:check`), `title`, `severity` (`critical`, `high`, `medium`, `low`), optional `description`, `due_date`. |
-| `owner` | username or id of who hears about new cards. A new card is owned by the reporting account (the AI) until someone accepts it, so background updates don't ring anyone; `owner` still gets a bell for a new finding, a card reopening and the reminders. Accepting hands the card to whoever accepted it (unless someone already reassigned it), and from then on its comments ring their bell. |
-| `category` | existing category for new cards. Default: **Security** (created automatically, in red, the first time it's needed). Finding cards with no category get Security on the next report; a category someone picked by hand is kept. |
-| `complete` | default `true`: this is everything the source sees now, so open cards missing from it get one "no longer reported" comment. They stay open unless you send `close_fixed`. |
-| `close_fixed` | default `false`. `true`: an open card missing from a complete report moves to Done instead, and its owner (or the report's `owner`) is told it's fixed. For checks with a clear yes or no, such as "does DNS answer". The card goes back to the reporting account, so if the problem returns it rings as a finding again. |
-| `expect_within` | minutes, default none. A promise to report at least this often: if Homebase hears nothing for longer, it adds a "has stopped reporting" card, which closes on the source's next report. Each report replaces the promise; one without it ends it. Nothing new in such a report means no Activity log entry. |
+| `owner` | username or id of who hears about new tasks. A new task is owned by the reporting account (the AI) until someone accepts it, so background updates don't ring anyone; `owner` still gets a bell for a new finding, a task reopening and the reminders. Accepting hands the task to whoever accepted it (unless someone already reassigned it), and from then on its comments ring their bell. |
+| `category` | existing category for new tasks. Default: **Security** (created automatically, in red, the first time it's needed). Finding tasks with no category get Security on the next report; a category someone picked by hand is kept. |
+| `complete` | default `true`: this is everything the source sees now, so open tasks missing from it get one "no longer reported" comment. They stay open unless you send `close_fixed`. |
+| `close_fixed` | default `false`. `true`: an open task missing from a complete report moves to Done instead, and its owner (or the report's `owner`) is told it's fixed. For checks with a clear yes or no, such as "does DNS answer". The task goes back to the reporting account, so if the problem returns it rings as a finding again. |
+| `expect_within` | minutes, default none. A promise to report at least this often: if Homebase hears nothing for longer, it adds a "has stopped reporting" task, which closes on the source's next report. Each report replaces the promise; one without it ends it. Nothing new in such a report means no Activity log entry. |
 | `system` | default none. The tool this source watches, such as `Pi-hole` (at most 50 characters). Puts it on the **Systems** page and Home's widget, also when it's healthy. Several sources can name the same system. Nothing new in such a report means no Activity log entry. |
 | `address` | the system's IP address or name, shown with it (at most 100 characters). Needs `system`. The same tool at two addresses is two systems. |
 | `facts` | what the Systems page shows about it: at most 30 `[label, value]` pairs of text, `[["Blocking", "On"], ["Version", "v6.6"]]`. Needs `system`. Put the two most useful first: they show in the system's window. Each report replaces the source's last ones. |
@@ -507,38 +611,38 @@ curl -X POST http://localhost:8080/api/automation/report \
 
 What happens to each finding:
 
-* **New fingerprint**: a card is created in the first column, waiting in the
+* **New fingerprint**: a task is created in the first column, waiting in the
   **Automation** tab (not on the board yet). Priority comes from severity
   (critical and high → high). Due date defaults to 3 days (critical), 14 (high),
   30 (medium), none (low).
-* **Card still open**: description, title and priority are refreshed. Before a
+* **Task still open**: description, title and priority are refreshed. Before a
   title or description is overwritten, the previous values are kept in a
   comment ("Previous state before the &lt;date&gt; scan (kept for history):"),
-  so the card holds a running history until it's closed; a long old
+  so the task holds a running history until it's closed; a long old
   description is truncated to the comment limit. A comment is also added when
   the severity changes or the issue comes back after going missing, plus a
   reminder comment every `remind_after_days` while it stays open. Comments
-  ring the card owner's bell, so they're quiet until someone accepts the card
-  (see `owner` above). A scan that finds the card unchanged adds nothing.
-* **Card in Done**: it reopens into the first column and back into the
-  Automation tab, with a comment — and the kept previous state, if its title
+  ring the task owner's bell, so they're quiet until someone accepts the task
+  (see `owner` above). A scan that finds the task unchanged adds nothing.
+* **Task in Done**: it reopens into the first column and back into
+  Home's **Needs your decision**, with a comment — and the kept previous state, if its title
   or description changed.
 * **Dismissed, or in the trash**: left alone (`suppressed`).
 
-The response lists card ids under `created`, `updated`, `reopened`, `reminded`,
+The response lists task ids under `created`, `updated`, `reopened`, `reminded`,
 `unchanged`, `missing`, `closed` and `suppressed`. The whole report is validated first; a
 `400` means nothing was changed. A report is applied completely or not at all, so
 after any error it's safe to send it again.
 
-Cards from findings carry extra fields: `automation_source`,
+Tasks from findings carry extra fields: `automation_source`,
 `automation_fingerprint`, `automation_severity`, `automation_first_seen`,
 `automation_last_seen`, `automation_missing_since`, `automation_reviewed_at`,
-`automation_dismissed_at` (all `null` on ordinary cards).
-`POST /api/automation/cards/<id>/review` accepts a finding onto the board and
+`automation_dismissed_at` (all `null` on ordinary tasks).
+`POST /api/automation/tasks/<id>/review` accepts a finding onto the board and
 hands it to whoever accepted it;
-`POST /api/automation/cards/<id>/dismiss` (`{"dismissed": false}` to undo)
-moves it to Done and stops later scans reopening it. The Automation tab uses
-both.
+`POST /api/automation/tasks/<id>/dismiss` (`{"dismissed": false}` to undo)
+moves it to Done and stops later scans reopening it. Home's **Needs your
+decision** (Create task / Dismiss) uses both.
 
 `GET /api/systems` (admins only) lists the systems:
 `[{"system", "address", "state", "reported_at", "checks": [{"source", "reported_at", "facts"}], "findings": [{"card_id", "title", "severity", "first_seen"}]}]`.
@@ -546,7 +650,7 @@ both.
 
 | `state` | |
 |---|---|
-| `silent` | a source that sends `expect_within` stopped reporting. Dismissing its "has stopped reporting" card, for a scanner you retired, takes the system off the list until it reports again. |
+| `silent` | a source that sends `expect_within` stopped reporting. Dismissing its "has stopped reporting" task, for a scanner you retired, takes the system off the list until it reports again. |
 | `critical` | a critical finding is open. Dismissed ones count while the scanner still sees them. |
 | `warning` | another finding is open. |
 | `ok` | none of these. |
@@ -578,23 +682,23 @@ README).
 
 ## Typical AI workflows
 
-* **"Add a task: …"** → `POST /api/cards` (check `GET /api/categories` first if
+* **"Add a task: …"** → `POST /api/tasks` (check `GET /api/categories` first if
   the user mentions a tag).
-* **"What's in progress?"** → `GET /api/cards`, filter by `status`.
-* **"Mark X done"** → find the card by title in `GET /api/cards`, then
-  `PUT /api/cards/<id>` `{"status": "done"}`.
-* **"Put X at the top of To Do"** → `PATCH /api/cards/<id>`
+* **"What's in progress?"** → `GET /api/tasks`, filter by `status`.
+* **"Mark X done"** → find the task by title in `GET /api/tasks`, then
+  `PUT /api/tasks/<id>` `{"status": "done"}`.
+* **"Put X at the top of To Do"** → `PATCH /api/tasks/<id>`
   `{"status": "todo", "position": 0}`.
-* **"Start a project for X"** → `POST /api/epics`, then create or attach its
-  cards with `"epic": <id>`.
-* **"How far along is X?"** → `GET /api/epics`, read `done_count` of `card_count`.
+* **"Start a project for X"** → `POST /api/projects`, then create or attach its
+  tasks with `"project": <id>`.
+* **"How far along is X?"** → `GET /api/projects`, read `done_count` of `task_count`.
 * **"Assign X to Y"** → find Y's id in `GET /api/users/active`, then
-  `PUT /api/cards/<id>` `{"owner": <id>}` (or pass `owner` at creation).
-* **"Add that to my ideas"** → `POST /api/ideas` with `"for": "<their username>"`,
+  `PUT /api/tasks/<id>` `{"owner": <id>}` (or pass `owner` at creation).
+* **"Add that to my notes"** → `POST /api/notes` with `"for": "<their username>"`,
   so it lands on their list (private unless they say to share it). You see
-  only your own and everyone's public ideas, so a private one you added for
+  only your own and everyone's public notes, so a private one you added for
   them is theirs alone afterwards.
-* **"Delete X"** → if you created X, `DELETE /api/cards/<id>` (it goes to the
+* **"Delete X"** → if you created X, `DELETE /api/tasks/<id>` (it goes to the
   trash). Otherwise you'll get 403: ask the user, or move it to `done`.
 
 ## Errors
@@ -611,8 +715,8 @@ All errors are JSON with the message under `error`:
 401  {"error": "Invalid API key."}
 403  {"error": "Administrator actions need a browser sign-in. API keys can’t do them."}
 403  {"error": "This API key isn’t allowed to do this. It needs the “cards” permission: ..."}
-404  {"error": "Card not found."}
-409  {"error": "Not saved: someone else changed this card's description after you opened it."}
+404  {"error": "Task not found."}
+409  {"error": "Not saved: someone else changed this task's description after you opened it."}
 500  {"error": "Something went wrong. Please try again."}
 ```
 
@@ -631,18 +735,18 @@ curl -s "$HOMEBASE_URL/api/workflow" -H "Authorization: Bearer $HOMEBASE_CLAUDE_
 ```
 
 If the board uses HTTPS with its self-signed certificate, the AI must be given
-that certificate: an admin downloads it from Server Status (or the CA's, if the
+that certificate: an admin downloads it from Settings → HTTPS (or the CA's, if the
 board has its own certificate), then set
 `CURL_CA_BUNDLE` (curl) or `SSL_CERT_FILE` (Python) to its path. Never turn the
 check off (`curl -k`): the key could go to another machine posing as Homebase.
 
 Don't paste a key into an AI client's config file. Each AI uses its own key,
 so every change is attributed to the right account. AIs can delete only
-cards they created (403 otherwise).
+tasks they created (403 otherwise).
 
 ## Activity log
 
-Every successful card or category change is recorded with the account and
+Every successful task or category change is recorded with the account and
 key that made it, and the old and new values (see "Activity log" in
 [design.md](design.md)). Admins read it in the UI (`GET /api/activity`); API keys get
 403 there.

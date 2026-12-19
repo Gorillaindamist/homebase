@@ -87,7 +87,7 @@ Homebase.reminders = (function () {
     const card = (Homebase.state.cards || []).find(function (c) { return c.id === cardId; });
     if (card) { Homebase.modal.openEdit(card); return; }
     Homebase.api.getCard(cardId).then(Homebase.modal.openEdit, function () {
-      Homebase.toast('That card no longer exists.', 'error');
+      Homebase.toast('That task no longer exists.', 'error');
     });
   }
 
@@ -114,6 +114,12 @@ Homebase.reminders = (function () {
 
     const body = el('div', 'home-item-body');
     const title = el('span', 'home-item-title', reminder.title);
+    if (options.lock) {   // My day: among tasks everyone can see, say this one is yours alone
+      const lock = el('span', 'rem-lock', '🔒');
+      lock.title = 'Private reminder: only you see it';
+      lock.setAttribute('aria-label', 'Private reminder');
+      title.prepend(lock, ' ');
+    }
     if (reminder.repeat) {
       const badge = el('span', 'rem-repeat', '↻ ' + reminder.repeat);
       badge.title = 'Repeats ' + reminder.repeat;
@@ -123,7 +129,7 @@ Homebase.reminders = (function () {
     if (reminder.card_id && reminder.card_title && options.onCard !== false) {
       const link = el('button', 'home-link rem-card', '▦ ' + reminder.card_title);
       link.type = 'button';
-      link.title = 'Open card';
+      link.title = 'Open task';
       link.addEventListener('click', function () { openCard(reminder.card_id); });
       body.append(link);
     }
@@ -132,18 +138,18 @@ Homebase.reminders = (function () {
     const actions = el('div', 'rem-actions');
     actions.append(snooze(reminder));
     if (!reminder.card_id || !reminder.card_title) {
-      const makeCard = el('button', 'rem-action', 'Make card');
+      const makeCard = el('button', 'rem-action', 'Make task');
       makeCard.type = 'button';
-      makeCard.title = 'Turn this into a card you own, due on this date';
+      makeCard.title = 'Turn this into a task you own, due on this date';
       // Nothing is made until Create card: Cancel leaves the reminder as it was.
       makeCard.addEventListener('click', function () {
         Homebase.modal.open({
-          title: 'New card from reminder',
-          saveLabel: 'Create card',
+          title: 'New task from reminder',
+          saveLabel: 'Create task',
           value: { title: reminder.title, description: reminder.note, due_date: reminder.remind_on },
           onSubmit: function (fields) { return Homebase.api.reminderToCard(reminder.id, fields); },
           onSaved: function () {
-            Homebase.toast('Card created.');
+            Homebase.toast('Task created.');
             changed();
             Homebase.refresh();
           },
@@ -266,7 +272,7 @@ Homebase.reminders = (function () {
   /* "My reminders" on an open card: this card's reminders and a short form. */
   function mountOnCard(dialog, card) {
     const section = el('section', 'card-reminders');
-    section.setAttribute('aria-label', 'My reminders for this card');
+    section.setAttribute('aria-label', 'My reminders for this task');
     const heading = el('h3', 'comments-heading', 'My reminders');
     const list = el('ul', 'home-list');
     section.append(heading, list);

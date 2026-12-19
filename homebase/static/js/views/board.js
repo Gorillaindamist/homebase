@@ -31,7 +31,7 @@ Homebase.board = (function () {
     if (card.owner_name) {
       const owner = document.createElement('span');
       owner.className = 'badge badge-owner';
-      owner.textContent = 'Owner: ' + card.owner_name;
+      owner.textContent = 'Owner: ' + Homebase.personName(card.owner_id, card.owner_name);
       meta.appendChild(owner);
     }
 
@@ -176,7 +176,7 @@ Homebase.board = (function () {
     if (cards.length === 0) {
       const hint = document.createElement('div');
       hint.className = 'empty-hint';
-      hint.textContent = 'No cards yet';
+      hint.textContent = 'No tasks yet';
       list.appendChild(hint);
     } else {
       for (const card of cards) list.appendChild(cardElement(card));
@@ -228,7 +228,7 @@ Homebase.board = (function () {
   function refreshColumnState(listEl, visibleCount, totalCount, filtering) {
     const hint = listEl.querySelector('.empty-hint');
     if (visibleCount === 0) {
-      const text = (filtering && totalCount > 0) ? 'No matches here' : 'No cards yet';
+      const text = (filtering && totalCount > 0) ? 'No matches here' : 'No tasks yet';
       if (hint) {
         hint.textContent = text;
       } else {

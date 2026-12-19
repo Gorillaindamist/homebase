@@ -1,5 +1,5 @@
-/* Systems: the tools your scanners watch and whether they're healthy
-   (GET /api/systems, admins only). Home's Systems widget shows one line each and
+/* Systems: Homebase itself first (GET /api/status, #systems/homebase), then the tools
+   your scanners watch and whether they're healthy (GET /api/systems, admins only). Home's Systems widget shows one line each and
    the Systems tab (#systems) one window each. Clicking either opens that system's
    own page (#systems/<name>): its open alerts and the facts from the latest
    reports. All are redrawn every minute while on screen. */
@@ -13,6 +13,7 @@ Homebase.systems = (function () {
     waiting: 'Waiting for its first report', paused: 'Paused' };
 
   let systems = null;   // null until the first answer
+  let server = null;    // GET /api/status: Homebase itself, the first tile
   let drawn = '';       // the page now in #systems-root: "systems" or "systems/<name>"
   let failed = '';      // why the last fetch failed
 
@@ -279,6 +280,121 @@ Homebase.systems = (function () {
     return box;
   }
 
+  // ---- Homebase itself (GET /api/status) ----
+
+  const HOMEBASE = 'systems/homebase';
+
+  function homebaseState() { return server.warnings.length ? 'warning' : 'ok'; }
+
+  function diskLine(disk) {
+    if (!disk) return 'Not available';
+    const f = Homebase.status.formatBytes;
+    return f(disk.total_bytes) + ' · ' + f(disk.free_bytes) + ' free';
+  }
+
+  // One stacked bar: Photos | Homebase | Everything else | Free, with a legend that names the sizes.
+  function diskBar(d) {
+    const f = Homebase.status.formatBytes;
+    const other = Math.max(0, d.total_bytes - d.free_bytes - d.photos_bytes - d.homebase_bytes);
+    const parts = [['photos', 'Photos', d.photos_bytes], ['homebase', 'Homebase', d.homebase_bytes],
+      ['other', 'Everything else', other], ['free', 'Free', d.free_bytes]];
+    const wrap = el('span', 'sys-diskbar-wrap');
+    const bar = el('span', 'sys-diskbar');
+    bar.setAttribute('role', 'img');
+    bar.setAttribute('aria-label', parts.map(function (p) { return p[1] + ' ' + f(p[2]); }).join(', '));
+    const legend = el('span', 'sys-disklegend');
+    legend.setAttribute('aria-hidden', 'true');
+    parts.forEach(function (p) {
+      const piece = el('span', 'is-' + p[0]);
+      piece.style.flexGrow = String(p[2]);
+      piece.title = p[1] + ': ' + f(p[2]);
+      bar.append(piece);
+      const key = el('span', 'sys-diskkey is-' + p[0]);
+      key.append(el('i'), p[1] + ' ' + f(p[2]));
+      legend.append(key);
+    });
+    wrap.append(bar, legend);
+    return wrap;
+  }
+
+  function backupLine() { return Homebase.status.formatWhen(server.services.last_backup); }
+
+  function homebaseWindow() {
+    const box = el('button', 'sys-window');
+    box.type = 'button';
+    const head = el('span', 'sys-head');
+    const name = el('span', 'home-item-body');
+    name.append(el('strong', '', 'Homebase'), el('span', 'home-note', STATES[homebaseState()]));
+    head.append(light({ state: homebaseState() }), name);
+    box.append(head, line('Version', server.version || 'Unknown'), line('Disk', diskLine(server.disk)),
+      line('Last backup', backupLine()));
+    if (server.warnings.length) box.append(el('span', 'sys-alert', server.warnings[0]
+      + (server.warnings.length > 1 ? ' and ' + (server.warnings.length - 1) + ' more' : '')));
+    box.addEventListener('click', function () { location.hash = HOMEBASE; });
+    return box;
+  }
+
+  // A section of label/value rows; a row's third item, if any, is [link text, action] into Settings.
+  function factSection(heading, rows) {
+    const box = el('section', 'sys-check');
+    box.append(el('h3', 'auto-section-title', heading));
+    const facts = el('dl', 'sys-facts');
+    rows.forEach(function (row) {
+      const pair = el('div', 'sys-fact');
+      const value = el('dd');
+      value.append(row[1]);
+      if (row[2]) {
+        const change = el('button', 'btn btn-small sys-change', row[2][0]);
+        change.type = 'button';
+        change.addEventListener('click', row[2][1]);
+        value.append(change);
+      }
+      pair.append(el('dt', '', row[0]), value);
+      facts.append(pair);
+    });
+    box.append(facts);
+    return box;
+  }
+
+  function homebaseDetails() {
+    const short = Homebase.status.formatShort;
+    const box = el('section');
+    const head = el('header', 'sys-head');
+    const name = el('div', 'home-item-body');
+    name.append(el('h2', '', 'Homebase'), el('span', 'home-note', STATES[homebaseState()] + ' · up '
+      + short(server.app_uptime_seconds) + ' · machine up ' + short(server.host_uptime_seconds)));
+    head.append(light({ state: homebaseState() }), name);
+    box.append(head);
+    if (server.warnings.length) {
+      const list = el('ul', 'sys-warnings');
+      server.warnings.forEach(function (text) { list.append(el('li', 'sys-alert', text)); });
+      box.append(list);
+    }
+
+    const disk = el('span', 'sys-disk');
+    disk.append(diskLine(server.disk));
+    if (server.disk) disk.append(diskBar(server.disk));
+    const https = server.https;
+    const push = server.services;
+    box.append(factSection('Server', [
+      ['Version', (server.version || 'Unknown') + (server.commit ? ' · ' + server.commit.sha.slice(0, 7) : ''),
+        ['Updates', Homebase.status.openUpdates]],
+      ['Disk', disk],
+      ['Database', Homebase.status.formatBytes(server.database_bytes)],
+      ['Last backup', backupLine()],
+      ['HTTPS', https ? (https.own ? 'Own certificate' : https.ca ? 'Homebase’s CA' : 'Self-signed')
+        + ' · expires ' + https.expires : 'Off', https && ['Change', Homebase.status.openHttps]],
+      ['Push', push.push_enabled ? 'On · ' + push.devices + (push.devices === 1 ? ' device' : ' devices') + ' · '
+        + push.pending + ' waiting' + (push.failed_24h ? ' · ' + push.failed_24h + ' failed today' : '')
+        : 'Off'],
+    ]));
+    const counts = server.cards.by_status;
+    box.append(factSection('Tasks', (Homebase.state.workflows || []).map(function (flow) {
+      return [flow.label, String(counts[flow.status] || 0)];
+    }).concat([['Archived', String(server.cards.archived)], ['Created, all time', String(server.cards.created)]])));
+    return box;
+  }
+
   function lastReport(system) {
     return system.reported_at ? 'Last report ' + ago(system.reported_at) : 'No report yet';
   }
@@ -303,7 +419,7 @@ Homebase.systems = (function () {
         title: 'Delete ' + title(system) + '?',
         message: (it ? 'Homebase stops watching it and deletes its key and results.'
           : 'A script of yours reports this one. It comes back with the next report, so turn that script off too.')
-          + ' Cards it made stay.' + (it && it.runs && it.connected ? ' Its server keeps two small files: see docs/integrations.md.' : ''),
+          + ' Tasks it made stay.' + (it && it.runs && it.connected ? ' Its server keeps two small files: see docs/integrations.md.' : ''),
         confirmLabel: 'Delete',
         onConfirm: function () {
           location.hash = 'systems';
@@ -395,19 +511,24 @@ Homebase.systems = (function () {
         back.addEventListener('click', function () { location.hash = 'systems'; });
         root.append(back);
       }
+      if (wanted === HOMEBASE) {
+        root.append(server ? homebaseDetails() : el('p', 'auto-empty', 'Could not get Homebase’s status.'));
+        return;
+      }
       if (failed) { root.append(el('p', 'auto-empty', 'Could not check your systems: ' + failed)); return; }
       if (one) {
         const system = systems.find(function (s) { return link(s) === wanted; });
         root.append(system ? details(system) : el('p', 'auto-empty', 'This system isn’t reporting to Homebase any more.'));
         return;
       }
+      const grid = el('div', 'sys-windows');
+      if (server) grid.append(homebaseWindow());
+      root.append(grid);
       if (!systems.length) {
-        root.append(el('p', 'auto-empty', 'Nothing connected yet. Add your first tool with the + above.'));
+        root.append(el('p', 'auto-empty', 'Nothing else connected yet. Add your first tool with the + above.'));
         return;
       }
-      const grid = el('div', 'sys-windows');
       systems.forEach(function (system) { grid.append(systemWindow(system)); });
-      root.append(grid);
     }, drawn === wanted);
     drawn = wanted;
     Homebase.motion.cascade(document.getElementById('view-systems'));
@@ -417,12 +538,11 @@ Homebase.systems = (function () {
 
   async function load() {
     if (!admin()) return;
-    try {
-      systems = await Homebase.api.getSystems();
-      failed = '';
-    } catch (error) {
-      failed = error.message;   // never keep showing an old green light
-    }
+    const answers = await Promise.allSettled([Homebase.api.getSystems(),
+      shown('systems') ? Homebase.api.getStatus() : Promise.resolve(server)]);
+    systems = answers[0].value || systems;
+    failed = answers[0].status === 'rejected' ? answers[0].reason.message : '';   // never keep showing an old green light
+    server = answers[1].value || null;
   }
 
   // The page, with fresh cards too: its alerts have the Automation tab's buttons.

@@ -28,7 +28,7 @@ Homebase.hall = (function () {
 
   function stats(epic) {
     const row = el('div', 'hall-stats');
-    [[epic.done_count + '/' + epic.card_count, 'Cards'], [days(epic.duration_days), 'Duration'], ['100%', 'Complete']]
+    [[epic.done_count + '/' + epic.card_count, 'Tasks'], [days(epic.duration_days), 'Duration'], ['100%', 'Complete']]
       .forEach(function (pair) {
         const stat = el('div', 'hall-stat');
         stat.append(el('strong', '', pair[0]), el('span', '', pair[1]));
@@ -50,7 +50,7 @@ Homebase.hall = (function () {
       watch.observe(root, { childList: true });
       return;
     }
-    const { dialog, close } = Homebase.openDialog({ label: 'Epic complete: ' + epic.title });
+    const { dialog, close } = Homebase.openDialog({ label: 'Project complete: ' + epic.title });
     dialog.classList.add('hall-celebrate');
     const badge = el('div', 'hall-badge');
     badge.innerHTML = TROPHY + RING;
@@ -67,11 +67,11 @@ Homebase.hall = (function () {
     const victory = el('button', 'btn hall-victory', 'Victory secured');
     victory.type = 'button';
     victory.addEventListener('click', function () { close(); });
-    const toHall = el('button', 'btn-link hall-to-hall', 'See the Hall of Accomplishments');
+    const toHall = el('button', 'btn btn-small hall-to-hall', 'See the Hall of Accomplishments');
     toHall.type = 'button';
     toHall.addEventListener('click', function () { close(); location.hash = 'hall'; });
-    dialog.append(badge, el('p', 'hall-eyebrow', 'Epic complete'), el('h2', 'hall-title', epic.title),
-      el('p', 'hall-tagline', 'Every card. Every milestone. Done.'), stats(epic), victory, toHall);
+    dialog.append(badge, el('p', 'hall-eyebrow', 'Project complete'), el('h2', 'hall-title', epic.title),
+      el('p', 'hall-tagline', 'Every task. Every milestone. Done.'), stats(epic), victory, toHall);
     victory.focus();
   }
 
@@ -152,7 +152,15 @@ Homebase.hall = (function () {
     }
   }
 
-  function show() { showAchievements(); }
+  // The profile page around the Hall: your avatar and name, and Edit profile.
+  function show() {
+    const user = Homebase.state.user;
+    if (user) {
+      Homebase.renderAvatar(document.getElementById('profile-avatar'));
+      document.getElementById('profile-name').textContent = Homebase.displayName(user) + ' · ' + user.username;
+    }
+    showAchievements();
+  }
 
   function wire() {
     const item = document.getElementById('menu-hall');
@@ -162,6 +170,7 @@ Homebase.hall = (function () {
         if (location.hash.replace(/^#\/?/, '') === 'hall') show();
         else location.hash = 'hall';
       });
+      document.getElementById('profile-edit').addEventListener('click', function () { Homebase.profile.open(); });
     }
   }
 

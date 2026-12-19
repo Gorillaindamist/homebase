@@ -137,11 +137,24 @@ html.sidebar-collapsed .sidebar .tab-count { position: absolute; top: 3px; right
   color: var(--accent);
   font-weight: 700;
 }
-.user-menu-button:hover .avatar { background: var(--hover-bg); }
+.user-menu-button:hover .avatar { background-color: var(--hover-bg); }   /* the colour only: a photo keeps its fit */
 /* Profile's avatar field: preview, letters, colour, reset. */
 .avatar-row { display: flex; align-items: center; gap: 8px; }
 .avatar-row #profile-avatar-text { width: 4.5em; text-transform: uppercase; }
 .avatar-row input[type="color"] { width: 42px; height: 34px; padding: 2px; }
+.avatar.has-photo { background-size: cover; background-position: center; }
+.avatar-row + .avatar-row { margin-top: 8px; }
+.wall-preview { width: 64px; height: 40px; border-radius: 6px; border: 1px solid var(--border); background: var(--panel2) center / cover; }
+.wall-preview.is-empty { background-image: none; }
+/* The crop dialog (dialogs/photo-pickers.js): a square stage with the round frame over it. */
+.crop-stage { position: relative; width: min(320px, 100%); aspect-ratio: 1; margin: 12px auto; overflow: hidden; border-radius: 8px; background: #000; touch-action: none; cursor: grab; }
+.crop-image { position: absolute; top: 0; left: 0; max-width: none; user-select: none; pointer-events: none; }
+.crop-ring { position: absolute; inset: 0; border-radius: 50%; box-shadow: 0 0 0 999px rgb(0 0 0 / 0.55); pointer-events: none; outline: 2px solid rgb(255 255 255 / 0.8); outline-offset: -2px; }
+.crop-zoom { display: block; width: min(320px, 100%); margin: 0 auto; }
+.crop-previews { display: flex; align-items: center; justify-content: center; gap: 16px; margin-top: 12px; }
+.crop-preview { width: 64px; height: 64px; border-radius: 50%; }
+.crop-preview.is-small { width: 34px; height: 34px; }
+.bg-pick-grid { max-height: 60vh; overflow: auto; margin-top: 12px; }
 .user-menu-pop { min-width: 180px; }
 /* Themes picker (theme.js): a card per theme with five swatches, then one per colour intensity. */
 .theme-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
@@ -362,6 +375,7 @@ html.sidebar-collapsed .sidebar .tab-count { position: absolute; top: 3px; right
 .search-item:hover, .search-item[aria-selected="true"] { background: var(--panel2); }
 .search-title { font-weight: 600; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search-meta { font-size: 0.8rem; color: var(--text-muted); }
+.search-group { padding: 8px 12px 4px; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--text-muted); }
 .search-empty { padding: 8px 12px; font-size: 0.85rem; color: var(--text-muted); }
 /* The card picked from the search, on the board. */
 @keyframes search-found { 0%, 60% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 3px transparent; } }

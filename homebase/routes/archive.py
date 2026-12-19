@@ -55,7 +55,7 @@ def archive_card(card_id: int):
     """Archive one card from the Done column."""
     card = archive.archive_card(g.conn, card_id, g.user["id"])
     if card is None:
-        abort(404, description="Card not found.")
+        abort(404, description="Task not found.")
     activity.record("card.archive", card_id=card_id, title=card["title"])
     return jsonify(card)
 
@@ -66,7 +66,7 @@ def restore_card(card_id: int):
     before = card_repo.get_card(g.conn, card_id)
     card = archive.restore_card(g.conn, card_id)
     if card is None:
-        abort(404, description="That card isn't in the archive.")
+        abort(404, description="That task isn't in the archive.")
     activity.record("card.unarchive", card_id=card_id, title=card["title"],
                     **activity.epic_returned(before, card))
     return jsonify(card)
@@ -83,7 +83,7 @@ def archive_epic(epic_id: int):
     """Archive an epic with its cards; 400 unless they are all in Done."""
     result = archive.archive_epic(g.conn, epic_id, g.user["id"])
     if result is None:
-        abort(404, description="Epic not found.")
+        abort(404, description="Project not found.")
     epic, card_ids = result
     activity.record("epic.archive", epic_id=epic_id, title=epic["title"], card_ids=card_ids)
     return jsonify(epic=epic, card_ids=card_ids)
@@ -94,7 +94,7 @@ def restore_epic(epic_id: int):
     """Bring back an archived epic and the cards archived with it."""
     result = archive.restore_epic(g.conn, epic_id)
     if result is None:
-        abort(404, description="That epic isn't in the archive.")
+        abort(404, description="That project isn't in the archive.")
     epic, card_ids = result
     activity.record("epic.unarchive", epic_id=epic_id, title=epic["title"], card_ids=card_ids)
     return jsonify(epic=epic, card_ids=card_ids)

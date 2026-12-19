@@ -77,6 +77,15 @@ def _record_key_use(conn, key_id, last_used_at):
         conn.execute(f'PRAGMA busy_timeout = {database.BUSY_TIMEOUT_MS}')
 
 
+# All a dashboard account (a shared screen, not a person) may call: it reads, and never sees anything private.
+DASHBOARD_ENDPOINTS = {
+    ('GET', 'auth.csrf'), ('POST', 'auth.login'), ('POST', 'auth.logout'), ('GET', 'auth.me'),
+    ('GET', 'weather.show'), ('GET', 'dashboard.show'), ('GET', 'dashboard.task'), ('POST', 'dashboard.leave_note'),
+    ('GET', 'dashboard.shared_notes'), ('POST', 'dashboard.close_note'), ('GET', 'dashboard.calendar'),
+    ('GET', 'dashboard.photos'), ('GET', 'dashboard.photo'), ('GET', 'dashboard.background'),
+}
+
+
 def load_user_and_authorize():
     g.user = None
 
@@ -101,6 +110,8 @@ def load_user_and_authorize():
             ).fetchone()
         if row is None or not row['active']:
             abort(401, description='Invalid API key.')
+        if row['role'] == 'dashboard':
+            abort(403, description='A dashboard account can’t use API keys.')
         # A key never carries administrator rights, even if its account is (or
         # later becomes) an administrator. This also covers the role checks made
         # outside admin_required, such as deleting someone else's card.
@@ -127,6 +138,9 @@ def load_user_and_authorize():
 
     if request.path.startswith('/api/') and request.endpoint not in ('auth.csrf', 'auth.login') and not g.user:
         abort(401, description='Please sign in.')
+    if g.user and g.user['role'] == 'dashboard' and request.path.startswith('/api/') \
+            and (request.method, request.endpoint) not in DASHBOARD_ENDPOINTS:
+        abort(403, description='A dashboard account only shows the dashboard.')
 
 
 # Login throttling. Failures are counted per client IP and per (IP, username)

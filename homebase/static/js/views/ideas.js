@@ -12,6 +12,8 @@
 window.Homebase = window.Homebase || {};
 
 Homebase.ideas = (function () {
+  let addWho = null;   // the page's Just me | Everyone switch
+  const PIN = Homebase.PIN;
   const SIZES = { afternoon: 'An afternoon', weekend: 'A weekend', project: 'A project' };
   const SCOPE_KEY = 'homebase.ideas.scope';
   const TILE_W = 240;      // px; matches --idea-tile-w in ideas.css
@@ -44,7 +46,8 @@ Homebase.ideas = (function () {
   }
 
   function me() { return Homebase.state.user || {}; }
-  function mine(idea) { return idea.created_by === me().id; }
+  // Yours to change, start or delete: your own, or a note left on a shared screen (it's everyone's).
+  function mine(idea) { return idea.created_by === me().id || idea.everyones; }
 
   async function act(work, message) {
     try {
@@ -65,7 +68,7 @@ Homebase.ideas = (function () {
     // Like a Kanban card: click (or Enter) anywhere on the tile opens it.
     li.tabIndex = 0;
     li.setAttribute('role', 'button');
-    li.setAttribute('aria-label', 'Idea: ' + idea.title + '. Press Enter to open.');
+    li.setAttribute('aria-label', 'Note: ' + idea.title + '. Press Enter to open.');
     li.addEventListener('click', function (event) {
       if (event.target.closest('button, a')) return;   // its own buttons do their own thing
       if (li.dataset.dragged) return;                   // the end of a drag, not a click
@@ -76,16 +79,26 @@ Homebase.ideas = (function () {
       event.preventDefault();
       Homebase.morph(li, function () { open(idea); });
     });
-    li.append(el('h3', 'idea-title', idea.title));
+    // Shared notes are pinned to the household's board; private ones carry a lock instead.
+    let mark;
+    if (idea.private) {
+      mark = el('span', 'idea-lock', '🔒');
+    } else {
+      mark = document.createElement('span');
+      mark.className = 'idea-pin';
+      mark.innerHTML = PIN;
+    }
+    mark.setAttribute('aria-hidden', 'true');
+    li.append(mark, el('h3', 'idea-title', idea.title));
     if (idea.notes) li.append(el('p', 'idea-notes', idea.notes));
 
     const meta = el('div', 'idea-meta');
     if (idea.category) meta.append(Homebase.categoryBadge(idea.category));
     if (idea.size) meta.append(el('span', 'idea-size', SIZES[idea.size]));
-    meta.append(el('span', 'idea-vis', idea.private ? '🔒 Private' : 'Public'));
-    if (!mine(idea)) meta.append(el('span', '', 'by ' + (idea.creator_display || idea.creator_name)));
+    meta.append(el('span', 'idea-vis', idea.private ? 'Private' : 'Shared'));
+    if (idea.created_by !== me().id) meta.append(el('span', '', (idea.everyones ? 'from ' : 'by ') + Homebase.displayName({ name: idea.creator_display, username: idea.creator_name })));
     if (idea.added_by && idea.added_by !== idea.created_by) {
-      meta.append(el('span', '', 'added by ' + (idea.added_by_name || 'someone')));
+      meta.append(el('span', '', 'added by ' + (idea.added_by_name ? Homebase.displayName({ username: idea.added_by_name }) : 'someone')));
     }
     li.append(meta);
 
@@ -93,9 +106,9 @@ Homebase.ideas = (function () {
     if (mine(idea)) {
       if (idea.status === 'started') {
         if (idea.card_title) {
-          actions.append(button('Open card', 'btn btn-small', function () { openCard(idea.card_id); }));
+          actions.append(button('Open task', 'btn btn-small', function () { openCard(idea.card_id); }));
         } else if (idea.epic_title) {
-          actions.append(button('Open epic', 'btn btn-small', function () { openEpic(idea.epic_id); }));
+          actions.append(button('Open project', 'btn btn-small', function () { openEpic(idea.epic_id); }));
         } else {
           actions.append(el('span', 'idea-gone', 'What it became was deleted.'),
             button('Start again', 'btn btn-small', function () { start(idea); }));
@@ -105,7 +118,7 @@ Homebase.ideas = (function () {
           const later = button('Not now', 'btn btn-small', function () {
             act(function () { return Homebase.api.updateIdea(idea.id, { status: 'parked' }); }, 'Moved to Someday.');
           });
-          later.title = 'Set it aside in Someday, below the board. Bring it back any time.';
+          later.title = 'Set it aside in Someday, below your notes. Bring it back any time.';
           actions.append(later);
         } else {
           actions.append(button('Bring back', 'btn btn-small', function () {
@@ -138,9 +151,9 @@ Homebase.ideas = (function () {
     });
   }
 
-  // The note flies to the Kanban tab, or just up and away if that's hidden (phones).
+  // The note flies to the Tasks tab, or just up and away if that's hidden (phones).
   function flyToBoard(li) {
-    const tab = $('tab-kanban');
+    const tab = $('tab-tasks');
     if (li && tab && tab.offsetWidth) {
       const from = li.getBoundingClientRect(), to = tab.getBoundingClientRect();
       li.style.setProperty('--fly-x', (to.left + to.width / 2 - from.left - from.width / 2) + 'px');
@@ -163,7 +176,7 @@ Homebase.ideas = (function () {
     const heading = el('h2', '', idea.title);
     heading.id = 'idea-heading';
     dialog.append(heading);
-    dialog.append(idea.notes ? el('p', 'idea-read-notes', idea.notes) : el('p', '', 'No notes.'));
+    dialog.append(idea.notes ? el('p', 'idea-read-notes', idea.notes) : el('p', '', 'No details.'));
     const meta = el('div', 'idea-meta');
     if (idea.category) meta.append(Homebase.categoryBadge(idea.category));
     if (idea.size) meta.append(el('span', 'idea-size', SIZES[idea.size]));
@@ -179,13 +192,13 @@ Homebase.ideas = (function () {
     const card = (Homebase.state.cards || []).find(function (c) { return c.id === cardId; });
     if (card) { Homebase.modal.openEdit(card); return; }
     Homebase.api.getCard(cardId).then(Homebase.modal.openEdit, function () {
-      Homebase.toast('That card no longer exists.', 'error');
+      Homebase.toast('That task no longer exists.', 'error');
     });
   }
 
   function openEpic(epicId) {
     if (Homebase.epicFor(epicId)) Homebase.epics.open(epicId, { edit: false });
-    else Homebase.toast('That epic was archived or deleted.', 'error');
+    else Homebase.toast('That project was archived or deleted.', 'error');
   }
 
   // Start it: as one card, or as an epic for an idea too big for one card.
@@ -193,7 +206,7 @@ Homebase.ideas = (function () {
     const { dialog, close } = Homebase.openDialog({ labelledBy: 'start-heading' });
     const heading = el('h2', '', 'Start “' + idea.title + '”');
     heading.id = 'start-heading';
-    const intro = el('p', '', 'What should it become? Either way it’s yours, with the idea’s title and notes.' +
+    const intro = el('p', '', 'What should it become? Either way it’s yours, with the note’s title and details.' +
       (idea.private ? ' It goes on the shared board, so everyone can see it.' : ''));
 
     function choice(kind, title, text) {
@@ -207,7 +220,7 @@ Homebase.ideas = (function () {
           const result = await Homebase.api.startIdea(idea.id, kind);
           close();
           await flyToBoard(noteFor(idea));
-          Homebase.toast(kind === 'epic' ? 'Started as an epic: add its cards next.' : 'Started: it’s on the board now.');
+          Homebase.toast(kind === 'epic' ? 'Started as a project: add its tasks next.' : 'Started: it’s in Tasks now.');
           await Homebase.refresh();
           await load();
           if (kind === 'epic') openEpic(result.epic.id);
@@ -221,9 +234,9 @@ Homebase.ideas = (function () {
     }
 
     const choices = el('div', 'idea-start-choices');
-    const asCard = choice('card', 'A card', 'One task, in the first column. For something you can just do.');
+    const asCard = choice('card', 'A task', 'One task. For something you can just do.');
     choices.append(asCard,
-      choice('epic', 'An epic', 'A bigger goal to fill with cards, with a progress bar. For something with several steps.'));
+      choice('epic', 'A project', 'A bigger goal to fill with tasks, with a progress bar. For something with several steps.'));
     const actions = el('div', 'form-actions');
     actions.append(button('Cancel', 'btn', close));
     dialog.append(heading, intro, choices, actions);
@@ -232,14 +245,14 @@ Homebase.ideas = (function () {
 
   function drop(idea) {
     Homebase.confirm({
-      title: 'Delete idea',
+      title: 'Delete note',
       message: 'Delete “' + idea.title + '”? This can’t be undone.' +
-        (idea.card_id ? ' Its card stays on the board.' : idea.epic_id ? ' Its epic stays on the board.' : ''),
+        (idea.card_id ? ' Its task stays in Tasks.' : idea.epic_id ? ' Its project stays in Tasks.' : ''),
       confirmLabel: 'Delete',
       onConfirm: async function () {
         await Homebase.api.deleteIdea(idea.id);
         await play(noteFor(idea), 'is-crumpling');
-        Homebase.toast('Idea deleted.');
+        Homebase.toast('Note deleted.');
         await load();
       },
     });
@@ -270,7 +283,7 @@ Homebase.ideas = (function () {
 
   function edit(idea) {
     const { dialog, close } = Homebase.openDialog({ labelledBy: 'idea-heading' });
-    const heading = el('h2', '', 'Edit idea');
+    const heading = el('h2', '', 'Edit note');
     heading.id = 'idea-heading';
     const form = document.createElement('form');
 
@@ -285,7 +298,7 @@ Homebase.ideas = (function () {
     const categories = (Homebase.state.categories || []).map(function (c) { return [c.name, c.name]; });
     const category = select([['', 'None']].concat(categories), idea.category);
     const size = select([['', 'Not sure']].concat(Object.entries(SIZES)), idea.size);
-    const visibility = select([['private', '🔒 Private: only me'], ['public', 'Public: everyone, AIs included']],
+    const visibility = select([['private', 'Private: just me'], ['public', 'Shared: everyone, AIs included']],
       idea.private ? 'private' : 'public');
 
     const actions = el('div', 'form-actions');
@@ -312,7 +325,7 @@ Homebase.ideas = (function () {
         size: size.value || null, private: visibility.value === 'private',
       });
     }
-    form.append(field('Title', title), field('Notes', notes), field('Category', category),
+    form.append(field('Title', title), field('Details', notes), field('Category', category),
       field('Size', size), field('Who can see it', visibility), actions);
     form.addEventListener('submit', async function (event) {
       event.preventDefault();
@@ -532,7 +545,7 @@ Homebase.ideas = (function () {
       const li = tile(idea);
       li.style.setProperty('--tilt', tilt(idea.id) + 'deg');
       if (landed && landed.id === idea.id && performance.now() - landed.at < 500) landing(li, performance.now() - landed.at);
-      if (idea.pos_x !== null) put(li, idea);
+      if (idea.pos_x !== null && !phone()) put(li, idea);   // a phone lists them: a saved spot would shift it off the screen
       draggable(li, idea, canvas);
       return { li: li, idea: idea };
     });
@@ -587,14 +600,14 @@ Homebase.ideas = (function () {
     $('ideas-started-count').textContent = count(shown.started, total.started);
     const empty = $('ideas-empty');
     if (filtering && total.open && !shown.open) {
-      empty.textContent = 'No open ideas match' + (needle ? ' “' + query() + '”' : '') +
+      empty.textContent = 'No open notes match' + (needle ? ' “' + query() + '”' : '') +
         (category ? ' in “' + category + '”' : '') + '.';
       empty.hidden = false;
     } else {
       empty.hidden = total.open > 0;
       empty.textContent = items.length
-        ? 'Nothing open right now. Ideas you set aside are under Someday.'
-        : 'No ideas yet. Jot one down above: a title is enough.';
+        ? 'Nothing open right now. Notes you set aside are under Someday.'
+        : 'No notes yet. Jot one down above: a title is enough.';
     }
   }
 
@@ -639,13 +652,14 @@ Homebase.ideas = (function () {
     const form = $('ideas-add');
     if (!form || form.dataset.wired === 'true') return;
     form.dataset.wired = 'true';
+    addWho = whoSwitch($('ideas-add-who'));
     form.addEventListener('submit', async function (event) {
       event.preventDefault();
       const input = $('ideas-add-title');
       const text = input.value.trim();
       if (!text) return;
       try {
-        await Homebase.api.createIdea({ title: text, private: $('ideas-add-private').checked });
+        await Homebase.api.createIdea({ title: text, private: addWho.isPrivate() });
         input.value = '';
         await load();
       } catch (error) {
@@ -667,5 +681,27 @@ Homebase.ideas = (function () {
     }
   }
 
-  return { load: function () { wire(); return load(); }, applyFilter: applyFilter };
+  // Who sees a new note: "Just me | Everyone" (the house's two-way switch, like Mine | All).
+  // Given the group from the page, or makes one. Starts on Just me.
+  function whoSwitch(group) {
+    if (!group) {
+      group = el('div', 'cal-modes ideas-who');
+      group.setAttribute('role', 'group');
+      group.setAttribute('aria-label', 'Who sees it');
+      [['true', 'Just me'], ['false', 'Everyone']].forEach(function (choice) {
+        const b = el('button', 'cal-mode', choice[1]);
+        b.type = 'button';
+        b.dataset.private = choice[0];
+        group.append(b);
+      });
+    }
+    const buttons = Array.from(group.querySelectorAll('button'));
+    function pick(value) { for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset.private === value)); }
+    for (const b of buttons) b.addEventListener('click', function () { pick(b.dataset.private); });
+    pick('true');
+    return { node: group, isPrivate: function () { return group.querySelector('[aria-pressed="true"]').dataset.private === 'true'; },
+      reset: function () { pick('true'); } };
+  }
+
+  return { load: function () { wire(); return load(); }, applyFilter: applyFilter, whoSwitch: whoSwitch, open: open };
 })();

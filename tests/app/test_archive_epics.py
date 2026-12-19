@@ -54,7 +54,7 @@ def test_archives_the_epic_with_its_cards_and_restores_both(app, api):
 def test_refused_unless_every_card_is_done(api):
     epic, cards = make_epic(api, 'done', 'in_progress')
     refused = api('POST', f'/epics/{epic}/archive')
-    assert refused.status_code == 400 and '1 of this epic' in refused.json['error']
+    assert refused.status_code == 400 and '1 of this project' in refused.json['error']
     assert len(board(api)) == 2 and archived(api) == []
     # A card in the trash doesn't count.
     api('DELETE', f'/cards/{cards[1]}', user='admin')

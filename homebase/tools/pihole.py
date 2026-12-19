@@ -157,7 +157,7 @@ def judge(host: str, state: dict, now: float) -> list:
     for kind in sorted({str(message["type"]) for message in state["messages"]}):
         found.append(finding(f"message:{kind}", "medium", f"[{host}] Pi-hole warning: {kind}",
                              "Pi-hole has a warning of this type. Read it under Tools > Pi-hole diagnosis, "
-                             "and delete it there once handled: this card then closes by itself."))
+                             "and delete it there once handled: this task then closes by itself."))
     return found
 
 
@@ -255,7 +255,7 @@ def device_finding(host: str, mac: str, device: dict) -> dict:
                    f"Name: {device['name'][:200] or 'none given'}\nIP address: {device['ip'] or 'none'}\n"
                    f"MAC address: {mac}\nManufacturer: {vendor}\n"
                    f"Address from: {'DHCP' if device['dhcp'] else 'the device itself (not in the DHCP list)'}\n\n"
-                   "Yours? Dismiss this card. If you don't recognize it, accept the card, find the device, and "
+                   "Yours? Dismiss this. If you don't recognize it, make it a task, find the device, and "
                    "change the Wi-Fi password if it doesn't belong. It is reported only once.")
 
 

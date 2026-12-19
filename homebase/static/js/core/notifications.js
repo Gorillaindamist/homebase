@@ -56,7 +56,7 @@ Homebase.notifications = (function () {
   // "moved:Done;assigned:bob;due:2027-01-10" (see routes/cards.py) as words.
   // "local-ai (pihole)": the key's name tells one account's programs apart.
   function actorName(item) {
-    return (item.actor_name || item.actor || 'Someone') + (item.actor_key ? ' (' + item.actor_key + ')' : '');
+    return (Homebase.displayName({ name: item.actor_name, username: item.actor }) || 'Someone') + (item.actor_key ? ' (' + item.actor_key + ')' : '');
   }
 
   function watchChanges(detail) {
@@ -79,15 +79,31 @@ Homebase.notifications = (function () {
       const [notice, expires, type] = (item.detail || '').split(' ');
       line.append(el('strong', '', notice === '0' ? 'The HTTPS certificate expired on ' + expires + '. '
         : 'The HTTPS certificate expires on ' + expires + '. '),
-        type === 'own' ? 'Install a renewed one in Server Status.'
-          : 'Restart the app in Server Status to renew it, then give AIs and scripts the new file.');
+        type === 'own' ? 'Install a renewed one in Settings → HTTPS.'
+          : 'Restart the app in Settings → Updates to renew it, then give AIs and scripts the new file.');
       return line;
     }
     if (item.kind === 'ideas') {
       // Twin of _ideas_words in push.py.
       const count = parseInt(item.detail, 10) || 0;
-      line.append(el('strong', '', 'You have ' + count + (count === 1 ? ' idea' : ' ideas') +
+      line.append(el('strong', '', 'You have ' + count + (count === 1 ? ' note' : ' notes') +
         ' you haven’t touched in a month. '), 'Start one, park it, or let it go?');
+      return line;
+    }
+    if (item.kind === 'note') {
+      // Twin of describe() in push.py: detail is "done|<title>" or "removed|<title>".
+      const detail = item.detail || '';
+      const how = detail.slice(0, detail.indexOf('|'));
+      const title = el('strong', '', '“' + detail.slice(detail.indexOf('|') + 1) + '”');
+      line.append(el('strong', '', actorName(item)), how === 'done' ? ' marked your note ' : ' removed your note ', title,
+        how === 'done' ? ' done' : '');
+      return line;
+    }
+    if (item.kind === 'photos') {
+      // Twin of describe() in push.py: detail is "<used>|<limit>", e.g. "5.8 GB|6.4 GB".
+      const parts = (item.detail || '').split('|');
+      line.append(el('strong', '', 'Photos are nearly full: '), parts[0] + ' of ' + parts[1] + ' used. ',
+        'Raise the limit in Settings → Storage, or delete some.');
       return line;
     }
     if (item.kind === 'reminder') {
@@ -102,13 +118,13 @@ Homebase.notifications = (function () {
       const label = due ? Homebase.dates.label(due) : '';
       // "is due tomorrow", "was due yesterday", "is due on Fri, Dec 11"
       const when = !label ? 'soon' : /^(Today|Tomorrow|Yesterday)$/.test(label) ? label.toLowerCase() : 'on ' + label;
-      line.append(el('strong', '', '“' + (item.card_title || 'a deleted card') + '”'),
+      line.append(el('strong', '', '“' + (item.card_title || 'a deleted task') + '”'),
         due && due < today ? ' was due ' + when : ' is due ' + when);
       return line;
     }
     if (item.kind === 'watch' || item.kind === 'watch_added') {
       const actor = el('strong', '', actorName(item));
-      const title = el('strong', '', '“' + (item.card_title || 'a deleted card') + '”');
+      const title = el('strong', '', '“' + (item.card_title || 'a deleted task') + '”');
       if (item.kind === 'watch_added') {
         line.append(actor, ' added you as a watcher on ', title);
       } else if (item.detail === 'commented') {
@@ -121,14 +137,14 @@ Homebase.notifications = (function () {
     }
     const who = el('strong', '', actorName(item));
     const card = el('strong', '', '“' + (item.kind === 'epic_assigned'
-      ? (item.epic_title || 'a deleted epic')
-      : (item.card_title || 'a deleted card')) + '”');
+      ? (item.epic_title || 'a deleted project')
+      : (item.card_title || 'a deleted task')) + '”');
     const verbs = {
       mention: [' mentioned you on '],
-      comment: [' commented on your card '],
+      comment: [' commented on your task '],
       assigned: [' assigned you '],
-      moved: [' moved your card ', ' to ' + (item.detail || 'another column')],
-      epic_assigned: [' made you the owner of the epic '],
+      moved: [' moved your task ', ' to ' + (item.detail || 'another column')],
+      epic_assigned: [' made you the owner of the project '],
       automation: [item.detail === 'fixed' ? ' reports this fixed: '
         : ' flagged a ' + (item.detail || 'new') + ' finding: '],
     };
@@ -143,7 +159,7 @@ Homebase.notifications = (function () {
     panel.innerHTML = '';
     if (!sheet) panel.append(el('div', 'notif-title', 'Notifications'));   // the pop-up has its own heading
     if (!items.length) {
-      panel.append(el('p', 'notif-empty', 'Nothing yet. You’ll see mentions, comments on your cards, and cards assigned to you here.'));
+      panel.append(el('p', 'notif-empty', 'Nothing yet. You’ll see mentions, comments on your tasks, and tasks assigned to you here.'));
       return;
     }
     const list = el('ul', 'notif-list');
@@ -186,17 +202,18 @@ Homebase.notifications = (function () {
     if (item.kind === 'reminder' && !item.card_id) { location.hash = 'home'; return; }
     if (item.kind === 'epic_assigned') {
       if (item.epic_id && Homebase.epicFor(item.epic_id)) Homebase.epics.open(item.epic_id);
-      else Homebase.toast('That epic was archived or deleted.', 'error');
+      else Homebase.toast('That project was archived or deleted.', 'error');
       return;
     }
-    if (item.kind === 'certificate') { Homebase.status.open(); return; }
+    if (item.kind === 'certificate') { Homebase.status.openHttps(); return; }
+    if (item.kind === 'photos') { Homebase.collections.openStorage(); return; }
     if (item.kind === 'automation') { location.hash = 'automation'; return; }
-    if (item.kind === 'ideas') { location.hash = 'ideas'; return; }
+    if (item.kind === 'ideas' || item.kind === 'note') { location.hash = 'notes'; return; }
     const card = (Homebase.state.cards || []).find(function (c) { return c.id === item.card_id; });
     if (card) { Homebase.modal.openEdit(card); return; }
     // Not on the board: it may be archived.
     Homebase.api.getCard(item.card_id).then(Homebase.modal.openEdit, function () {
-      Homebase.toast('That card no longer exists.', 'error');
+      Homebase.toast('That task no longer exists.', 'error');
     });
   }
 

@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT NOT NULL UNIQUE COLLATE NOCASE,
     password_hash TEXT NOT NULL,
-    role TEXT NOT NULL CHECK (role IN ('admin', 'user')),
+    role TEXT NOT NULL CHECK (role IN ('admin', 'user', 'dashboard')),
     active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
     session_version INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
@@ -340,6 +340,48 @@ CREATE TABLE IF NOT EXISTS idea_nudges (
     month    TEXT    NOT NULL
 );
 
+-- Settings for the whole house, one JSON value per key (weather.py: the weather's place).
+CREATE TABLE IF NOT EXISTS app_settings (
+    key    TEXT PRIMARY KEY,
+    value  TEXT NOT NULL
+);
+
+-- Collections: folders of photos (see collections.py). visibility works like ideas':
+-- private (only its owner) or public (everyone with an account).
+CREATE TABLE IF NOT EXISTS photo_folders (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT    NOT NULL,
+    visibility  TEXT    NOT NULL DEFAULT 'public' CHECK (visibility IN ('private', 'public')),
+    created_by  INTEGER NOT NULL REFERENCES users(id),
+    created_at  TEXT    NOT NULL,
+    updated_at  TEXT    NOT NULL
+);
+
+-- The dashboard accounts whose screensaver rotates a folder. Public folders only.
+CREATE TABLE IF NOT EXISTS photo_folder_screens (
+    folder_id  INTEGER NOT NULL REFERENCES photo_folders(id) ON DELETE CASCADE,
+    user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    PRIMARY KEY (folder_id, user_id)
+);
+
+-- One row per photo; its files are in the photos folder (collections.py).
+-- stored_bytes: the original plus Homebase's two copies, what counts against the limit.
+CREATE TABLE IF NOT EXISTS photos (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    folder_id     INTEGER NOT NULL REFERENCES photo_folders(id) ON DELETE CASCADE,
+    name          TEXT    NOT NULL,
+    extension     TEXT    NOT NULL,
+    mime          TEXT    NOT NULL,
+    width         INTEGER NOT NULL,
+    height        INTEGER NOT NULL,
+    original_bytes INTEGER NOT NULL,
+    stored_bytes  INTEGER NOT NULL,
+    taken_at      TEXT,
+    uploaded_by   INTEGER NOT NULL REFERENCES users(id),
+    created_at    TEXT    NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_photos_folder ON photos (folder_id, taken_at, id);
+
 -- Sliding-window rate limits (see push.py), shared by every worker like login_failures.
 CREATE TABLE IF NOT EXISTS rate_events (
     id   INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -485,6 +527,19 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE epics ADD COLUMN archived_at TEXT")
     if "archived_by" not in epic_columns:
         conn.execute("ALTER TABLE epics ADD COLUMN archived_by INTEGER REFERENCES users(id)")
+
+    # The dashboard role (a shared screen). SQLite can't ALTER a CHECK, and rebuilding users would need
+    # foreign keys off, which can't change inside this transaction; so the CHECK's text is edited in place,
+    # as https://sqlite.org/lang_altertable.html#otheralter describes for constraints existing rows already meet.
+    users_sql = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").fetchone()[0]
+    old_check = "CHECK (role IN ('admin', 'user'))"
+    if old_check in users_sql:
+        schema_version = conn.execute("PRAGMA schema_version").fetchone()[0]
+        conn.execute("PRAGMA writable_schema = ON")
+        conn.execute("UPDATE sqlite_master SET sql = ? WHERE type = 'table' AND name = 'users'",
+                     (users_sql.replace(old_check, "CHECK (role IN ('admin', 'user', 'dashboard'))"),))
+        conn.execute(f"PRAGMA schema_version = {schema_version + 1}")
+        conn.execute("PRAGMA writable_schema = OFF")
 
     user_columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
     if "name" not in user_columns:

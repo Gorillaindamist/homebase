@@ -19,6 +19,7 @@ from pathlib import Path
 
 from homebase.common import sealed
 from homebase.common.exchange import read_json, write
+from homebase.features.weather import Fetcher
 from homebase.tools import TOOLS
 
 ROUND_SECONDS = 2
@@ -35,6 +36,7 @@ class Runner:
         self.held = set()    # (id, sealed) with a new problem, waiting for a second look
         for folder in (self.shared, self.private):
             folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.weather = Fetcher(self.shared)
         key = self.private / "private.pem"
         if not key.exists():
             write(key, sealed.new_private_key())
@@ -68,6 +70,7 @@ class Runner:
 
     def round(self) -> None:
         (self.shared / "alive").touch()
+        self.weather.tick()
         for path in sorted((self.shared / "tests").glob("*.json")):
             test = read_json(path) or {}
             path.unlink(missing_ok=True)

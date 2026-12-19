@@ -3,12 +3,12 @@
 import secrets
 from functools import cache
 
-from flask import Blueprint, abort, g, jsonify, session
+from flask import Blueprint, abort, current_app, g, jsonify, request, send_file, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from homebase.common.errors import ValidationError
 from homebase.common.requests import json_object
-from homebase.features import preferences, push
+from homebase.features import activity, collections, preferences, push
 from homebase.features.auth import (
     csrf_token,
     login_retry_after,
@@ -90,6 +90,36 @@ def get_preferences():
 def update_preferences():
     """Change some of your settings, e.g. {"tab_order": [...]}; null resets one."""
     return jsonify(preferences.update_preferences(g.conn, g.user['id'], json_object()))
+
+
+@bp.put('/auth/me/photo')
+def set_photo():
+    """Your profile photo, cropped by the page: multipart field `photo`."""
+    request.max_content_length = collections.MAX_AVATAR_BYTES
+    upload = request.files.get('photo')
+    if upload is None:
+        raise ValidationError('Send the photo as the multipart field “photo”.')
+    version = collections.set_avatar(g.conn, g.user['id'], upload.read(), current_app.config['PHOTOS_DIR'])
+    activity.record('user.photo', target_user=g.user['username'])
+    return jsonify(avatar_photo=version)
+
+
+@bp.delete('/auth/me/photo')
+def remove_photo():
+    collections.set_avatar(g.conn, g.user['id'], None, current_app.config['PHOTOS_DIR'])
+    activity.record('user.photo_remove', target_user=g.user['username'])
+    return jsonify(avatar_photo=None)
+
+
+@bp.get('/avatars/<int:user_id>/<int:version>')
+def avatar(user_id, version):
+    """Someone's profile photo; the version in the address changes with each new one."""
+    path = collections.avatar_path(current_app.config['PHOTOS_DIR'], user_id, version)
+    if not path.exists():
+        abort(404, description='No such photo.')
+    response = send_file(path, mimetype='image/jpeg')
+    response.headers['Cache-Control'] = 'private, max-age=31536000, immutable'
+    return response
 
 
 @bp.patch('/auth/me')

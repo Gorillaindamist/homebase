@@ -6,6 +6,17 @@ Newest first. Dates are when the work was done.
 
 | Area | Change |
 |---|---|
+| Layout | **A new shape: six tabs down the left** (Home, Notes, Tasks, Collections, Calendar and, for admins, Systems) with Settings, and a top bar with search, Filters, Categories, **+ Capture**, the bell and your avatar. A short **first-run tour** shows each person around once; admins get a second one for User Mgmt the first time they open their avatar menu (Settings → *Show the tour again*). |
+| Words | **Cards are tasks, epics are projects, ideas are notes** everywhere you read them, and in the API: `/api/tasks`, `/api/projects`, `/api/notes`. The old paths and field names still work for now. |
+| Tasks | **Tasks** has List (grouped by project, with a tap-to-advance circle: Not yet, On it, Done), Board, Table and the Attic. The **Table sorts by any column**, and long titles stay on one line. |
+| Home | Tiles you can reorder, remove and add; **My day**, **Needs your decision** (scan findings, was the Automation tab), and **weather** from Open-Meteo once an admin sets the town. |
+| Notes | Sticky notes with a pushpin for shared and a lock for private. On a phone they're a list that fits the screen. **Search finds notes** as well as tasks. |
+| Collections | **Family photos in folders:** upload from a phone or computer (HEIC included), a Photos-style viewer with swipe, Save to phone, and zips. Copies shown in Homebase carry no location. Use one as your **wallpaper**, or as a **profile photo**. |
+| Dashboard | **Dashboard accounts** for a shared screen such as a kitchen tablet: clock, weather, today's tasks for everyone, a calendar, the shared notes board (leave a note, mark one done), and a photo screensaver. An admin picks its background and **theme** in User Mgmt. |
+| Themes | **Frosted Glass** and **Frosted Glass Dark**, after Wessam Lauf's Home Assistant theme (MIT): see-through panels over a colour wash or your wallpaper. |
+| Systems | **Homebase is the first tile**, with version, backups, HTTPS, push and one disk bar (Photos, Homebase, Everything else, Free). Updates and HTTPS moved to **Settings**. |
+| Accounts | **User Mgmt filters by role:** All, Admins, Users, Dashboards. |
+| Look | One spacing rule down every page; the calendar fits the window; action links are now proper buttons. |
 | Look | **The board shows what changed:** a new card slides in, a moved one glides to its column, a finished one gets a checkmark and a short glow, and a deleted or archived one folds up. Ticking off a reminder gets the checkmark too. Finishing an epic fills a progress ring around its trophy before the confetti. Cards under the pointer rise a little with a brighter border. Devices set to reduce motion skip the animations. |
 | Look | **Changing page moves:** the old page sinks back while the new one comes forward, and the sidebar's highlight glides to the new tab. On Home and Systems the boxes rise into place one after another. Devices set to reduce motion just switch. |
 | Home | **My day**, a new widget: how many tasks you have today, how many are in progress and completed, and a ring for how much of the day's work is done. Everything in it is counted for the server's date, so set `TIMEZONE` (also at `GET /api/home/my-day`). If you've arranged Home yourself, it starts at the bottom of the shortest column; move it with the cog. |

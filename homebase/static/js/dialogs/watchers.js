@@ -12,7 +12,7 @@ Homebase.watchers = (function () {
     return node;
   }
 
-  function nameOf(user) { return user.name || user.username; }
+  function nameOf(user) { return Homebase.displayName(user); }
 
   function mount(dialog, card) {
     const me = Homebase.state.user;
@@ -36,7 +36,7 @@ Homebase.watchers = (function () {
         watchers = await promise;
         if (message) Homebase.toast(message);
         draw();
-        Homebase.refresh().catch(function () {});   // Home's "Cards I'm watching" and the board
+        Homebase.refresh().catch(function () {});   // Home's "Tasks I'm watching" and the board
       } catch (error) {
         Homebase.toast(error.message, 'error');
       }
@@ -44,7 +44,7 @@ Homebase.watchers = (function () {
 
     function draw() {
       chips.innerHTML = '';
-      if (!watchers.length) chips.append(el('li', 'watch-empty', 'No one is watching this card.'));
+      if (!watchers.length) chips.append(el('li', 'watch-empty', 'No one is watching this task.'));
       watchers.forEach(function (w) {
         const chip = el('li', 'watch-chip');
         chip.append(el('span', '', w.id === me.id ? nameOf(w) + ' (you)' : nameOf(w)));
@@ -55,7 +55,7 @@ Homebase.watchers = (function () {
           remove.setAttribute('aria-label', remove.title);
           remove.addEventListener('click', function () {
             change(Homebase.api.removeWatcher(card.id, w.id),
-              w.id === me.id ? 'You stopped watching this card.' : nameOf(w) + ' removed.');
+              w.id === me.id ? 'You stopped watching this task.' : nameOf(w) + ' removed.');
           });
           chip.append(remove);
         }
@@ -69,7 +69,7 @@ Homebase.watchers = (function () {
       toggle.addEventListener('click', function () {
         toggle.disabled = true;
         change(watching ? Homebase.api.removeWatcher(card.id, me.id) : Homebase.api.addWatcher(card.id),
-          watching ? 'You stopped watching this card.' : 'You’re watching this card.');
+          watching ? 'You stopped watching this task.' : 'You’re watching this task.');
       });
       controls.append(toggle);
 

@@ -1,0 +1,96 @@
+/* Collections (views/collections.js): the photo storage bar, folders, a folder's photos, the viewer. */
+.col-storage { display: flex; flex-direction: column; gap: 8px; max-width: 480px; margin-bottom: 20px; color: var(--text-muted); font-size: 0.88rem; }
+.col-storage meter { width: 100%; height: 8px; }
+.col-storage.is-near { color: var(--medium); }
+
+.col-folders { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: var(--panel-gap); }
+.col-folder {
+  display: flex; flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: left;
+  box-shadow: var(--shadow-card);
+  cursor: pointer;
+  transition: var(--lift-transition);
+}
+@media (hover: hover) {
+  .col-folder:hover { border-color: var(--border-lift); box-shadow: var(--shadow-lift); translate: 0 -2px; }
+}
+.col-folder:focus-visible, .col-photo:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.col-cover { aspect-ratio: 4 / 3; background: var(--surface-muted, var(--border)); }
+.col-cover img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.col-folder-text { display: flex; flex-direction: column; gap: 4px; padding: 12px 16px 16px; }
+
+.col-head { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
+.col-head .sys-back { margin: 0; }
+.col-head h2 { margin: 0; }
+.col-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.col-status { min-height: 1.2em; margin: 8px 0 16px; color: var(--text-muted); }
+.col-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(30%, 160px), 1fr)); gap: 8px; }
+.col-photo { position: relative; aspect-ratio: 1; padding: 0; overflow: hidden; border: 0; border-radius: 8px; background: var(--border); cursor: pointer; }
+.col-photo img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.col-photo[aria-pressed="true"] { outline: 4px solid var(--accent); outline-offset: -4px; }
+.col-photo[aria-pressed="true"]::after {
+  content: "✓"; position: absolute; top: 8px; right: 8px;
+  width: 24px; height: 24px; border-radius: 50%;
+  background: var(--accent); color: #fff; line-height: 24px; text-align: center;
+}
+
+/* Your own background photo (Collections → a photo → Use as background), veiled in the
+   theme's colour so text between the cards stays readable. */
+body.has-photo { background: linear-gradient(color-mix(in srgb, var(--bg) 60%, transparent), color-mix(in srgb, var(--bg) 60%, transparent)), var(--photo) center / cover no-repeat fixed; }
+body.has-photo .app-header { background: color-mix(in srgb, var(--bg) 75%, transparent); backdrop-filter: blur(12px); }
+
+/* The viewer: full screen on black, like a phone's Photos app, on every screen size. */
+#modal-root .modal-overlay.col-viewer-overlay { padding: 0; align-items: stretch; background: #000; }
+#modal-root .col-viewer-overlay .modal.col-viewer {   /* beats the phone sheet (shell.css) */
+  display: grid; grid-template-rows: auto 1fr auto;
+  width: 100%; max-width: none; height: 100vh; height: 100dvh; max-height: none;
+  padding: 0; border: 0; border-radius: 0; box-shadow: none;
+  background: #000; color: #fff;
+  animation: col-fade 0.15s ease-out;
+}
+@keyframes col-fade { from { opacity: 0; } }
+.col-bar {
+  display: grid; grid-template-columns: 48px 1fr 48px; align-items: center; gap: 8px;
+  padding: 8px 12px;
+  background: rgba(0, 0, 0, 0.6);
+  transition: opacity 0.2s;
+}
+.col-top { padding-top: calc(8px + env(safe-area-inset-top)); }
+.col-bottom { padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
+.is-bare .col-bar { opacity: 0; pointer-events: none; }
+.col-title { display: flex; flex-direction: column; align-items: center; min-width: 0; line-height: 1.3; }
+.col-title span, .col-count, .col-name { color: rgba(255, 255, 255, 0.65); font-size: 0.8rem; }
+.col-count { text-align: right; }
+.col-name { overflow: hidden; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+.col-icon {
+  display: grid; place-items: center;
+  width: 44px; height: 44px;
+  padding: 0; border: 0; border-radius: 50%;
+  background: none; color: #fff;
+  cursor: pointer;
+}
+.col-icon .icon { width: 26px; height: 26px; }
+.col-icon:focus-visible { outline: 2px solid #fff; }
+.col-stage { position: relative; display: grid; place-items: center; min-height: 0; overflow: hidden; touch-action: pan-y pinch-zoom; }
+/* Fills the stage and fits inside it: a % max-height here never resolves, so big photos overflowed. */
+.col-big { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; user-select: none; -webkit-user-drag: none; }
+/* Side arrows for a mouse; on a touch screen you swipe. */
+.col-side { position: absolute; z-index: 1; top: 50%; left: 12px; translate: 0 -50%; background: rgba(0, 0, 0, 0.4); }
+.col-side.is-next { left: auto; right: 12px; }
+.col-side.is-next .icon { transform: scaleX(-1); }
+@media (hover: none) { .col-side { display: none; } }
+.is-bare .col-side { opacity: 0; }
+.col-screens { display: flex; flex-direction: column; gap: 4px; margin: 16px 0 0; padding: 0; border: 0; }
+.col-screens legend { margin-bottom: 4px; font-weight: 600; }
+.modal .ideas-who { width: fit-content; margin-top: 12px; }
+.col-choices { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0 8px; }
+.col-icon.is-loading { opacity: 0.4; }   /* the original is still on its way */
+.col-icon:disabled { opacity: 0.3; cursor: default; }
+.col-bottom.has-four { grid-template-columns: 48px 1fr 48px 48px; }

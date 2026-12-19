@@ -433,14 +433,14 @@ def test_a_restored_key_keeps_the_same_public_key(tmp_path):
     ({'kind': 'due', 'detail': '2027-01-08', 'card_title': 'Taxes'}, '“Taxes” is due on Fri, Jan 8, 2027'),
     ({'kind': 'mention', 'actor': 'bob', 'card_title': 'Gate'}, 'bob mentioned you on “Gate”'),
     ({'kind': 'comment', 'actor': 'bob', 'actor_name': 'Bob B', 'card_title': 'Gate'},
-     'Bob B commented on your card “Gate”'),
+     'Bob B commented on your task “Gate”'),
     ({'kind': 'assigned', 'actor': 'bob', 'card_title': 'Gate'}, 'bob assigned you “Gate”'),
-    ({'kind': 'moved', 'actor': 'bob', 'card_title': 'Gate', 'detail': 'Done'}, 'bob moved your card “Gate” to Done'),
+    ({'kind': 'moved', 'actor': 'bob', 'card_title': 'Gate', 'detail': 'Done'}, 'bob moved your task “Gate” to Done'),
     ({'kind': 'watch', 'actor': 'bob', 'card_title': 'Gate', 'detail': 'commented'}, 'bob commented on “Gate”'),
     ({'kind': 'watch', 'actor': 'bob', 'card_title': 'Gate', 'detail': 'moved:Done;assigned:;due:2026-12-11'},
      'bob changed “Gate”: moved to Done, unassigned, due Fri, Dec 11'),
     ({'kind': 'watch_added', 'actor': 'bob', 'card_title': 'Gate'}, 'bob added you as a watcher on “Gate”'),
-    ({'kind': 'epic_assigned', 'actor': 'bob', 'epic_title': 'Garden'}, 'bob made you the owner of the epic “Garden”'),
+    ({'kind': 'epic_assigned', 'actor': 'bob', 'epic_title': 'Garden'}, 'bob made you the owner of the project “Garden”'),
     ({'kind': 'certificate', 'detail': '30 2029-03-06 self-signed AB:CD'},
      'The HTTPS certificate expires on 2029-03-06.'),
     ({'kind': 'automation', 'actor': 'ai', 'actor_key': 'pihole', 'card_title': 'DNS', 'detail': 'critical'},
@@ -502,7 +502,7 @@ def test_turning_a_kind_on_sends_it_from_then_on(app, people, push_on, conn):
     alice.put('/api/push/preferences', json={'moved': True})
     bob.patch(f"/api/cards/{card['id']}", json={'status': 'in_progress', 'position': 0})
     tick(conn, app)
-    assert len(kinds_sent(push_on, phone)) == 1 and 'moved your card' in kinds_sent(push_on, phone)[0]
+    assert len(kinds_sent(push_on, phone)) == 1 and 'moved your task' in kinds_sent(push_on, phone)[0]
 
 
 def test_watched_cards_comments_on_changes_off(app, people, push_on, conn):

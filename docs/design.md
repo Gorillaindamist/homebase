@@ -160,7 +160,7 @@ Are you sure you want to delete this task?
 database. Admins can delete any card; everyone else, AIs included, only
 cards they created. A trashed card disappears from the board, the views,
 epic progress and category counts, but keeps its comments and epic link.
-Admins open the **Attic** from the account menu and pick **Trash** to **Restore** a card (it
+Admins open the **Attic** (Tasks → **Attic**) and pick **Trash** to **Restore** a card (it
 returns to the end of its column) or **Delete forever**. Deleting forever,
 one card or the whole trash, first copies the card and all its comments into
 the activity log (`card.purge`), since it can't be undone in the app.
@@ -272,9 +272,10 @@ Card ordering should remain correct after refreshing the browser.
 
 # Search
 
-The top bar contains a search box with the filters, the **Epics** and **Categories** buttons, and **+ New Card** next to it.
+The top bar contains the search box, **Filters**, **Categories** (admins) and **+ Capture** (Task, Note, Reminder). There's no Projects button: projects open from Home's **Active projects** (*All projects*), and on phones from **More**.
 
-* Search matches a card's **title** or **description** (case-insensitive substring).
+* As you type, a dropdown (`static/js/core/search.js`) lists matching **tasks** (title, description, category, project or status; titles first), then matching **notes** under a *Notes* heading (yours and shared ones not yet started; fetched when the box gets focus). Picking a task opens it on the board; picking a note opens it on Notes. Arrow keys and **Enter** work too.
+* Search filters a card's **title** or **description** (case-insensitive substring) in the task views.
 * While a search is active, non-matching cards are hidden in every column and column counts show `n of m`.
 * If a search has no matches at all, a "no cards match" banner is shown above the columns.
 * Pressing **Esc** in the box (or clearing it) restores the full board.
@@ -298,12 +299,18 @@ Below the header bar, a tab strip switches between the views. On a narrow screen
 
 These are the default order; each person can change it (see their settings below).
 
-* **Home** (the default first tab, where Homebase opens) — what concerns you (see [Home tab](#home-tab)).
-* **Kanban** — the column board with drag-and-drop.
-* **Table** — every card as a row, in board order (workflow status, then position), with columns for Title, Status, Owner, Epic, Category, Priority, Start Date, Due Date, and Description.
-* **Calendar** — dated cards by month, week or day (see [Calendar View](#calendar-view)).
-* **Ideas** — a scratch pad for things you might do, before they're on the board (see [api.md](api.md#ideas)). Each idea is private or public. Open ideas sit on a free canvas: drag them anywhere and they stay there, in a layout each person keeps for themselves; on a phone they're a list in the canvas's reading order. **Start it** turns one into a card or, for a bigger idea, an epic; **Not now** parks it under Someday. Both sit on the right of the tile and **Delete** on the left. Your own open idea opens for editing, with **Start it** beside Save (it saves your edits first). The header search (title, notes, category, who wrote it, size) and the category filter apply here too; owner and epic filters don't. Ideas that don't match vanish, and the rest keep their places on the canvas.
-* **Automation** — scan findings waiting for review (see [api.md](api.md#automated-findings-scanners)).
+* **Home** (the default first tab, where Homebase opens) — what concerns you (see [Home tab](#home-tab)), including **Needs your decision** (scan findings to accept or dismiss, see [api.md](api.md#automated-findings-scanners)).
+* **Notes** (`#notes`; `#ideas` still works) — sticky notes for things you might do, before they're tasks (see [api.md](api.md#notes)). Each is private or shared. Open notes sit on a free canvas: drag them anywhere and they stay there, in a layout each person keeps for themselves; on a phone they're a list in the canvas's reading order, and a note's saved spot is ignored there. **Start it** turns one into a task or, for a bigger idea, a project; **Not now** parks it under Someday. The header search lists matching notes too.
+* **Tasks** — a switch between **List** (tasks grouped by project, with the tap-to-advance circle), **Board** (`#kanban`, the column board with drag-and-drop), **Table** (`#table`, below) and the **Attic**.
+* **Collections** — photos (see [Collections](#collections-photos)).
+* **Calendar** — dated tasks by month, week, day or agenda (see [Calendar View](#calendar-view)).
+* **Systems** (admins) — Homebase itself and the systems you run (see [Server status](#server-status)).
+
+A **first-run tour** (`static/js/core/tour.js`) shows each person the left column
+tab by tab, then the top row, once (`tour_done`); steps with nothing on screen are
+skipped, so phones get the bottom bar. An admin's first click on the avatar starts
+a short tour of Settings, User Mgmt and the Activity Log (`account_tour_done`).
+**Settings → Show the tour again** brings back both. Dashboard screens never get it.
 
 Each person's own settings are saved to their account, so they follow them to
 every device (`homebase/features/preferences.py`, one validator per key):
@@ -317,12 +324,18 @@ every device (`homebase/features/preferences.py`, one validator per key):
   three letters (empty: the first letter of your name) and any colour (unset:
   the theme's). Only you see it; it isn't shown to anyone else.
 
-**Themes** (account menu → **Themes**) are kept per browser instead
+**Themes** (avatar menu → **Themes**) are kept per browser instead
 (`localStorage` key `homebase.theme`), applied by an inline script before the
 page draws, so there is no flash. A picker shows each one with five swatches:
-Workshop Light, Workshop (dark), Deep Ocean, Evergreen, Ember and Obsidian. The
-last four are dark palettes: `data-theme="dark"` plus `data-palette` on the
-page, so every dark-mode rule still applies. Each sets nine base colours in
+Workshop Light, Workshop (dark), Deep Ocean, Evergreen, Ember, Obsidian, Frosted
+Glass and Frosted Glass Dark. All but Workshop Light and Frosted Glass are dark:
+`data-theme="dark"`, and the palettes add `data-palette` on the page, so every
+dark-mode rule still applies. The two **Frosted Glass** themes (after Wessam
+Lauf's MIT-licensed Home Assistant theme) have a see-through `--surface`;
+`css/glass.css` blurs the sidebar, top bar, big panels and popups over a colour
+wash or your wallpaper, and turns them solid without `backdrop-filter` or with
+reduced transparency. A **dashboard account's** theme is set by an admin in
+User Mgmt instead (its `theme`, see [api.md](api.md#dashboard-accounts-a-shared-screen)). Each sets nine base colours in
 `css/base.css` and a shared block works out the rest. The sign-in page follows
 the same choice (`static/js/core/theme.js`).
 
@@ -334,7 +347,7 @@ day's ring, Momentum, owner badges). Amber is left for warnings.
 `data-intensity` on the page), sets how strong the gradient on raised boxes is:
 Minimal 0%, Subtle 5%, Balanced 10% (the default) or Vibrant 20%.
 
-The **Attic** isn't a tab: it opens from the account menu. It holds **Archived** cards
+The **Attic** isn't a tab: it's the fourth view of **Tasks** (List | Board | Table | Attic). It holds **Archived** cards
 (old Done cards, see [api.md](api.md#archive)) and, for admins, the **Trash**. Old
 `#archive` links open it. The **Hall of Accomplishments** isn't a tab either
 (see [Hall of Accomplishments](#hall-of-accomplishments-and-achievements)).
@@ -343,6 +356,8 @@ In the Table view:
 
 * Clicking (or pressing **Enter** on) a row opens the same edit modal as a board card.
 * The header search box filters the rows with the same title/description matching.
+* Clicking a column heading sorts by it: ascending, then descending, then back to board order (`aria-sort` and an arrow on the heading; empty cells always last; status in workflow order, priority Low → High). The sort lasts until the page reloads.
+* Every row is one line: long titles and descriptions end in "…" with the whole text on hover, and badges don't wrap. On phones the rows are cards and wrap as usual.
 * With no cards at all the table shows a "No cards yet" hint; with a search that matches nothing it shows the same "no cards match" banner as the board.
 
 ---
@@ -351,7 +366,7 @@ In the Table view:
 
 The **Calendar** tab has four views, picked with the **Month / Week / Day / Agenda** switch in its toolbar (remembered in that browser). A card is planned on every day from its start date to its due date, or on its one date when only one is set:
 
-* **Month** draws each card as a bar across the days it spans. Clicking a day's number opens that day in the Day view; clicking anywhere else in the day opens the create modal with that start date.
+* **Month** draws each card as a bar across the days it spans. Clicking a day's number opens that day in the Day view; clicking anywhere else in the day opens the create modal with that start date. On a computer the month fits the window exactly (5- and 6-week months alike); a week with more bars than fit shows **+N more** on each day with hidden bars, which opens that day (`fitMonth`, refitted by a ResizeObserver). Phones keep their natural height and show every bar.
 * **Week** shows Sunday to Saturday as seven columns (one list on phones), each listing every card planned that day in full: title, status, priority and owner, and where the day sits in the card's span (Starts, Due, Ongoing). Clicking a day's heading opens it in the Day view.
 * **Day** lists every card planned that day, with its epic, category and description as well, side by side where they fit.
 * **Agenda** covers four weeks from the day shown: only the days with something planned, each a list, side by side where they fit. A card spanning several days is listed once. When today is in the four weeks, open cards overdue from before come first, under **Overdue**.
@@ -360,7 +375,7 @@ The **Calendar** tab has four views, picked with the **Month / Week / Day / Agen
 * Clicking a card opens the same edit modal as a board card. Today is highlighted; cards whose due date has passed are flagged as overdue.
 * The header search box and filters narrow every view with the same matching as the board; a search that matches nothing in the period shown says so.
 * Cards with neither a start nor a due date do not appear in the calendar.
-* The active view is stored in the URL hash (`#home` / `#kanban` / `#table` / `#calendar` / `#automation` / `#systems` / `#archive`), so reloading or using the browser back button lands on the view you were looking at. With no hash, Home opens.
+* The active view is stored in the URL hash (`#home` / `#notes` / `#tasks` / `#kanban` / `#table` / `#attic` / `#collections` / `#calendar` / `#systems` / `#settings`; old `#automation`, `#archive` and `#ideas` links still land), so reloading or using the browser back button lands on the view you were looking at. With no hash, Home opens.
 * All views always show the same data; a card created, edited, or deleted in one view appears (or disappears) in the others.
 
 ---
@@ -452,10 +467,12 @@ Example layout:
 
 ```text
 +-------------------------------------------------------------+
-| Homebase             [ Search cards by title or description ]  + New Card |
-+-------------------------------------------------------------+
-| Home | Kanban | Table | Calendar | Ideas | Automation | Systems (admins)
-+-------------------------------------------------------------+
+| Home        | [ Search tasks and notes ] Filters Categories + Capture  🔔 (S) |
+| Notes       +---------------------------------------------------------------+
+| Tasks       |  List | Board | Table | Attic                                 |
+| Collections |                                                               |
+| Calendar    |                                                               |
+| Systems     |                                                               |
 
 +----------------+----------------+----------------+
 | TO DO          | IN PROGRESS    | DONE           |
@@ -584,7 +601,15 @@ Request:
 }
 ```
 
-The implemented API is:
+Inside, the code still says
+cards, epics and ideas; `homebase/api_names.py` gives them the app's words
+outside: `/api/tasks`, `/api/projects` and `/api/notes` (plus
+`/api/archive/projects` and `/api/automation/tasks/…`) are sent on to these
+routes, with JSON fields renamed both ways (`task_id` ↔ `card_id`, `project` ↔
+`epic`…). The old paths answer exactly as before; the web page still uses them.
+[api.md](api.md) documents the new names.
+
+The implemented API, by its route names:
 
 ```text
 GET    /api/workflow          workflow columns in display order
@@ -618,7 +643,7 @@ DELETE /api/api-keys/<id>     revoke one key                               admin
 GET    /api/users/active      id/username/name of active users (owner picker)
 
 GET    /api/activity          recent activity, newest first (?limit=1-1000) admin
-GET    /api/status            database size, counts, uptime, installed commit  admin
+GET    /api/status            database size, disk (with photos_bytes, homebase_bytes), counts, uptime, installed commit  admin
 GET    /api/status/certificate  what AIs should trust: the self-signed certificate or your CA's  admin
 POST   /api/status/certificate/request  a signing request for your own CA  admin
 PUT    /api/status/certificate  install your own ("certificate", optional "key", "ca")  admin
@@ -854,11 +879,12 @@ before relying on them. Schema migration runs automatically on startup.
    user database is empty; thereafter, administrators manage accounts in the
    application. Do not put passwords on the command line.
 3. Start the app and sign in. The last active administrator cannot be
-   deactivated or demoted. From **User Mgmt** in the account menu, an
+   deactivated or demoted. From **Settings → User Mgmt**, an
    administrator can create accounts, change roles, deactivate accounts, reset
-   passwords, and manage API keys. It opens on the **Active** tab;
-   deactivated accounts are on the **Deactivated** tab, where they can be
-   activated again.
+   passwords, manage API keys and pick a dashboard's theme. It opens on the
+   **Active** tab; deactivated accounts are on the **Deactivated** tab, where
+   they can be activated again. **All | Admins | Users | Dashboards** narrows
+   either tab by role.
 
 ### Admin accounts in test deployments
 
@@ -1078,7 +1104,7 @@ finished (`finished_at`, `finished_by`, `duration_days` in the epic, worked
 out from its cards, so nothing extra is stored). When a refresh after your own
 change shows an epic newly finished by you, a trophy card celebrates it (after
 any open dialog closes; confetti only without reduced motion). The **Hall of
-Accomplishments** (`#hall`, from the account menu and More) shows three
+Accomplishments** (`#hall`, on your **Profile** from the avatar menu and More) shows three
 medal cards with the trophy: gold for epics you finished, silver for cards you
 finished (credited like Momentum) and bronze for your ideas you started (as a
 card or an epic). A reopened card comes off the silver count; finished epics and started ideas
@@ -1138,8 +1164,7 @@ or activated; key prefixes only),
   entries or rotate twice.
 - **Never blocks a change:** if a log write fails, the change still goes
   through, and the error is reported on the app log.
-- **Viewing it:** admins open **Activity Log** from the account menu (under
-  User Mgmt) to see the 500 most recent changes, filter them by user, and
+- **Viewing it:** admins open **Settings → Activity Log** to see the 500 most recent changes, filter them by user, and
   search them. The API is `GET /api/activity?limit=N` (admin only, newest
   first, up to 1000).
 - **Reading the raw file:**
@@ -1147,7 +1172,17 @@ or activated; key prefixes only),
 
 ## Server status
 
-Admins open **Server Status** from the account menu (`homebase/system/status.py`).
+`GET /api/status` (`homebase/system/status.py`) feeds the **Homebase** tile, first on the
+Systems tab, and its page `#systems/homebase`: version, uptime, disk, database, last backup,
+HTTPS, push and task counts. Systems shows; Settings changes: **Settings → Updates** (check,
+update, restart) and **Settings → HTTPS** (certificates), linked from the page.
+
+- **Needs attention** (yellow) lists `warnings`: free disk under 2 GB, no backup or one
+  older than two days, the certificate expiring soon, push off or 20+ notifications waiting.
+- **Disk bar:** one stacked bar, Photos | Homebase | Everything else | Free. `disk.photos_bytes`
+  is the photos table's total; `disk.homebase_bytes` is the data folder without `photos/`.
+  The Docker image and `backups/` aren't visible from the container, so they count as
+  "Everything else".
 
 - **Created, all time** comes from SQLite's AUTOINCREMENT counter, so it
   includes cards deleted for good. Created = on the board + archived + trash +
@@ -1164,7 +1199,7 @@ Admins open **Server Status** from the account menu (`homebase/system/status.py`
   in a shared folder; a systemd unit on the host runs `update.sh` and reports in
   `status.json`, which the container can only read. The app never gets the
   Docker socket. API keys are refused, even an admin's.
-- **Update outcomes** are logged the first time an admin opens Server Status
+- **Update outcomes** are logged the first time an admin opens the Homebase page or Settings → Updates
   afterwards, because the app restarts during an update.
 - **Restart app** (`homebase/system/restart.py`) appears only in the Docker setup. The app asks
   gunicorn to stop, and Docker's restart policy starts the container again. It
@@ -1172,6 +1207,56 @@ Admins open **Server Status** from the account menu (`homebase/system/status.py`
   `docker compose up -d`). Refused for API keys and while an update is running.
 - **Installed commit:** read from `.git` in a clone (the Docker image gets only
   `HEAD` and the refs), or from the `COMMIT` file an rsync deploy writes.
+
+## Collections (photos)
+
+`homebase/features/collections.py`; the tab is `views/collections.js`.
+
+- **Files:** in `photos/` next to the database, as `<id>.<ext>` (the original, byte for
+  byte), `<id>.view.jpg` and `<id>.thumb.jpg`. The copies are re-encoded without
+  metadata, so they never carry a location; originals keep theirs (only people who can
+  open the folder can download them). HEIC needs `pillow-heif`.
+- **Nothing half-saved:** the row and files are written inside one transaction (which
+  also holds the write lock, so two uploads can't both squeeze under the limit); files
+  are written as `.part` and renamed, and removed again if anything fails.
+- **Storage:** photos (all three files) may use `photo_limit_gb` from `app_settings`, or
+  40% of the disk, leaving room for backups. An upload that would leave under 1 GB free
+  is refused whatever the limit, because a full disk stops SQLite saving anything.
+- **Save to phone** uses the Web Share API: originals are fetched in batches of 20, then
+  a second tap opens the share sheet ("Save Images" puts them in the camera roll). A web
+  page can't make a Photos album. Computers use **Download zip**, streamed as it is made.
+- **Background photo:** each person can put a photo behind their own Homebase, and admins
+  one behind each dashboard (shared folders only; it drops off if the folder goes private).
+  Stored as `background` in `user_preferences`, set only through
+  `PUT /api/collections/background`, which checks who can see the photo. Veiled in the
+  theme's colour so text stays readable; Themes has "Remove the background photo".
+- **Profile photo:** cropped in the browser (drag + zoom inside the round frame), stored as
+  `photos/avatar-<user>-<version>.jpg`; a new photo is a new version (and the old file goes), so
+  addresses can be cached forever. Profile also picks the wallpaper (the background photo above).
+- **Backups:** `backup.sh` keeps one shared copy in `backups/photos/` and only adds to it.
+- **Screensaver:** `photo_folder_screens` lists the dashboards whose screensaver rotates a
+  folder; private folders get none. After 5 idle minutes the dashboard fades through those
+  photos (20 s each, shuffled, a fresh list every round) with the time, date and weather
+  along the bottom; a tap wakes it. It gets only the JPEG copies, through
+  `/api/dashboard/photos/<id>`, never an original. With no folders ticked it shows just
+  the clock and weather. On HTTPS it asks the browser to keep the screen on (Wake Lock).
+
+## Dashboard accounts
+
+A role, `dashboard`, for a shared screen such as the kitchen tablet (`features/dashboard.py`,
+`templates/dashboard.html`, `static/js/dashboard.js`). It isn't a person: it can't own, watch,
+be @mentioned or have API keys, and `auth.DASHBOARD_ENDPOINTS` lists every endpoint it may call.
+
+- **One screen, three views:** *Today for everyone* (open tasks someone is on or due within a
+  week, by person), *Shared notes* (public ideas; Done or Remove, and the writer is told) and
+  *Calendar* (the month's dated tasks, each on its due date or else its start date; overdue in
+  red, done struck through; "+N more" lists a busy day). Tapping a task reads it; it changes
+  no task. **Leave a note** makes a public idea anyone can start.
+- **Today** is the screen's own date (the server may keep UTC).
+- **Left on for weeks:** it refreshes every minute, reloads itself after an update and asks
+  to keep the screen on (Wake Lock, HTTPS only).
+- **Photos:** the screensaver and an admin-chosen background, both from shared folders only
+  (see Collections).
 
 ## HTTPS
 
@@ -1185,7 +1270,7 @@ Off by default; `HTTPS_PORT=9443` turns it on (setup:
   only the port in use: 8080 for HTTP, or `HTTPS_PORT`. They never run together.
 - The certificate and key are in `https/` next to the database, so they survive
   updates. `backup.sh` doesn't copy them. The self-signed certificate is not a CA.
-- Admins download the self-signed certificate, or their CA's, from Server Status
+- Admins download the self-signed certificate, or their CA's, from Settings → HTTPS
   for AIs and scripts to trust. Private keys can be uploaded, never downloaded.
 - Admins can install their own certificate there. It is checked first, and used
   after a restart: gunicorn reads its certificate files for every connection, so it

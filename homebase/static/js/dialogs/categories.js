@@ -73,7 +73,7 @@ Homebase.categories = (function () {
       deleteButton.addEventListener('click', function () {
         const message = item.card_count > 0
           ? 'Delete \u201C' + item.name + '\u201D? ' + item.card_count +
-            (item.card_count === 1 ? ' card will have this category removed.' : ' cards will have this category removed.')
+            (item.card_count === 1 ? ' task will have this category removed.' : ' tasks will have this category removed.')
           : 'Delete \u201C' + item.name + '\u201D?';
         Homebase.confirm({
           title: 'Delete category',

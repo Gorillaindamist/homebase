@@ -1,5 +1,5 @@
 /* Home tab: what concerns the signed-in user, as a grid of panels (UI
-   refresh). Four number tiles, then: My day, Momentum, Needs your attention (their cards coming
+   refresh). Two number tiles (open tasks, ideas), then: My day, Momentum, Needs your attention (their cards coming
    due plus private reminders, by Overdue / Today / Coming up) and Watching;
    Active epics and My open cards; the Automation inbox, Ideas, and Recent
    activity (notifications and other people's changes to their cards, merged).
@@ -26,7 +26,7 @@ Homebase.home = (function () {
   };
 
   // Log fields that are one thing to a person (an id and its display name).
-  const FIELD_NAMES = { owner_id: 'owner', owner_name: 'owner', epic_id: 'epic', epic_title: 'epic' };
+  const FIELD_NAMES = { owner_id: 'owner', owner_name: 'owner', epic_id: 'project', epic_title: 'project' };
 
   let reminders = [];
   let done = [];
@@ -35,6 +35,9 @@ Homebase.home = (function () {
   let activity = [];
   let ideas = [];
   let momentum = null;   // GET /api/home/momentum
+  let weather = null;    // GET /api/weather: {place, reading}
+  let pickingPlace = false;   // an admin is choosing the house's place
+  let picker = null;          // that form, kept across redraws so a refresh doesn't wipe what's typed
   let myDay = null;      // GET /api/home/my-day
   let showAllCards = false;   // My open cards: the first CARDS_SHOWN, or all
   let showAddReminder = false;
@@ -116,7 +119,7 @@ Homebase.home = (function () {
     set(collapsedKeys().indexOf(key) !== -1);
     head.append(toggle);
     if (link) {
-      const go = el('button', 'home-head-link', link[0]);
+      const go = el('button', 'btn btn-small home-head-link', link[0]);
       go.type = 'button';
       go.addEventListener('click', link[1]);
       head.append(go);
@@ -128,7 +131,7 @@ Homebase.home = (function () {
   function cardButton(card) {
     const button = el('button', 'home-link', card.title);
     button.type = 'button';
-    button.title = 'Open card';
+    button.title = 'Open task';
     button.addEventListener('click', function () { Homebase.morph(button, function () { Homebase.modal.openEdit(card); }); });
     return button;
   }
@@ -155,45 +158,70 @@ Homebase.home = (function () {
   // ---- Number tiles ----
 
   function tile(label, value, note, tone, onClick) {
-    const box = el(onClick ? 'button' : 'div', 'home-tile');
-    if (onClick) { box.type = 'button'; box.addEventListener('click', onClick); }
+    // A div acting as a button, so the cog's × button can sit inside it (a button can't hold one).
+    const box = el('div', 'home-tile');
+    if (onClick) {
+      box.tabIndex = 0;
+      box.setAttribute('role', 'button');
+      box.addEventListener('click', onClick);
+      box.addEventListener('keydown', function (event) {
+        if (event.target === box && (event.key === 'Enter' || event.key === ' ')) { event.preventDefault(); onClick(event); }
+      });
+    }
     box.append(el('span', 'home-eyebrow', label), el('b', tone ? 'is-' + tone : '', String(value)), el('small', '', note));
     return box;
   }
 
-  function tiles() {
+  // Every tile there is, in the order the cog's shelf offers them; preferences.TILES on the server must match.
+  // Homebase isn't work: no due/overdue, decision or unread tiles (the widgets, the Home tab's badge and the bell show those).
+  const TILES = ['tasks', 'ideas', 'reminders', 'projects', 'done'];
+  const TILE_NAMES = { tasks: 'Open tasks', ideas: 'Notes', reminders: 'Reminders', projects: 'Projects', done: 'Done this week' };
+  function tilesNow() { return (Homebase.state.preferences && Homebase.state.preferences.home_tiles) || ['tasks', 'ideas']; }
+
+  function makeTile(name) {
     const today = Homebase.todayKey();
-    const cards = myOpenCards();
-    const first = workflows().length ? workflows()[0].status : 'todo';
-    const started = cards.filter(function (c) { return c.status !== first; }).length;
-    const overdue = cards.filter(function (c) { return c.due_date && c.due_date < today; }).length
-      + reminders.filter(function (r) { return r.remind_on < today; }).length;
-    const dueToday = cards.filter(function (c) { return c.due_date === today; }).length
-      + reminders.filter(function (r) { return r.remind_on === today; }).length;
-    const findings = Homebase.automation ? Homebase.automation.inbox(Homebase.state.cards).length : 0;
-    const unread = notifications.filter(function (n) { return !n.read_at; }).length;
+    if (name === 'tasks') {
+      const cards = myOpenCards();
+      const first = workflows().length ? workflows()[0].status : 'todo';
+      const started = cards.filter(function (c) { return c.status !== first; }).length;
+      return tile(TILE_NAMES.tasks, cards.length, started + ' on it', '', function () { Homebase.filters.showMine(); go('tasks'); });
+    }
+    if (name === 'ideas') {
+      const someday = ideas.filter(function (i) { return i.status === 'parked'; }).length;
+      return tile(TILE_NAMES.ideas, ideas.filter(function (i) { return i.status === 'open'; }).length,
+        someday + ' for someday', '', function () { go('notes'); });
+    }
+    if (name === 'reminders') {
+      const due = reminders.filter(function (r) { return r.remind_on <= today; }).length;
+      return tile(TILE_NAMES.reminders, reminders.length, due + ' for today', '');
+    }
+    if (name === 'projects') {
+      const open = (Homebase.state.epics || []).filter(function (e) { return e.status !== 'done'; });
+      const left = open.reduce(function (sum, e) { return sum + e.card_count - e.done_count; }, 0);
+      return tile(TILE_NAMES.projects, open.length, left + (left === 1 ? ' task' : ' tasks') + ' to go', '',
+        function () { Homebase.epics.open(); });
+    }
+    const total = momentum ? momentum.total : 0;
+    return tile(TILE_NAMES.done, total, total === 1 ? 'task finished' : 'tasks finished', '');
+  }
+
+  function tiles() {
     const row = el('div', 'home-tiles');
-    row.append(
-      tile('Open cards', cards.length, started + ' in progress', '', function () { Homebase.filters.showMine(); go('kanban'); }),
-      tile('Due / overdue', overdue + dueToday, overdue + ' overdue · ' + dueToday + ' today', overdue ? 'bad' : ''),
-      tile('Automation', findings, findings === 1 ? 'Finding to review' : 'Findings to review',
-        findings ? 'warn' : '', function () { go('automation'); }),
-      tile('Unread', unread, unread === 1 ? 'New notification' : 'New notifications', '',
-        function (event) {
-          event.stopPropagation();   // the bell's outside-click handler would close it again
-          document.getElementById('notif-button').click();
-        }),
-    );
+    tilesNow().filter(function (name) { return TILES.indexOf(name) !== -1; }).forEach(function (name) {
+      const box = makeTile(name);
+      box.dataset.tile = name;
+      row.append(box);
+    });
     return row;
   }
 
-  // ---- Needs your attention: due-soon cards and personal reminders, by date ----
+  // ---- Coming up: tasks due soon and your reminders, after today ----
 
   function dueCardRow(card, today) {
     const row = el('li', 'home-item' + (card.due_date < today ? ' is-overdue' : ''));
     const body = el('div', 'home-item-body');
     body.append(cardButton(card));
-    body.append(el('span', 'home-note', card.due_date < today ? 'Card overdue' : 'Card due'));
+    body.append(el('span', 'home-note', card.due_date < today ? 'Task overdue' : 'Task due'));
     row.append(el('span', 'home-icon', '▦'), body, el('span', 'home-date', prettyDate(card.due_date)));
     return row;
   }
@@ -206,42 +234,35 @@ Homebase.home = (function () {
       .slice(0, DONE_SHOWN_MAX);
   }
 
+  // Coming up: what's after today (today and overdue are in My day).
   function attentionSection() {
     const today = Homebase.todayKey();
     const soon = addDays(today, DUE_SOON_DAYS);
     const entries = [];
     for (const card of myOpenCards()) {
-      if (card.due_date && card.due_date <= soon) entries.push({ date: card.due_date, card: card });
+      if (card.due_date && card.due_date > today && card.due_date <= soon) entries.push({ date: card.due_date, card: card });
     }
-    for (const reminder of reminders) entries.push({ date: reminder.remind_on, reminder: reminder });
+    for (const reminder of reminders) {
+      if (reminder.remind_on > today) entries.push({ date: reminder.remind_on, reminder: reminder });
+    }
     entries.sort(function (a, b) { return a.date.localeCompare(b.date); });
 
     // Key 'reminders': keeps the minimized state people had for the old Reminders section.
-    const box = section('reminders', 'Needs your attention', entries.length);
+    const box = section('reminders', 'Coming up', entries.length);
     if (entries.length) {
-      const groups = [
-        ['Overdue', function (d) { return d < today; }],
-        ['Today', function (d) { return d === today; }],
-        ['Coming up', function (d) { return d > today; }],
-      ];
-      for (const group of groups) {
-        const these = entries.filter(function (e) { return group[1](e.date); });
-        if (!these.length) continue;
-        box.append(el('h4', 'home-group' + (group[0] === 'Overdue' ? ' is-overdue' : ''), group[0]));
-        const list = el('ul', 'home-list');
-        for (const entry of these) {
-          list.append(entry.card ? dueCardRow(entry.card, today) : Homebase.reminders.row(entry.reminder));
-        }
-        box.append(list);
+      const list = el('ul', 'home-list');
+      for (const entry of entries) {
+        list.append(entry.card ? dueCardRow(entry.card, today) : Homebase.reminders.row(entry.reminder));
       }
+      box.append(list);
     } else {
-      box.append(el('p', 'home-empty', 'Nothing coming up. Cards you own that are due within '
-        + DUE_SOON_DAYS + ' days show here too.'));
+      box.append(el('p', 'home-empty', 'Nothing coming up. Your reminders, and tasks due in the next '
+        + DUE_SOON_DAYS + ' days, show here.'));
     }
     const add = el('details', 'home-add-wrap');
     add.open = showAddReminder;
     add.addEventListener('toggle', function () { showAddReminder = add.open; });
-    add.append(el('summary', 'home-head-link', '+ Add reminder'), Homebase.reminders.form());
+    add.append(el('summary', 'btn btn-small home-head-link', '+ Add reminder'), Homebase.reminders.form());
     box.append(add);
     const finished = doneRecently();
     if (finished.length) {
@@ -278,15 +299,28 @@ Homebase.home = (function () {
     head.append(words, ring);
 
     const numbers = el('div', 'day-numbers');
-    [[total, 'Tasks today', 'Your cards in progress, due today or overdue, reminders due by today, and what you finished today'],
-      [myDay.in_progress, 'In progress', 'Your cards in progress, whenever they’re due'],
-      [finished, 'Completed', 'Cards and reminders you finished today']].forEach(function (n) {
+    [[total, 'Tasks today', 'Tasks you’re on, due today or overdue, reminders due by today, and what you finished today'],
+      [myDay.in_progress, 'On it', 'Tasks you’re on, whenever they’re due'],
+      [finished, 'Completed', 'Tasks and reminders you finished today']].forEach(function (n) {
       const number = el('div', 'day-number');
       number.title = n[2];
       number.append(el('b', '', String(n[0])), el('span', '', n[1]));
       numbers.append(number);
     });
     box.append(head, numbers);
+    // Today's list: the tasks counted above that aren't done yet, and your reminders due by today.
+    const today = Homebase.todayKey();
+    const first = workflows().length ? workflows()[0].status : 'todo';
+    const items = myOpenCards().filter(function (c) { return c.status !== first || (c.due_date && c.due_date <= today); })
+      .map(function (c) { return { date: c.due_date || today, row: function () { return Homebase.tasks.row(c, { project: true }); } }; })
+      .concat(reminders.filter(function (r) { return r.remind_on <= today; })
+        .map(function (r) { return { date: r.remind_on, row: function () { return Homebase.reminders.row(r, { lock: true }); } }; }))
+      .sort(function (a, b) { return a.date.localeCompare(b.date); });
+    if (items.length) {
+      const list = el('ul', 'task-list day-list');
+      items.forEach(function (item) { list.append(item.row()); });
+      box.append(list);
+    }
     if (myDay.date !== Homebase.todayKey()) {
       box.append(el('p', 'momentum-note', 'Counted for ' + prettyDate(myDay.date) + ', the server’s date (' + myDay.timezone + ').'));
     }
@@ -310,8 +344,8 @@ Homebase.home = (function () {
     const words = el('div');
     const headline = m.total === 0 ? 'A fresh week' : (m.change_percent !== null && m.change_percent > 0) ? 'You’re on a roll' : 'Keep it moving';
     words.append(el('strong', '', headline),
-      el('span', '', m.total === 0 ? 'Finish a card to get things going.'
-        : m.total + (m.total === 1 ? ' card' : ' cards') + ' completed this week'));
+      el('span', '', m.total === 0 ? 'Finish a task to get things going.'
+        : m.total + (m.total === 1 ? ' task' : ' tasks') + ' completed this week'));
     const flame = el('span', 'momentum-flame');
     flame.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2c1 3.5 5 6 5 11a5 5 0 0 1-10 0c0-2.2 1-3.8 2.3-5 .2 1.6 1 2.8 2.2 3.4C11 8.5 11.4 5 12 2z"/></svg>';
     head.append(flame, words);
@@ -324,12 +358,12 @@ Homebase.home = (function () {
       const fill = el('i');
       fill.style.height = Math.round(100 * count / most) + '%';
       track.append(fill);
-      day.title = DAY_NAMES[i] + ': ' + count + (count === 1 ? ' card' : ' cards');
+      day.title = DAY_NAMES[i] + ': ' + count + (count === 1 ? ' task' : ' tasks');
       day.append(track, el('span', 'momentum-letter', DAY_LETTERS[i]));
       bars.append(day);
     });
     bars.setAttribute('role', 'img');
-    bars.setAttribute('aria-label', 'Cards completed: ' + m.days.slice(0, m.today + 1).map(function (n, i) {
+    bars.setAttribute('aria-label', 'Tasks completed: ' + m.days.slice(0, m.today + 1).map(function (n, i) {
       return DAY_NAMES[i] + ' ' + n;
     }).join(', '));
     box.append(head, bars);
@@ -340,9 +374,9 @@ Homebase.home = (function () {
   function epicsSection() {
     const epics = (Homebase.state.epics || []).filter(function (e) { return e.card_count > 0; })
       .sort(function (a, b) { return (b.card_count - b.done_count) - (a.card_count - a.done_count); });
-    const box = section('epics', 'Active epics', epics.length, ['All epics', function () { Homebase.epics.open(); }]);
+    const box = section('epics', 'Active projects', epics.length, ['All projects', function () { Homebase.epics.open(); }]);
     if (!epics.length) {
-      box.append(el('p', 'home-empty', 'No epics with cards yet.'));
+      box.append(el('p', 'home-empty', 'No projects with tasks yet.'));
       return box;
     }
     const list = el('ul', 'home-list home-epic-list');
@@ -350,10 +384,10 @@ Homebase.home = (function () {
       const row = el('li', 'home-epic');
       const open = el('button', 'home-epic-link');
       open.type = 'button';
-      open.title = 'Show this epic’s cards on the board';
-      open.addEventListener('click', function () { Homebase.filters.showEpic(epic.id); go('kanban'); });
+      open.title = 'Show this project’s tasks';
+      open.addEventListener('click', function () { Homebase.filters.showEpic(epic.id); go('tasks'); });
       const line = el('span', 'home-epic-line');
-      line.append(el('strong', '', epic.title), el('span', '', epic.done_count + ' / ' + epic.card_count + ' cards'));
+      line.append(el('strong', '', epic.title), el('span', '', epic.done_count + ' / ' + epic.card_count + ' tasks'));
       open.append(line, Homebase.epicBar(epic));
       row.append(open);
       list.append(row);
@@ -366,9 +400,9 @@ Homebase.home = (function () {
 
   function cardsSection() {
     const cards = myOpenCards();
-    const box = section('cards', 'My open cards', cards.length, ['Open board', function () { Homebase.filters.showMine(); go('kanban'); }]);
+    const box = section('cards', 'My open tasks', cards.length, ['All tasks', function () { Homebase.filters.showMine(); go('tasks'); }]);
     if (!cards.length) {
-      box.append(el('p', 'home-empty', 'No open cards assigned to you.'));
+      box.append(el('p', 'home-empty', 'No open tasks assigned to you.'));
       return box;
     }
     const today = Homebase.todayKey();
@@ -396,8 +430,8 @@ Homebase.home = (function () {
       box.append(list);
     }
     if (cards.length > CARDS_SHOWN) {
-      const more = el('button', 'home-head-link home-more',
-        showAllCards ? 'Show fewer' : 'Show all ' + cards.length + ' open cards');
+      const more = el('button', 'btn btn-small home-head-link home-more',
+        showAllCards ? 'Show fewer' : 'Show all ' + cards.length + ' open tasks');
       more.type = 'button';
       more.addEventListener('click', function () { showAllCards = !showAllCards; draw(); });
       box.append(more);
@@ -409,7 +443,7 @@ Homebase.home = (function () {
 
   function ownerName(card) {
     const user = (Homebase.state.users || []).find(function (u) { return u.id === card.owner_id; });
-    return user ? (user.name || user.username) : (card.owner_name || 'Unassigned');
+    return user ? Homebase.displayName(user) : (card.owner_name || 'Unassigned');
   }
 
   function watchingSection() {
@@ -421,7 +455,7 @@ Homebase.home = (function () {
       });
     const box = section('watching', 'Watching', cards.length);
     if (!cards.length) {
-      box.append(el('p', 'home-empty', 'Open a card and choose Watch to follow it here. You watch cards you create.'));
+      box.append(el('p', 'home-empty', 'Open a task and choose Watch to follow it here. You watch tasks you create.'));
       return box;
     }
     const today = Homebase.todayKey();
@@ -444,14 +478,24 @@ Homebase.home = (function () {
     return box;
   }
 
-  // ---- Automation inbox: findings waiting for review ----
+  // ---- Needs your decision: findings from your systems' scans, waiting for review ----
+
+  function decide(card, row, accept) {
+    row.querySelectorAll('button').forEach(function (b) { b.disabled = true; });
+    // Accepting makes the finding (already a card the AI owns) an ordinary task; dismissing ignores it in later scans.
+    const done = accept ? Homebase.api.reviewFinding(card.id) : Homebase.api.dismissFinding(card.id, true);
+    return act(done.then(function () {
+      Homebase.toast(accept ? 'Task created from \u201C' + card.title + '\u201D.' : 'Dismissed. Later scans won\u2019t bring it back.');
+      return Homebase.refresh();
+    }));
+  }
 
   function automationSection() {
     const findings = Homebase.automation ? Homebase.automation.inbox(Homebase.state.cards) : [];
-    const box = section('automation', 'Automation inbox', findings.length,
-      ['Review all', function () { go('automation'); }]);
+    const box = section('automation', 'Needs your decision', findings.length,
+      ['See all', function () { go('automation'); }]);
     if (!findings.length) {
-      box.append(el('p', 'home-empty', 'Nothing waiting. New findings from automated scans show up here first.'));
+      box.append(el('p', 'home-empty', 'Nothing waiting. When a scan of your systems finds something, you decide here.'));
       return box;
     }
     const list = el('ul', 'home-list');
@@ -460,11 +504,20 @@ Homebase.home = (function () {
       const body = el('div', 'home-item-body');
       const open = el('button', 'home-link', card.title);
       open.type = 'button';
-      open.title = 'Review in Automation';
-      open.addEventListener('click', function () { go('automation'); });
-      body.append(open, el('span', 'home-note', card.automation_source + ' · ' + card.automation_severity));
-      row.append(badge(initials(card.automation_source)), body,
-        el('span', 'home-time', Homebase.notifications.relative(card.automation_first_seen || card.created_at)));
+      open.title = 'Open';
+      open.addEventListener('click', function () { Homebase.modal.openEdit(card); });
+      body.append(open, el('span', 'home-note', card.automation_source + ' · ' + card.automation_severity + ' · ' +
+        Homebase.notifications.relative(card.automation_first_seen || card.created_at)));
+      const actions = el('span', 'home-decide');
+      const accept = el('button', 'btn btn-small btn-primary', 'Create task');
+      accept.type = 'button';
+      accept.addEventListener('click', function () { decide(card, row, true); });
+      const dismiss = el('button', 'btn btn-small', 'Dismiss');
+      dismiss.type = 'button';
+      dismiss.title = "Won't fix or not a problem: later scans won't bring it back";
+      dismiss.addEventListener('click', function () { decide(card, row, false); });
+      actions.append(accept, dismiss);
+      row.append(badge(initials(card.automation_source)), body, actions);
       list.append(row);
     }
     box.append(list);
@@ -483,9 +536,123 @@ Homebase.home = (function () {
 
   // ---- Ideas: the open ones ----
 
+  // ---- Weather ----
+
+  const sky = Homebase.sky;
+
+  function weatherSection() {
+    const admin = Homebase.state.user && Homebase.state.user.role === 'admin';
+    const place = weather && weather.place;
+    const box = section('weather', 'Weather', null, admin && place && !pickingPlace
+      ? ['Change place', function () { pickingPlace = true; draw(); }] : null);
+    if (pickingPlace || (admin && weather && !place)) {
+      picker = picker || placePicker(place);
+      box.append(picker);
+      return box;
+    }
+    if (!place) {
+      box.append(el('p', 'home-empty', weather ? 'An admin can turn weather on by setting the house’s town.' : 'Loading…'));
+      return box;
+    }
+    const reading = weather.reading;
+    if (!reading) {
+      box.append(el('p', 'home-empty', 'Fetching the forecast for ' + place.name + '…'));
+      return box;
+    }
+    const degree = place.units === 'celsius' ? '°C' : '°F';
+    const now = sky(reading.code);
+    const head = el('div', 'weather-now');
+    head.append(el('span', 'weather-icon', now[1]), el('b', 'weather-temp', reading.temperature + degree),
+      el('span', 'weather-words', now[2] + ' · ' + place.name));
+    head.querySelector('.weather-icon').setAttribute('aria-hidden', 'true');
+    const days = el('ul', 'weather-days');
+    reading.days.forEach(function (d, i) {
+      const s = sky(d.code);
+      const day = el('li', 'weather-day');
+      const name = i === 0 ? 'Today' : new Date(d.date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' });
+      day.title = s[2];
+      day.append(el('span', 'weather-day-name', name), el('span', 'weather-icon', s[1]),
+        el('span', 'weather-range', Math.round(d.high) + '° / ' + Math.round(d.low) + '°'));
+      days.append(day);
+    });
+    box.append(head, days);
+    const minutes = Math.round((Date.now() / 1000 - reading.fetched_at) / 60);
+    if (minutes > 90) {   // the checks container couldn't reach the internet for a while
+      box.append(el('p', 'home-note', 'Last updated ' + (minutes < 120 ? 'over an hour' : Math.floor(minutes / 60) + ' hours') + ' ago.'));
+    }
+    return box;
+  }
+
+  // For admins: find the town, pick one, choose °F or °C. Only the town (rounded to ~10 km) leaves the house.
+  function placePicker(place) {
+    const form = el('form', 'weather-pick');
+    const intro = el('p', 'home-note', 'Show the forecast on everyone’s Home. Type the house’s town; only the town leaves your network.');
+    const row = el('div', 'weather-pick-row');
+    const input = el('input');
+    input.type = 'search';
+    input.placeholder = 'Town or city';
+    input.setAttribute('aria-label', 'Town or city');
+    input.maxLength = 100;
+    const units = el('select');
+    units.setAttribute('aria-label', 'Units');
+    [['fahrenheit', '°F'], ['celsius', '°C']].forEach(function (u) {
+      const option = el('option', '', u[1]);
+      option.value = u[0];
+      units.append(option);
+    });
+    units.value = (place && place.units) || 'fahrenheit';
+    const find = el('button', 'btn', 'Find');
+    find.type = 'submit';
+    row.append(input, units, find);
+    const results = el('ul', 'weather-results');
+    form.append(intro, row, results);
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      results.replaceChildren();
+      try {
+        const found = await Homebase.api.findPlaces(input.value);
+        if (!found.length) results.append(el('li', 'home-empty', 'No town by that name. Try the nearest bigger one.'));
+        found.forEach(function (p) {
+          const pick = el('button', 'home-link', p.name);
+          pick.type = 'button';
+          pick.addEventListener('click', async function () {
+            try {
+              weather = await Homebase.api.setWeatherPlace(Object.assign({}, p, { units: units.value }));
+              pickingPlace = false; picker = null;
+              draw();
+            } catch (error) { Homebase.toast(error.message, 'error'); }
+          });
+          const item = el('li');
+          item.append(pick);
+          results.append(item);
+        });
+      } catch (error) { Homebase.toast(error.message, 'error'); }
+    });
+    const actions = el('div', 'weather-pick-row');
+    if (place) {
+      const cancel = el('button', 'btn btn-small home-head-link', 'Cancel');
+      cancel.type = 'button';
+      cancel.addEventListener('click', function () { pickingPlace = false; picker = null; draw(); });
+      const off = el('button', 'btn btn-small home-head-link', 'Turn weather off');
+      off.type = 'button';
+      off.addEventListener('click', async function () {
+        try {
+          await Homebase.api.clearWeatherPlace();
+          weather = { place: null, reading: null };
+          pickingPlace = false; picker = null;
+          draw();
+        } catch (error) { Homebase.toast(error.message, 'error'); }
+      });
+      actions.append(cancel, off);
+      form.append(actions);
+    }
+    setTimeout(function () { if (form.isConnected && document.activeElement === document.body) input.focus(); });
+    return form;
+  }
+
   function ideasSection() {
     const open = ideas.filter(function (i) { return i.status === 'open'; });
-    const box = section('ideas', 'Ideas', open.length, ['Open canvas', function () { go('ideas'); }]);
+    const box = section('ideas', 'Notes', open.length, ['Open canvas', function () { go('notes'); }]);
     if (open.length) {
       const list = el('ul', 'home-list');
       for (const idea of open.slice(0, PANEL_ROWS)) {
@@ -493,16 +660,17 @@ Homebase.home = (function () {
         const body = el('div', 'home-item-body');
         const link = el('button', 'home-link', idea.title);
         link.type = 'button';
-        link.addEventListener('click', function () { go('ideas'); });
-        body.append(link, el('span', 'home-note', 'Idea · ' + (idea.private ? 'Private' : 'Shared')));
+        link.addEventListener('click', function () { go('notes'); });
+        body.append(link, el('span', 'home-note', idea.everyones ? 'From the ' + Homebase.displayName({ username: idea.creator_name })
+          : (idea.private ? 'Private' : 'Shared')));
         row.append(badge('◇'), body);
         list.append(row);
       }
       box.append(list);
     } else {
-      box.append(el('p', 'home-empty', 'No open ideas. Jot one down before it slips away.'));
+      box.append(el('p', 'home-empty', 'No open notes. Jot one down before it slips away.'));
     }
-    const add = el('button', 'home-head-link home-more', '+ Jot down an idea');
+    const add = el('button', 'btn btn-small home-head-link home-more', '+ Jot down a note');
     add.type = 'button';
     add.addEventListener('click', function () { Homebase.shell.quickIdea(); });
     box.append(add);
@@ -513,7 +681,7 @@ Homebase.home = (function () {
 
   function displayName(username) {
     const user = (Homebase.state.users || []).find(function (u) { return u.username === username; });
-    return (user && user.name) || username || 'Someone';
+    return Homebase.displayName(user || { username: username }) || 'Someone';
   }
 
   function notificationRow(item) {
@@ -580,7 +748,7 @@ Homebase.home = (function () {
     }] : null;
     const box = section('activity', 'Recent activity', unread.length, link);
     if (!entries.length) {
-      box.append(el('p', 'home-empty', 'Nothing new. Mentions, reminders and changes to your cards show here.'));
+      box.append(el('p', 'home-empty', 'Nothing new. Mentions, reminders and changes to your tasks show here.'));
       return box;
     }
     const list = el('ul', 'home-list');
@@ -598,7 +766,7 @@ Homebase.home = (function () {
     box.classList.remove('is-arranging');
     const head = el('header', 'home-intro');
     const hello = el('div');
-    hello.append(el('h2', '', 'Hi, ' + (me.name || me.username)));
+    hello.append(el('h2', '', 'Hi, ' + Homebase.displayName(me)));
     hello.append(el('p', '', new Date().toLocaleDateString(undefined,
       { weekday: 'long', month: 'long', day: 'numeric' })));
     const side = el('div', 'home-side');
@@ -613,7 +781,7 @@ Homebase.home = (function () {
     const reminder = el('button', 'btn', '+ Reminder');
     reminder.type = 'button';
     reminder.addEventListener('click', function () { Homebase.shell.quickReminder(); });
-    const idea = el('button', 'btn', '+ Idea');
+    const idea = el('button', 'btn', '+ Note');
     idea.type = 'button';
     idea.addEventListener('click', function () { Homebase.shell.quickIdea(); });
     quick.append(reminder, idea);
@@ -622,7 +790,7 @@ Homebase.home = (function () {
 
     const panels = {
       myday: myDaySection(), momentum: momentumSection(), attention: attentionSection(), watching: watchingSection(), epics: epicsSection(), cards: cardsSection(),
-      automation: automationSection(), ideas: ideasSection(), activity: activitySection(),
+      automation: automationSection(), ideas: ideasSection(), activity: activitySection(), weather: weatherSection(),
     };
     const systems = systemsSection();
     if (systems) panels.systems = systems;
@@ -636,14 +804,14 @@ Homebase.home = (function () {
   }
 
   // Home's widgets in the default order; preferences.WIDGETS on the server must match.
-  const WIDGETS = ['myday', 'momentum', 'attention', 'systems', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching'];
+  const WIDGETS = ['myday', 'momentum', 'attention', 'systems', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching', 'weather'];
 
   // The default layout for each number of columns (in the order people check things).
   const DEFAULTS = {
-    1: [['myday', 'momentum', 'attention', 'systems', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching']],
-    2: [['myday', 'momentum', 'attention', 'cards', 'watching'], ['systems', 'automation', 'epics', 'ideas', 'activity']],
-    3: [['attention', 'watching'], ['myday', 'momentum', 'epics', 'cards'], ['systems', 'automation', 'ideas', 'activity']],
-    4: [['attention', 'watching'], ['myday', 'momentum', 'epics', 'cards'], ['systems', 'automation', 'ideas'], ['activity']],
+    1: [['myday', 'weather', 'automation', 'attention', 'momentum', 'systems', 'cards', 'epics', 'activity', 'ideas', 'watching']],
+    2: [['myday', 'automation', 'attention', 'cards', 'watching'], ['weather', 'momentum', 'systems', 'epics', 'ideas', 'activity']],
+    3: [['automation', 'attention', 'watching'], ['myday', 'momentum', 'epics', 'cards'], ['weather', 'systems', 'ideas', 'activity']],
+    4: [['automation', 'attention', 'watching'], ['myday', 'momentum', 'epics', 'cards'], ['weather', 'systems', 'ideas'], ['activity']],
   };
 
   // Where you put them for this many columns (the cog), or the default; then any
@@ -717,12 +885,50 @@ Homebase.home = (function () {
     panel.querySelector('[data-move="remove"]').focus();
   }
 
+  function tileRow() { return root().querySelector('.home-tiles'); }
+  function tileOrderNow() { return Array.from(tileRow().children).map(function (box) { return box.dataset.tile; }); }
+
+  function removeTile(box) {
+    box.remove();
+    drawShelf();
+    root().querySelector('[data-add-tile="' + box.dataset.tile + '"]').focus();
+  }
+  function addTile(name) {
+    const box = makeTile(name);
+    box.dataset.tile = name;
+    tileButtons(box);
+    tileRow().append(box);
+    drawShelf();
+    box.querySelector('[data-move="remove"]').focus();
+  }
+  function tileButtons(box) {
+    const bar = el('div', 'home-move');
+    const remove = el('button', 'home-move-btn', '×');
+    remove.type = 'button';
+    remove.dataset.move = 'remove';
+    remove.title = 'Remove from Home';
+    remove.setAttribute('aria-label', 'Remove the ' + TILE_NAMES[box.dataset.tile] + ' tile from Home');
+    remove.addEventListener('click', function (event) { event.stopPropagation(); removeTile(box); });   // not the tile's own click
+    bar.append(remove);
+    box.prepend(bar);
+  }
+  // While arranging, a tile is something to drag, not a link.
+  function holdTile(event) { if (!event.target.closest('[data-move]')) event.stopPropagation(); }
+
   function drawShelf() {
     const row = root().querySelector('.home-shelf');
     const names = WIDGETS.filter(function (name) { return shelf[name]; });
+    const offTiles = TILES.filter(function (name) { return tileOrderNow().indexOf(name) === -1; });
     row.innerHTML = '';
-    row.hidden = !names.length;
+    row.hidden = !names.length && !offTiles.length;
     row.append(el('span', '', 'Removed:'));
+    offTiles.forEach(function (name) {
+      const button = el('button', 'btn', '+ ' + TILE_NAMES[name] + ' tile');
+      button.type = 'button';
+      button.dataset.addTile = name;
+      button.addEventListener('click', function () { addTile(name); });
+      row.append(button);
+    });
     names.forEach(function (name) {
       const button = el('button', 'btn', '+ ' + widgetTitle(shelf[name]));
       button.type = 'button';
@@ -800,9 +1006,9 @@ Homebase.home = (function () {
     bar.setAttribute('role', 'region');
     bar.setAttribute('aria-label', 'Arranging Home');
     const text = el('p', '', columnCount() > 1
-      ? 'Drag the widgets where you want them, or use their arrows; × removes one on all your devices. This layout is kept for screens this wide. '
+      ? 'Drag the tiles and widgets where you want them, or use the widgets’ arrows; × removes one on all your devices. The widget layout is kept for screens this wide. '
         + 'Drag the views in the sidebar to reorder them (or Alt+↑/↓).'
-      : 'Drag the widgets into the order you want, or use their arrows; × removes one on all your devices. This order is kept for phones.');
+      : 'Drag the tiles and widgets into the order you want, or use the widgets’ arrows; × removes one on all your devices. The widget order is kept for phones.');
     const reset = el('button', 'btn', 'Reset');
     reset.type = 'button';
     reset.title = columnCount() > 1 ? 'Go back to the default layout for screens this wide, every widget, and the default sidebar order'
@@ -827,9 +1033,21 @@ Homebase.home = (function () {
     box.querySelector('.home-intro').after(bar);
 
     box.querySelectorAll('.home-section').forEach(moveButtons);
+    tileRow().querySelectorAll('.home-tile').forEach(tileButtons);
+    tileRow().addEventListener('click', holdTile, true);
     Object.values(shelf).forEach(moveButtons);
     drawShelf();
-    sortables = columnsNow().map(function (column) {
+    sortables = [Sortable.create(tileRow(), {
+      draggable: '.home-tile',
+      filter: '.home-move',
+      preventOnFilter: false,
+      animation: 150,
+      ghostClass: 'sortable-ghost',
+      chosenClass: 'sortable-chosen',
+      delay: 200,
+      delayOnTouchOnly: true,
+      touchStartThreshold: 8,
+    })].concat(columnsNow().map(function (column) {
       return Sortable.create(column, {
         group: 'home-widgets',
         draggable: '.home-section',
@@ -842,7 +1060,7 @@ Homebase.home = (function () {
         delayOnTouchOnly: true,
         touchStartThreshold: 8,
       });
-    });
+    }));
     const tabs = sidebarTabs();
     tabsBefore = tabOrderNow().join();
     tabs.classList.add('is-arranging');
@@ -891,6 +1109,8 @@ Homebase.home = (function () {
       });
       if (!columns) changes.home_hidden = null;
       else if (hidden.join() !== hiddenNow().join()) changes.home_hidden = hidden;
+      if (!columns) changes.home_tiles = null;
+      else if (tileOrderNow().join() !== tilesNow().join()) changes.home_tiles = tileOrderNow();
       Homebase.state.preferences = await Homebase.api.updatePreferences(changes);
       stopArranging();
       Homebase.toast(columns ? 'Layout saved.' : 'Back to the default layout.');
@@ -906,19 +1126,23 @@ Homebase.home = (function () {
       Homebase.api.getReminders({ done: true }),
       Homebase.api.getNotifications(50),
       Homebase.api.getHomeActivity(15),
-      Homebase.api.getIdeas('mine'),
+      Homebase.api.getIdeas('all'),
       Homebase.api.getMomentum(),
       Homebase.api.getMyDay(),
       Homebase.systems.load(),
+      Homebase.api.getWeather().catch(function () { return null; }),   // weather never blocks Home
     ]).then(function (results) {
       const all = results[0] || [];
       reminders = all.filter(function (r) { return !r.done_at; });
       done = all.filter(function (r) { return r.done_at || r.last_done_at; });   // a repeating one: its last tick
       notifications = (results[1] && results[1].items) || [];
       activity = results[2] || [];
-      ideas = results[3] || [];
+      // Yours, and notes left on a shared screen (they're everyone's to pick up).
+      const me = Homebase.state.user || {};
+      ideas = (results[3] || []).filter(function (i) { return i.created_by === me.id || i.everyones; });
       momentum = results[4] || null;
       myDay = results[5] || null;
+      weather = results[7] || weather;
       draw();
     }, function (error) {
       draw();

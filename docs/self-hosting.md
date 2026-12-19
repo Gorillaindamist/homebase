@@ -219,7 +219,7 @@ Then:
 - `scripts/deploy-verify.sh http://SERVER_IP:8080` from a checkout of the repo (it
   prompts for the admin password, then creates, moves and deletes one card).
 - In the browser: the board loads, a new card survives a refresh, and the
-  change appears under account menu → **Activity Log**.
+  change appears under **Settings → Activity Log**.
 - Ask each AI to read the board with its key, and check that its first change
   shows in the Activity Log under its own name.
 
@@ -236,6 +236,7 @@ scripts/install-backups.sh     # without sudo
 They go to `/srv/homebase/backups/` (gitignored); the newest 14 are kept. With
 phone notifications on, each also gets a `.vapid.pem` copy of the notification key.
 It's private: keep it with the backups, and restore it with the database.
+Photos from Collections go to `backups/photos/`, one copy shared by every backup.
 [How it works, and cron instead](deployment.md#back-up-the-data). The activity log
 isn't included. To copy it too, run `crontab -e` as the deploy user and add:
 
@@ -299,7 +300,7 @@ against a newer schema, but don't rely on it.
 |---|---|
 | Status and health | `docker compose ps` |
 | App output (errors, sign-ins) | `docker compose logs --tail 100` |
-| Who changed what | account menu → **Activity Log**, or `docker exec homebase tail -n 50 /app/data/activity.log` |
+| Who changed what | **Settings → Activity Log**, or `docker exec homebase tail -n 50 /app/data/activity.log` |
 | Restart | `docker compose restart` |
 | API keys on the server | `docker exec homebase flask --app app:create_app list-api-keys` |
 | Replace an AI's key | User Mgmt → **API keys** → **Add key**, update `keys.env`, restart that AI, then **Revoke** the old one |
@@ -384,7 +385,7 @@ is `true`, so the browser never sends the session cookie. Set it to `false`
 from one address, or 20 from one address, within 15 minutes. Wait it out.
 
 **An AI gets a certificate error** (`CERTIFICATE_VERIFY_FAILED`, curl error 60). It
-doesn't have the board's current certificate. Download it again from Server Status
+doesn't have the board's current certificate. Download it again from Settings → HTTPS
 ([AIs and scripts](deployment.md#turn-on-https-optional)).
 
 **An AI gets 401.** Its key was reset or the account was deactivated,

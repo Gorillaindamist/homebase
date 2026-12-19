@@ -360,17 +360,8 @@
 .comment-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 4px; }
 .comment-author { font-weight: 600; }
 .comment-time { color: var(--text-muted); font-size: 0.75rem; }
-.comment-delete {
-  margin-left: auto;
-  font: inherit;
-  font-size: 0.75rem;
-  color: var(--text-muted);
-  background: none;
-  border: none;
-  cursor: pointer;
-  padding: 0;
-}
-.comment-delete:hover { color: var(--danger); text-decoration: underline; }
+.comment-delete { margin-left: auto; }
+.comment-delete:hover { color: var(--danger); border-color: var(--danger); }
 .comment-body { white-space: pre-wrap; overflow-wrap: anywhere; }
 .mention {
   color: var(--accent);
@@ -521,3 +512,21 @@
 /* New card's Card | Epic switch (card-modal.js). */
 .card-kind { margin: 0 0 16px; }
 .card-kind .cal-mode { flex: 1; padding: 8px 0; }
+
+/* First-run tour (core/tour.js): a ring around the thing, and a card beside it. */
+.tour-ring {
+  position: fixed; z-index: 990; pointer-events: none;
+  border: 3px solid var(--accent); border-radius: 12px;
+  box-shadow: 0 0 0 9999px rgb(0 0 0 / 0.35);
+  transition: left .2s, top .2s, width .2s, height .2s;
+}
+.tour-box {
+  position: fixed; z-index: 991; width: min(320px, calc(100vw - 16px));
+  padding: 16px 20px; border-radius: 14px;
+  background: var(--surface); color: var(--text); border: 1px solid var(--border); box-shadow: var(--shadow-pop);
+}
+.tour-box h2 { margin: 0 0 6px; font-size: 1.05rem; }
+.tour-box p { margin: 0 0 16px; color: var(--text-muted); line-height: 1.45; }
+.tour-actions { display: flex; align-items: center; gap: 8px; }
+.tour-count { margin-right: auto; font-size: .85rem; color: var(--text-muted); }
+@media (prefers-reduced-motion: reduce) { .tour-ring { transition: none; } }

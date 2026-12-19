@@ -18,30 +18,58 @@ async function login(browser, viewport, opts) {
   return page;
 }
 const visible = (page, sel) => page.$eval(sel, e => !!(e.offsetWidth || e.offsetHeight) && getComputedStyle(e).visibility !== 'hidden').catch(() => false);
-const named = page => page.$eval('#tab-kanban .tab-label', e => e.offsetWidth > 2);   // labels fold to 1px, not hidden
+const named = page => page.$eval('#tab-tasks .tab-label', e => e.offsetWidth > 2);   // labels fold to 1px, not hidden
 const hash = page => page.evaluate(() => location.hash);
 const shown = (page, view) => page.$eval('#view-' + view, e => !e.hidden);
+// Tasks → Board: the board is one of the Tasks tab's three views.
+const board = async page => { await page.click('#tab-tasks'); await page.click('#tasks-switch [data-mode="kanban"]'); await page.waitForTimeout(150); };
 
 const checks = {
   async desktop(browser) {
     const page = await login(browser, { width: 1440, height: 900 });
-    for (const v of ['kanban', 'table', 'calendar', 'ideas', 'automation', 'systems', 'home']) {
+    for (const v of ['ideas', 'tasks', 'collections', 'calendar', 'systems', 'home']) {
       await page.click('#tab-' + v);
       await page.waitForTimeout(150);
-      ok(`desktop: sidebar tab ${v} opens its view`, await shown(page, v) && (await hash(page)) === '#' + v);
+      ok(`desktop: sidebar tab ${v} opens its view`, await shown(page, v) && (await hash(page)) === '#' + (v === 'ideas' ? 'notes' : v));
     }
+    ok('desktop: no Kanban, Table or Automation tab', !(await page.$('#tab-kanban, #tab-table, #tab-automation')));
+    await page.click('#tab-tasks'); await page.waitForTimeout(150);
+    for (const [mode, view] of [['kanban', 'kanban'], ['table', 'table'], ['tasks', 'tasks']]) {
+      await page.click(`#tasks-switch [data-mode="${mode}"]`); await page.waitForTimeout(150);
+      ok(`desktop: Tasks switch ${mode} shows it, Tasks tab stays active`, await shown(page, view)
+        && await page.$eval('#tab-tasks', e => e.classList.contains('is-active'))
+        && await page.$eval(`#view-${view} #tasks-switch [data-mode="${mode}"]`, e => e.getAttribute('aria-current') === 'page'));
+    }
+    const circle = '#tasks-root .task-row:not(.is-done) .task-circle[data-fill="0"]';
+    const id = await page.$eval(circle, e => e.closest('.task-row').dataset.id);
+    await page.click(circle); await page.waitForTimeout(600);
+    ok('desktop: tapping a circle moves the task to On it', await page.evaluate(id => Homebase.state.cards.find(c => String(c.id) === id).status === 'in_progress', id)
+      && await page.$eval(`#tasks-root .task-row[data-id="${id}"] .task-circle`, e => e.dataset.fill === '1'));
+    await page.click(`#tasks-root .task-row[data-id="${id}"] .task-circle`); await page.waitForTimeout(600);
+    await page.click(`#tasks-root .task-row[data-id="${id}"] .task-circle`); await page.waitForTimeout(600);
+    ok('desktop: Done goes back round to Not yet', await page.evaluate(id => Homebase.state.cards.find(c => String(c.id) === id).status === 'todo', id));
+    ok('desktop: tasks grouped by project, loose last', await page.$$eval('.task-group-title', els => els.length > 1 && els[els.length - 1].textContent === 'Loose tasks'));
     const lefts = {};
-    for (const v of ['home', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'attic', 'hall', 'settings', 'systems']) {
+    for (const v of ['home', 'tasks', 'kanban', 'table', 'calendar', 'ideas', 'automation', 'attic', 'hall', 'settings', 'systems']) {
       await page.goto(BASE + '/#' + v); await page.waitForTimeout(200);
       lefts[v] = await page.$eval('#view-' + v, e => {
-        const wrap = e.querySelector('.board') || e.firstElementChild;
+        const wrap = e.querySelector('.board, .tasks-wrap, .table-wrap, .auto-wrap') || e.firstElementChild;
         return Math.round(Math.min(...[...wrap.children].map(c => c.getBoundingClientRect()).filter(r => r.width > 2).map(r => r.left)));
       });
     }
+    // Page flow (CONTRIBUTING.md, Spacing): the blocks stacked down a page sit 16px apart, on every page.
+    const flowGaps = {};
+    for (const v of ['ideas', 'automation', 'attic', 'hall', 'systems', 'settings']) {
+      await page.goto(BASE + '/#' + v); await page.waitForTimeout(700);
+      flowGaps[v] = await page.$eval('#view-' + v, view => [...view.querySelectorAll('.auto-wrap, .page-flow')].filter(w => w.offsetHeight)
+        .flatMap(w => { const shown = [...w.children].filter(c => c.offsetHeight);
+          return shown.slice(1).map((c, i) => Math.round(c.getBoundingClientRect().top - shown[i].getBoundingClientRect().bottom)); }));
+    }
+    ok('desktop: blocks down every page are 16px apart', Object.values(flowGaps).flat().every(g => g === 16), JSON.stringify(flowGaps));
     ok('desktop: every page starts at the same left edge', new Set(Object.values(lefts)).size === 1, JSON.stringify(lefts));
     await page.setViewportSize({ width: 2560, height: 1300 });
     const gaps = {};
-    for (const [v, sel] of [['home', '.home-grid'], ['kanban', '.column:last-child'], ['table', '.table-card'], ['calendar', '.calendar-card'], ['ideas', '.idea-canvas'], ['automation', '.auto-list'], ['hall', '.hall-counters'], ['settings', '.settings-item:last-child']]) {
+    for (const [v, sel] of [['home', '.home-grid'], ['tasks', '.task-group'], ['kanban', '.column:last-child'], ['table', '.table-card'], ['calendar', '.calendar-card'], ['ideas', '.idea-canvas'], ['automation', '.auto-list'], ['hall', '.hall-counters'], ['settings', '.settings-item:last-child']]) {
       await page.goto(BASE + '/#' + v); await page.waitForTimeout(250);
       gaps[v] = await page.$eval('#view-' + v + ' ' + sel, e => Math.round(innerWidth - e.getBoundingClientRect().right));
     }
@@ -49,15 +77,33 @@ const checks = {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(BASE + '/#table'); await page.waitForTimeout(250);
     ok('desktop: table status and dates stay on one line', await page.$$eval('.card-table tbody :is(.cell-status, .cell-due) > span', els => els.length > 0 && els.every(e => e.getClientRects().length === 1 && e.offsetHeight < 26)));
+    const column = n => page.$$eval(`.card-table tbody tr td:nth-child(${n})`, tds => tds.map(td => td.textContent));
+    const titles = await column(1);
+    await page.click('.card-table th[data-sort="title"] .sort-button');
+    const az = await column(1);
+    ok('desktop: table sorts by title A to Z', az.join('|') === [...titles].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true })).join('|')
+      && (await page.$eval('.card-table th[data-sort="title"]', th => th.getAttribute('aria-sort'))) === 'ascending', az.join('|'));
+    await page.click('.card-table th[data-sort="title"] .sort-button');
+    ok('desktop: then Z to A', (await column(1)).join('|') === [...az].reverse().join('|'));
+    await page.click('.card-table th[data-sort="title"] .sort-button');
+    ok('desktop: then back to board order', (await column(1)).join('|') === titles.join('|')
+      && !(await page.$('.card-table th[aria-sort]')));
+    await page.click('.card-table th[data-sort="due"] .sort-button');
+    const dues = (await column(8)).filter(d => d !== '\u2014');
+    ok('desktop: table sorts by due date, empty ones last', dues.join() === [...dues].sort().join()
+      && (await column(8)).slice(dues.length).every(d => d === '\u2014'));
+    await page.click('.card-table th[data-sort="due"] .sort-button'); await page.click('.card-table th[data-sort="due"] .sort-button');
+    ok('desktop: long titles and descriptions stay on one line', await page.$$eval('.card-table tbody :is(td.cell-title, td.cell-description)',
+      tds => tds.length > 0 && tds.every(td => getComputedStyle(td).whiteSpace === 'nowrap' && td.title === td.textContent)));
     await page.goto(BASE + '/#home'); await page.reload(); await page.waitForSelector('.home-tile'); await page.waitForTimeout(600);
     ok('desktop: refreshing Home stays at the top', (await page.evaluate(() => scrollY)) === 0);
     ok('desktop: active tab marked', await page.$eval('#tab-home', e => e.classList.contains('is-active') && e.getAttribute('aria-selected') === 'true'));
     ok('desktop: no Attic or Settings in sidebar', !(await page.$('.sidebar #menu-attic, #side-settings')));
-    await page.click('#user-menu-button'); await page.click('#menu-attic'); await page.waitForTimeout(200);
-    ok('desktop: avatar → Attic', await shown(page, 'attic'));
+    await page.click('#tab-tasks'); await page.click('#tasks-switch [data-mode="attic"]'); await page.waitForTimeout(200);
+    ok('desktop: Tasks → Attic', await shown(page, 'attic') && await page.$eval('#tab-tasks', e => e.classList.contains('is-active')));
     await page.click('#user-menu-button'); await page.click('#menu-settings'); await page.waitForTimeout(150);
     ok('desktop: avatar → Settings', await shown(page, 'settings'));
-    ok('desktop: admin sees admin settings', await visible(page, '#menu-status'));
+    ok('desktop: admin sees admin settings', await visible(page, '#menu-updates'));
     ok('desktop: no Epics in sidebar', !(await page.$('#side-epics')));
     ok('desktop: sidebar shows names', await named(page) && !(await page.$('#nav-workspace')));
     await page.click('#sidebar-toggle');
@@ -75,17 +121,14 @@ const checks = {
     ok('desktop: Clear filters', (await page.$eval('#filters-count', e => e.hidden)));
     await page.keyboard.press('Escape');
     ok('desktop: Escape closes Filters', !(await visible(page, '#owner-filter')));
-    ok('desktop: Epics and Categories in top bar', await visible(page, '#epics-button') && await visible(page, '#categories-button'));
-    await page.click('#epics-button'); await page.waitForTimeout(200);
-    ok('desktop: top bar Epics opens dialog', await page.$('#modal-root .modal') !== null);
-    await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+    ok('desktop: Categories in the top bar, no Projects button', await visible(page, '#categories-button') && !(await page.$('#epics-button')));
     await page.click('#user-menu-button');
-    ok('desktop: avatar menu has Settings, Attic, Hall, Themes, Logout only',
-      (await page.$$eval('#user-menu .user-menu-item', els => els.map(e => e.id).join())) === 'menu-settings,menu-attic,menu-hall,menu-themes,menu-logout');
+    ok('desktop: avatar menu has Settings, Profile, Themes, Logout only',
+      (await page.$$eval('#user-menu .user-menu-item', els => els.map(e => e.id + ':' + e.textContent).join())) === 'menu-settings:Settings,menu-hall:Profile,menu-themes:Themes,menu-logout:Logout');
     await page.click('#menu-themes'); await page.waitForTimeout(150);
-    ok('desktop: Themes shows six themes',
-      (await page.$$eval('[data-theme-choice]', els => els.map(e => e.dataset.themeChoice).join())) === 'light,dark,slate,forest,ember,obsidian');
-    ok('desktop: each theme has five swatches', (await page.$$eval('.theme-swatches span', els => els.length)) === 30);
+    ok('desktop: Themes shows eight themes',
+      (await page.$$eval('[data-theme-choice]', els => els.map(e => e.dataset.themeChoice).join())) === 'light,dark,slate,forest,ember,obsidian,frost,frost-dark');
+    ok('desktop: each theme has five swatches', (await page.$$eval('.theme-swatches span', els => els.length)) === 40);
     ok('desktop: one theme is ticked', (await page.$$eval('[data-theme-choice][aria-pressed="true"]', els => els.length)) === 1);
     ok('desktop: intensity starts at Balanced',
       (await page.$$eval('[data-intensity-choice][aria-pressed="true"]', els => els.map(e => e.dataset.intensityChoice).join())) === 'balanced');
@@ -113,18 +156,20 @@ const checks = {
     ok('desktop: #archive opens the Attic', await shown(page, 'attic'));
     await page.click('#user-menu-button'); await page.click('#menu-settings'); await page.waitForTimeout(200);
     ok('desktop: no Customize in Settings', !(await page.$('#menu-customize')));
-    await page.fill('#card-search', 'boot drives'); await page.click('#tab-kanban'); await page.waitForTimeout(400);
+    await page.fill('#card-search', 'boot drives'); await board(page); await page.waitForTimeout(250);
     const vis = await page.$$eval('#board .card', els => els.filter(e => e.offsetParent).length);
     ok('desktop: search narrows the board', vis === 1, 'visible cards ' + vis);
     await page.fill('#card-search', '');
-    await page.click('#new-card-button'); await page.waitForTimeout(200);
-    ok('desktop: New card opens the card dialog', (await page.$eval('#modal-root', e => e.textContent)).includes('New card'));
-    ok('desktop: New card offers Card | Epic', await visible(page, '.card-kind'));
+    await page.click('#capture-button');
+    ok('desktop: Capture offers Task, Idea, Reminder', (await page.$$eval('#capture-menu [data-create]', els => els.map(e => e.dataset.create).join())) === 'card,idea,reminder');
+    await page.click('#capture-menu [data-create="card"]'); await page.waitForTimeout(200);
+    ok('desktop: Capture → Task opens the task dialog', (await page.$eval('#modal-root', e => e.textContent)).includes('New task'));
+    ok('desktop: New task offers Task | Project', await visible(page, '.card-kind'));
     await page.fill('#modal-root input[name="title"]', 'Garage remodel');
     await page.click('.card-kind .cal-mode:nth-child(2)'); await page.waitForTimeout(300);
-    ok('desktop: Epic switches to the Epics dialog with the title',
-      (await page.$eval('#modal-root', e => e.textContent)).includes('Epics') && !(await page.$('.card-kind'))
-      && (await page.$eval('input[aria-label="New epic title"]', e => e.value === 'Garage remodel' && document.activeElement === e)));
+    ok('desktop: Project switches to the Projects dialog with the title',
+      (await page.$eval('#modal-root', e => e.textContent)).includes('Projects') && !(await page.$('.card-kind'))
+      && (await page.$eval('input[aria-label="New project title"]', e => e.value === 'Garage remodel' && document.activeElement === e)));
     await page.keyboard.press('Escape');
     ok('desktop: no page errors', page.errors.length === 0, page.errors.join('; '));
     await page.context().close();
@@ -135,15 +180,30 @@ const checks = {
     ok('phone: sidebar hidden', !(await visible(page, '.sidebar')));
     ok('phone: bottom bar shown', await visible(page, '.mobile-bar'));
     const slots = await page.$$eval('#mobile-tabs [data-view]', els => els.map(e => e.dataset.view).join());
-    ok('phone: bottom bar = first two tabs', slots === 'home,kanban', slots);
-    await page.click('#mobile-tabs [data-view="kanban"]'); await page.waitForTimeout(200);
-    ok('phone: bar opens Kanban', await shown(page, 'kanban'));
-    ok('phone: bar marks Kanban active', await page.$eval('#mobile-tabs [data-view="kanban"]', e => e.classList.contains('is-active')));
+    ok('phone: bottom bar = first two tabs', slots === 'home,ideas', slots);
+    // A note dragged far right and down on a PC still lists in place on a phone.
+    await page.evaluate(async () => {
+      const notes = await Homebase.api.getIdeas('mine');
+      for (const n of notes) await Homebase.api.request('PUT', '/api/ideas/' + n.id + '/position', { x: 0.95, y: 600 });
+    });
+    await page.click('#mobile-tabs [data-view="ideas"]'); await page.waitForSelector('#ideas-open .idea-tile'); await page.waitForTimeout(300);
+    ok('phone: notes fit the screen, whatever their spot on a PC', await page.$$eval('#ideas-open .idea-tile', tiles => tiles.length > 0
+      && tiles.every(t => { const r = t.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }))
+      && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    ok('phone: notes stay above what follows them', await page.evaluate(() => {
+      const list = document.getElementById('ideas-open').getBoundingClientRect();
+      return [...document.querySelectorAll('#ideas-open .idea-tile')].every(t => t.getBoundingClientRect().bottom <= list.bottom + 1);
+    }));
+    await page.click('#mobile-tabs-end [data-view="tasks"]'); await page.waitForTimeout(200);
+    ok('phone: bar opens Tasks', await shown(page, 'tasks'));
+    ok('phone: bar marks Tasks active', await page.$eval('#mobile-tabs-end [data-view="tasks"]', e => e.classList.contains('is-active')));
+    await page.click('#tasks-switch [data-mode="kanban"]'); await page.waitForTimeout(200);
+    ok('phone: Board keeps Tasks active', await shown(page, 'kanban') && await page.$eval('#mobile-tabs-end [data-view="tasks"]', e => e.classList.contains('is-active')));
     await page.click('#mobile-more');
     ok('phone: More opens', await visible(page, '#more-menu'));
-    ok('phone: More lists the rest', (await page.$$eval('#more-menu [data-view]', els => els.map(e => e.dataset.view).join())) === 'calendar,ideas,automation,systems,epics,attic,hall');
+    ok('phone: More lists the rest', (await page.$$eval('#more-menu [data-view]', els => els.map(e => e.dataset.view).join())) === 'collections,calendar,systems,epics,hall');
     ok('phone: admin sees Categories in More', await visible(page, '#more-menu [data-action="categories"]'));
-    ok('phone: automation count in More', (await page.$eval('#more-menu .js-automation-count', e => !e.hidden && e.textContent)) === '3');
+    ok('phone: decisions count on Home in the bar', (await page.$eval('#mobile-tabs [data-view="home"] .js-automation-count', e => !e.hidden && e.textContent)) === '3');
     await page.click('#more-menu [data-view="calendar"]'); await page.waitForTimeout(200);
     ok('phone: More → Calendar', await shown(page, 'calendar'));
     ok('phone: More closes after a choice', !(await visible(page, '#more-menu')));
@@ -174,7 +234,7 @@ const checks = {
     await page.click('#modal-root button[type="submit"]'); await page.waitForTimeout(500);
     ok('phone: idea saved and dialog closed', !(await page.$('#modal-root .modal')));
     await page.click('#mobile-create'); await page.click('#create-menu [data-create="card"]'); await page.waitForTimeout(200);
-    ok('phone: Create → New card', (await page.$eval('#modal-root', e => e.textContent)).includes('New card'));
+    ok('phone: Create → Task', (await page.$eval('#modal-root', e => e.textContent)).includes('New task'));
     await page.keyboard.press('Escape');
     await page.click('#notif-button'); await page.waitForTimeout(400);
     ok('phone: header bell opens notifications', (await page.$eval('#modal-root', e => e.textContent)).includes('Notifications'));
@@ -185,7 +245,7 @@ const checks = {
 
   async sheets(browser) {
     const page = await login(browser, { width: 390, height: 844 }, { hasTouch: true, isMobile: true });
-    await page.click('#mobile-tabs [data-view="kanban"]'); await page.waitForTimeout(200);
+    await page.click('#mobile-tabs-end [data-view="tasks"]'); await page.click('#tasks-switch [data-mode="kanban"]'); await page.waitForTimeout(200);
     await page.click('#board .card'); await page.waitForTimeout(300);
     const box = await page.$eval('#modal-root .modal', e => { const r = e.getBoundingClientRect(); return [r.width, r.height]; });
     ok('sheets: card fills the phone screen', box[0] === 390 && box[1] === 844, box.join('x'));
@@ -230,7 +290,7 @@ const checks = {
     await page.context().close();
 
     const desk = await login(browser, { width: 1440, height: 900 });
-    await desk.click('#tab-kanban'); await desk.waitForTimeout(200);
+    await board(desk);
     await desk.click('#board .card'); await desk.waitForTimeout(300);
     ok('morph: the card is the dialog while open', await desk.$eval('#board .card', e => getComputedStyle(e).visibility) === 'hidden');
     const w = await desk.$eval('#modal-root .modal', e => e.getBoundingClientRect().width);
@@ -240,7 +300,7 @@ const checks = {
     ok('sheets: Escape closes on desktop', !(await desk.$('#modal-root .modal')));
     ok('morph: the card is back after closing, with focus', await desk.$eval('#board .card', e => getComputedStyle(e).visibility === 'visible' && document.activeElement === e));
     ok('sheets: Escape leaves the view alone', (await hash(desk)) === '#kanban');
-    await desk.click('#tab-table'); await desk.waitForTimeout(200);
+    await desk.click('#tasks-switch [data-mode="table"]'); await desk.waitForTimeout(200);
     await desk.goBack(); await desk.waitForTimeout(300);
     ok('sheets: desktop Back still moves between views', (await hash(desk)) === '#kanban', await hash(desk));
     await desk.context().close();
@@ -251,34 +311,34 @@ const checks = {
       const page = await login(browser, { width: w, height: 900 });
       await page.waitForSelector('.home-grid');
       ok(`home ${w}: ${cols} column(s)`, (await page.$$('.home-col')).length === cols);
-      ok(`home ${w}: 10 panels`, (await page.$$('.home-section')).length === 10);
-      ok(`home ${w}: 4 tiles`, (await page.$$('.home-tile')).length === 4);
+      ok(`home ${w}: 11 panels`, (await page.$$('.home-section')).length === 11);
+      ok(`home ${w}: 2 tiles`, (await page.$$('.home-tile')).length === 2);
       if (w === 390) {
         const order = await page.$$eval('.home-section', els => els.map(e => e.className.match(/home-(\w+)$/)[1]).join());
-        ok('home phone: panel order', order === 'myday,momentum,reminders,systems,automation,cards,epics,activity,ideas,watching', order);
+        ok('home phone: panel order', order === 'myday,weather,automation,reminders,momentum,systems,cards,epics,activity,ideas,watching', order);
       }
       await page.context().close();
     }
     {
-      // Open cards tile: Kanban filtered to me, other filters cleared, same count as the tile.
+      // Open tasks tile: Tasks filtered to me, other filters cleared, same count as the tile.
       const page = await login(browser, { width: 1440, height: 900 });
       await page.waitForSelector('.home-tile');
       await page.evaluate(() => { const c = document.getElementById('category-filter'); c.value = c.options[1].value; c.dispatchEvent(new Event('change')); });
       const count = Number(await page.$eval('.home-tile b', e => e.textContent));
       await page.click('.home-tile'); await page.waitForTimeout(300);
-      ok('home: Open cards goes to Kanban', await page.evaluate(() => location.hash === '#kanban'));
-      ok('home: Open cards filters to me', await page.evaluate(() => document.getElementById('owner-filter').value === String(Homebase.state.user.id)));
-      ok('home: Open cards clears other filters', await page.$eval('#category-filter', e => e.value === ''));
-      const shown = await page.$$eval('#board .column:not(:last-child) .card:not(.card--hidden)', els => els.length);
-      ok('home: board shows the tile\'s count', shown === count, shown + ' vs ' + count);
+      ok('home: Open tasks goes to Tasks', await page.evaluate(() => location.hash === '#tasks'));
+      ok('home: Open tasks filters to me', await page.evaluate(() => document.getElementById('owner-filter').value === String(Homebase.state.user.id)));
+      ok('home: Open tasks clears other filters', await page.$eval('#category-filter', e => e.value === ''));
+      const shown = await page.$$eval('#tasks-root .task-row:not(.is-done)', els => els.length);
+      ok('home: Tasks shows the tile\'s count', shown === count, shown + ' vs ' + count);
       await page.context().close();
     }
     const page = await login(browser, { width: 1440, height: 900 });
     await page.waitForSelector('.home-grid');
     ok('home: greeting kept', (await page.$eval('.home-intro h2', e => e.textContent)).startsWith('Hi, '));
-    ok('home: automation tile = 3', (await page.$eval('.home-tile:nth-child(3) b', e => e.textContent)) === '3');
+    ok('home: decisions count = 3', (await page.$eval('.home-automation .home-count', e => e.textContent)) === '3');
     ok('home: epics with progress', (await page.$$('.home-epics .epic-bar')).length === 2);
-    ok('home: Momentum counts the three seeded Done cards', /3 cards completed this week/.test(await page.$eval('.home-momentum', e => e.textContent)));
+    ok('home: Momentum counts the three seeded Done cards', /3 tasks completed this week/.test(await page.$eval('.home-momentum', e => e.textContent)));
     ok('home: Momentum has seven days, today marked', (await page.$$('.momentum-day')).length === 7 && (await page.$$('.momentum-day.is-today')).length === 1);
     const day = () => page.$eval('.home-myday', e => [...e.querySelectorAll('b')].map(b => b.textContent).concat(e.querySelector('.day-ring').textContent, parseInt(e.querySelector('.day-head span').textContent, 10)).map(v => parseInt(v, 10)));
     const dayBefore = await day();
@@ -294,7 +354,7 @@ const checks = {
         && /the server’s date \(UTC\)/.test(await away.textContent('.home-myday')), await away.textContent('.home-myday'));
       await away.context().close();
     }
-    const mentions = await page.$$eval('.home-activity-list, .home-section.home-activity .home-item', els => els.filter(e => /jamie/.test(e.textContent) && /Review Homebase release notes/.test(e.textContent)).length);
+    const mentions = await page.$$eval('.home-activity-list, .home-section.home-activity .home-item', els => els.filter(e => /Jamie/.test(e.textContent) && /Review Homebase release notes/.test(e.textContent)).length);
     ok('home: mention shown once in Recent activity', mentions === 1, String(mentions));
     await page.click('.home-section.home-watching .home-toggle');
     await page.reload(); await page.waitForSelector('.home-grid');
@@ -306,6 +366,27 @@ const checks = {
       const after = await page.$$eval('.home-section.home-cards .home-item', els => els.length);
       return after > before;
     })());
+    // Weather: no place yet, so the admin gets the town search; the search and forecast are faked (no internet needed).
+    ok('home: weather asks the admin for the town', !!(await page.$('.home-weather .weather-pick input[type=search]')));
+    await page.route('**/api/weather/places*', r => r.fulfill({ json: [{ name: 'Springfield, Illinois, US', latitude: 39.8, longitude: -89.6 }] }));
+    await page.fill('.home-weather .weather-pick input[type=search]', 'Springfield');
+    await page.click('.home-weather .weather-pick button[type=submit]');
+    await page.click('.home-weather .weather-results .home-link');
+    await page.waitForTimeout(400);
+    ok('home: picking a town saves it', (await page.$eval('.home-weather', e => e.textContent)).includes('Springfield'));
+    await page.route('**/api/weather', r => r.fulfill({ json: { place: { name: 'Springfield, Illinois, US', latitude: 39.8, longitude: -89.6, units: 'fahrenheit' },
+      reading: { fetched_at: Math.floor(Date.now() / 1000), temperature: 42, code: 61, days: [
+        { date: '2026-12-18', code: 61, high: 51, low: 38 }, { date: '2026-12-19', code: 0, high: 48, low: 30 }, { date: '2026-12-20', code: 71, high: 33, low: 25 }] } } }));
+    await page.reload(); await page.waitForSelector('.home-weather .weather-temp');
+    ok('home: weather shows now and three days', (await page.$eval('.home-weather .weather-temp', e => e.textContent)) === '42°F'
+      && (await page.$$('.home-weather .weather-day')).length === 3, await page.$eval('.home-weather', e => e.textContent));
+    await page.unroute('**/api/weather');
+    await page.evaluate(() => Homebase.api.clearWeatherPlace());
+    ok('home: My day lists today\'s reminder with a lock', await page.$$eval('.home-myday .day-list .rem-row', els =>
+      els.some(e => e.textContent.includes('Review backup report') && e.querySelector('.rem-lock'))));
+    ok('home: My day lists your tasks with circles', (await page.$$('.home-myday .day-list .task-row .task-circle')).length > 0);
+    ok('home: Coming up has only what is after today', !(await page.$eval('.home-section.home-reminders', e => e.textContent)).includes('Review backup report')
+      && (await page.$eval('.home-section.home-reminders', e => e.textContent)).includes('Order printer filament'));
     const remBefore = await page.$$eval('.home-section.home-reminders .rem-row', els => els.length);
     const oneOff = await page.$$('.home-section.home-reminders .rem-row');
     for (const row of oneOff) { if (!(await row.$('.rem-repeat'))) { await (await row.$('.home-check')).click(); break; } }
@@ -318,13 +399,14 @@ const checks = {
     await page.click('.home-section.home-reminders .home-add-wrap summary');
     ok('home: Add reminder form opens', await visible(page, '.home-section.home-reminders .rem-form input[type="text"]'));
     await page.click('.home-epic-link'); await page.waitForTimeout(400);
-    ok('home: epic opens the board filtered', (await hash(page)) === '#kanban' && (await page.$eval('#epic-filter', e => e.value)) !== '');
+    ok('home: project opens Tasks filtered', (await hash(page)) === '#tasks' && (await page.$eval('#epic-filter', e => e.value)) !== '');
     await page.$eval('#epic-filter', e => { e.value = ''; e.dispatchEvent(new Event('change')); }); await page.click('#tab-home'); await page.waitForTimeout(400);
     await page.click('.home-section.home-automation .home-head-link'); await page.waitForTimeout(200);
-    ok('home: Review all → Automation', (await hash(page)) === '#automation');
+    ok('home: See all → findings', (await hash(page)) === '#automation');
     await page.click('#tab-home'); await page.waitForTimeout(400);
-    await page.click('.home-tile:nth-child(4)'); await page.waitForTimeout(400);
-    ok('home: Unread tile opens notifications', await visible(page, '#notif-pop'));
+    ok('home: second tile counts open notes', (await page.$eval('.home-tile:nth-child(2)', e => e.textContent)).startsWith('Notes'));
+    await page.click('.home-tile:nth-child(2)'); await page.waitForTimeout(300);
+    ok('home: Notes tile opens Notes', (await hash(page)) === '#notes');
     ok('home: no page errors', page.errors.length === 0, page.errors.join('; '));
     await page.context().close();
   },
@@ -353,7 +435,7 @@ const checks = {
     ok('calendar: tapping a card opens it', !!(await page.$('#modal-root .modal')));
     await page.goBack(); await page.waitForTimeout(300);
     await page.click('.cal-agenda-more .cal-add'); await page.waitForTimeout(300);
-    ok('calendar: add card from Agenda', (await page.$eval('#modal-root', e => e.textContent)).includes('New card'));
+    ok('calendar: add card from Agenda', (await page.$eval('#modal-root', e => e.textContent)).includes('New task'));
     await page.goBack(); await page.waitForTimeout(300);
     // Overdue from before the four weeks shown: an open card is listed, a Done one never is.
     const old = await page.evaluate(async () => {
@@ -383,7 +465,7 @@ const checks = {
 
   async kanban(browser) {
     const page = await login(browser, { width: 390, height: 844 }, { hasTouch: true, isMobile: true });
-    await page.click('#mobile-tabs [data-view="kanban"]'); await page.waitForTimeout(300);
+    await page.click('#mobile-tabs-end [data-view="tasks"]'); await page.click('#tasks-switch [data-mode="kanban"]'); await page.waitForTimeout(300);
     ok('kanban phone: status chips', (await page.$$('#board-strip button')).length === 3);
     ok('kanban phone: first chip current', await page.$eval('#board-strip button', e => e.getAttribute('aria-current') === 'true'));
     const width = await page.$eval('#board .column', e => e.getBoundingClientRect().width);
@@ -405,7 +487,7 @@ const checks = {
     await page.context().close();
 
     const desk = await login(browser, { width: 1440, height: 900 });
-    await desk.click('#tab-kanban'); await desk.waitForTimeout(300);
+    await board(desk);
     ok('kanban desktop: no chips', !(await visible(desk, '#board-strip')));
     ok('kanban desktop: drag between columns allowed', await desk.evaluate(() => {
       const s = Sortable.get(document.querySelector('#board .card-list'));
@@ -440,7 +522,7 @@ const checks = {
     for (let i = 0; i < 5; i += 1) await page.click('[data-widget="activity"] .home-move-btn[data-move="up"]');
     await page.click('.home-arrange-bar .btn-primary'); await page.waitForTimeout(500);
     const phone = (await widgets(page))[0].join();
-    ok('arrange: phone shows the new order', phone.startsWith('myday,momentum,activity,attention'), phone);
+    ok('arrange: phone shows the new order', phone.startsWith('myday,weather,automation,activity,attention'), phone);
     ok('arrange: arrange mode ends on Done', !(await page.$('.home-arrange-bar')) && !(await page.$('.is-arranging')));
     await page.reload(); await page.waitForSelector('.home-grid'); await page.waitForTimeout(500);
     ok('arrange: phone order kept after reload', (await widgets(page))[0].join() === phone);
@@ -475,8 +557,8 @@ const checks = {
     await desk.click('#tab-' + start[1]); await desk.waitForTimeout(200);
     ok('arrange: clicking a view while arranging stays on Home', await shown(desk, 'home') && await visible(desk, '.home-arrange-bar'));
     const top = (await sideOrder(desk)).split(',')[0];
-    await desk.dragAndDrop('#tab-automation', '#tab-' + top); await desk.waitForTimeout(300);
-    ok('arrange: drag moves a sidebar view', (await sideOrder(desk)).startsWith('automation,' + (top === 'automation' ? '' : top)), await sideOrder(desk));
+    await desk.dragAndDrop('#tab-calendar', '#tab-' + top); await desk.waitForTimeout(300);
+    ok('arrange: drag moves a sidebar view', (await sideOrder(desk)).startsWith('calendar,' + (top === 'calendar' ? '' : top)), await sideOrder(desk));
     const sideArranged = await sideOrder(desk);
     await desk.click('.home-arrange-bar .btn-primary'); await desk.waitForTimeout(500);
     await desk.goto(BASE + '/#home');   // Home is no longer the first view, so say where
@@ -487,25 +569,38 @@ const checks = {
     // Cancel drops changes; Escape too.
     await desk.click('.home-arrange');
     await desk.click('[data-widget="cards"] .home-move-btn[data-move="right"]');
-    await desk.focus('#tab-table'); await desk.keyboard.press('Alt+ArrowUp');
+    await desk.focus('#tab-calendar'); await desk.keyboard.press('Alt+ArrowUp');
     await desk.click('.home-arrange-bar .btn:nth-child(2)'); await desk.waitForTimeout(200);
     ok('arrange: Cancel puts it back', JSON.stringify(await widgets(desk)) === JSON.stringify(arranged));
     ok('arrange: Cancel puts the sidebar back', (await sideOrder(desk)) === sideArranged, await sideOrder(desk));
     await desk.click('.home-arrange'); await desk.keyboard.press('Escape'); await desk.waitForTimeout(200);
     ok('arrange: Escape leaves arrange mode', !(await desk.$('.is-arranging')));
+    // Tiles: × takes one off, the shelf adds others, kept after a reload; a tile doesn't navigate while arranging.
+    const tileNames = () => desk.$$eval('.home-tiles .home-tile', els => els.map(e => e.dataset.tile).join());
+    await desk.click('.home-arrange');
+    await desk.click('.home-tile[data-tile="tasks"]'); await desk.waitForTimeout(150);
+    ok('arrange: clicking a tile while arranging stays on Home', await shown(desk, 'home') && await visible(desk, '.home-arrange-bar'));
+    await desk.click('.home-tile[data-tile="ideas"] [data-move="remove"]');
+    await desk.click('[data-add-tile="done"]'); await desk.click('[data-add-tile="reminders"]');
+    ok('arrange: tiles removed and added', (await tileNames()) === 'tasks,done,reminders', await tileNames());
+    await desk.click('.home-arrange-bar .btn-primary'); await desk.waitForTimeout(500);
+    await desk.reload(); await desk.waitForSelector('.home-grid'); await desk.waitForTimeout(400);
+    ok('arrange: tiles kept after reload', (await tileNames()) === 'tasks,done,reminders', await tileNames());
+    await desk.evaluate(() => Homebase.api.updatePreferences({ home_tiles: null }));
+    await desk.reload(); await desk.waitForSelector('.home-grid'); await desk.waitForTimeout(400);
     // Remove widgets with ×, add one back, and keep it after a reload.
     const onHome = async () => (await widgets(desk)).flat();
     const take = (name) => desk.click(`[data-widget="${name}"] [data-move="remove"]`);
     await desk.click('.home-arrange');
-    ok('arrange: nothing to add back at first', !(await visible(desk, '.home-shelf')));
+    ok('arrange: at first only the spare tiles to add back', (await desk.$$eval('.home-shelf button', b => b.map(e => e.dataset.addTile).join())) === 'reminders,projects,done');
     await take('momentum'); await take('ideas');
-    ok('arrange: × removes a widget and offers it back', !(await onHome()).includes('momentum') && (await desk.$$eval('.home-shelf button', b => b.map(e => e.textContent).join())) === '+ Momentum,+ Ideas');
+    ok('arrange: × removes a widget and offers it back', !(await onHome()).includes('momentum') && (await desk.$$eval('.home-shelf button[data-add]', b => b.map(e => e.textContent).join())) === '+ Momentum,+ Notes');
     await desk.keyboard.press('Escape'); await desk.waitForTimeout(200);
     ok('arrange: Escape keeps the removed ones', (await onHome()).includes('momentum'));
     await desk.click('.home-arrange'); await take('momentum'); await take('ideas');
     await desk.click('.home-arrange-bar .btn-primary'); await desk.waitForTimeout(500);
     await desk.reload(); await desk.waitForSelector('.home-grid'); await desk.waitForTimeout(500);
-    ok('arrange: removed widgets stay removed', (await onHome()).length === 8 && !(await onHome()).includes('ideas'), (await onHome()).join());
+    ok('arrange: removed widgets stay removed', (await onHome()).length === 9 && !(await onHome()).includes('ideas'), (await onHome()).join());
     await desk.click('.home-arrange'); await desk.click('[data-add="ideas"]');
     ok('arrange: an added widget can be moved at once', await visible(desk, '[data-widget="ideas"] [data-move="up"]'));
     await desk.click('.home-arrange-bar .btn-primary'); await desk.waitForTimeout(500);
@@ -557,7 +652,7 @@ const checks = {
     const all = await page.$$eval('#board .card', els => els.filter(e => e.offsetParent).length);
     ok('search: whole board shows again', all > 3, String(all));
     await page.click('#card-search'); await page.keyboard.type('zzzz'); await page.waitForTimeout(200);
-    ok('search: no-match message', (await page.$eval('#search-results', e => e.textContent)).includes('No cards match'));
+    ok('search: no-match message', (await page.$eval('#search-results', e => e.textContent)).includes('No tasks or notes match'));
     await page.click('.home-grid, #board', { force: true }).catch(() => {});
     await page.keyboard.press('Escape'); await page.waitForTimeout(100);
     ok('search: dropdown closes', await page.$eval('#search-results', e => e.hidden));
@@ -566,6 +661,14 @@ const checks = {
     await page.waitForTimeout(200);
     await page.click('#search-results .search-item'); await page.waitForTimeout(600);
     ok('search: click opens the card', (await page.$eval('#modal-root input[name="title"]', e => e.value)).toLowerCase().includes('pi-hole'));
+    await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+    // Notes: under their own heading, opened on the Notes page.
+    await page.fill('#card-search', ''); await page.click('#card-search'); await page.keyboard.type('cable'); await page.waitForTimeout(400);
+    ok('search: finds notes, under a Notes heading', (await page.textContent('#search-results .search-group')) === 'Notes'
+      && (await page.$$eval('#search-results .search-title', els => els.map(e => e.textContent))).includes('Print modular cable organizers'));
+    await page.click('#search-results .search-item:has-text("Print modular cable organizers")'); await page.waitForTimeout(600);
+    ok('search: a note opens on Notes', await shown(page, 'ideas') && !!(await page.$('#modal-root .modal'))
+      && (await page.$eval('#modal-root .modal', m => m.textContent.includes('cable') || [...m.querySelectorAll('input')].some(i => i.value.includes('cable')))));
     ok('search: no page errors', page.errors.length === 0, page.errors.join('; '));
     await page.context().close();
 
@@ -590,10 +693,10 @@ const checks = {
     await phone.click('.home-arrange'); await phone.click('.home-move-btn[data-move="down"]');
     await phone.click('.home-arrange-actions .btn-primary'); await phone.waitForTimeout(400);
     await phone.click('#mobile-more'); await phone.click('[data-action="edit-bar"]'); await phone.waitForTimeout(300);
-    await phone.click('.edit-bar-item[data-tab="table"]'); await phone.click('.edit-bar-item[data-tab="calendar"]');
+    await phone.click('.edit-bar-item[data-tab="tasks"]'); await phone.click('.edit-bar-item[data-tab="calendar"]');
     await phone.click('.modal .btn-primary'); await phone.waitForTimeout(400);
     const bar = (await prefs()).tab_order.join();
-    ok('stale: phone saved layout "1" and its bar', '1' in (await prefs()).home_layout && bar.startsWith('home,kanban,calendar'), bar);
+    ok('stale: phone saved layout "1" and its bar', '1' in (await prefs()).home_layout && bar.startsWith('home,ideas,calendar'), bar);
     // The desktop page, loaded before all that, arranges Home without touching the sidebar.
     await desk.click('.home-arrange'); await desk.click('.home-move-btn[data-move="down"]');
     await desk.click('.home-arrange-actions .btn-primary'); await desk.waitForTimeout(400);
@@ -619,21 +722,21 @@ const checks = {
     const pressed = () => page.$$eval('.edit-bar-item[aria-pressed="true"]', els => els.map(e => e.dataset.tab).join());
     const barNow = () => page.$$eval('.mobile-bar .mobile-label', els => els.map(e => e.textContent).join());
     ok('bar: no Inbox in the bar', !(await barNow()).includes('Inbox'), await barNow());
-    ok('bar: three views, Create, More', (await barNow()) === 'Home,Kanban,Table,More', await barNow());
-    ok('bar: current three picked', (await pressed()) === 'home,kanban,table', await pressed());
+    ok('bar: three views, Create, More', (await barNow()) === 'Home,Notes,Tasks,More', await barNow());
+    ok('bar: current three picked', (await pressed()) === 'home,ideas,tasks', await pressed());
     ok('bar: with three picked, the others are off', await page.$eval('.edit-bar-item[data-tab="calendar"]', e => e.disabled));
     await page.click('.edit-bar-item[data-tab="home"]');
     ok('bar: Save off with two picked', await page.$eval('.modal .btn-primary', e => e.disabled));
     ok('bar: unpicking one turns the others on', !(await page.$eval('.edit-bar-item[data-tab="calendar"]', e => e.disabled)));
     await page.click('.edit-bar-item[data-tab="calendar"]');
-    ok('bar: the new pick goes last', (await pressed()) === 'kanban,table,calendar', await pressed());
-    await page.click('.edit-bar-item[data-tab="kanban"]');
-    await page.click('.edit-bar-item[data-tab="automation"]');
+    ok('bar: the new pick goes last', (await pressed()) === 'ideas,tasks,calendar', await pressed());
+    await page.click('.edit-bar-item[data-tab="ideas"]');
+    await page.click('.edit-bar-item[data-tab="systems"]');
     await page.click('.modal .btn-primary'); await page.waitForTimeout(500);
-    ok('bar: bottom bar updated', (await barNow()) === 'Table,Calendar,Automation,More', await barNow());
+    ok('bar: bottom bar updated', (await barNow()) === 'Tasks,Calendar,Systems,More', await barNow());
     await page.reload(); await page.waitForSelector('#mobile-tabs .mobile-label'); await page.waitForTimeout(300);
-    ok('bar: kept after reload', (await barNow()) === 'Table,Calendar,Automation,More', await barNow());
-    ok('bar: opens on the first one', await shown(page, 'table'));
+    ok('bar: kept after reload', (await barNow()) === 'Tasks,Calendar,Systems,More', await barNow());
+    ok('bar: opens on the first one', await shown(page, 'tasks'));
     // Put it back to the default order.
     await page.evaluate(() => Homebase.api.updatePreferences({ tab_order: null }));
     ok('bar: no page errors', page.errors.length === 0, page.errors.join('; '));
@@ -644,7 +747,7 @@ const checks = {
       const still = reducedMotion === 'reduce';
       const says = still ? 'motion off: ' : 'motion: ';
       const page = await login(browser, { width: 1440, height: 900 }, { reducedMotion });
-      await page.click('#tab-kanban');
+      await board(page);
       // Runs a change and the refresh after it; returns what is moving on the board right then.
       const change = (method, path, body) => page.evaluate(async ([method, path, body]) => {
         const made = await Homebase.api.request(method, path, body);
@@ -731,7 +834,7 @@ const checks = {
         : rise.delays.length > 4 && new Set(rise.delays).size === rise.delays.length && Math.max(...rise.delays) <= 200, JSON.stringify(rise));
       // Fresh data redraws Home: the new boxes must not start over.
       const redrawn = await page.evaluate(async () => {
-        document.getElementById('tab-kanban').click(); await new Promise(r => setTimeout(r, 400));
+        location.hash = 'kanban'; await new Promise(r => setTimeout(r, 400));
         document.getElementById('tab-home').click(); await new Promise(r => setTimeout(r, 100));
         const old = document.querySelector('.home-tile'); Homebase.home.render(); const box = document.querySelector('.home-tile');
         const a = box.getAnimations()[0]; return { fresh: old !== box, at: a ? a.currentTime : 0 };
@@ -751,10 +854,10 @@ const checks = {
   },
   async surfaces(browser) {
     const page = await login(browser, { width: 1440, height: 900 });
-    await page.click('#tab-kanban');
+    await board(page);
     const segments = (sel) => page.$$eval(sel, bars => bars.map(b => [...b.children].map(s => s.className.replace('is-', '')[0] || '-').join('')));
     const epics = await page.evaluate(() => Homebase.state.epics.filter(e => e.card_count).map(e => [e.card_count, e.done_count]));
-    await page.click('#epics-button'); await page.waitForSelector('.modal .epic-bar');
+    await page.evaluate(() => Homebase.epics.open()); await page.waitForSelector('.modal .epic-bar');
     const bars = await segments('.modal .epic-bar');
     ok('surfaces: an epic has one segment per card, done ones first', epics.every(([all, done]) =>
       bars.some(b => b.length === all && b.startsWith('d'.repeat(done)) && b.split('d').length - 1 === done)) && bars.some(b => /^d+s+-+$/.test(b)), bars.join());
@@ -814,7 +917,12 @@ const checks = {
     await page.waitForTimeout(200);
     ok('hall: celebrates once', !(await page.$('.hall-celebrate')));
     await page.click('#user-menu-button'); await page.click('#menu-hall'); await page.waitForTimeout(400);
-    ok('hall: avatar → Hall of Accomplishments', await shown(page, 'hall') && (await hash(page)) === '#hall');
+    ok('hall: avatar → Profile', await shown(page, 'hall') && (await hash(page)) === '#hall');
+    ok('hall: the Profile shows your name and avatar above the Hall', (await page.$eval('#profile-name', e => e.textContent)).includes('Spencer')
+      && (await page.$eval('#profile-avatar', e => e.textContent.trim())) !== '');
+    await page.click('#profile-edit'); await page.waitForTimeout(200);
+    ok('hall: Edit profile opens the profile dialog', !!(await page.$('#modal-root #profile-avatar-text')));
+    await page.keyboard.press('Escape'); await page.waitForTimeout(200);
     await page.waitForSelector('.hall-achievement'); await page.waitForTimeout(900);   // the numbers roll up
     const counters = () => page.evaluate(() => [document.getElementById('hall-epics-count').textContent, document.getElementById('hall-cards-count').textContent].map(Number));
     const [epicsDone, cardsDone] = await counters();
@@ -848,8 +956,8 @@ const checks = {
       await Homebase.refresh();
     });
     await page.waitForTimeout(600);
-    ok('achievements: a new one is announced', await page.$$eval('.toast', els => els.some(e => /Achievement unlocked: From idea to action/.test(e.textContent))));
-    ok('achievements: and listed', await page.$$eval('.hall-achievement:not(.is-hidden) strong', els => els.some(e => e.textContent === 'From idea to action')));
+    ok('achievements: a new one is announced', await page.$$eval('.toast', els => els.some(e => /Achievement unlocked: From note to action/.test(e.textContent))));
+    ok('achievements: and listed', await page.$$eval('.hall-achievement:not(.is-hidden) strong', els => els.some(e => e.textContent === 'From note to action')));
     await page.evaluate(() => Homebase.refresh()); await page.waitForTimeout(600);
     ok('achievements: announced once', (await page.$$eval('.toast', els => els.filter(e => /From idea to action/.test(e.textContent)).length)) <= 1);
     ok('achievements: no page errors', page.errors.length === 0, page.errors.join('; '));
@@ -933,10 +1041,16 @@ const checks = {
     ok('systems: the page survives a reload', await shown(page, 'systems'));
     const fromHome = await page.textContent('#systems-root');
     await page.click('#tab-systems'); await page.waitForSelector('.sys-window');
-    const tile = await page.textContent('.sys-window');
+    ok('systems: Homebase is the first tile', (await page.textContent('.sys-window')).startsWith('Homebase'));
+    await page.click('.sys-window'); await page.waitForSelector('.sys-diskbar');
+    ok('systems: the Homebase page splits the disk into photos, Homebase, the rest and free',
+      (await page.$$('.sys-diskbar > span')).length === 4 && /Photos .*Homebase .*Everything else .*Free /.test(await page.textContent('.sys-disklegend')));
+    await page.click('#tab-systems'); await page.waitForSelector('#systems-intro');
+    const pihole = page.locator('.sys-window', { hasText: 'Pi-hole' });
+    const tile = await pihole.textContent();
     ok('systems: the tab shows a window with state, address and two facts', /Pi-hole.*Healthy.*10\.0\.0\.2.*Blocking.*On.*Blocklists updated/.test(tile)
-      && (await page.$$('.sys-window .sys-line')).length === 3 && !(await page.$('.sys-fact')), tile);
-    await page.click('.sys-window'); await page.waitForSelector('.sys-fact');
+      && (await pihole.locator('.sys-line').count()) === 3 && !(await page.$('.sys-fact')), tile);
+    await pihole.click(); await page.waitForSelector('.sys-fact');
     ok('systems: the window opens the same page as Home', (await page.textContent('#systems-root')) === fromHome);
     await page.click('.sys-back'); await page.waitForSelector('.sys-window');
     ok('systems: All systems goes back to the windows', (await hash(page)) === '#systems' && await visible(page, '#systems-intro'));
@@ -960,7 +1074,7 @@ const checks = {
     await page.click('.sys-check .btn:has-text("Resume")'); await page.waitForSelector('#systems-root:has-text("every 60 minutes")');
     ok('systems: how often it is checked can change', true);
     await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
-    await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 1);
+    await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 2);   // Homebase and Pi-hole
     ok('systems: deleting it goes back to the windows', (await hash(page)) === '#systems');
     await page.click('#systems-add'); await page.waitForSelector('.integration');
     await page.selectOption('#integration-tool', 'server'); await page.fill('#integration-name', 'Lab box'); await page.fill('#integration-address', '127.0.0.3');
@@ -974,7 +1088,7 @@ const checks = {
     await page.fill('#integration-name', 'Rack box'); await page.click('.integration .btn-primary'); await page.waitForSelector('.sys-window:has-text("Rack box")');
     ok('systems: a server has its own name, which can change', !(await page.textContent('#systems-root')).includes('Lab box'));
     await page.click('.sys-window:has-text("Rack box")'); await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
-    await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 1);
+    await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 2);   // Homebase and Pi-hole
     await page.click('#systems-add'); await page.waitForSelector('.integration');
     await page.selectOption('#integration-tool', 'ansible'); await page.fill('#integration-address', '127.0.0.2');
     ok('systems: Ansible asks for no password', !(await page.isVisible('#integration-secret')) && (await page.textContent('.integration-terms')).includes('Start or change playbooks'));
@@ -1000,7 +1114,7 @@ const checks = {
     await page.click('.sys-run summary');
     ok('systems: opening a server names the packages', (await page.textContent('.sys-run[open]')).includes('Securitylibc6, openssl'));
     await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
-    await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 1);
+    await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 2);   // Homebase and Pi-hole
     const device = (ip, name, dhcp, reserved) => ({ ip, name, dhcp, reserved, vendor: 'Raspberry Pi Trading Ltd', mac: 'b8:27:eb:00:00:' + ip.split('.')[3].padStart(2, '0') });
     await page.route('**/api/systems', async route => {
       const answer = await route.fetch(); const json = await answer.json();
@@ -1008,7 +1122,7 @@ const checks = {
         devices: [device('10.0.0.10', '<b>tv</b>', true, false), device('10.0.0.9', 'nas', true, true), device('10.0.0.1', '', false, false)] };
       await route.fulfill({ response: answer, json });
     });
-    await page.reload(); await page.waitForSelector('.sys-window'); await page.click('.sys-window'); await page.waitForSelector('.sys-devices');
+    await page.reload(); await page.waitForSelector('.sys-window'); await page.click('.sys-window:has-text("Pi-hole")'); await page.waitForSelector('.sys-devices');
     const listed = await page.$$eval('.sys-run', all => all.map(d => d.open + ' ' + d.querySelector('summary').textContent + ': ' + [...d.querySelectorAll('tbody tr')].map(r => r.cells[0].textContent + ' ' + r.cells[1].textContent).join(', ')));
     ok('systems: a Pi-hole lists who has which address', listed.join(' | ') === 'true Address from Pi-hole’s DHCP (2): 10.0.0.9 (reserved) nas, 10.0.0.10 <b>tv</b> | false Other devices Pi-hole has seen (1): 10.0.0.1 –', listed.join(' | '));
     await page.setViewportSize({ width: 375, height: 800 });
@@ -1027,9 +1141,9 @@ const checks = {
     ok('systems: red when critical', (await light()) === 'critical | Critical: DNS is down', await light());
     await report([]);
     ok('systems: green again once fixed', (await light()).startsWith('ok'));
-    await page.goto(BASE + '/#systems'); await page.waitForSelector('.sys-window'); await page.click('.sys-window'); await page.click('.sys-delete');
+    await page.goto(BASE + '/#systems'); await page.waitForSelector('.sys-window'); await page.click('.sys-window:has-text("Pi-hole")'); await page.click('.sys-delete');
     ok('systems: deleting a script’s system says it can come back', (await page.textContent('#confirm-root')).includes('comes back'));
-    await page.click('#confirm-root .btn:has-text("Delete")'); await page.waitForSelector('#systems-root:has-text("Nothing connected yet")');
+    await page.click('#confirm-root .btn:has-text("Delete")'); await page.waitForSelector('#systems-root:has-text("Nothing else connected yet")');
     ok('systems: a script’s system can be deleted', true);
     const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const other = await ctx.newPage();
@@ -1039,20 +1153,322 @@ const checks = {
     await Promise.all([other.waitForURL(u => !String(u).includes('/login')), other.press('#password', 'Enter')]);
     await other.waitForSelector('.home-grid'); await other.waitForTimeout(300);
     ok('systems: no tab, menu entry or widget for a regular user',
-      !(await other.$('#tab-systems, [data-view="systems"], .home-systems')) && await visible(other, '#tab-automation'));
+      !(await other.$('#tab-systems, [data-view="systems"], .home-systems')) && await visible(other, '#tab-tasks'));
     await ctx.close();
     ok('systems: no page errors', page.errors.length === 0, page.errors.join());
     await page.context().close();
+  },
+
+  async dashboard(browser) {
+    // The admin adds a dashboard account in User Mgmt; the tablet signs in and sees one full screen.
+    const page = await login(browser, { width: 1440, height: 900 });
+    await page.evaluate(() => Homebase.users.open());
+    await page.click('#modal-root .btn-primary[type=submit]');   // opens the new-user fields
+    await page.fill('#create-user-fields input[aria-label="Username"]', 'kitchen');
+    await page.fill('#create-user-fields input[type=password]', 'kitchen-screen-pass');
+    ok('dashboard: User Mgmt offers the dashboard role', await page.$eval('#create-user-fields select', s => [...s.options].some(o => o.value === 'dashboard')));
+    await page.selectOption('#create-user-fields select', 'dashboard');
+    await page.click('#modal-root .btn-primary[type=submit]'); await page.waitForTimeout(500);
+    const row = page.locator('.user-item', { hasText: 'kitchen (dashboard)' });
+    ok('dashboard: listed, with no Make Admin or API keys', await row.count() === 1
+      && await row.locator('button:has-text("Make Admin"), button:has-text("API keys")').count() === 0);
+    const listed = () => page.$$eval('#users-list .user-item .category-name', els => els.map(e => e.textContent));
+    await page.click('.user-kinds [data-kind="dashboard"]');
+    ok('dashboard: the Dashboards filter shows only screens', (await listed()).join() === 'kitchen (dashboard)');
+    await page.click('.user-kinds [data-kind="admin"]');
+    ok('dashboard: the Admins filter shows only admins', (await listed()).every(n => n.endsWith('(admin)')));
+    await page.click('.user-kinds [data-kind="user"]');
+    ok('dashboard: the Users filter leaves out admins and screens', (await listed()).every(n => n.endsWith('(user)')) && (await listed()).length > 0);
+    await page.click('.user-kinds [data-kind="all"]');
+    await row.locator('select[aria-label="Theme for kitchen"]').selectOption('frost-dark'); await page.waitForTimeout(300);
+    ok('dashboard: User Mgmt sets the screen\'s theme', (await page.evaluate(() => Homebase.api.request('GET', '/api/users')))
+      .find(u => u.username === 'kitchen').theme === 'frost-dark');
+    ok('dashboard: not offered as an owner', !(await page.evaluate(() => Homebase.api.request('GET', '/api/users/active'))).some(u => u.username === 'kitchen'));
+    await page.context().close();
+
+    for (const [w, h] of [[1280, 800], [390, 844]]) {
+      const ctx = await browser.newContext({ viewport: { width: w, height: h } });
+      const tab = await ctx.newPage();
+      tab.errors = []; tab.on('pageerror', e => tab.errors.push(e.message));
+      await tab.goto(BASE + '/login');
+      await tab.fill('#username', 'kitchen'); await tab.fill('#password', 'kitchen-screen-pass');
+      await Promise.all([tab.waitForURL(u => !String(u).includes('/login')), tab.press('#password', 'Enter')]);
+      await tab.waitForSelector('.dash-person, .dash-empty'); await tab.waitForTimeout(300);
+      ok(`dashboard ${w}: shows the theme set in User Mgmt`, await tab.evaluate(() => document.documentElement.dataset.palette === 'frost-dark'));
+      ok(`dashboard ${w}: clock and date`, /\d/.test(await tab.textContent('#dash-time')) && (await tab.textContent('#dash-date')).length > 5);
+      ok(`dashboard ${w}: today for everyone, by person`, (await tab.$$('.dash-person h2')).length > 0, await tab.textContent('#dash-people'));
+      ok(`dashboard ${w}: no sidebar or tabs`, !(await tab.$('#tab-home, .sidebar, #capture-button')));
+      ok(`dashboard ${w}: fits the width`, await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      ok(`dashboard ${w}: can't open tasks`, (await tab.evaluate(() => fetch('/api/cards').then(r => r.status))) === 403);
+      await tab.click('.dash-task'); await tab.waitForSelector('#dash-task[open]');
+      ok(`dashboard ${w}: a tapped task opens`, (await tab.textContent('#dash-task-title')).length > 0
+        && (await tab.textContent('#dash-task-meta')).length > 0);
+      await tab.click('#dash-task button[type=submit]'); await tab.waitForTimeout(150);
+      ok(`dashboard ${w}: and closes`, !(await tab.$('#dash-task[open]')));
+      await tab.click('#dash-note'); await tab.waitForSelector('#dash-note-dialog[open]');
+      await tab.fill('#dash-note-title', 'Kitchen note ' + w);
+      if (w === 1280) await tab.selectOption('#dash-note-for', { label: 'Jamie' });
+      await tab.click('#dash-note-form button[type=submit]'); await tab.waitForTimeout(400);
+      ok(`dashboard ${w}: a note is left`, !(await tab.$('#dash-note-dialog[open]')) && (await tab.textContent('.dash-toast')).includes('Note left'));
+      await tab.click('[data-show="notes"]'); await tab.waitForSelector('.dash-note, #dash-notes .dash-empty');
+      ok(`dashboard ${w}: shared notes board, pinned paper notes`, (await tab.$$('.dash-note .idea-pin svg')).length > 0
+        && !(await tab.textContent('#dash-notes')).includes('undefined')
+        && await tab.$eval('.dash-note', n => getComputedStyle(n, '::before').clipPath !== 'none'));
+      await tab.click('.dash-note-body'); await tab.waitForSelector('#dash-task[open]');
+      ok(`dashboard ${w}: a tapped note opens`, (await tab.textContent('#dash-task-meta')).includes('Shared note'));
+      await tab.click('#dash-task button[type=submit]'); await tab.click('[data-show="today"]');   // Close, not ✓ Done
+      ok(`dashboard ${w}: dialogs fit the screen`, await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await tab.click('[data-show="calendar"]'); await tab.waitForSelector('.dash-cal-day.is-today');
+      ok(`dashboard ${w}: a calendar of the month, today marked`, (await tab.$$('.dash-cal-task')).length > 0
+        && await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      if (w === 1280) await tab.screenshot({ path: (process.env.SHOTS || '/tmp') + '/dashboard-calendar.png' }).catch(() => {});
+      await tab.click('.dash-cal-task'); await tab.waitForSelector('#dash-task[open]');
+      ok(`dashboard ${w}: a calendar task opens`, (await tab.textContent('#dash-task-title')).length > 0);
+      await tab.click('#dash-task button[type=submit]');
+      await tab.click('#dash-cal-next'); await tab.waitForSelector('#dash-cal-today:not([hidden])');
+      ok(`dashboard ${w}: next month, and back`, !(await tab.$('.dash-cal-day.is-today')));
+      await tab.click('#dash-cal-today'); await tab.waitForSelector('.dash-cal-day.is-today');
+      await tab.click('[data-show="today"]');
+      ok(`dashboard ${w}: no page errors`, tab.errors.length === 0, tab.errors.join());
+      if (w === 1280) await tab.screenshot({ path: (process.env.SHOTS || '/tmp') + '/dashboard.png' }).catch(() => {});
+      await ctx.close();
+    }
+    // The notes reach people: everyone's on Home's Ideas widget, the one for Jamie on Jamie's canvas.
+    const me = await login(browser, { width: 1440, height: 900 });
+    await me.waitForSelector('.home-grid'); await me.waitForTimeout(400);
+    ok('dashboard: a note for everyone shows on Home', (await me.textContent('.home-section.home-ideas')).includes('Kitchen note 390')
+      && (await me.textContent('.home-section.home-ideas')).includes('From the Kitchen'));
+    await me.goto(BASE + '/#notes'); await me.waitForTimeout(500);
+    ok('dashboard: anyone can start a note for everyone', await me.locator('.idea-tile', { hasText: 'Kitchen note 390' }).locator('button:has-text("Start")').count() > 0);
+    // A note brought to the front many times (a big saved z) still stays under an open dialog.
+    await me.evaluate(() => document.querySelectorAll('#ideas-open .idea-tile').forEach(t => { t.style.zIndex = '99999'; }));
+    await me.locator('#ideas-open .idea-tile', { hasText: 'Kitchen note 390' }).click({ position: { x: 20, y: 40 } });
+    await me.waitForSelector('#modal-root .modal'); await me.waitForTimeout(400);
+    ok('ideas: notes stay under the edit dialog', await me.$eval('#modal-root .modal', m => {
+      const r = m.getBoundingClientRect();
+      for (let x = r.left + 4; x < r.right; x += 40) for (let y = r.top + 4; y < r.bottom; y += 40) {
+        if (!m.contains(document.elementFromPoint(x, y))) return false;
+      }
+      return true;
+    }));
+    await me.keyboard.press('Escape');
+    ok('dashboard: a note for Jamie is Jamie\'s', (await me.locator('.idea-tile', { hasText: 'Kitchen note 1280' }).textContent()).includes('Jamie'));
+    await me.context().close();
+  },
+
+  async screensaver(browser) {
+    // An admin makes a screen and a folder ticked for it; the screen, left alone, shows the photo.
+    const page = await login(browser, { width: 1440, height: 900 });
+    const jpeg = '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==';
+    await page.evaluate(async (data) => {
+      const screen = await Homebase.api.request('POST', '/api/users', { username: 'hallway', password: 'hallway-screen-pass', role: 'dashboard' });
+      const folder = await Homebase.api.request('POST', '/api/collections', { name: 'On the hallway', visibility: 'public', screens: [screen.id] });
+      const form = new FormData();
+      form.append('photo', new Blob([Uint8Array.from(atob(data), c => c.charCodeAt(0))], { type: 'image/jpeg' }), 'tree.jpg');
+      await Homebase.api.upload('/api/collections/' + folder.id + '/photos', form);
+    }, jpeg);
+    await page.context().close();
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const tab = await ctx.newPage();
+    tab.errors = []; tab.on('pageerror', e => tab.errors.push(e.message));
+    await tab.clock.install();
+    await tab.goto(BASE + '/login');
+    await tab.fill('#username', 'hallway'); await tab.fill('#password', 'hallway-screen-pass');
+    await Promise.all([tab.waitForURL(u => !String(u).includes('/login')), tab.press('#password', 'Enter')]);
+    await tab.waitForSelector('.dash-person, .dash-empty');
+    ok('screensaver: not while someone is using the screen', await tab.$eval('#dash-saver', s => s.hidden));
+    await tab.clock.runFor('05:01');
+    await tab.waitForSelector('.dash-saver-photo.is-shown');
+    ok('screensaver: after five idle minutes, its folder\'s photo', !(await tab.$eval('#dash-saver', s => s.hidden))
+      && /\/api\/dashboard\/photos\/\d+$/.test(await tab.$eval('.dash-saver-photo.is-shown', i => i.src)));
+    ok('screensaver: with the time along the bottom', (await tab.textContent('#dash-saver-time')) === (await tab.textContent('#dash-time')));
+    await tab.mouse.click(640, 400);
+    ok('screensaver: a tap wakes it, and presses nothing underneath', await tab.$eval('#dash-saver', s => s.hidden)
+      && !(await tab.$('dialog[open]')));
+    const admin = await login(browser, { width: 1440, height: 900 });
+    await admin.evaluate(async () => {
+      const all = await Homebase.api.request('GET', '/api/collections');
+      const screen = all.dashboards.find(d => d.name === 'hallway');
+      const folder = all.folders.find(f => f.name === 'On the hallway');
+      const photo = (await Homebase.api.request('GET', '/api/collections/' + folder.id)).photos[0];
+      await Homebase.api.request('PUT', '/api/collections/background', { photo_id: photo.id, user_id: screen.id });
+    });
+    await admin.context().close();
+    await tab.clock.runFor('01:01');   // the screen's next refresh
+    await tab.waitForFunction(() => document.body.classList.contains('has-photo'));
+    ok('screensaver: an admin can give the screen a background photo', await tab.evaluate(() =>
+      getComputedStyle(document.body).backgroundImage.includes('/api/dashboard/background?id=')));
+    ok('screensaver: no page errors', tab.errors.length === 0, tab.errors.join('; '));
+    await ctx.close();
+  },
+
+  async collections(browser) {
+    const page = await login(browser, { width: 1440, height: 900 });
+    const photo = { name: 'IMG_1.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(
+      '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAACf/EABQQAQAAAAAAAAAAAAAAAAAAAAD/2gAIAQEAAD8AKp//2Q==', 'base64') };
+    await page.click('#tab-collections'); await page.waitForTimeout(300);
+    await page.click('#collections-new'); await page.fill('#folder-name', 'Check folder');
+    await page.click('.modal button[type=submit]');
+    await page.waitForSelector('#col-actions');
+    ok('collections: a new folder opens', (await hash(page)).startsWith('#collections/'));
+    await page.setInputFiles('#col-actions input[type=file]', [photo]);
+    await page.waitForSelector('.col-photo', { timeout: 10000 });
+    ok('collections: an added photo shows in the grid', (await page.$$('.col-photo')).length === 1);
+    await page.setInputFiles('#col-actions input[type=file]', [{ ...photo, name: 'IMG_2.jpg' }]);
+    await page.waitForFunction(() => document.querySelectorAll('.col-photo').length === 2, null, { timeout: 10000 });
+    await page.click('#col-actions .btn:has-text("Download all")'); await page.waitForSelector('.col-choices');
+    ok('collections: Download all offers the phone and a zip of the folder', (await page.textContent('.col-choices')).includes('Save to phone')
+      && /\/zip$/.test(await page.getAttribute('.col-choices a', 'href')));
+    await page.keyboard.press('Escape');
+    await page.click('#col-actions .btn:has-text("Select")');
+    ok('collections: nothing selected, nothing to download', await page.$eval('#col-actions .btn:has-text("Download (0)")', b => b.disabled));
+    await page.click('.col-photo >> nth=1'); await page.click('#col-actions .btn:has-text("Download (1)")'); await page.waitForSelector('.col-choices');
+    ok('collections: a selected photo downloads on its own', /\/zip\?ids=\d+$/.test(await page.getAttribute('.col-choices a', 'href')));
+    await page.keyboard.press('Escape');
+    await page.click('#col-actions .btn:has-text("Done selecting")');
+    await page.click('.col-photo'); await page.waitForSelector('.col-big');
+    await page.waitForFunction(() => { const i = document.querySelector('.col-big'); return i && i.complete; });
+    ok('collections: tapping a photo opens it', await page.$eval('.col-big', i => i.naturalWidth > 0));
+    ok('collections: the photo fits inside the viewer', await page.$eval('.col-big', i => {
+      const box = i.getBoundingClientRect(), stage = i.parentElement.getBoundingClientRect();
+      return box.height <= stage.height + 1 && box.width <= stage.width + 1;
+    }));
+    const swipe = (from, to) => page.evaluate(([a, b]) => {
+      const box = document.querySelector('.col-viewer');
+      const touch = x => new Touch({ identifier: 1, target: box, clientX: x, clientY: 300 });
+      box.dispatchEvent(new TouchEvent('touchstart', { touches: [touch(a)], changedTouches: [touch(a)], bubbles: true }));
+      box.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [touch(b)], bubbles: true }));
+      return document.querySelector('.col-big').alt;
+    }, [from, to]);
+    ok('collections: swiping left shows the next photo', (await swipe(400, 200)) === 'IMG_2.jpg');
+    ok('collections: swiping right goes back', (await swipe(200, 400)) === 'IMG_1.jpg');
+    await page.click('.col-stage');
+    ok('collections: tapping the photo hides the bars', await page.$eval('.col-viewer', v => v.classList.contains('is-bare')));
+    await page.evaluate(() => {
+      const box = document.querySelector('.col-viewer');
+      const touch = y => new Touch({ identifier: 1, target: box, clientX: 200, clientY: y });
+      box.dispatchEvent(new TouchEvent('touchstart', { touches: [touch(200)], changedTouches: [touch(200)], bubbles: true }));
+      box.dispatchEvent(new TouchEvent('touchend', { touches: [], changedTouches: [touch(400)], bubbles: true }));
+    });
+    ok('collections: swiping down closes it', !(await page.$('.col-viewer')));
+    await page.evaluate(() => {   // a phone's share sheet, standing in
+      navigator.canShare = () => true;
+      navigator.share = async data => { window.shared = data.files.map(f => f.name + ' ' + f.type); };
+    });
+    await page.click('.col-photo'); await page.waitForSelector('.col-bottom button.col-icon:not(.is-loading)');
+    await page.click('.col-bottom button.col-icon');
+    ok('collections: the share icon hands that one photo to the share sheet',
+      JSON.stringify(await page.evaluate(() => window.shared)) === '["IMG_1.jpg image/jpeg"]', await page.evaluate(() => JSON.stringify(window.shared)));
+    await page.keyboard.press('Escape');
+    await page.click('.col-photo'); await page.waitForSelector('.col-big');
+    await page.click('.col-bottom [aria-label="Use as background"]'); await page.waitForSelector('.col-bg-choices');
+    await page.click('.col-bg-choices button:has-text("My Homebase")');
+    await page.waitForSelector('.col-bg-choices button[aria-pressed="true"]');
+    ok('collections: a photo becomes your background', await page.evaluate(() => document.body.classList.contains('has-photo')
+      && getComputedStyle(document.body).backgroundImage.includes('/api/photos/')));
+    await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+    await page.waitForFunction(() => !document.querySelector('.col-viewer')); await page.waitForTimeout(300);
+    await page.reload(); await page.waitForSelector('.col-photo');
+    ok('collections: it stays after a reload', await page.evaluate(() => document.body.classList.contains('has-photo')));
+    await page.click('#user-menu-button'); await page.click('#menu-themes');
+    await page.click('#modal-root button:has-text("Remove the background photo")'); await page.waitForTimeout(300);
+    ok('collections: Themes takes it off', await page.evaluate(() => !document.body.classList.contains('has-photo')));
+    await page.keyboard.press('Escape');
+    await page.click('.sys-back'); await page.waitForSelector('.col-folder');
+    ok('collections: the folder lists with its photos', (await page.textContent('.col-folder')).includes('2 photos'));
+    // Profile: a cropped photo for your avatar, and a wallpaper picked from Collections.
+    await page.click('#user-menu-button'); await page.click('#menu-hall'); await page.click('#profile-edit');
+    await page.setInputFiles('#modal-root input[type=file]', [photo]);
+    await page.waitForSelector('.crop-stage img');
+    await page.waitForFunction(() => !document.querySelector('.crop-dialog .btn-primary').disabled);
+    await page.fill('.crop-zoom', '2');
+    const stage = await page.locator('.crop-stage').boundingBox();
+    await page.mouse.move(stage.x + 100, stage.y + 100); await page.mouse.down();
+    await page.mouse.move(stage.x + 150, stage.y + 120); await page.mouse.up();
+    await page.click('.crop-dialog button:has-text("Use photo")');
+    await page.waitForFunction(() => document.getElementById('profile-avatar').classList.contains('has-photo'));
+    ok('profile: the cropped photo becomes your avatar', await page.evaluate(() =>
+      getComputedStyle(document.getElementById('user-avatar')).backgroundImage.includes('/api/avatars/')));
+    await page.click('#modal-root button:has-text("Choose photo")');
+    await page.click('.bg-pick-grid .col-photo');
+    await page.waitForFunction(() => document.body.classList.contains('has-photo'));
+    ok('profile: a wallpaper can be chosen there', await page.isVisible('#modal-root button:has-text("Remove")'));
+    await page.click('#modal-root .wall-preview + button + button');
+    await page.waitForFunction(() => !document.body.classList.contains('has-photo'));
+    await page.click('#modal-root button:has-text("Remove photo")');
+    await page.waitForFunction(() => !document.getElementById('user-avatar').classList.contains('has-photo'));
+    ok('profile: both come off again', true);
+    ok('collections: no page errors', page.errors.length === 0, page.errors.join('; '));
+    await page.context().close();
+  },
+  async tour(browser) {
+    const box = '.tour-box';
+    const expect = {
+      desktop: ['Home', 'Notes', 'Tasks', 'Collections', 'Calendar', 'Systems', 'Search', 'Filters', 'Categories',
+        'Add something', 'Notifications', 'You', 'Your day'],
+      phone: ['Home', 'Notes', 'Tasks', 'More', 'Add something', 'Notifications', 'You', 'Your day'],
+    };
+    for (const [where, viewport] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
+      const page = await login(browser, viewport, { tour: true });
+      await page.evaluate(() => Homebase.api.updatePreferences({ tour_done: false, account_tour_done: false }));
+      await page.reload(); await page.waitForSelector(box);
+      const titles = [await page.textContent(box + ' h2')];
+      ok(`tour (${where}): starts on first sign-in, at the Home tab`, titles[0] === 'Home' && await page.$eval('.tour-ring', e => !e.hidden));
+      while (!(await page.isVisible(box + ' button:has-text("Done")'))) {
+        await page.click(box + ' .btn-primary');
+        titles.push(await page.textContent(box + ' h2'));
+        if (titles.length > 30) break;
+      }
+      ok(`tour (${where}): left column, then the top row, only what's on screen`, titles.join('|') === expect[where].join('|'), titles.join('|'));
+      await page.click(box + ' button:has-text("Done")');
+      ok(`tour (${where}): Done closes it and remembers`, !(await page.$(box))
+        && (await page.evaluate(() => Homebase.api.request('GET', '/api/preferences'))).tour_done === true);
+      await page.reload(); await page.waitForSelector('#board .card', { state: 'attached' }); await page.waitForTimeout(300);
+      ok(`tour (${where}): not shown again`, !(await page.$(box)));
+
+      await page.click('#user-menu-button'); await page.waitForSelector(box);
+      ok(`tour (${where}): an admin's first avatar click explains Settings`, (await page.textContent(box + ' h2')) === 'Settings'
+        && await page.isVisible('#menu-settings'));
+      await page.click(box + ' .btn-primary');
+      ok(`tour (${where}): then User Mgmt, in Settings`, (await page.textContent(box + ' h2')) === 'User Mgmt' && await shown(page, 'settings'));
+      await page.click(box + ' .btn-primary');
+      await page.click(box + ' button:has-text("Done")');
+      await page.click('#user-menu-button'); await page.waitForTimeout(300);
+      ok(`tour (${where}): the avatar tour is shown once`, !(await page.$(box))
+        && (await page.evaluate(() => Homebase.api.request('GET', '/api/preferences'))).account_tour_done === true);
+      await page.keyboard.press('Escape');
+
+      await page.evaluate(() => { location.hash = '#settings'; });
+      await page.click('#menu-tour'); await page.waitForSelector(box);
+      ok(`tour (${where}): Settings shows it again`, (await page.textContent(box + ' h2')) === 'Home');
+      await page.click(box + ' button:has-text("Skip")');
+      ok(`tour (${where}): Skip closes it`, !(await page.$(box)));
+      ok(`tour (${where}): no page errors`, page.errors.length === 0, page.errors.join('; '));
+      await page.context().close();
+    }
   },
 };
 
 (async () => {
   // CHROMIUM: a Chromium to use; otherwise the one Playwright installed for this playwright-core.
   const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
+  // The first-run tour would cover what the other checks click: it's off unless a context asks ({ tour: true }).
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async function (opts) {
+    const { tour, ...rest } = opts || {};
+    const ctx = await newContext(rest);
+    if (!tour) await ctx.route('**/api/auth/me', async route => {
+      const response = await route.fetch();
+      const json = await response.json();
+      if (json.preferences) json.preferences.tour_done = json.preferences.account_tour_done = true;
+      await route.fulfill({ response, json });
+    });
+    return ctx;
+  };
   const only = process.argv.slice(2);
   for (const [name, fn] of Object.entries(checks)) {
     if (only.length && !only.includes(name)) continue;
-    try { await fn(browser); } catch (e) { ok(name + ': crashed', false, e.message.split('\n')[0]); }
+    try { await fn(browser); } catch (e) { ok(name + ': crashed', false, e.message.split('\n').slice(0, 3).join(' | ')); }
   }
   await browser.close();
   for (const r of results) console.log(r.join('  '));

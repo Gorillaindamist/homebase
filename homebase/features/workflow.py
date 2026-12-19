@@ -12,8 +12,8 @@ STARTED_STATUS = "in_progress"
 
 # Ordered list of columns: (status value, display label)
 WORKFLOWS = (
-    ("todo", "To Do"),
-    ("in_progress", "In Progress"),
+    ("todo", "Not yet"),
+    ("in_progress", "On it"),
     ("done", "Done"),
 )
 

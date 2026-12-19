@@ -67,8 +67,8 @@ def validate_owner(conn: sqlite3.Connection, owner: Any) -> Optional[int]:
         return None
     if isinstance(owner, bool) or not isinstance(owner, int):
         raise ValidationError("owner must be a user id (integer).")
-    if conn.execute("SELECT id FROM users WHERE id = ?", (owner,)).fetchone() is None:
-        raise ValidationError(f"owner {owner} does not exist.")
+    if conn.execute("SELECT id FROM users WHERE id = ? AND role != 'dashboard'", (owner,)).fetchone() is None:
+        raise ValidationError(f"owner {owner} does not exist.")   # a dashboard account is a screen, not a person
     return owner
 
 

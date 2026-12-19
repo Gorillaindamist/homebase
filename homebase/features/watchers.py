@@ -43,7 +43,7 @@ def ids_for(conn: sqlite3.Connection, card_id: int) -> list[int]:
 def _active_user(conn: sqlite3.Connection, user_id: Any) -> dict:
     if isinstance(user_id, bool) or not isinstance(user_id, int):
         raise ValidationError("user_id must be a user id (integer).")
-    row = conn.execute("SELECT id, username, name FROM users WHERE id = ? AND active = 1", (user_id,)).fetchone()
+    row = conn.execute("SELECT id, username, name FROM users WHERE id = ? AND active = 1 AND role != 'dashboard'", (user_id,)).fetchone()
     if row is None:
         raise ValidationError(f"user {user_id} does not exist or is deactivated.")
     return dict(row)

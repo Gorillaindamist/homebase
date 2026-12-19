@@ -1,0 +1,58 @@
+/* Frosted Glass themes (data-palette frost / frost-dark; colours in base.css). After
+   Wessam Lauf's Frosted Glass theme for Home Assistant (MIT):
+   https://github.com/wessamlauf/homeassistant-frosted-glass-themes
+   A soft colour wash (or your background photo) behind see-through, blurred panels.
+   Only big panels and popups blur: blurring every small card is slow on tablets. */
+:root[data-palette="frost"] body:not(.has-photo) {
+  background:
+    radial-gradient(at 12% 18%, #cdd5ff 0, transparent 45%),
+    radial-gradient(at 88% 8%, #ffd6cb 0, transparent 40%),
+    radial-gradient(at 72% 88%, #c2ebe4 0, transparent 45%),
+    radial-gradient(at 20% 92%, #f3d9f5 0, transparent 40%),
+    #fef4f2 fixed;
+}
+:root[data-palette="frost-dark"] body:not(.has-photo) {
+  background:
+    radial-gradient(at 12% 18%, #1c3352 0, transparent 45%),
+    radial-gradient(at 88% 10%, #2b2148 0, transparent 40%),
+    radial-gradient(at 70% 90%, #10393a 0, transparent 45%),
+    #02060b fixed;
+}
+[data-palette^="frost"] body.has-photo { background-color: var(--bg); }
+
+[data-palette^="frost"] :is(.sidebar, .app-header, .mobile-bar) {
+  background: var(--surface);
+  backdrop-filter: blur(20px) saturate(1.35);
+  -webkit-backdrop-filter: blur(20px) saturate(1.35);
+}
+[data-palette^="frost"] .sidebar { border-right-color: var(--glass-edge); }
+[data-palette^="frost"] .app-header { border-bottom-color: var(--glass-edge); }
+
+[data-palette^="frost"] :is(.home-section, .home-tile, .column, .sys-window, .sys-fact, .sys-run, .settings-item,
+  .hall-counter, .hall-achievement, .auto-item) {
+  border-color: var(--glass-edge);
+  backdrop-filter: blur(8px) saturate(1.25);
+  -webkit-backdrop-filter: blur(8px) saturate(1.25);
+}
+[data-palette^="frost"] { --column-bg: var(--surface); --cal-day-bg: transparent; --thead-bg: var(--surface-highlight); }
+[data-palette^="frost"] .card { border-color: var(--glass-edge); }
+
+/* Popups: nearly solid, so text over a busy board stays readable. */
+[data-palette^="frost"] :is(.modal, .user-menu-pop, .notif-pop, .filter-panel, .search-results, .mobile-menu,
+  .mention-suggest, .rem-snooze-menu, .tour-box) {
+  --surface: var(--glass-pop);
+  background-color: var(--glass-pop);
+  border-color: var(--glass-edge);
+  backdrop-filter: blur(18px) saturate(1.2);
+  -webkit-backdrop-filter: blur(18px) saturate(1.2);
+}
+
+/* No blur available, or the person asked for less transparency: solid panels. */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  [data-palette="frost"] { --surface: #fffaf9; --glass-pop: #fffaf9; }
+  [data-palette="frost-dark"] { --surface: #0e1620; --glass-pop: #0e1620; }
+}
+@media (prefers-reduced-transparency: reduce) {
+  [data-palette="frost"] { --surface: #fffaf9; --glass-pop: #fffaf9; }
+  [data-palette="frost-dark"] { --surface: #0e1620; --glass-pop: #0e1620; }
+}

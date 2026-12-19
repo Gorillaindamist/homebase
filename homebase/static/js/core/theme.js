@@ -16,7 +16,11 @@ Homebase.theme = (function () {
     ['forest', 'Evergreen', ['#111C18', '#1B2B24', '#30463B', '#83C6A0', '#D6B58C']],
     ['ember', 'Ember', ['#191817', '#252321', '#403A34', '#F0B36A', '#83B8BD']],
     ['obsidian', 'Obsidian', ['#121214', '#1E1E22', '#34343A', '#EF5350', '#91ACCE']],
+    // After Wessam Lauf's Frosted Glass for Home Assistant (glass.css).
+    ['frost', 'Frosted Glass', ['#fef4f2', '#cdd5ff', '#ffd6cb', '#6a74d3', '#2c7f7a']],
+    ['frost-dark', 'Frosted Glass Dark', ['#02060b', '#1c3352', '#2b2148', '#7aa2be', '#76d698']],
   ];
+  const LIGHT = ['light', 'frost'];   // the rest are dark: data-theme="dark"
 
   // How strong the gradient on raised boxes is (the percentages are in base.css).
   const INTENSITIES = [
@@ -40,7 +44,7 @@ Homebase.theme = (function () {
   }
 
   function apply(theme) {
-    if (theme === 'light') rootEl.removeAttribute('data-theme');
+    if (LIGHT.indexOf(theme) !== -1) rootEl.removeAttribute('data-theme');
     else rootEl.setAttribute('data-theme', 'dark');
     if (theme === 'light' || theme === 'dark') rootEl.removeAttribute('data-palette');
     else rootEl.setAttribute('data-palette', theme);
@@ -114,6 +118,24 @@ Homebase.theme = (function () {
       intensityGrid.append(card);
     });
     opened.dialog.append(heading, grid, intensityHeading, intensityGrid);
+    // A background photo is picked from a photo (Collections → Use as background); it's taken off here too.
+    const prefs = Homebase.state && Homebase.state.preferences;
+    if (prefs && prefs.background && Homebase.collections) {
+      const photoHeading = document.createElement('h3');
+      photoHeading.textContent = 'Background photo';
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn';
+      remove.textContent = 'Remove the background photo';
+      remove.addEventListener('click', async function () {
+        try {
+          await Homebase.collections.setBackground(null);
+          photoHeading.remove();
+          remove.remove();
+        } catch (err) { Homebase.toast(err.message, 'error'); }
+      });
+      opened.dialog.append(photoHeading, remove);
+    }
     grid.querySelector('[aria-pressed="true"]').focus();
   }
 
@@ -130,5 +152,5 @@ Homebase.theme = (function () {
     wire();
   }
 
-  return { apply: apply, applyIntensity: applyIntensity, current: current };
+  return { apply: apply, applyIntensity: applyIntensity, current: current, THEMES: THEMES };
 })();

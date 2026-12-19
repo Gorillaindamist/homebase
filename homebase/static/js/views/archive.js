@@ -33,7 +33,7 @@ Homebase.archive = (function () {
     const head = el('div', 'auto-head');
     const title = el('button', 'auto-title', card.title);
     title.type = 'button';
-    title.title = 'Open card';
+    title.title = 'Open task';
     head.append(title);
     // The whole row opens the card (the title stays the keyboard way in); its buttons do their own thing.
     li.classList.add('is-clickable');
@@ -47,7 +47,7 @@ Homebase.archive = (function () {
     meta.append(el('span', '', 'Archived ' + day(card.archived_at)));
     if (card.category) meta.append(Homebase.categoryBadge(card.category));
     if (card.epic_id) meta.append(Homebase.epicBadge(card));
-    if (card.owner_name) meta.append(el('span', '', 'Owner: ' + card.owner_name));
+    if (card.owner_name) meta.append(el('span', '', 'Owner: ' + Homebase.personName(card.owner_id, card.owner_name)));
     meta.append(el('span', '', 'Created ' + day(card.created_at)));
     if (card.automation_source) {
       meta.append(el('span', 'badge auto-sev auto-sev-' + card.automation_severity, card.automation_severity));
@@ -56,12 +56,12 @@ Homebase.archive = (function () {
     li.append(meta);
 
     const actions = el('div', 'auto-actions');
-    const restore = el('button', 'btn', 'Restore to board');
+    const restore = el('button', 'btn', 'Restore');
     restore.type = 'button';
     restore.addEventListener('click', async function () {
       try {
         await Homebase.api.restoreArchived(card.id);
-        Homebase.toast('Card restored to the board.');
+        Homebase.toast('Task restored.');
         await Homebase.refresh();
         await load();
       } catch (error) {
@@ -76,12 +76,12 @@ Homebase.archive = (function () {
       remove.type = 'button';
       remove.addEventListener('click', function () {
         Homebase.confirm({
-          title: 'Delete card',
+          title: 'Delete task',
           message: 'Move “' + card.title + '” to the trash?',
           confirmLabel: 'Delete',
           onConfirm: async function () {
             await Homebase.api.deleteCard(card.id);
-            Homebase.toast('Card moved to the trash.');
+            Homebase.toast('Task moved to the trash.');
             await load();
           },
         });
@@ -101,16 +101,16 @@ Homebase.archive = (function () {
     const meta = el('div', 'auto-meta');
     meta.append(el('span', '', 'Archived ' + day(epic.archived_at)),
       el('span', '', epic.card_count + (epic.card_count === 1 ? ' card' : ' cards')));
-    if (epic.owner_name) meta.append(el('span', '', 'Owner: ' + epic.owner_name));
+    if (epic.owner_name) meta.append(el('span', '', 'Owner: ' + Homebase.personName(epic.owner_id, epic.owner_name)));
 
     const actions = el('div', 'auto-actions');
-    const restore = el('button', 'btn', 'Restore epic');
+    const restore = el('button', 'btn', 'Restore project');
     restore.type = 'button';
     restore.addEventListener('click', async function () {
       restore.disabled = true;
       try {
         const count = (await Homebase.api.restoreEpic(epic.id)).card_ids.length;
-        Homebase.toast('Epic restored' + (count ? ' with ' + count + (count === 1 ? ' card.' : ' cards.') : '.'));
+        Homebase.toast('Project restored' + (count ? ' with ' + count + (count === 1 ? ' task.' : ' tasks.') : '.'));
         await Homebase.refresh();   // reloads this tab too
       } catch (error) {
         Homebase.toast(error.message, 'error');
@@ -123,13 +123,13 @@ Homebase.archive = (function () {
       remove.type = 'button';
       remove.addEventListener('click', function () {
         Homebase.confirm({
-          title: 'Delete epic',
+          title: 'Delete project',
           message: 'Delete “' + epic.title + '”? ' + (epic.card_count
-            ? 'Its cards stay in the archive without an epic.' : 'It has no cards.'),
+            ? 'Its tasks stay in the archive without a project.' : 'It has no tasks.'),
           confirmLabel: 'Delete',
           onConfirm: async function () {
             await Homebase.api.deleteEpic(epic.id);
-            Homebase.toast('Epic deleted.');
+            Homebase.toast('Project deleted.');
             await Homebase.refresh();
           },
         });
@@ -149,8 +149,8 @@ Homebase.archive = (function () {
     list.innerHTML = '';
     for (const card of items) list.append(row(card));
     let summary;
-    if (!total) summary = query ? 'No archived cards match “' + query + '”.' : 'The archive is empty.';
-    else summary = 'Showing ' + items.length + ' of ' + total + ' archived card' + (total === 1 ? '' : 's') +
+    if (!total) summary = query ? 'No archived tasks match “' + query + '”.' : 'The archive is empty.';
+    else summary = 'Showing ' + items.length + ' of ' + total + ' archived task' + (total === 1 ? '' : 's') +
       (query ? ' matching “' + query + '”' : '') + '.';
     $('archive-summary').textContent = summary;
     $('archive-more').hidden = items.length >= total;
@@ -238,8 +238,8 @@ Homebase.archive = (function () {
         checked = preview;
         run.disabled = preview.count === 0;
         status.textContent = preview.count === 0
-          ? 'No archived cards were archived before ' + preview.before + '.'
-          : preview.count + ' archived card' + (preview.count === 1 ? '' : 's') +
+          ? 'No archived tasks were archived before ' + preview.before + '.'
+          : preview.count + ' archived task' + (preview.count === 1 ? '' : 's') +
             ' archived before ' + preview.before + ' would be exported and deleted.';
       } catch (error) {
         status.textContent = error.message;
@@ -249,7 +249,7 @@ Homebase.archive = (function () {
     run.addEventListener('click', function () {
       if (!checked || !checked.count) return;
       Homebase.confirm({
-        title: 'Purge ' + checked.count + ' archived card' + (checked.count === 1 ? '' : 's') + '?',
+        title: 'Purge ' + checked.count + ' archived task' + (checked.count === 1 ? '' : 's') + '?',
         message: 'They are saved to a JSON and CSV export first (downloaded to you and kept on the server), ' +
           'then deleted for good with their comments. This can’t be undone in the app.',
         confirmLabel: 'Export and purge',

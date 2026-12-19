@@ -236,7 +236,22 @@
 .card-table tbody tr:last-child td { border-bottom: none; }
 
 .cell-title { font-weight: 600; }
-.cell-status, .cell-start, .cell-due { white-space: nowrap; }
+/* Long titles and descriptions stay on one line, cut with "…" (the whole text on hover). */
+.card-table td.cell-title, .card-table td.cell-description {
+  max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.card-table td.cell-description { max-width: 360px; }
+/* Headings sort the table (table.js): the arrow shows which way. */
+.card-table .sort-button {
+  all: unset; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;
+  font: inherit; text-transform: inherit; letter-spacing: inherit; color: inherit;
+}
+.card-table .sort-button:hover { color: var(--text); }
+.card-table .sort-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.card-table th[aria-sort] { color: var(--accent); }
+.card-table th[aria-sort="ascending"] .sort-button::after { content: "\25B2"; font-size: 0.6rem; }
+.card-table th[aria-sort="descending"] .sort-button::after { content: "\25BC"; font-size: 0.6rem; }
+.cell-status, .cell-start, .cell-due, .cell-owner, .cell-epic, .cell-category, .cell-priority { white-space: nowrap; }
 .cell-muted { color: var(--text-muted); }
 .cell-description { color: var(--text-muted); }
 
@@ -305,22 +320,30 @@
   cursor: pointer;
 }
 
-/* Month view on a bigger screen: the grid fills the window instead of
-   leaving the bottom empty. The weeks share the height (each at least the
-   96px above), so 5- and 6-week months both reach the bottom. Week and Day
-   (grid hidden) and phones keep their natural height. */
+/* Month view on a bigger screen: the grid fits the window exactly, so 5- and
+   6-week months both reach the bottom and never run past it. The weeks share
+   the height; a week with more bars than fit shows "+N more" (calendar.js
+   fitMonth). Week and Day (grid hidden) and phones keep their natural height. */
 @media (min-width: 861px) {
   .calendar-card:has(> .calendar-grid:not([hidden])) {
     display: flex;
     flex-direction: column;
-    min-height: var(--page-fill);   /* like the board's columns */
+    height: var(--page-fill);   /* like the board's columns */
+    min-height: 420px;          /* a very short window scrolls instead of squashing the weeks */
   }
   .calendar-card:has(> .calendar-grid:not([hidden])) > .calendar-grid {
     flex: 1;
+    min-height: 0;
     grid-template-rows: auto;           /* the weekday names */
-    grid-auto-rows: minmax(96px, 1fr);  /* the weeks */
+    grid-auto-rows: minmax(56px, 1fr);  /* the weeks: the window's height, not their bars' */
   }
 }
+.cal-more {
+  align-self: start; justify-self: start; z-index: 1;
+  padding: 2px 8px; border: 0; border-radius: 6px; background: none;
+  font: inherit; font-size: 0.72rem; font-weight: 600; color: var(--accent); cursor: pointer;
+}
+.cal-more:hover { background: var(--hover-bg); }
 
 .cal-day:hover { background: var(--hover-bg); border-color: var(--border-hover); }
 .cal-day:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -543,7 +566,8 @@ button.cal-daynum:focus-visible { outline: 2px solid var(--accent); outline-offs
   .card-table tbody tr:hover { background: var(--surface); }
   .card-table td { display: block; padding: 0; border: 0; font-size: 0.82rem; }
   .card-table td.cell-muted { display: none; }
-  .card-table td.cell-title { flex: 1 0 100%; font-size: 0.95rem; }
+  .card-table td.cell-title { flex: 1 0 100%; font-size: 0.95rem; max-width: none; white-space: normal; }
+  .card-table td.cell-description { max-width: none; white-space: normal; }
   .card-table td.cell-owner, .card-table td.cell-start, .card-table td.cell-due { color: var(--text-muted); }
   .card-table td[data-label]::before { content: attr(data-label) " "; color: var(--text-muted); }
   .card-table td.cell-desc {

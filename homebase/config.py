@@ -53,11 +53,11 @@ TIMEZONE = os.getenv("TIMEZONE", "UTC")
 # Done cards untouched this many days are archived automatically (0 = never).
 ARCHIVE_AFTER_DAYS = int(os.getenv("ARCHIVE_AFTER_DAYS", "30"))
 
-# GitHub "owner/name" that Server Status compares this install with when an
+# GitHub "owner/name" that Settings → Updates compares this install with when an
 # admin presses "Check for updates". Empty turns the check off.
 UPDATE_REPO = os.getenv("UPDATE_REPO", "Gorillaindamist/homebase").strip()
 
-# "Update now" in Server Status (see updates.py). Needs the host helper too.
+# "Update now" in Settings → Updates (see updates.py). Needs the host helper too.
 UI_UPDATES = _env_bool("UI_UPDATES")
 # The folder shared with the host helper.
 UPDATE_DIR = Path(os.getenv("UPDATE_DIR") or BASE_DIR / "update")
