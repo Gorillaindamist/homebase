@@ -310,7 +310,8 @@ body {
 .view[hidden] { display: none; }
 
 /* The same tabs inside the User Mgmt dialog */
-.user-tabs { padding: 0; margin-bottom: 16px; }
+.user-tabs { padding: 0; margin-bottom: 12px; }
+.user-kinds { width: fit-content; max-width: 100%; margin-bottom: 16px; flex-wrap: wrap; }
 
 
 /* "Homebase was updated" (api.js, Homebase.version): above everything, until reloaded. */

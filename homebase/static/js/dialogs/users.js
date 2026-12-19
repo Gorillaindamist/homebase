@@ -116,7 +116,29 @@ Homebase.users = (function () {
     }
     const activeTab = makeTab(true);
     const deactivatedTab = makeTab(false);
+
+    // Who to show. There's no AI role: an AI is a user account with an API key (docs/api.md).
+    const KINDS = [
+      ['all', 'All', function () { return true; }],
+      ['admin', 'Admins', function (u) { return u.role === 'admin'; }],
+      ['user', 'Users', function (u) { return u.role === 'user' && !u.api_key; }],
+      ['ai', 'AI', function (u) { return u.role === 'user' && !!u.api_key; }],
+      ['dashboard', 'Dashboards', function (u) { return u.role === 'dashboard'; }],
+    ];
+    let kind = KINDS[0];
+    const kinds = document.createElement('div');
+    kinds.className = 'cal-modes user-kinds';
+    kinds.setAttribute('role', 'group');
+    kinds.setAttribute('aria-label', 'Show');
+    const kindButtons = KINDS.map(function (k) {
+      const choice = button(k[1], function () { kind = k; draw(); });
+      choice.className = 'cal-mode';
+      choice.dataset.kind = k[0];
+      kinds.append(choice);
+      return choice;
+    });
     function drawTabs() {
+      kindButtons.forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.kind === kind[0])); });
       const activeCount = users.filter(function (user) { return user.active; }).length;
       activeTab.textContent = 'Active (' + activeCount + ')';
       deactivatedTab.textContent = 'Deactivated (' + (users.length - activeCount) + ')';
@@ -134,7 +156,7 @@ Homebase.users = (function () {
     const footer = document.createElement('div');
     footer.className = 'form-actions';
     footer.append(closeButton);
-    dialog.append(heading, tabs, form, error, list, footer);
+    dialog.append(heading, tabs, kinds, form, error, list, footer);
 
     async function update(user, changes) {
       error.textContent = '';
@@ -159,11 +181,12 @@ Homebase.users = (function () {
     function draw() {
       drawTabs();
       list.innerHTML = '';
-      const shown = users.filter(function (user) { return !!user.active === showActive; });
+      const shown = users.filter(function (user) { return !!user.active === showActive && kind[2](user); });
       if (!shown.length) {
         const empty = document.createElement('p');
         empty.className = 'category-empty';
-        empty.textContent = showActive ? 'No active users.' : 'No deactivated users.';
+        const which = kind[0] === 'all' ? 'users' : kind[1] === 'AI' ? 'AI accounts' : kind[1].toLowerCase();
+        empty.textContent = showActive ? 'No active ' + which + '.' : 'No deactivated ' + which + '.';
         list.appendChild(empty);
       }
       for (const user of shown) {

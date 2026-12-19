@@ -1136,6 +1136,14 @@ const checks = {
     const row = page.locator('.user-item', { hasText: 'kitchen (dashboard)' });
     ok('dashboard: listed, with no Make Admin or API keys', await row.count() === 1
       && await row.locator('button:has-text("Make Admin"), button:has-text("API keys")').count() === 0);
+    const listed = () => page.$$eval('#users-list .user-item .category-name', els => els.map(e => e.textContent));
+    await page.click('.user-kinds [data-kind="dashboard"]');
+    ok('dashboard: the Dashboards filter shows only screens', (await listed()).join() === 'kitchen (dashboard)');
+    await page.click('.user-kinds [data-kind="admin"]');
+    ok('dashboard: the Admins filter shows only admins', (await listed()).every(n => n.endsWith('(admin)')));
+    await page.click('.user-kinds [data-kind="user"]');
+    ok('dashboard: the Users filter leaves out admins and screens', (await listed()).every(n => n.endsWith('(user)')) && (await listed()).length > 0);
+    await page.click('.user-kinds [data-kind="all"]');
     await row.locator('select[aria-label="Theme for kitchen"]').selectOption('frost-dark'); await page.waitForTimeout(300);
     ok('dashboard: User Mgmt sets the screen\'s theme', (await page.evaluate(() => Homebase.api.request('GET', '/api/users')))
       .find(u => u.username === 'kitchen').theme === 'frost-dark');
