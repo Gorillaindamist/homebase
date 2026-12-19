@@ -255,6 +255,7 @@ its default. Unknown settings or bad values answer `400` and change nothing.
 | `avatar_text` | What the round avatar in the top bar says: 1 to 3 letters or digits (`"S"`, `"SJ"`), saved in capitals. Unset (`null`): the first letter of your name. |
 | `avatar_color` | The avatar's colour, `"#rrggbb"`. Unset (`null`): the theme's colour. |
 | `tour_done` | `true` once the first-run tour was finished or skipped; `false` shows it at the next sign-in. Settings → "Show the tour again" replays it. |
+| `account_tour_done` | The same for admins' short tour of User Mgmt, shown the first time they open the avatar menu. "Show the tour again" sets it back to `false`. |
 
 ## Users (owner lookup)
 

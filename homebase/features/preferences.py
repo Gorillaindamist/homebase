@@ -19,6 +19,7 @@ setting needs a validator here, not a database change.
   digits (a letter or initials). Unset: the first letter of the person's name.
 - avatar_color: the avatar's colour, "#rrggbb". Unset: the theme's colour.
 - tour_done: true once the first-run tour was finished or skipped (core/tour.js).
+- account_tour_done: the same for admins' tour of the avatar menu and Settings.
 """
 
 import json
@@ -111,7 +112,7 @@ def _avatar_text(value: Any) -> str:
 
 def _tour_done(value: Any) -> bool:
     if not isinstance(value, bool):
-        raise ValidationError("tour_done must be true or false.")
+        raise ValidationError("tour_done and account_tour_done must be true or false.")
     return value
 
 
@@ -130,6 +131,7 @@ SETTINGS = {
     "avatar_text": (_avatar_text, None),
     "avatar_color": (_avatar_color, None),
     "tour_done": (_tour_done, False),
+    "account_tour_done": (_tour_done, False),
 }
 
 

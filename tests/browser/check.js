@@ -1355,22 +1355,44 @@ const checks = {
   },
   async tour(browser) {
     const box = '.tour-box';
-    for (const [where, viewport, steps] of [['desktop', { width: 1440, height: 900 }, 6], ['phone', { width: 390, height: 844 }, 6]]) {
+    const expect = {
+      desktop: ['Home', 'Notes', 'Tasks', 'Collections', 'Calendar', 'Systems', 'Search', 'Filters', 'Projects', 'Categories',
+        'Add something', 'Notifications', 'You', 'Your day'],
+      phone: ['Home', 'Notes', 'Tasks', 'More', 'Add something', 'Notifications', 'You', 'Your day'],
+    };
+    for (const [where, viewport] of [['desktop', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
       const page = await login(browser, viewport, { tour: true });
-      await page.evaluate(() => Homebase.api.updatePreferences({ tour_done: false }));
+      await page.evaluate(() => Homebase.api.updatePreferences({ tour_done: false, account_tour_done: false }));
       await page.reload(); await page.waitForSelector(box);
-      ok(`tour (${where}): starts on first sign-in, at the tabs`, (await page.textContent(box + ' h2')) === 'Where you are'
-        && await page.$eval('.tour-ring', e => !e.hidden));
-      for (let i = 1; i < steps; i++) await page.click(box + ' .btn-primary');
-      ok(`tour (${where}): an admin gets ${steps} steps, Systems among them`, (await page.textContent(box + ' .tour-count')) === `${steps} of ${steps}`);
+      const titles = [await page.textContent(box + ' h2')];
+      ok(`tour (${where}): starts on first sign-in, at the Home tab`, titles[0] === 'Home' && await page.$eval('.tour-ring', e => !e.hidden));
+      while (!(await page.isVisible(box + ' button:has-text("Done")'))) {
+        await page.click(box + ' .btn-primary');
+        titles.push(await page.textContent(box + ' h2'));
+        if (titles.length > 30) break;
+      }
+      ok(`tour (${where}): left column, then the top row, only what's on screen`, titles.join('|') === expect[where].join('|'), titles.join('|'));
       await page.click(box + ' button:has-text("Done")');
       ok(`tour (${where}): Done closes it and remembers`, !(await page.$(box))
         && (await page.evaluate(() => Homebase.api.request('GET', '/api/preferences'))).tour_done === true);
-      await page.reload(); await page.waitForTimeout(500);
+      await page.reload(); await page.waitForSelector('#board .card', { state: 'attached' }); await page.waitForTimeout(300);
       ok(`tour (${where}): not shown again`, !(await page.$(box)));
+
+      await page.click('#user-menu-button'); await page.waitForSelector(box);
+      ok(`tour (${where}): an admin's first avatar click explains Settings`, (await page.textContent(box + ' h2')) === 'Settings'
+        && await page.isVisible('#menu-settings'));
+      await page.click(box + ' .btn-primary');
+      ok(`tour (${where}): then User Mgmt, in Settings`, (await page.textContent(box + ' h2')) === 'User Mgmt' && await shown(page, 'settings'));
+      await page.click(box + ' .btn-primary');
+      await page.click(box + ' button:has-text("Done")');
+      await page.click('#user-menu-button'); await page.waitForTimeout(300);
+      ok(`tour (${where}): the avatar tour is shown once`, !(await page.$(box))
+        && (await page.evaluate(() => Homebase.api.request('GET', '/api/preferences'))).account_tour_done === true);
+      await page.keyboard.press('Escape');
+
       await page.evaluate(() => { location.hash = '#settings'; });
-      await page.click('#menu-tour');
-      ok(`tour (${where}): Settings shows it again`, await page.isVisible(box));
+      await page.click('#menu-tour'); await page.waitForSelector(box);
+      ok(`tour (${where}): Settings shows it again`, (await page.textContent(box + ' h2')) === 'Home');
       await page.click(box + ' button:has-text("Skip")');
       ok(`tour (${where}): Skip closes it`, !(await page.$(box)));
       ok(`tour (${where}): no page errors`, page.errors.length === 0, page.errors.join('; '));
@@ -1390,7 +1412,7 @@ const checks = {
     if (!tour) await ctx.route('**/api/auth/me', async route => {
       const response = await route.fetch();
       const json = await response.json();
-      if (json.preferences) json.preferences.tour_done = true;
+      if (json.preferences) json.preferences.tour_done = json.preferences.account_tour_done = true;
       await route.fulfill({ response, json });
     });
     return ctx;

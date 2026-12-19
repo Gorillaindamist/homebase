@@ -7,7 +7,7 @@ import pytest
 from helpers import add_user, admin_session, bearer
 from homebase.features import preferences
 
-UNSET = {'avatar_text': None, 'avatar_color': None, 'background': None, 'avatar_photo': None, 'tour_done': False}
+UNSET = {'avatar_text': None, 'avatar_color': None, 'background': None, 'avatar_photo': None, 'tour_done': False, 'account_tour_done': False}
 DEFAULT = ['home', 'ideas', 'tasks', 'collections', 'calendar', 'systems']
 WIDGETS = ['myday', 'momentum', 'attention', 'systems', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching', 'weather']
 
@@ -84,6 +84,7 @@ def test_null_resets_to_the_default(ctx):
     ({'avatar_color': 'red'}, 'avatar_color'),
     ({'avatar_color': '#fff'}, 'avatar_color'),
     ({'tour_done': 'yes'}, 'tour_done'),
+    ({'account_tour_done': 1}, 'account_tour_done'),
 ])
 def test_bad_settings_change_nothing(ctx, body, message):
     client, _admin, alice = ctx
