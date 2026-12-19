@@ -1,15 +1,17 @@
-/* Search suggestions: as you type in the header search, the cards that match
-   drop down under it. Picking one takes you to Kanban, brings the card into
-   view with a highlight and opens it. Typing still filters the views as
-   before (app.js wireSearch); picking a card clears the search so the whole
-   board shows. */
+/* Search suggestions: as you type in the header search, the tasks that match
+   drop down under it, then the notes. Picking a task takes you to the board,
+   brings it into view with a highlight and opens it; picking a note opens it
+   on Notes. Typing still filters the task views as before (app.js wireSearch);
+   picking clears the search so everything shows again. */
 window.Homebase = window.Homebase || {};
 
 Homebase.search = (function () {
   const LIMIT = 8;
+  const NOTE_LIMIT = 5;
   let input = null;
   let list = null;
-  let matches = [];
+  let matches = [];   // {task} or {note}, in the order shown
+  let notes = [];     // the notes you can see, fetched when the search box gets focus
   let active = -1;
 
   function el(tag, className, text) {
@@ -24,19 +26,50 @@ Homebase.search = (function () {
     return workflow ? workflow.label : status;
   }
 
-  // Cards on the board whose title, description, category or status has the text;
-  // title matches first, then those starting with it.
-  function find(text) {
+  // Items whose title, or other text, has the words; titles starting with it first.
+  function rank(items, text, rest) {
     const needle = text.trim().toLowerCase();
     if (!needle) return [];
-    return (Homebase.state.cards || []).map(function (card) {
-      const title = (card.title || '').toLowerCase();
-      const rest = [card.description, card.category, card.status, statusLabel(card.status)].join(' ').toLowerCase();
-      const rank = title.indexOf(needle) === 0 ? 0 : title.indexOf(needle) !== -1 ? 1 : rest.indexOf(needle) !== -1 ? 2 : -1;
-      return { card: card, rank: rank };
+    return items.map(function (item) {
+      const title = (item.title || '').toLowerCase();
+      const r = title.indexOf(needle) === 0 ? 0 : title.indexOf(needle) !== -1 ? 1
+        : rest(item).join(' ').toLowerCase().indexOf(needle) !== -1 ? 2 : -1;
+      return { item: item, rank: r };
     }).filter(function (m) { return m.rank !== -1; })
-      .sort(function (a, b) { return a.rank - b.rank || a.card.title.localeCompare(b.card.title); })
-      .map(function (m) { return m.card; });
+      .sort(function (a, b) { return a.rank - b.rank || a.item.title.localeCompare(b.item.title); })
+      .map(function (m) { return m.item; });
+  }
+
+  // Tasks on the board: title, description, category, project and status.
+  function find(text) {
+    return rank(Homebase.state.cards || [], text, function (card) {
+      return [card.description, card.category, card.epic_title, card.status, statusLabel(card.status)];
+    });
+  }
+
+  // Notes you can see (yours and the shared ones), not those already started as a task.
+  function findNotes(text) {
+    return rank(notes.filter(function (n) { return n.status !== 'started'; }), text, function (note) {
+      return [note.notes, note.category];
+    });
+  }
+
+  async function fetchNotes() {
+    try {
+      notes = await Homebase.api.getIdeas('all');
+      if (!list.hidden) show();
+    } catch (error) { /* tasks still search; notes come next time */ }
+  }
+
+  function option(i, title, meta, onPick) {
+    const item = el('li', 'search-item');
+    item.id = 'search-option-' + i;
+    item.setAttribute('role', 'option');
+    item.setAttribute('aria-selected', 'false');
+    item.append(el('span', 'search-title', title), el('span', 'search-meta', meta));
+    // mousedown, so the pick happens before the input loses focus.
+    item.addEventListener('mousedown', function (event) { event.preventDefault(); onPick(); });
+    return item;
   }
 
   function close() {
@@ -50,31 +83,34 @@ Homebase.search = (function () {
 
   function show() {
     const found = find(input.value);
-    matches = found.slice(0, LIMIT);
+    const foundNotes = findNotes(input.value);
+    const tasks = found.slice(0, LIMIT);
+    const someNotes = foundNotes.slice(0, NOTE_LIMIT);
+    matches = tasks.map(function (t) { return { task: t }; }).concat(someNotes.map(function (n) { return { note: n }; }));
     active = -1;
     list.innerHTML = '';
     input.removeAttribute('aria-activedescendant');
     if (!input.value.trim()) { close(); return; }
-    if (!matches.length) {
-      list.append(el('li', 'search-empty', 'No tasks match.'));
-    }
-    matches.forEach(function (card, i) {
-      const item = el('li', 'search-item');
-      item.id = 'search-option-' + i;
-      item.setAttribute('role', 'option');
-      item.setAttribute('aria-selected', 'false');
-      item.append(el('span', 'search-title', card.title));
+    if (!matches.length) list.append(el('li', 'search-empty', 'No tasks or notes match.'));
+    tasks.forEach(function (card, i) {
       const meta = [statusLabel(card.status)];
       if (card.category) meta.push(card.category);
       if (card.due_date) {
         meta.push('Due ' + new Date(card.due_date + 'T00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' }));
       }
-      item.append(el('span', 'search-meta', meta.join(' · ')));
-      // mousedown, so the pick happens before the input loses focus.
-      item.addEventListener('mousedown', function (event) { event.preventDefault(); pick(card); });
-      list.append(item);
+      list.append(option(i, card.title, meta.join(' · '), function () { pick(card); }));
     });
-    if (found.length > LIMIT) list.append(el('li', 'search-empty', (found.length - LIMIT) + ' more: keep typing to narrow.'));
+    if (found.length > LIMIT) list.append(el('li', 'search-empty', (found.length - LIMIT) + ' more tasks: keep typing to narrow.'));
+    if (someNotes.length) {
+      const heading = el('li', 'search-group', 'Notes');
+      heading.setAttribute('role', 'presentation');
+      list.append(heading);
+    }
+    someNotes.forEach(function (note, i) {
+      const meta = [note.private ? 'Private note' : 'Shared note'];
+      if (note.category) meta.push(note.category);
+      list.append(option(tasks.length + i, note.title, meta.join(' · '), function () { pickNote(note); }));
+    });
     list.hidden = false;
     input.setAttribute('aria-expanded', 'true');
   }
@@ -88,13 +124,24 @@ Homebase.search = (function () {
     items[active].scrollIntoView({ block: 'nearest' });
   }
 
-  // Go to the board, clear the search, and show the card.
-  function pick(card) {
+  function clear() {
     close();
     input.value = '';
     input.dispatchEvent(new Event('input'));   // app.js re-filters the views
     input.blur();
     document.body.classList.remove('search-open');
+  }
+
+  // Go to Notes and open the note.
+  function pickNote(note) {
+    clear();
+    location.hash = '#notes';
+    setTimeout(function () { Homebase.ideas.open(note); }, 50);
+  }
+
+  // Go to the board, clear the search, and show the card.
+  function pick(card) {
+    clear();
     location.hash = '#kanban';
     setTimeout(function () {
       Homebase.board.applyFilter('', document.getElementById('owner-filter').value);   // don't wait for the debounce
@@ -117,13 +164,16 @@ Homebase.search = (function () {
     if (!input || !list || list.dataset.wired === 'true') return;
     list.dataset.wired = 'true';
     input.addEventListener('input', show);
-    input.addEventListener('focus', function () { if (input.value.trim()) show(); });
+    input.addEventListener('focus', function () { fetchNotes(); if (input.value.trim()) show(); });
     input.addEventListener('blur', close);
     input.addEventListener('keydown', function (event) {
       if (list.hidden) return;
       if (event.key === 'ArrowDown') { event.preventDefault(); highlight(active + 1); }
       else if (event.key === 'ArrowUp') { event.preventDefault(); highlight(active - 1); }
-      else if (event.key === 'Enter' && active !== -1) { event.preventDefault(); pick(matches[active]); }
+      else if (event.key === 'Enter' && active !== -1) {
+        event.preventDefault();
+        if (matches[active].task) pick(matches[active].task); else pickNote(matches[active].note);
+      }
       else if (event.key === 'Escape') { event.stopImmediatePropagation(); close(); }
     });
   }

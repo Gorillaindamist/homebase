@@ -274,7 +274,7 @@ Homebase.epics = (function () {
     const { dialog, close } = Homebase.openDialog({
       label: 'Projects',
       wide: true,
-      returnFocus: document.getElementById('epics-button'),
+      returnFocus: document.activeElement,
       onClose: function () { listEl = null; editingId = null; },
     });
     closeDialog = close;

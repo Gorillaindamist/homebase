@@ -703,5 +703,5 @@ Homebase.ideas = (function () {
       reset: function () { pick('true'); } };
   }
 
-  return { load: function () { wire(); return load(); }, applyFilter: applyFilter, whoSwitch: whoSwitch };
+  return { load: function () { wire(); return load(); }, applyFilter: applyFilter, whoSwitch: whoSwitch, open: open };
 })();

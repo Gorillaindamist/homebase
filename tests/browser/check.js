@@ -103,10 +103,7 @@ const checks = {
     ok('desktop: Clear filters', (await page.$eval('#filters-count', e => e.hidden)));
     await page.keyboard.press('Escape');
     ok('desktop: Escape closes Filters', !(await visible(page, '#owner-filter')));
-    ok('desktop: Epics and Categories in top bar', await visible(page, '#epics-button') && await visible(page, '#categories-button'));
-    await page.click('#epics-button'); await page.waitForTimeout(200);
-    ok('desktop: top bar Epics opens dialog', await page.$('#modal-root .modal') !== null);
-    await page.keyboard.press('Escape'); await page.waitForTimeout(150);
+    ok('desktop: Categories in the top bar, no Projects button', await visible(page, '#categories-button') && !(await page.$('#epics-button')));
     await page.click('#user-menu-button');
     ok('desktop: avatar menu has Settings, Profile, Themes, Logout only',
       (await page.$$eval('#user-menu .user-menu-item', els => els.map(e => e.id + ':' + e.textContent).join())) === 'menu-settings:Settings,menu-hall:Profile,menu-themes:Themes,menu-logout:Logout');
@@ -624,7 +621,7 @@ const checks = {
     const all = await page.$$eval('#board .card', els => els.filter(e => e.offsetParent).length);
     ok('search: whole board shows again', all > 3, String(all));
     await page.click('#card-search'); await page.keyboard.type('zzzz'); await page.waitForTimeout(200);
-    ok('search: no-match message', (await page.$eval('#search-results', e => e.textContent)).includes('No tasks match'));
+    ok('search: no-match message', (await page.$eval('#search-results', e => e.textContent)).includes('No tasks or notes match'));
     await page.click('.home-grid, #board', { force: true }).catch(() => {});
     await page.keyboard.press('Escape'); await page.waitForTimeout(100);
     ok('search: dropdown closes', await page.$eval('#search-results', e => e.hidden));
@@ -633,6 +630,14 @@ const checks = {
     await page.waitForTimeout(200);
     await page.click('#search-results .search-item'); await page.waitForTimeout(600);
     ok('search: click opens the card', (await page.$eval('#modal-root input[name="title"]', e => e.value)).toLowerCase().includes('pi-hole'));
+    await page.keyboard.press('Escape'); await page.waitForTimeout(300);
+    // Notes: under their own heading, opened on the Notes page.
+    await page.fill('#card-search', ''); await page.click('#card-search'); await page.keyboard.type('cable'); await page.waitForTimeout(400);
+    ok('search: finds notes, under a Notes heading', (await page.textContent('#search-results .search-group')) === 'Notes'
+      && (await page.$$eval('#search-results .search-title', els => els.map(e => e.textContent))).includes('Print modular cable organizers'));
+    await page.click('#search-results .search-item:has-text("Print modular cable organizers")'); await page.waitForTimeout(600);
+    ok('search: a note opens on Notes', await shown(page, 'ideas') && !!(await page.$('#modal-root .modal'))
+      && (await page.$eval('#modal-root .modal', m => m.textContent.includes('cable') || [...m.querySelectorAll('input')].some(i => i.value.includes('cable')))));
     ok('search: no page errors', page.errors.length === 0, page.errors.join('; '));
     await page.context().close();
 
@@ -821,7 +826,7 @@ const checks = {
     await board(page);
     const segments = (sel) => page.$$eval(sel, bars => bars.map(b => [...b.children].map(s => s.className.replace('is-', '')[0] || '-').join('')));
     const epics = await page.evaluate(() => Homebase.state.epics.filter(e => e.card_count).map(e => [e.card_count, e.done_count]));
-    await page.click('#epics-button'); await page.waitForSelector('.modal .epic-bar');
+    await page.evaluate(() => Homebase.epics.open()); await page.waitForSelector('.modal .epic-bar');
     const bars = await segments('.modal .epic-bar');
     ok('surfaces: an epic has one segment per card, done ones first', epics.every(([all, done]) =>
       bars.some(b => b.length === all && b.startsWith('d'.repeat(done)) && b.split('d').length - 1 === done)) && bars.some(b => /^d+s+-+$/.test(b)), bars.join());
@@ -1368,7 +1373,7 @@ const checks = {
   async tour(browser) {
     const box = '.tour-box';
     const expect = {
-      desktop: ['Home', 'Notes', 'Tasks', 'Collections', 'Calendar', 'Systems', 'Search', 'Filters', 'Projects', 'Categories',
+      desktop: ['Home', 'Notes', 'Tasks', 'Collections', 'Calendar', 'Systems', 'Search', 'Filters', 'Categories',
         'Add something', 'Notifications', 'You', 'Your day'],
       phone: ['Home', 'Notes', 'Tasks', 'More', 'Add something', 'Notifications', 'You', 'Your day'],
     };

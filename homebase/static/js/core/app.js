@@ -422,11 +422,6 @@ function wireCategoriesButton() {
   if (!button || button.dataset.wired === 'true') return; // guard against double-binding
   button.dataset.wired = 'true';
   button.addEventListener('click', function () { Homebase.categories.open(); });
-  const epicsButton = document.getElementById('epics-button');
-  if (epicsButton && epicsButton.dataset.wired !== 'true') {
-    epicsButton.dataset.wired = 'true';
-    epicsButton.addEventListener('click', function () { Homebase.epics.open(); });
-  }
 }
 
 // "+ Capture" → Task (shell.js), and Tasks' "+ Add task".
