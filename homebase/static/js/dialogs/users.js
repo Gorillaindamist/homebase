@@ -117,12 +117,11 @@ Homebase.users = (function () {
     const activeTab = makeTab(true);
     const deactivatedTab = makeTab(false);
 
-    // Who to show. There's no AI role: an AI is a user account with an API key (docs/api.md).
+    // Who to show, by role.
     const KINDS = [
       ['all', 'All', function () { return true; }],
       ['admin', 'Admins', function (u) { return u.role === 'admin'; }],
-      ['user', 'Users', function (u) { return u.role === 'user' && !u.api_key; }],
-      ['ai', 'AI', function (u) { return u.role === 'user' && !!u.api_key; }],
+      ['user', 'Users', function (u) { return u.role === 'user'; }],
       ['dashboard', 'Dashboards', function (u) { return u.role === 'dashboard'; }],
     ];
     let kind = KINDS[0];
@@ -185,7 +184,7 @@ Homebase.users = (function () {
       if (!shown.length) {
         const empty = document.createElement('p');
         empty.className = 'category-empty';
-        const which = kind[0] === 'all' ? 'users' : kind[1] === 'AI' ? 'AI accounts' : kind[1].toLowerCase();
+        const which = kind[0] === 'all' ? 'users' : kind[1].toLowerCase();
         empty.textContent = showActive ? 'No active ' + which + '.' : 'No deactivated ' + which + '.';
         list.appendChild(empty);
       }
