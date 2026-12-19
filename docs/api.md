@@ -298,6 +298,9 @@ POST /api/dashboard/notes    {"title": "Out of milk", "notes": "", "for": 2 or n
 GET  /api/dashboard/calendar?month=2026-12  → {"month", "tasks": [{id, title, date, owner, done}]}: dated tasks, each on its due date (else start date)
 ```
 
+An admin sets a screen's theme in User Mgmt (`PATCH /api/users/<id>` `{"theme": "frost"}`, `null` for the
+tablet's own); `GET /api/dashboard` answers it as `theme` and the screen switches at its next refresh (a minute).
+
 A note from a dashboard has `"everyones": true`: any person may change, start or delete it.
 
 The screensaver's photos, from the shared folders ticked for this screen (see Collections):

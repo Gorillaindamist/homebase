@@ -20,6 +20,8 @@ setting needs a validator here, not a database change.
 - avatar_color: the avatar's colour, "#rrggbb". Unset: the theme's colour.
 - tour_done: true once the first-run tour was finished or skipped (core/tour.js).
 - account_tour_done: the same for admins' tour of the avatar menu and Settings.
+- theme (read-only here): a dashboard account's theme, set by an admin in User Mgmt
+  through set_theme (people keep theirs in the browser). Unset: the screen's browser's own.
 """
 
 import json
@@ -110,6 +112,21 @@ def _avatar_text(value: Any) -> str:
     return value.strip().upper()
 
 
+# The themes in Themes (static/js/core/theme.js and the templates' first-paint scripts).
+THEMES = ("light", "dark", "slate", "forest", "ember", "obsidian", "frost", "frost-dark")
+
+
+def set_theme(conn: sqlite3.Connection, user_id: int, theme: Any) -> None:
+    """A dashboard's theme (routes/users.py checks the account); None unsets it. The caller commits."""
+    if theme is not None and theme not in THEMES:
+        raise ValidationError(f"theme must be one of: {', '.join(THEMES)}.")
+    if theme is None:
+        conn.execute("DELETE FROM user_preferences WHERE user_id = ? AND key = 'theme'", (user_id,))
+    else:
+        conn.execute("INSERT INTO user_preferences (user_id, key, value) VALUES (?, 'theme', ?) "
+                     "ON CONFLICT (user_id, key) DO UPDATE SET value = excluded.value", (user_id, json.dumps(theme)))
+
+
 def _tour_done(value: Any) -> bool:
     if not isinstance(value, bool):
         raise ValidationError("tour_done and account_tour_done must be true or false.")
@@ -141,7 +158,8 @@ def get_preferences(conn: sqlite3.Connection, user_id: int) -> dict:
         "SELECT key, value FROM user_preferences WHERE user_id = ?", (user_id,))}
     out = {key: default for key, (_, default) in SETTINGS.items()}
     out["background"] = saved.get("background")   # a photo id; set through PUT /api/collections/background
-    out["avatar_photo"] = saved.get("avatar_photo")   # a version; set through PUT /api/auth/me/photo
+    out["avatar_photo"] = saved.get("avatar_photo")
+    out["theme"] = saved.get("theme")   # dashboards only; set through PATCH /api/users/<id>   # a version; set through PUT /api/auth/me/photo
     for key, value in saved.items():
         if key == "tab_order" and isinstance(value, list):
             out[key] = _complete(value)

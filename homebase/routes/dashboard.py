@@ -4,7 +4,7 @@ from flask import Blueprint, abort, current_app, g, jsonify, request, send_file
 
 from homebase.common.clock import now_local
 from homebase.common.requests import json_object
-from homebase.features import activity, collections, dashboard
+from homebase.features import activity, collections, dashboard, preferences
 
 bp = Blueprint("dashboard", __name__)
 
@@ -13,7 +13,8 @@ bp = Blueprint("dashboard", __name__)
 def show():
     """Anyone signed in: it holds nothing private. (Every answer carries the version, so a screen
     left on for weeks reloads itself after an update: see api.js.)"""
-    return jsonify({**dashboard.show(g.conn), "background": collections.dashboard_background(g.conn, g.user["id"])})
+    return jsonify({**dashboard.show(g.conn), "background": collections.dashboard_background(g.conn, g.user["id"]),
+                    "theme": preferences.get_preferences(g.conn, g.user["id"])["theme"]})
 
 
 @bp.get("/dashboard/tasks/<int:card_id>")

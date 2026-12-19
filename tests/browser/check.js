@@ -1136,6 +1136,9 @@ const checks = {
     const row = page.locator('.user-item', { hasText: 'kitchen (dashboard)' });
     ok('dashboard: listed, with no Make Admin or API keys', await row.count() === 1
       && await row.locator('button:has-text("Make Admin"), button:has-text("API keys")').count() === 0);
+    await row.locator('select[aria-label="Theme for kitchen"]').selectOption('frost-dark'); await page.waitForTimeout(300);
+    ok('dashboard: User Mgmt sets the screen\'s theme', (await page.evaluate(() => Homebase.api.request('GET', '/api/users')))
+      .find(u => u.username === 'kitchen').theme === 'frost-dark');
     ok('dashboard: not offered as an owner', !(await page.evaluate(() => Homebase.api.request('GET', '/api/users/active'))).some(u => u.username === 'kitchen'));
     await page.context().close();
 
@@ -1147,6 +1150,7 @@ const checks = {
       await tab.fill('#username', 'kitchen'); await tab.fill('#password', 'kitchen-screen-pass');
       await Promise.all([tab.waitForURL(u => !String(u).includes('/login')), tab.press('#password', 'Enter')]);
       await tab.waitForSelector('.dash-person, .dash-empty'); await tab.waitForTimeout(300);
+      ok(`dashboard ${w}: shows the theme set in User Mgmt`, await tab.evaluate(() => document.documentElement.dataset.palette === 'frost-dark'));
       ok(`dashboard ${w}: clock and date`, /\d/.test(await tab.textContent('#dash-time')) && (await tab.textContent('#dash-date')).length > 5);
       ok(`dashboard ${w}: today for everyone, by person`, (await tab.$$('.dash-person h2')).length > 0, await tab.textContent('#dash-people'));
       ok(`dashboard ${w}: no sidebar or tabs`, !(await tab.$('#tab-home, .sidebar, #capture-button')));

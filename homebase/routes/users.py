@@ -9,7 +9,7 @@ from homebase import database
 from homebase.common.clock import utcnow_iso
 from homebase.common.errors import ValidationError
 from homebase.common.requests import json_object
-from homebase.features import activity, api_keys, push
+from homebase.features import activity, api_keys, preferences, push
 from homebase.features.auth import admin_required
 from homebase.features.users import (
     public_user,
@@ -35,6 +35,8 @@ def list_users():
     users = []
     for row in g.conn.execute('SELECT * FROM users ORDER BY username'):
         user = public_user(row)
+        if row['role'] == 'dashboard':
+            user['theme'] = preferences.get_preferences(g.conn, row['id'])['theme']
         user_keys = keys.get(row['id'], [])
         newest = user_keys[-1] if user_keys else None
         user['api_key'] = None if newest is None else {
@@ -169,8 +171,8 @@ def create_user():
 @admin_required
 def update_user(user_id):
     data = json_object()
-    if not data or set(data) - {'role', 'active', 'password', 'name', 'email'}:
-        raise ValidationError('Provide role, active, password, name or email.')
+    if not data or set(data) - {'role', 'active', 'password', 'name', 'email', 'theme'}:
+        raise ValidationError('Provide role, active, password, name, email or (a dashboard) theme.')
     if 'role' in data and data['role'] not in ROLES:
         raise ValidationError('Role must be admin, user or dashboard.')
     if 'active' in data and not isinstance(data['active'], bool):
@@ -188,6 +190,11 @@ def update_user(user_id):
             abort(404, description='User not found.')
         role = data.get('role', user['role'])
         active = data.get('active', bool(user['active']))
+        if 'theme' in data:
+            if role != 'dashboard':
+                raise ValidationError('Only a dashboard account has a theme set here; people pick theirs in Themes.')
+            old_theme = preferences.get_preferences(g.conn, user_id)['theme']
+            preferences.set_theme(g.conn, user_id, data['theme'])
         if user['role'] == 'admin' and user['active'] and (role != 'admin' or not active):
             count = g.conn.execute("SELECT COUNT(*) FROM users WHERE role = 'admin' AND active = 1").fetchone()[0]
             if count <= 1:
@@ -210,6 +217,10 @@ def update_user(user_id):
                        (role, int(active), password_hash or user['password_hash'], name, email, int(changed), user_id))
     updated = public_user(g.conn.execute('SELECT * FROM users WHERE id = ?', (user_id,)).fetchone())
     record_user_change('user.update', dict(user), updated, password_changed=password_hash is not None)
+    if 'theme' in data:
+        updated['theme'] = data['theme']
+        if data['theme'] != old_theme:
+            activity.record('user.update', target_user=user['username'], changes={'theme': [old_theme, data['theme']]})
     if removed_prefixes:
         activity.record('apikey.remove', target_user=user['username'], revoked_prefixes=removed_prefixes)
     why = 'account deactivated' if not active else 'password changed' if password_hash else 'role changed'

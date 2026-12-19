@@ -152,5 +152,5 @@ Homebase.theme = (function () {
     wire();
   }
 
-  return { apply: apply, applyIntensity: applyIntensity, current: current };
+  return { apply: apply, applyIntensity: applyIntensity, current: current, THEMES: THEMES };
 })();

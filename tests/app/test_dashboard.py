@@ -184,3 +184,19 @@ def test_the_screens_calendar(house):
     assert month['tasks'][2]['owner'] == 'alice'
     assert screen.get('/api/dashboard/calendar?month=2027-01').json['tasks'][0]['title'] == 'Next month'
     assert screen.get('/api/dashboard/calendar?month=nope').status_code == 400
+
+
+def test_an_admin_sets_the_screens_theme(house):
+    app, admin, alice, kitchen = house
+    client = app.test_client(use_cookies=False)
+    url = f"/api/users/{kitchen['id']}"
+    assert client.patch(url, json={'theme': 'frost'}, headers=bearer(alice)).status_code == 403
+    assert client.patch(url, json={'theme': 'neon'}, headers=bearer(admin)).status_code == 400
+    assert client.patch(f"/api/users/{alice['id']}", json={'theme': 'frost'}, headers=bearer(admin)).status_code == 400
+    assert client.patch(url, json={'theme': 'frost'}, headers=bearer(admin)).json['theme'] == 'frost'
+    listed = {u['username']: u for u in client.get('/api/users', headers=bearer(admin)).json}
+    assert listed['kitchen']['theme'] == 'frost' and 'theme' not in listed['alice']
+    screen = sign_in(app, 'kitchen', PASSWORD)
+    assert screen.get('/api/dashboard').json['theme'] == 'frost'
+    client.patch(url, json={'theme': None}, headers=bearer(admin))
+    assert screen.get('/api/dashboard').json['theme'] is None

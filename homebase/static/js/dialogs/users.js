@@ -262,6 +262,17 @@ Homebase.users = (function () {
             field.focus();
           })
         );
+        // A shared screen's theme: set here, since nobody uses Themes on it.
+        if (user.role === 'dashboard') {
+          const theme = document.createElement('select');
+          theme.className = 'btn btn-small';
+          theme.setAttribute('aria-label', 'Theme for ' + user.username);
+          theme.append(new Option('Screen theme: the tablet’s own', ''));
+          Homebase.theme.THEMES.forEach(function (t) { theme.append(new Option('Theme: ' + t[1], t[0])); });
+          theme.value = user.theme || '';
+          theme.addEventListener('change', function () { update(user, { theme: theme.value || null }); });
+          actions.append(theme);
+        }
         // A deactivated user can't have a key, nor can a dashboard.
         if (user.active && user.role !== 'dashboard') actions.append(
           button('API keys', function () {

@@ -93,6 +93,18 @@
     else document.body.style.removeProperty('--photo');
   }
 
+  // The theme an admin picked for this screen (User Mgmt), kept for the next first paint
+  // (the <head> script). None picked: the browser's own stays.
+  function applyTheme(theme) {
+    if (!theme) return;
+    const root = document.documentElement;
+    if (theme === 'light' || theme === 'frost') root.removeAttribute('data-theme');
+    else root.setAttribute('data-theme', 'dark');
+    if (theme === 'light' || theme === 'dark') root.removeAttribute('data-palette');
+    else root.setAttribute('data-palette', theme);
+    try { localStorage.setItem('homebase.theme', theme); } catch (e) { /* this visit only */ }
+  }
+
   // ---- The screensaver ----
 
   const IDLE_MS = 5 * 60 * 1000;   // untouched this long, it starts
@@ -393,6 +405,7 @@
       drawToday(data.today);
       drawSystems(data.systems);
       drawBackground(data.background);
+      applyTheme(data.theme);
     } catch (error) {
       if (error.status === 401) location.assign('/login');   // signed out from user management
     }
