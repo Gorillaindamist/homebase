@@ -475,3 +475,19 @@ def test_the_plugin_reports_each_playbook_of_a_command_and_never_breaks_it(monke
     monkeypatch.setattr(ansible_callback, 'send', refuse)
     plugin.v2_playbook_on_stats(Stats({'c': {'ok': 1}}))
     assert 'down' in warnings[0]
+
+
+def test_only_an_admin_signed_in_can_dismiss_a_tools_card(site):
+    from helpers import add_user, admin_session
+    site.send(run({'web': host('failed', task='Install nginx')}))
+    [card] = site.browser.get('/api/cards').json
+    alice = add_user(site.app, admin_session(site.app), 'alice')['key']
+    admin_key = key_for(site.app, 'admin')
+    client = site.app.test_client(use_cookies=False)
+    for who in (alice, admin_key):
+        assert client.post(f'/api/automation/cards/{card["id"]}/dismiss', headers=bearer(who)).status_code == 403
+    assert client.post(f'/api/automation/cards/{card["id"]}/review', headers=bearer(alice)).status_code == 200
+    assert site.browser.post(f'/api/automation/cards/{card["id"]}/dismiss').status_code == 200
+    # Lifting the suppression turns monitoring back on, so anyone may.
+    assert client.post(f'/api/automation/cards/{card["id"]}/dismiss', headers=bearer(alice),
+                       json={'dismissed': False}).status_code == 200

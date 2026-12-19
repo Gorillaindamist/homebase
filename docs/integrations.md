@@ -41,7 +41,8 @@ DHCP shows as off and only the second list is filled. Homebase only reads this.
 
 **New devices.** The first check remembers every device Pi-hole already knows and
 reports none. From then on each new one gets a single card: **Dismiss** it if it's
-yours, accept it if you want to look into it. Phones can use a made-up MAC address
+yours, accept it if you want to look into it. Only an administrator, signed in with a
+password, can dismiss a card from a connected tool: dismissing stops it coming back. Phones can use a made-up MAC address
 that changes now and then; such a phone shows up as new again, unless you turn that
 off for your own Wi-Fi. This notices devices, it doesn't block them.
 

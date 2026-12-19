@@ -641,7 +641,9 @@ Tasks from findings carry extra fields: `automation_source`,
 `POST /api/automation/tasks/<id>/review` accepts a finding onto the board and
 hands it to whoever accepted it;
 `POST /api/automation/tasks/<id>/dismiss` (`{"dismissed": false}` to undo)
-moves it to Done and stops later scans reopening it. Home's **Needs your
+moves it to Done and stops later scans reopening it. Dismissing a task a connected
+tool made (Pi-hole, Ansible, Server) needs an administrator signed in with a password,
+so an AI or a lost key can't switch an alert off; anyone may undo it. Home's **Needs your
 decision** (Create task / Dismiss) uses both.
 
 `GET /api/systems` (admins only) lists the systems:

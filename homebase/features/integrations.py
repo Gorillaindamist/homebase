@@ -219,6 +219,12 @@ def _told(conn, row: dict) -> int:
     return conn.execute("SELECT MIN(id) FROM users WHERE role = 'admin' AND active = 1").fetchone()[0]
 
 
+def reported(conn, card_id: int) -> bool:
+    """Whether a connected tool made this card. Only an admin may silence those: Systems is admin-only too."""
+    return conn.execute("SELECT 1 FROM cards JOIN users ON users.id = cards.created_by "
+                        "WHERE cards.id = ? AND users.username = ?", (card_id, ACCOUNT)).fetchone() is not None
+
+
 def _account(conn) -> int:
     """The account that reports: alerts never ring for your own account. Nobody can sign in with it."""
     row = conn.execute("SELECT id FROM users WHERE username = ?", (ACCOUNT,)).fetchone()
