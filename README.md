@@ -16,12 +16,12 @@ step.
 
 | | |
 |---|---|
-| ![Kanban board, Deep Ocean theme](docs/screenshots/kanban.png) | ![Calendar, Ember theme](docs/screenshots/calendar.png) |
-| ![Table, Evergreen theme](docs/screenshots/table.png) | ![Hall of Accomplishments, Obsidian theme](docs/screenshots/hall.png) |
+| ![Tasks as a board, Deep Ocean theme](docs/screenshots/kanban.png) | ![Calendar, Ember theme](docs/screenshots/calendar.png) |
+| ![Tasks as a table, Evergreen theme](docs/screenshots/table.png) | ![Notes, Frosted Glass theme](docs/screenshots/notes.png) |
 
 <img src="docs/screenshots/home-phone.png" alt="Home on a phone, Workshop theme" width="260">
 
-*Sample data, shown in five of the eight themes.*
+*Sample data, shown in six of the eight themes.*
 
 ## Features
 
