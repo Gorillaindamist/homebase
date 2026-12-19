@@ -181,6 +181,19 @@ const checks = {
     ok('phone: bottom bar shown', await visible(page, '.mobile-bar'));
     const slots = await page.$$eval('#mobile-tabs [data-view]', els => els.map(e => e.dataset.view).join());
     ok('phone: bottom bar = first two tabs', slots === 'home,ideas', slots);
+    // A note dragged far right and down on a PC still lists in place on a phone.
+    await page.evaluate(async () => {
+      const notes = await Homebase.api.getIdeas('mine');
+      for (const n of notes) await Homebase.api.request('PUT', '/api/ideas/' + n.id + '/position', { x: 0.95, y: 600 });
+    });
+    await page.click('#mobile-tabs [data-view="ideas"]'); await page.waitForSelector('#ideas-open .idea-tile'); await page.waitForTimeout(300);
+    ok('phone: notes fit the screen, whatever their spot on a PC', await page.$$eval('#ideas-open .idea-tile', tiles => tiles.length > 0
+      && tiles.every(t => { const r = t.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; }))
+      && await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    ok('phone: notes stay above what follows them', await page.evaluate(() => {
+      const list = document.getElementById('ideas-open').getBoundingClientRect();
+      return [...document.querySelectorAll('#ideas-open .idea-tile')].every(t => t.getBoundingClientRect().bottom <= list.bottom + 1);
+    }));
     await page.click('#mobile-tabs-end [data-view="tasks"]'); await page.waitForTimeout(200);
     ok('phone: bar opens Tasks', await shown(page, 'tasks'));
     ok('phone: bar marks Tasks active', await page.$eval('#mobile-tabs-end [data-view="tasks"]', e => e.classList.contains('is-active')));

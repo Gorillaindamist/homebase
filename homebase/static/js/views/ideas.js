@@ -545,7 +545,7 @@ Homebase.ideas = (function () {
       const li = tile(idea);
       li.style.setProperty('--tilt', tilt(idea.id) + 'deg');
       if (landed && landed.id === idea.id && performance.now() - landed.at < 500) landing(li, performance.now() - landed.at);
-      if (idea.pos_x !== null) put(li, idea);
+      if (idea.pos_x !== null && !phone()) put(li, idea);   // a phone lists them: a saved spot would shift it off the screen
       draggable(li, idea, canvas);
       return { li: li, idea: idea };
     });
