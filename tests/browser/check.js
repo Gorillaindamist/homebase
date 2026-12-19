@@ -111,9 +111,9 @@ const checks = {
     ok('desktop: avatar menu has Settings, Profile, Themes, Logout only',
       (await page.$$eval('#user-menu .user-menu-item', els => els.map(e => e.id + ':' + e.textContent).join())) === 'menu-settings:Settings,menu-hall:Profile,menu-themes:Themes,menu-logout:Logout');
     await page.click('#menu-themes'); await page.waitForTimeout(150);
-    ok('desktop: Themes shows six themes',
-      (await page.$$eval('[data-theme-choice]', els => els.map(e => e.dataset.themeChoice).join())) === 'light,dark,slate,forest,ember,obsidian');
-    ok('desktop: each theme has five swatches', (await page.$$eval('.theme-swatches span', els => els.length)) === 30);
+    ok('desktop: Themes shows eight themes',
+      (await page.$$eval('[data-theme-choice]', els => els.map(e => e.dataset.themeChoice).join())) === 'light,dark,slate,forest,ember,obsidian,frost,frost-dark');
+    ok('desktop: each theme has five swatches', (await page.$$eval('.theme-swatches span', els => els.length)) === 40);
     ok('desktop: one theme is ticked', (await page.$$eval('[data-theme-choice][aria-pressed="true"]', els => els.length)) === 1);
     ok('desktop: intensity starts at Balanced',
       (await page.$$eval('[data-intensity-choice][aria-pressed="true"]', els => els.map(e => e.dataset.intensityChoice).join())) === 'balanced');

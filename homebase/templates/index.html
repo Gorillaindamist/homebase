@@ -13,13 +13,13 @@
       try {
         theme = localStorage.getItem('homebase.theme');
       } catch (e) {}
-      if (['light', 'dark', 'slate', 'forest', 'ember', 'obsidian'].indexOf(theme) < 0) {
+      if (['light', 'dark', 'slate', 'forest', 'ember', 'obsidian', 'frost', 'frost-dark'].indexOf(theme) < 0) {
         theme = (window.matchMedia &&
           window.matchMedia('(prefers-color-scheme: dark)').matches)
           ? 'dark' : 'light';
       }
       // Slate, Forest and Ember are dark palettes on top of the dark theme.
-      if (theme !== 'light') document.documentElement.setAttribute('data-theme', 'dark');
+      if (theme !== 'light' && theme !== 'frost') document.documentElement.setAttribute('data-theme', 'dark');
       if (theme !== 'light' && theme !== 'dark') document.documentElement.setAttribute('data-palette', theme);
       // Colour intensity: unset is Balanced (base.css).
       try {
@@ -58,6 +58,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/shell.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/tasks.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/motion.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/glass.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/accent.css') }}"><!-- last: see the file -->
 </head>
 <body>

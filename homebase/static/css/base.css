@@ -147,6 +147,29 @@
   --primary-hover: #F44336; --low: #86EFAC; --high: #FCA5A5;
 }
 
+/* Frosted Glass, light and dark (the glass itself is in glass.css). Colours from
+   Wessam Lauf's Frosted Glass theme for Home Assistant (MIT):
+   https://github.com/wessamlauf/homeassistant-frosted-glass-themes
+   --surface is see-through: panels show the background through their blur. */
+[data-palette="frost"] {
+  color-scheme: light;
+  --bg: #fef4f2; --surface: rgb(255 255 255 / 0.42); --border: rgb(19 21 54 / 0.12); --primary: #6a74d3;
+  --text: #131536; --text-muted: #4b4d6b; --surface-highlight: rgb(106 116 211 / 0.14); --warning: #b07a10; --secondary: #2c7f7a;
+  --on-primary: #fff; --accent: #5059b8; --primary-hover: #5862c4;
+  --input-bg: rgb(255 255 255 / 0.7); --toast-bg: #131536; --toast-text: #fef4f2;
+  --glass-edge: rgb(255 255 255 / 0.55); --glass-pop: rgb(254 244 242 / 0.8);
+  --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.7), 0 10px 32px rgb(21 25 45 / 0.12), 0 2px 8px rgb(21 25 45 / 0.08);
+  --shadow-lift: inset 0 1px 0 rgb(255 255 255 / 0.8), 0 14px 40px rgb(21 25 45 / 0.18), 0 3px 10px rgb(21 25 45 / 0.1);
+  --shadow-pop: inset 0 1px 0 rgb(255 255 255 / 0.8), 0 24px 60px rgb(21 25 45 / 0.22), 0 4px 16px rgb(21 25 45 / 0.1);
+  --radius: 16px;
+}
+[data-palette="frost-dark"] {
+  --bg: #02060b; --surface: rgb(16 24 36 / 0.5); --border: rgb(234 235 238 / 0.16); --primary: #7aa2be;
+  --text: #eaebee; --text-muted: #b4bac4; --surface-highlight: rgb(122 162 190 / 0.18); --warning: #ffdb75; --secondary: #76d698;
+  --glass-edge: rgb(234 235 238 / 0.22); --glass-pop: rgb(8 14 22 / 0.8);
+  --radius: 16px;
+}
+
 /* Height. On dark colours a shadow hardly shows, so there the higher something is, the
    lighter it is: the page (--bg), panels and columns (--surface), cards (--level-2),
    dialogs and menus (--level-3). What is listed here gets its level as its --surface, with

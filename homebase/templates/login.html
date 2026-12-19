@@ -9,10 +9,10 @@
     (function () {
       var theme = null;
       try { theme = localStorage.getItem('homebase.theme'); } catch (e) {}
-      if (['light', 'dark', 'slate', 'forest', 'ember', 'obsidian'].indexOf(theme) < 0) {
+      if (['light', 'dark', 'slate', 'forest', 'ember', 'obsidian', 'frost', 'frost-dark'].indexOf(theme) < 0) {
         theme = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       }
-      if (theme !== 'light') document.documentElement.setAttribute('data-theme', 'dark');
+      if (theme !== 'light' && theme !== 'frost') document.documentElement.setAttribute('data-theme', 'dark');
       if (theme !== 'light' && theme !== 'dark') document.documentElement.setAttribute('data-palette', theme);
       try {
         var intensity = localStorage.getItem('homebase.intensity');

@@ -346,4 +346,5 @@ sign-in, so don't give an AI an account password.
 ## License
 
 [MIT](LICENSE). The bundled [SortableJS](https://github.com/SortableJS/Sortable) is also MIT
-([its license](homebase/static/js/vendor/sortable.LICENSE.txt)).
+([its license](homebase/static/js/vendor/sortable.LICENSE.txt)). The Frosted Glass themes follow
+Wessam Lauf's [Frosted Glass theme for Home Assistant](https://github.com/wessamlauf/homeassistant-frosted-glass-themes) (MIT).

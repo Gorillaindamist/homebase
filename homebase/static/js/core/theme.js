@@ -16,7 +16,11 @@ Homebase.theme = (function () {
     ['forest', 'Evergreen', ['#111C18', '#1B2B24', '#30463B', '#83C6A0', '#D6B58C']],
     ['ember', 'Ember', ['#191817', '#252321', '#403A34', '#F0B36A', '#83B8BD']],
     ['obsidian', 'Obsidian', ['#121214', '#1E1E22', '#34343A', '#EF5350', '#91ACCE']],
+    // After Wessam Lauf's Frosted Glass for Home Assistant (glass.css).
+    ['frost', 'Frosted Glass', ['#fef4f2', '#cdd5ff', '#ffd6cb', '#6a74d3', '#2c7f7a']],
+    ['frost-dark', 'Frosted Glass Dark', ['#02060b', '#1c3352', '#2b2148', '#7aa2be', '#76d698']],
   ];
+  const LIGHT = ['light', 'frost'];   // the rest are dark: data-theme="dark"
 
   // How strong the gradient on raised boxes is (the percentages are in base.css).
   const INTENSITIES = [
@@ -40,7 +44,7 @@ Homebase.theme = (function () {
   }
 
   function apply(theme) {
-    if (theme === 'light') rootEl.removeAttribute('data-theme');
+    if (LIGHT.indexOf(theme) !== -1) rootEl.removeAttribute('data-theme');
     else rootEl.setAttribute('data-theme', 'dark');
     if (theme === 'light' || theme === 'dark') rootEl.removeAttribute('data-palette');
     else rootEl.setAttribute('data-palette', theme);
