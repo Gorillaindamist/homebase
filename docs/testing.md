@@ -18,7 +18,7 @@ There are three layers:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt   # once
-.venv/bin/python -m pytest -q                          # everything (800 tests, about a minute)
+.venv/bin/python -m pytest -q                          # everything (850 tests, about a minute)
 .venv/bin/python -m pytest -q tests/app/test_activity.py   # one file
 .venv/bin/python -m pytest -q -k reset                 # tests whose name matches
 ```
@@ -185,12 +185,16 @@ writes, at most every 5 minutes per key.
 
 ### Browser checks (`tests/browser/`)
 
-`check.js` drives a real Chromium through the app: about 340 checks in groups
+`check.js` drives a real Chromium through the app: about 440 checks in groups
 `desktop`, `phone`, `sheets`, `home`, `calendar`, `kanban`, `arrange`, `search`,
-`bar`, `stale`, `motion`, `surfaces`, `hall`, `achievements`, `keys`, `avatar` and `systems` (the sidebar and top bar, the avatar menu and
+`bar`, `stale`, `motion`, `surfaces`, `hall`, `achievements`, `keys`, `avatar`, `systems`, `dashboard`,
+`screensaver` and `collections` (the sidebar and top bar, the avatar menu and
 Themes, Momentum, the epic celebration, the Hall and achievements, phone sheets and Back, Home's Reset, the card morph, page edges up to a 1440p screen, the card dialog's unsaved-edits
 question, search, the bottom bar, and more). It runs by hand, not in CI. Run it
 after any frontend change, before deploying.
+
+Each run expects fresh sample data: restart `serve.sh` before running the whole suite again,
+or counts and "a note for everyone" checks trip over the last run's leftovers.
 
 ```bash
 cd tests/browser && npm install && npx playwright-core install chromium   # once

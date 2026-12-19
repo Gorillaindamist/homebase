@@ -43,12 +43,22 @@ step.
   board. Private or shared, arranged freely on a canvas, set aside for
   someday, or started as a card or an epic, with a once-a-month nudge about
   the ones you've left alone.
+- **Collections:** the family's photos in folders, private or shared. Upload from a
+  phone or computer (HEIC included); browse them in a Photos-style viewer with swipe;
+  **Save to phone** through the share sheet, or download a folder or a selection as a
+  zip. Originals are kept; the copies shown in Homebase carry no location. Admins
+  set how much of the disk photos may use.
 - **Make it yours:** put the sidebar in your own order and arrange Home (saved to
   your account; the first tab is where Homebase opens), pick one of six
-  colour themes, and set your avatar's letters and colour.
+  colour themes, set your avatar's letters and colour or upload a **profile photo**
+  (cropped round as you watch), and put a photo from Collections behind your
+  Homebase as a **wallpaper**.
 - **Dashboard accounts** for a shared screen such as a kitchen tablet: the clock,
-  weather, today's tasks for everyone (tap one to read it) and whether the network is
-  up. Anyone can leave a note there, which lands in Notes for someone to pick up.
+  weather, today's tasks for everyone (tap one to read it), a month **calendar** of
+  dated tasks, the shared notes board and whether the network is up. Anyone can
+  leave a note there, which lands in Notes for someone to pick up. Idle, it becomes
+  a **photo screensaver** from the folders ticked for it; an admin can give it a
+  background photo too.
 - **Weather** on Home: an admin sets the town, and the forecast comes from
   Open-Meteo (free, no key; only the town leaves your network).
 - **Momentum and achievements:** a Home widget with the cards you finished
@@ -70,8 +80,11 @@ step.
   you run. Connect a **Pi-hole**, an **Ansible** server, or any **server or application
   port** from the Systems tab; problems become cards that close by themselves
   ([docs/integrations.md](docs/integrations.md)).
-- **Server Status** for admins: size, counts, uptime and a check for new
-  versions, plus **Restart app** in Docker. Optionally, an **Update now** button
+- **Homebase itself in Systems** for admins: the first tile, yellow when something
+  needs attention (low disk, no recent backup, certificate expiring, push off). Its
+  page shows version, uptime, backups, HTTPS, push, task counts and one disk bar
+  (Photos | Homebase | Everything else | Free). **Settings → Updates** checks for new
+  versions, with **Restart app** in Docker and optionally an **Update now** button
   ([setup](docs/deployment.md#turn-on-update-now-optional)).
 - **Optional HTTPS at no extra cost**, with a self-signed certificate Homebase
   makes itself, or one from your own CA ([how](#turn-on-https-optional)).

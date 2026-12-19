@@ -261,8 +261,8 @@ can't own, watch or be @mentioned.
 An admin adds one in User Mgmt with the role **Dashboard (shared screen)**, for
 example "kitchen", and signs it in on the tablet once. It sees one full screen:
 the clock, the weather, **Today for everyone** (open tasks someone is on or that
-are due within a week, by person) and whether the watched systems are up. Tapping
-a task opens it to read. It can **leave a note**: a public idea on everyone's Notes
+are due within a week, by person), the shared notes board, a month **Calendar** of
+dated tasks and whether the watched systems are up. Tapping a task opens it to read. It can **leave a note**: a public idea on everyone's Notes
 (and Home's Notes widget) that anyone can start, so whoever picks it up owns the
 task; a note *for* someone is that person's idea. It changes nothing else and
 sees nothing private (no reminders, others' ideas or addresses). It can't have

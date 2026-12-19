@@ -351,7 +351,7 @@ In the Table view:
 
 The **Calendar** tab has four views, picked with the **Month / Week / Day / Agenda** switch in its toolbar (remembered in that browser). A card is planned on every day from its start date to its due date, or on its one date when only one is set:
 
-* **Month** draws each card as a bar across the days it spans. Clicking a day's number opens that day in the Day view; clicking anywhere else in the day opens the create modal with that start date.
+* **Month** draws each card as a bar across the days it spans. Clicking a day's number opens that day in the Day view; clicking anywhere else in the day opens the create modal with that start date. On a computer the month fits the window exactly (5- and 6-week months alike); a week with more bars than fit shows **+N more** on each day with hidden bars, which opens that day (`fitMonth`, refitted by a ResizeObserver). Phones keep their natural height and show every bar.
 * **Week** shows Sunday to Saturday as seven columns (one list on phones), each listing every card planned that day in full: title, status, priority and owner, and where the day sits in the card's span (Starts, Due, Ongoing). Clicking a day's heading opens it in the Day view.
 * **Day** lists every card planned that day, with its epic, category and description as well, side by side where they fit.
 * **Agenda** covers four weeks from the day shown: only the days with something planned, each a list, side by side where they fit. A card spanning several days is listed once. When today is in the four weeks, open cards overdue from before come first, under **Overdue**.
@@ -1154,6 +1154,10 @@ update, restart) and **Settings → HTTPS** (certificates), linked from the page
 
 - **Needs attention** (yellow) lists `warnings`: free disk under 2 GB, no backup or one
   older than two days, the certificate expiring soon, push off or 20+ notifications waiting.
+- **Disk bar:** one stacked bar, Photos | Homebase | Everything else | Free. `disk.photos_bytes`
+  is the photos table's total; `disk.homebase_bytes` is the data folder without `photos/`.
+  The Docker image and `backups/` aren't visible from the container, so they count as
+  "Everything else".
 
 - **Created, all time** comes from SQLite's AUTOINCREMENT counter, so it
   includes cards deleted for good. Created = on the board + archived + trash +
@@ -1211,6 +1215,23 @@ update, restart) and **Settings → HTTPS** (certificates), linked from the page
   along the bottom; a tap wakes it. It gets only the JPEG copies, through
   `/api/dashboard/photos/<id>`, never an original. With no folders ticked it shows just
   the clock and weather. On HTTPS it asks the browser to keep the screen on (Wake Lock).
+
+## Dashboard accounts
+
+A role, `dashboard`, for a shared screen such as the kitchen tablet (`features/dashboard.py`,
+`templates/dashboard.html`, `static/js/dashboard.js`). It isn't a person: it can't own, watch,
+be @mentioned or have API keys, and `auth.DASHBOARD_ENDPOINTS` lists every endpoint it may call.
+
+- **One screen, three views:** *Today for everyone* (open tasks someone is on or due within a
+  week, by person), *Shared notes* (public ideas; Done or Remove, and the writer is told) and
+  *Calendar* (the month's dated tasks, each on its due date or else its start date; overdue in
+  red, done struck through; "+N more" lists a busy day). Tapping a task reads it; it changes
+  no task. **Leave a note** makes a public idea anyone can start.
+- **Today** is the screen's own date (the server may keep UTC).
+- **Left on for weeks:** it refreshes every minute, reloads itself after an update and asks
+  to keep the screen on (Wake Lock, HTTPS only).
+- **Photos:** the screensaver and an admin-chosen background, both from shared folders only
+  (see Collections).
 
 ## HTTPS
 
