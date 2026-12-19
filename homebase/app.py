@@ -13,7 +13,7 @@ from pathlib import Path
 from flask import Flask, abort, g, jsonify, redirect, render_template, request, url_for
 from werkzeug.exceptions import HTTPException
 
-from homebase import cli, config, database
+from homebase import api_names, cli, config, database
 from homebase.common.errors import ConflictError, ValidationError
 from homebase.features import auth
 from homebase.routes.activity import bp as activity_bp
@@ -201,6 +201,9 @@ def create_app(database_path: Path | None = None, scheduler: bool = False) -> Fl
         response.headers['X-Content-Type-Options'] = 'nosniff'
         response.headers['X-Frame-Options'] = 'DENY'
         return response
+
+    app.after_request(lambda response: api_names.rename_response(request, response))
+    app.wsgi_app = api_names.Middleware(app.wsgi_app)
 
     _register_error_handlers(app)
 

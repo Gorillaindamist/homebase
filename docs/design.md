@@ -584,7 +584,15 @@ Request:
 }
 ```
 
-The implemented API is:
+Inside, the code still says
+cards, epics and ideas; `homebase/api_names.py` gives them the app's words
+outside: `/api/tasks`, `/api/projects` and `/api/notes` (plus
+`/api/archive/projects` and `/api/automation/tasks/…`) are sent on to these
+routes, with JSON fields renamed both ways (`task_id` ↔ `card_id`, `project` ↔
+`epic`…). The old paths answer exactly as before; the web page still uses them.
+[api.md](api.md) documents the new names.
+
+The implemented API, by its route names:
 
 ```text
 GET    /api/workflow          workflow columns in display order
