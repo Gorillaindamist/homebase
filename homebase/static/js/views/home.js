@@ -119,7 +119,7 @@ Homebase.home = (function () {
     set(collapsedKeys().indexOf(key) !== -1);
     head.append(toggle);
     if (link) {
-      const go = el('button', 'home-head-link', link[0]);
+      const go = el('button', 'btn btn-small home-head-link', link[0]);
       go.type = 'button';
       go.addEventListener('click', link[1]);
       head.append(go);
@@ -262,7 +262,7 @@ Homebase.home = (function () {
     const add = el('details', 'home-add-wrap');
     add.open = showAddReminder;
     add.addEventListener('toggle', function () { showAddReminder = add.open; });
-    add.append(el('summary', 'home-head-link', '+ Add reminder'), Homebase.reminders.form());
+    add.append(el('summary', 'btn btn-small home-head-link', '+ Add reminder'), Homebase.reminders.form());
     box.append(add);
     const finished = doneRecently();
     if (finished.length) {
@@ -430,7 +430,7 @@ Homebase.home = (function () {
       box.append(list);
     }
     if (cards.length > CARDS_SHOWN) {
-      const more = el('button', 'home-head-link home-more',
+      const more = el('button', 'btn btn-small home-head-link home-more',
         showAllCards ? 'Show fewer' : 'Show all ' + cards.length + ' open tasks');
       more.type = 'button';
       more.addEventListener('click', function () { showAllCards = !showAllCards; draw(); });
@@ -630,10 +630,10 @@ Homebase.home = (function () {
     });
     const actions = el('div', 'weather-pick-row');
     if (place) {
-      const cancel = el('button', 'home-head-link', 'Cancel');
+      const cancel = el('button', 'btn btn-small home-head-link', 'Cancel');
       cancel.type = 'button';
       cancel.addEventListener('click', function () { pickingPlace = false; picker = null; draw(); });
-      const off = el('button', 'home-head-link', 'Turn weather off');
+      const off = el('button', 'btn btn-small home-head-link', 'Turn weather off');
       off.type = 'button';
       off.addEventListener('click', async function () {
         try {
@@ -670,7 +670,7 @@ Homebase.home = (function () {
     } else {
       box.append(el('p', 'home-empty', 'No open notes. Jot one down before it slips away.'));
     }
-    const add = el('button', 'home-head-link home-more', '+ Jot down a note');
+    const add = el('button', 'btn btn-small home-head-link home-more', '+ Jot down a note');
     add.type = 'button';
     add.addEventListener('click', function () { Homebase.shell.quickIdea(); });
     box.append(add);

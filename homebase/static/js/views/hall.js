@@ -67,7 +67,7 @@ Homebase.hall = (function () {
     const victory = el('button', 'btn hall-victory', 'Victory secured');
     victory.type = 'button';
     victory.addEventListener('click', function () { close(); });
-    const toHall = el('button', 'btn-link hall-to-hall', 'See the Hall of Accomplishments');
+    const toHall = el('button', 'btn btn-small hall-to-hall', 'See the Hall of Accomplishments');
     toHall.type = 'button';
     toHall.addEventListener('click', function () { close(); location.hash = 'hall'; });
     dialog.append(badge, el('p', 'hall-eyebrow', 'Project complete'), el('h2', 'hall-title', epic.title),

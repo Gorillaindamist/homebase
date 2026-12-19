@@ -99,7 +99,7 @@ Homebase.comments = (function () {
       head.append(time);
       const me = Homebase.state.user;
       if (me && (me.id === comment.user_id || me.role === 'admin')) {
-        const del = el('button', 'comment-delete', 'Delete');
+        const del = el('button', 'btn btn-small comment-delete', 'Delete');
         del.type = 'button';
         del.setAttribute('aria-label', 'Delete comment by ' + comment.username);
         del.addEventListener('click', async function () {

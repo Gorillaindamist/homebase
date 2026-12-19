@@ -133,5 +133,4 @@
 .sys-diskbar-wrap .is-other { --c: var(--text-muted); }
 .sys-diskbar-wrap .is-free { --c: var(--border); }
 .sys-diskbar > span, .sys-diskkey i { background: var(--c); }
-.sys-change { padding: 0; border: 0; background: none; text-align: left; color: var(--accent); font: inherit; font-weight: 400; cursor: pointer; }
-.sys-change:hover { text-decoration: underline; }
+.sys-change { display: flex; width: fit-content; margin-top: 8px; font-weight: 400; white-space: nowrap; }

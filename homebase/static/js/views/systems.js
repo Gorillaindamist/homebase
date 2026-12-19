@@ -344,10 +344,10 @@ Homebase.systems = (function () {
       const value = el('dd');
       value.append(row[1]);
       if (row[2]) {
-        const change = el('button', 'sys-change', row[2][0] + ' →');
+        const change = el('button', 'btn btn-small sys-change', row[2][0]);
         change.type = 'button';
         change.addEventListener('click', row[2][1]);
-        value.append(' ', change);
+        value.append(change);
       }
       pair.append(el('dt', '', row[0]), value);
       facts.append(pair);
@@ -378,7 +378,7 @@ Homebase.systems = (function () {
     const push = server.services;
     box.append(factSection('Server', [
       ['Version', (server.version || 'Unknown') + (server.commit ? ' · ' + server.commit.sha.slice(0, 7) : ''),
-        ['Check for updates', Homebase.status.openUpdates]],
+        ['Updates', Homebase.status.openUpdates]],
       ['Disk', disk],
       ['Database', Homebase.status.formatBytes(server.database_bytes)],
       ['Last backup', backupLine()],
