@@ -254,6 +254,7 @@ its default. Unknown settings or bad values answer `400` and change nothing.
 | `home_hidden` | The widgets you removed from Home, on every screen size, by the same names: `["ideas", "momentum"]`. `[]` or `null` shows them all. |
 | `avatar_text` | What the round avatar in the top bar says: 1 to 3 letters or digits (`"S"`, `"SJ"`), saved in capitals. Unset (`null`): the first letter of your name. |
 | `avatar_color` | The avatar's colour, `"#rrggbb"`. Unset (`null`): the theme's colour. |
+| `tour_done` | `true` once the first-run tour was finished or skipped; `false` shows it at the next sign-in. Settings → "Show the tour again" replays it. |
 
 ## Users (owner lookup)
 

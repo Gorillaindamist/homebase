@@ -18,6 +18,7 @@ setting needs a validator here, not a database change.
 - avatar_text: what the round avatar in the top bar says, 1 to 3 letters or
   digits (a letter or initials). Unset: the first letter of the person's name.
 - avatar_color: the avatar's colour, "#rrggbb". Unset: the theme's colour.
+- tour_done: true once the first-run tour was finished or skipped (core/tour.js).
 """
 
 import json
@@ -108,6 +109,12 @@ def _avatar_text(value: Any) -> str:
     return value.strip().upper()
 
 
+def _tour_done(value: Any) -> bool:
+    if not isinstance(value, bool):
+        raise ValidationError("tour_done must be true or false.")
+    return value
+
+
 def _avatar_color(value: Any) -> str:
     if not isinstance(value, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", value):
         raise ValidationError("avatar_color must be a colour like \"#6352ad\".")
@@ -122,6 +129,7 @@ SETTINGS = {
     "home_tiles": (_home_tiles, DEFAULT_TILES),
     "avatar_text": (_avatar_text, None),
     "avatar_color": (_avatar_color, None),
+    "tour_done": (_tour_done, False),
 }
 
 

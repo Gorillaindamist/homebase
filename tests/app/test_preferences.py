@@ -7,7 +7,7 @@ import pytest
 from helpers import add_user, admin_session, bearer
 from homebase.features import preferences
 
-UNSET = {'avatar_text': None, 'avatar_color': None, 'background': None, 'avatar_photo': None}
+UNSET = {'avatar_text': None, 'avatar_color': None, 'background': None, 'avatar_photo': None, 'tour_done': False}
 DEFAULT = ['home', 'ideas', 'tasks', 'collections', 'calendar', 'systems']
 WIDGETS = ['myday', 'momentum', 'attention', 'systems', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching', 'weather']
 
@@ -83,6 +83,7 @@ def test_null_resets_to_the_default(ctx):
     ({'avatar_text': 5}, 'avatar_text'),
     ({'avatar_color': 'red'}, 'avatar_color'),
     ({'avatar_color': '#fff'}, 'avatar_color'),
+    ({'tour_done': 'yes'}, 'tour_done'),
 ])
 def test_bad_settings_change_nothing(ctx, body, message):
     client, _admin, alice = ctx
@@ -132,6 +133,12 @@ def test_avatar_letters_and_colour_are_each_persons_own(ctx):
     # null goes back to the first letter of the name and the theme's colour
     reset = client.patch('/api/preferences', json={'avatar_text': None, 'avatar_color': None}, headers=bearer(alice))
     assert (reset.json['avatar_text'], reset.json['avatar_color']) == (None, None)
+
+
+def test_the_tour_is_seen_once_per_person(ctx):
+    client, admin, alice = ctx
+    assert client.patch('/api/preferences', json={'tour_done': True}, headers=bearer(alice)).json['tour_done'] is True
+    assert prefs(client, admin)['tour_done'] is False
 
 
 def test_removed_widgets_are_each_persons_own_and_come_back(ctx):

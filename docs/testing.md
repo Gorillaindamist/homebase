@@ -185,12 +185,13 @@ writes, at most every 5 minutes per key.
 
 ### Browser checks (`tests/browser/`)
 
-`check.js` drives a real Chromium through the app: about 440 checks in groups
+`check.js` drives a real Chromium through the app: about 455 checks in groups
 `desktop`, `phone`, `sheets`, `home`, `calendar`, `kanban`, `arrange`, `search`,
 `bar`, `stale`, `motion`, `surfaces`, `hall`, `achievements`, `keys`, `avatar`, `systems`, `dashboard`,
-`screensaver` and `collections` (the sidebar and top bar, the avatar menu and
+`screensaver`, `collections` and `tour` (the sidebar and top bar, the avatar menu and
 Themes, Momentum, the epic celebration, the Hall and achievements, phone sheets and Back, Home's Reset, the card morph, page edges up to a 1440p screen, the card dialog's unsaved-edits
-question, search, the bottom bar, and more). It runs by hand, not in CI. Run it
+question, search, the bottom bar, the first-run tour, and more). Every other group
+starts with the tour already seen; `tour` asks for it (`{ tour: true }`). It runs by hand, not in CI. Run it
 after any frontend change, before deploying.
 
 Each run expects fresh sample data: restart `serve.sh` before running the whole suite again,

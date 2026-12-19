@@ -1353,11 +1353,48 @@ const checks = {
     ok('collections: no page errors', page.errors.length === 0, page.errors.join('; '));
     await page.context().close();
   },
+  async tour(browser) {
+    const box = '.tour-box';
+    for (const [where, viewport, steps] of [['desktop', { width: 1440, height: 900 }, 6], ['phone', { width: 390, height: 844 }, 6]]) {
+      const page = await login(browser, viewport, { tour: true });
+      await page.evaluate(() => Homebase.api.updatePreferences({ tour_done: false }));
+      await page.reload(); await page.waitForSelector(box);
+      ok(`tour (${where}): starts on first sign-in, at the tabs`, (await page.textContent(box + ' h2')) === 'Where you are'
+        && await page.$eval('.tour-ring', e => !e.hidden));
+      for (let i = 1; i < steps; i++) await page.click(box + ' .btn-primary');
+      ok(`tour (${where}): an admin gets ${steps} steps, Systems among them`, (await page.textContent(box + ' .tour-count')) === `${steps} of ${steps}`);
+      await page.click(box + ' button:has-text("Done")');
+      ok(`tour (${where}): Done closes it and remembers`, !(await page.$(box))
+        && (await page.evaluate(() => Homebase.api.request('GET', '/api/preferences'))).tour_done === true);
+      await page.reload(); await page.waitForTimeout(500);
+      ok(`tour (${where}): not shown again`, !(await page.$(box)));
+      await page.evaluate(() => { location.hash = '#settings'; });
+      await page.click('#menu-tour');
+      ok(`tour (${where}): Settings shows it again`, await page.isVisible(box));
+      await page.click(box + ' button:has-text("Skip")');
+      ok(`tour (${where}): Skip closes it`, !(await page.$(box)));
+      ok(`tour (${where}): no page errors`, page.errors.length === 0, page.errors.join('; '));
+      await page.context().close();
+    }
+  },
 };
 
 (async () => {
   // CHROMIUM: a Chromium to use; otherwise the one Playwright installed for this playwright-core.
   const browser = await chromium.launch(process.env.CHROMIUM ? { executablePath: process.env.CHROMIUM } : {});
+  // The first-run tour would cover what the other checks click: it's off unless a context asks ({ tour: true }).
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = async function (opts) {
+    const { tour, ...rest } = opts || {};
+    const ctx = await newContext(rest);
+    if (!tour) await ctx.route('**/api/auth/me', async route => {
+      const response = await route.fetch();
+      const json = await response.json();
+      if (json.preferences) json.preferences.tour_done = true;
+      await route.fulfill({ response, json });
+    });
+    return ctx;
+  };
   const only = process.argv.slice(2);
   for (const [name, fn] of Object.entries(checks)) {
     if (only.length && !only.includes(name)) continue;

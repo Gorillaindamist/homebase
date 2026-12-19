@@ -691,6 +691,7 @@ async function boot() {
     Homebase.push.wire();
     Homebase.profile.wire();
     Homebase.archive.wire();
+    Homebase.tour.wire();
     const [workflows, cards, categories, users, epics] = await Promise.all([
       Homebase.api.getWorkflow(),
       Homebase.api.getCards(),
@@ -725,6 +726,7 @@ async function boot() {
     Homebase.hall.checkAchievements();   // found since last time (another device, or before this release)
     if (opened === 'ideas') Homebase.ideas.load();
     Homebase.push.handleLaunch();   // opened from a phone notification
+    Homebase.tour.maybeStart();   // first sign-in only
   } catch (error) {
     board.innerHTML = '';
     const errorBox = document.createElement('div');
