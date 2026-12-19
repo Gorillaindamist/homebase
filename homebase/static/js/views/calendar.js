@@ -159,6 +159,47 @@ Homebase.calendar = (function () {
 
   /* ----- Month ----- */
 
+  const LANE_TOP = 32;   // below the day number
+  const LANE_H = 24;     // one bar and its gap
+  const FITS = window.matchMedia('(min-width: 861px)');   // views.css: the month fills the window there
+
+  // On a bigger screen the weeks share the window's height, so a busy week can hold fewer bars
+  // than it has: its last lane becomes "+N more" on each day with bars that didn't fit, and
+  // that opens the day. Phones keep their natural height and show every bar.
+  function fitMonth(gridEl) {
+    for (const el of gridEl.querySelectorAll('.cal-more')) el.remove();
+    const bars = Array.from(gridEl.querySelectorAll('.cal-bar'));
+    bars.forEach(function (b) { b.hidden = false; });
+    const cells = gridEl.querySelectorAll('.cal-day');
+    if (!FITS.matches || !cells.length || !cells[0].getBoundingClientRect().height) return;   // phones; a hidden tab
+    const lanes = Math.max(1, Math.floor((cells[0].getBoundingClientRect().height - LANE_TOP - 4) / LANE_H));
+    const rows = {};
+    bars.forEach(function (b) { (rows[Math.floor(b.dataset.s / 7)] = rows[Math.floor(b.dataset.s / 7)] || []).push(b); });
+    Object.keys(rows).forEach(function (r) {
+      const row = rows[r];
+      if (Math.max.apply(null, row.map(function (b) { return Number(b.dataset.lane); })) < lanes) return;
+      const hiddenOn = {};
+      row.forEach(function (b) {
+        if (Number(b.dataset.lane) < lanes - 1) return;
+        b.hidden = true;
+        for (let d = Number(b.dataset.s); d <= Number(b.dataset.e); d += 1) hiddenOn[d] = (hiddenOn[d] || 0) + 1;
+      });
+      Object.keys(hiddenOn).forEach(function (d) {
+        const key = cells[d].dataset.date;
+        const more = document.createElement('button');
+        more.type = 'button';
+        more.className = 'cal-more';
+        more.textContent = '+' + hiddenOn[d] + ' more';
+        more.setAttribute('aria-label', hiddenOn[d] + ' more on ' + longDate(key));
+        more.style.gridRow = String(Math.floor(d / 7) + 2);
+        more.style.gridColumn = String((d % 7) + 1);
+        more.style.marginTop = String(LANE_TOP + (lanes - 1) * LANE_H) + 'px';
+        more.addEventListener('click', function () { showDay(key); });
+        gridEl.appendChild(more);
+      });
+    });
+  }
+
   // A segment of a card's bar within one week row: segStart/segEnd are cell
   // indices (0 = the grid's first day, column-major, 7 per row) and lane
   // stacks overlapping cards below the day number.
@@ -174,7 +215,10 @@ Homebase.calendar = (function () {
     // Week rows start at grid row 2 (row 1 holds the weekday header).
     el.style.gridRow = String(Math.floor(segStart / 7) + 2);
     el.style.gridColumn = (segStart % 7) + 1 + ' / span ' + (segEnd - segStart + 1);
-    el.style.marginTop = String(32 + lane * 24) + 'px';
+    el.style.marginTop = String(LANE_TOP + lane * LANE_H) + 'px';
+    el.dataset.lane = String(lane);
+    el.dataset.s = String(segStart);
+    el.dataset.e = String(segEnd);
     el.addEventListener('click', function () { Homebase.morph(el, function () { Homebase.modal.openEdit(card); }); });
     return el;
   }
@@ -562,13 +606,13 @@ Homebase.calendar = (function () {
     if (!gridEl || !listEl) return;
 
     syncToolbar();
-    for (const el of gridEl.querySelectorAll('.cal-day, .cal-bar')) el.remove();
+    for (const el of gridEl.querySelectorAll('.cal-day, .cal-bar, .cal-more')) el.remove();
     listEl.replaceChildren();
     gridEl.hidden = mode !== 'month';
     listEl.hidden = mode === 'month';
 
     let count;
-    if (mode === 'month') count = buildMonth(gridEl);
+    if (mode === 'month') { count = buildMonth(gridEl); fitMonth(gridEl); }
     else if (mode === 'week') count = buildWeek(listEl);
     else if (mode === 'agenda') count = buildAgenda(listEl);
     else count = buildDay(listEl);
@@ -598,6 +642,18 @@ Homebase.calendar = (function () {
   }
 
   function wire() {
+    // Refit when the window changes size or the tab is opened (the grid goes from 0 to its height).
+    const gridEl = document.getElementById('calendar-grid');
+    if (gridEl && !gridEl.dataset.observed) {
+      gridEl.dataset.observed = 'true';
+      let lastHeight = 0;
+      new ResizeObserver(function () {
+        const height = Math.round(gridEl.getBoundingClientRect().height);
+        if (height === lastHeight) return;   // our own +N more buttons don't change it
+        lastHeight = height;
+        if (mode === 'month') fitMonth(gridEl);
+      }).observe(gridEl);
+    }
     const bindings = [
       ['cal-prev', function () { shift(-1); }],
       ['cal-next', function () { shift(1); }],

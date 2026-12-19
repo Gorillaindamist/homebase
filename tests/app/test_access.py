@@ -39,6 +39,7 @@ POLICY = {
     # Weather: anyone sees it, admins pick the place
     ('GET', '/api/dashboard'): SIGNED_IN,           # nothing private: today's tasks, systems' health
     ('GET', '/api/dashboard/tasks/<int:card_id>'): SIGNED_IN,
+    ('GET', '/api/dashboard/calendar'): SIGNED_IN,
     ('POST', '/api/dashboard/notes'): SIGNED_IN,      # a public idea, like POST /api/ideas
     ('GET', '/api/dashboard/notes'): SIGNED_IN,       # shared notes only
     ('GET', '/api/dashboard/photos'): SIGNED_IN,      # the screensaver: folders ticked for this account

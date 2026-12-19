@@ -168,3 +168,19 @@ def test_done_or_removed_on_the_screen_tells_whoever_wrote_it(house):
     bell = client.get('/api/notifications', headers=bearer(alice['key'])).json['items']
     words = sorted(push.describe(item, '2026-12-18') for item in bell if item['kind'] == 'note')
     assert words == ['kitchen marked your note “Buy milk” done', 'kitchen removed your note “Fix the gate”']
+
+
+def test_the_screens_calendar(house):
+    app, _admin, alice, _kitchen = house
+    make_card(app, alice['key'], title='Due', due_date='2026-12-22', owner=alice['id'])
+    make_card(app, alice['key'], title='Starts only', start_date='2026-12-05')
+    make_card(app, alice['key'], title='Done', status='done', due_date='2026-12-01')
+    make_card(app, alice['key'], title='Next month', due_date='2027-01-01')
+    make_card(app, alice['key'], title='No date')
+    screen = sign_in(app, 'kitchen', PASSWORD)
+    month = screen.get('/api/dashboard/calendar?month=2026-12').json
+    assert [(t['title'], t['date'], t['done']) for t in month['tasks']] == [
+        ('Done', '2026-12-01', True), ('Starts only', '2026-12-05', False), ('Due', '2026-12-22', False)]
+    assert month['tasks'][2]['owner'] == 'alice'
+    assert screen.get('/api/dashboard/calendar?month=2027-01').json['tasks'][0]['title'] == 'Next month'
+    assert screen.get('/api/dashboard/calendar?month=nope').status_code == 400

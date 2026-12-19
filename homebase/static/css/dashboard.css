@@ -20,6 +20,25 @@
 .dash-today { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
 .dash-today-head { flex: none; }
 /* The part that scrolls. Padding inside it, so the pins, tilt and shadows aren't cut at its edges. */
+/* The Calendar: the month fills what's left of the screen; a busy day shows "+N more". */
+.dash-cal { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 12px; padding-bottom: 16px; }
+.dash-cal-head { display: flex; align-items: center; gap: 8px; }
+.dash-cal-head h2 { margin: 0 8px; font-size: 1.2rem; min-width: 10em; text-align: center; }
+.dash-cal-grid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; }
+.dash-cal-weekday { text-align: center; font-size: 0.8rem; font-weight: 600; text-transform: uppercase; color: var(--text-muted); }
+.dash-cal-day { display: flex; flex-direction: column; gap: 4px; min-height: 0; padding: 6px; border: 1px solid var(--border);
+  border-radius: 8px; background: var(--surface); overflow: hidden; }
+.dash-cal-day.is-out { visibility: hidden; }
+.dash-cal-day.is-today { border-color: var(--primary); box-shadow: inset 0 0 0 1px var(--primary); }
+.dash-cal-num { font-weight: 700; font-size: 0.9rem; }
+.dash-cal-day.is-today .dash-cal-num { color: var(--primary); }
+.dash-cal-tasks { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 4px; overflow: hidden; }
+.dash-cal-task, .dash-cal-more { flex: none; padding: 4px 6px; border: 0; border-radius: 6px; font: inherit; font-size: 0.85rem;
+  text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.dash-cal-task { background: color-mix(in srgb, var(--primary) 12%, var(--surface)); color: var(--text); }
+.dash-cal-task.is-overdue { color: var(--danger); font-weight: 600; }
+.dash-cal-task.is-done { color: var(--text-muted); text-decoration: line-through; background: none; }
+.dash-cal-more { background: none; color: var(--primary); font-weight: 600; }
 #dash-people, #dash-notes { flex: 1 1 auto; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch;
   margin: 0 -16px; padding-left: 16px; padding-right: 16px; padding-bottom: 24px; }
 .dash-today h1 { font-size: 1.4rem; margin: 0 0 16px; }

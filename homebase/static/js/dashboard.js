@@ -170,8 +170,102 @@
     for (const b of document.querySelectorAll('.dash-switch button')) b.setAttribute('aria-pressed', String(b.dataset.show === what));
     document.getElementById('dash-people').hidden = what !== 'today';
     document.getElementById('dash-notes').hidden = what !== 'notes';
+    document.getElementById('dash-calendar').hidden = what !== 'calendar';
     if (what === 'notes') refreshNotes();
+    if (what === 'calendar') refreshCalendar();
   }
+
+  // ---- Calendar: a month of dated tasks, each on its due date (else its start date). ----
+
+  let calMonth = null;   // "YYYY-MM" shown; null = this month
+  let calData = null;
+
+  function shiftMonth(month, by) {
+    const d = new Date(month + '-01T12:00:00');
+    d.setMonth(d.getMonth() + by);
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  }
+
+  // Today by this screen's clock, like the time at the top (the server may keep UTC).
+  function todayKey() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+
+  async function refreshCalendar() {
+    try {
+      calData = await Homebase.api.request('GET', '/api/dashboard/calendar?month=' + (calMonth || todayKey().slice(0, 7)));
+      calData.today = todayKey();
+      drawCalendar();
+    } catch (_e) { /* keep what's shown */ }
+  }
+
+  function drawCalendar() {
+    const month = calData.month;
+    const first = new Date(month + '-01T12:00:00');
+    document.getElementById('dash-cal-month').textContent = first.toLocaleDateString([], { month: 'long', year: 'numeric' });
+    document.getElementById('dash-cal-today').hidden = month === calData.today.slice(0, 7);
+    const byDay = {};
+    calData.tasks.forEach(function (t) { (byDay[t.date] = byDay[t.date] || []).push(t); });
+    const grid = document.getElementById('dash-cal-grid');
+    grid.replaceChildren();
+    for (let i = 0; i < 7; i += 1) {
+      grid.append(el('span', 'dash-cal-weekday', new Date(2026, 10, 1 + i).toLocaleDateString([], { weekday: 'short' })));
+    }
+    const lead = first.getDay();
+    const days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+    const weeks = Math.ceil((lead + days) / 7);
+    grid.style.gridTemplateRows = 'auto repeat(' + weeks + ', minmax(0, 1fr))';
+    for (let i = 0; i < weeks * 7; i += 1) {
+      const n = i - lead + 1;
+      const cell = el('div', 'dash-cal-day');
+      grid.append(cell);
+      if (n < 1 || n > days) { cell.classList.add('is-out'); continue; }
+      const key = month + '-' + String(n).padStart(2, '0');
+      if (key === calData.today) cell.classList.add('is-today');
+      cell.append(el('span', 'dash-cal-num', String(n)));
+      const list = el('div', 'dash-cal-tasks');
+      (byDay[key] || []).forEach(function (t) {
+        const chip = el('button', 'dash-cal-task' + (t.done ? ' is-done' : '') + (!t.done && key < calData.today ? ' is-overdue' : ''), t.title);
+        chip.type = 'button';
+        chip.addEventListener('click', function () { openTask(t.id); });
+        list.append(chip);
+      });
+      cell.append(list);
+      cell.dataset.date = key;
+    }
+    fitCalendar();
+  }
+
+  // A busy day shows what fits, then "+N more", which lists them all.
+  function fitCalendar() {
+    for (const list of document.querySelectorAll('.dash-cal-tasks')) {
+      const old = list.querySelector('.dash-cal-more');
+      if (old) old.remove();
+      const chips = Array.from(list.children);
+      chips.forEach(function (c) { c.hidden = false; });
+      if (list.scrollHeight <= list.clientHeight) continue;
+      let shown = chips.length;
+      const more = el('button', 'dash-cal-more');
+      more.type = 'button';
+      list.append(more);
+      while (shown > 0 && list.scrollHeight > list.clientHeight) {
+        shown -= 1;
+        chips[shown].hidden = true;
+        more.textContent = '+' + (chips.length - shown) + ' more';
+      }
+      const key = list.parentElement.dataset.date;
+      more.addEventListener('click', function () {
+        const day = calData.tasks.filter(function (t) { return t.date === key; });
+        readOut(new Date(key + 'T12:00:00').toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' }),
+          [day.length + ' tasks'], day.map(function (t) { return (t.done ? '✓ ' : '• ') + t.title + (t.owner ? ' (' + display(t.owner) + ')' : ''); }).join('\n'));
+      });
+    }
+  }
+  window.addEventListener('resize', function () { if (showing === 'calendar' && calData) fitCalendar(); });
+  document.getElementById('dash-cal-prev').addEventListener('click', function () { calMonth = shiftMonth(calData.month, -1); refreshCalendar(); });
+  document.getElementById('dash-cal-next').addEventListener('click', function () { calMonth = shiftMonth(calData.month, 1); refreshCalendar(); });
+  document.getElementById('dash-cal-today').addEventListener('click', function () { calMonth = null; refreshCalendar(); });
 
   // A note's tilt, the same every time for the same note.
   function tilt(id) { return ((id * 37) % 7) - 3; }
@@ -295,6 +389,7 @@
       const data = await Homebase.api.getDashboard();
       fillPeople(data.people);
       if (showing === 'notes') refreshNotes();
+      if (showing === 'calendar') refreshCalendar();
       drawToday(data.today);
       drawSystems(data.systems);
       drawBackground(data.background);

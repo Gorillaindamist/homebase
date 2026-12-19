@@ -281,6 +281,7 @@ the answer also lists `people` (id, name) a note can be left for.
 ```
 GET  /api/dashboard/tasks/7  → {"id", "title", "description", "status", "due_date", "start_date", "owner", "project", "category"}
 POST /api/dashboard/notes    {"title": "Out of milk", "notes": "", "for": 2 or null} → the idea (201)
+GET  /api/dashboard/calendar?month=2026-12  → {"month", "tasks": [{id, title, date, owner, done}]}: dated tasks, each on its due date (else start date)
 ```
 
 An idea from a dashboard has `"everyones": true`: any person may change, start or delete it.

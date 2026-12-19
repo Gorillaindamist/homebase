@@ -50,6 +50,31 @@ def today_for_everyone(conn: sqlite3.Connection, now: Optional[datetime] = None)
     return {"date": today.isoformat(), "people": ordered}
 
 
+def calendar(conn: sqlite3.Connection, month: str) -> dict:
+    """A month of dated tasks for the screen's Calendar ("YYYY-MM"). Each is shown on its due date,
+    or its start date when it has no due date; done ones too, so the month reads true."""
+    try:
+        first = datetime.strptime(month, "%Y-%m").date()
+    except (TypeError, ValueError):
+        raise ValidationError("month must look like 2026-12.") from None
+    last = (first.replace(day=28) + timedelta(days=4)).replace(day=1) - timedelta(days=1)
+    rows = conn.execute(
+        """
+        SELECT k.id, k.title, k.status, COALESCE(k.due_date, k.start_date) AS date,
+               COALESCE(NULLIF(u.name, ''), u.username) AS owner
+        FROM cards k LEFT JOIN users u ON u.id = k.owner_id
+        WHERE k.deleted_at IS NULL AND k.archived_at IS NULL
+          AND COALESCE(k.due_date, k.start_date) BETWEEN :first AND :last
+        ORDER BY date, k.id
+        """,
+        {"first": first.isoformat(), "last": last.isoformat()},
+    ).fetchall()
+    done = workflow.done_status()
+    return {"month": first.strftime("%Y-%m"),
+            "tasks": [{"id": r["id"], "title": r["title"], "date": r["date"], "owner": r["owner"],
+                       "done": r["status"] == done} for r in rows]}
+
+
 def systems_summary(conn: sqlite3.Connection) -> dict:
     """How many watched systems are in each state, and the names (not addresses) of those with a problem."""
     systems = integrations.with_systems(conn, automation.list_systems(conn))

@@ -2,6 +2,7 @@
 
 from flask import Blueprint, abort, current_app, g, jsonify, request, send_file
 
+from homebase.common.clock import now_local
 from homebase.common.requests import json_object
 from homebase.features import activity, collections, dashboard
 
@@ -18,6 +19,12 @@ def show():
 @bp.get("/dashboard/tasks/<int:card_id>")
 def task(card_id: int):
     return jsonify(dashboard.task(g.conn, card_id) or abort(404, description="Task not found."))
+
+
+@bp.get("/dashboard/calendar")
+def calendar():
+    """?month=2026-12 (default: this month): the month's dated tasks."""
+    return jsonify(dashboard.calendar(g.conn, request.args.get("month") or now_local().strftime("%Y-%m")))
 
 
 @bp.get("/dashboard/notes")

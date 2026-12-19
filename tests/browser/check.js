@@ -1170,6 +1170,17 @@ const checks = {
       ok(`dashboard ${w}: a tapped note opens`, (await tab.textContent('#dash-task-meta')).includes('Shared note'));
       await tab.click('#dash-task button[type=submit]'); await tab.click('[data-show="today"]');   // Close, not ✓ Done
       ok(`dashboard ${w}: dialogs fit the screen`, await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await tab.click('[data-show="calendar"]'); await tab.waitForSelector('.dash-cal-day.is-today');
+      ok(`dashboard ${w}: a calendar of the month, today marked`, (await tab.$$('.dash-cal-task')).length > 0
+        && await tab.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      if (w === 1280) await tab.screenshot({ path: (process.env.SHOTS || '/tmp') + '/dashboard-calendar.png' }).catch(() => {});
+      await tab.click('.dash-cal-task'); await tab.waitForSelector('#dash-task[open]');
+      ok(`dashboard ${w}: a calendar task opens`, (await tab.textContent('#dash-task-title')).length > 0);
+      await tab.click('#dash-task button[type=submit]');
+      await tab.click('#dash-cal-next'); await tab.waitForSelector('#dash-cal-today:not([hidden])');
+      ok(`dashboard ${w}: next month, and back`, !(await tab.$('.dash-cal-day.is-today')));
+      await tab.click('#dash-cal-today'); await tab.waitForSelector('.dash-cal-day.is-today');
+      await tab.click('[data-show="today"]');
       ok(`dashboard ${w}: no page errors`, tab.errors.length === 0, tab.errors.join());
       if (w === 1280) await tab.screenshot({ path: (process.env.SHOTS || '/tmp') + '/dashboard.png' }).catch(() => {});
       await ctx.close();
