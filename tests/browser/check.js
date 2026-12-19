@@ -77,6 +77,24 @@ const checks = {
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(BASE + '/#table'); await page.waitForTimeout(250);
     ok('desktop: table status and dates stay on one line', await page.$$eval('.card-table tbody :is(.cell-status, .cell-due) > span', els => els.length > 0 && els.every(e => e.getClientRects().length === 1 && e.offsetHeight < 26)));
+    const column = n => page.$$eval(`.card-table tbody tr td:nth-child(${n})`, tds => tds.map(td => td.textContent));
+    const titles = await column(1);
+    await page.click('.card-table th[data-sort="title"] .sort-button');
+    const az = await column(1);
+    ok('desktop: table sorts by title A to Z', az.join('|') === [...titles].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base', numeric: true })).join('|')
+      && (await page.$eval('.card-table th[data-sort="title"]', th => th.getAttribute('aria-sort'))) === 'ascending', az.join('|'));
+    await page.click('.card-table th[data-sort="title"] .sort-button');
+    ok('desktop: then Z to A', (await column(1)).join('|') === [...az].reverse().join('|'));
+    await page.click('.card-table th[data-sort="title"] .sort-button');
+    ok('desktop: then back to board order', (await column(1)).join('|') === titles.join('|')
+      && !(await page.$('.card-table th[aria-sort]')));
+    await page.click('.card-table th[data-sort="due"] .sort-button');
+    const dues = (await column(8)).filter(d => d !== '\u2014');
+    ok('desktop: table sorts by due date, empty ones last', dues.join() === [...dues].sort().join()
+      && (await column(8)).slice(dues.length).every(d => d === '\u2014'));
+    await page.click('.card-table th[data-sort="due"] .sort-button'); await page.click('.card-table th[data-sort="due"] .sort-button');
+    ok('desktop: long titles and descriptions stay on one line', await page.$$eval('.card-table tbody :is(td.cell-title, td.cell-description)',
+      tds => tds.length > 0 && tds.every(td => getComputedStyle(td).whiteSpace === 'nowrap' && td.title === td.textContent)));
     await page.goto(BASE + '/#home'); await page.reload(); await page.waitForSelector('.home-tile'); await page.waitForTimeout(600);
     ok('desktop: refreshing Home stays at the top', (await page.evaluate(() => scrollY)) === 0);
     ok('desktop: active tab marked', await page.$eval('#tab-home', e => e.classList.contains('is-active') && e.getAttribute('aria-selected') === 'true'));

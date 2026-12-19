@@ -1,12 +1,77 @@
 /* Table view: renders every card as a row, in board order (status, then
-   position). Clicking a row opens the shared edit modal. The header search
-   box filters rows through the same matchesQuery() the board uses. */
+   position), or sorted by a column: click its heading for ascending, again for
+   descending, a third time for board order. Clicking a row opens the shared
+   edit modal. The header search box filters rows through the same
+   matchesQuery() the board uses. */
 window.Homebase = window.Homebase || {};
 
 Homebase.table = (function () {
   let cards = [];
   let activeQuery = '';
   let activeOwner = '';
+  let sortKey = null;   // a key of SORTS, or null for board order
+  let sortDir = 1;      // 1 ascending, -1 descending
+
+  const PRIORITY = { low: 1, medium: 2, high: 3 };
+  function statusIndex(card) {
+    return (Homebase.state.workflows || []).findIndex(function (w) { return w.status === card.status; });
+  }
+  // Each column's value to sort by, in the headings' order; '' or null sorts last either way.
+  const SORTS = [
+    ['title', function (c) { return c.title; }],
+    ['status', statusIndex],
+    ['owner', function (c) { return ownerNameFor(c.owner_id); }],
+    ['project', function (c) { return c.epic_title; }],
+    ['category', function (c) { return c.category; }],
+    ['priority', function (c) { return PRIORITY[c.priority]; }],
+    ['start', function (c) { return c.start_date; }],
+    ['due', function (c) { return c.due_date; }],
+    ['description', function (c) { return c.description; }],
+  ];
+
+  function sorted(list) {
+    const pair = SORTS.find(function (s) { return s[0] === sortKey; });
+    if (!pair) return list;
+    const value = pair[1];
+    return list.slice().sort(function (a, b) {
+      const va = value(a), vb = value(b);
+      const ea = va === undefined || va === null || va === '', eb = vb === undefined || vb === null || vb === '';
+      if (ea || eb) return ea - eb;   // empties last, whichever way
+      const diff = typeof va === 'number' ? va - vb : String(va).localeCompare(String(vb), undefined, { sensitivity: 'base', numeric: true });
+      return diff * sortDir;
+    });   // stable: ties keep board order
+  }
+
+  // The headings become buttons once; aria-sort says how the table is sorted.
+  function wireHeadings(tableEl) {
+    if (tableEl.dataset.sortWired === 'true') return;
+    tableEl.dataset.sortWired = 'true';
+    tableEl.querySelectorAll('thead th').forEach(function (th, i) {
+      const key = SORTS[i] && SORTS[i][0];
+      if (!key) return;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'sort-button';
+      button.textContent = th.textContent;
+      th.textContent = '';
+      th.dataset.sort = key;
+      th.append(button);
+      button.addEventListener('click', function () {
+        if (sortKey !== key) { sortKey = key; sortDir = 1; }
+        else if (sortDir === 1) sortDir = -1;
+        else sortKey = null;
+        render();
+      });
+    });
+  }
+
+  function showSort(tableEl) {
+    tableEl.querySelectorAll('thead th[data-sort]').forEach(function (th) {
+      const on = th.dataset.sort === sortKey;
+      if (on) th.setAttribute('aria-sort', sortDir === 1 ? 'ascending' : 'descending');
+      else th.removeAttribute('aria-sort');
+    });
+  }
 
   function statusLabel(status) {
     const entry = (Homebase.state.workflows || []).find(function (w) { return w.status === status; });
@@ -42,6 +107,7 @@ Homebase.table = (function () {
     const titleCell = document.createElement('td');
     titleCell.className = 'cell-title';
     titleCell.textContent = card.title;
+    titleCell.title = card.title;   // the whole title, when one line cuts it off
 
     const statusCell = document.createElement('td');
     const statusBadge = document.createElement('span');
@@ -109,6 +175,7 @@ Homebase.table = (function () {
     if (card.description) {
       descCell.className = 'cell-description';
       descCell.textContent = card.description;
+      descCell.title = card.description;
     } else {
       descCell.className = 'cell-muted';
       descCell.textContent = '\u2014';
@@ -145,7 +212,9 @@ Homebase.table = (function () {
     const bodyEl = document.getElementById('card-table-body');
     if (!tableEl || !bodyEl) return;
 
-    const visible = ordered().filter(matches);
+    wireHeadings(tableEl);
+    showSort(tableEl);
+    const visible = sorted(ordered().filter(matches));
     bodyEl.innerHTML = '';
     for (const card of visible) bodyEl.appendChild(rowElement(card));
 
