@@ -160,7 +160,7 @@ Are you sure you want to delete this task?
 database. Admins can delete any card; everyone else, AIs included, only
 cards they created. A trashed card disappears from the board, the views,
 epic progress and category counts, but keeps its comments and epic link.
-Admins open the **Attic** from the account menu and pick **Trash** to **Restore** a card (it
+Admins open the **Attic** (Tasks → **Attic**) and pick **Trash** to **Restore** a card (it
 returns to the end of its column) or **Delete forever**. Deleting forever,
 one card or the whole trash, first copies the card and all its comments into
 the activity log (`card.purge`), since it can't be undone in the app.
@@ -272,9 +272,10 @@ Card ordering should remain correct after refreshing the browser.
 
 # Search
 
-The top bar contains a search box with the filters, the **Epics** and **Categories** buttons, and **+ New Card** next to it.
+The top bar contains the search box, **Filters**, **Categories** (admins) and **+ Capture** (Task, Note, Reminder). There's no Projects button: projects open from Home's **Active projects** (*All projects*), and on phones from **More**.
 
-* Search matches a card's **title** or **description** (case-insensitive substring).
+* As you type, a dropdown (`static/js/core/search.js`) lists matching **tasks** (title, description, category, project or status; titles first), then matching **notes** under a *Notes* heading (yours and shared ones not yet started; fetched when the box gets focus). Picking a task opens it on the board; picking a note opens it on Notes. Arrow keys and **Enter** work too.
+* Search filters a card's **title** or **description** (case-insensitive substring) in the task views.
 * While a search is active, non-matching cards are hidden in every column and column counts show `n of m`.
 * If a search has no matches at all, a "no cards match" banner is shown above the columns.
 * Pressing **Esc** in the box (or clearing it) restores the full board.
@@ -298,12 +299,18 @@ Below the header bar, a tab strip switches between the views. On a narrow screen
 
 These are the default order; each person can change it (see their settings below).
 
-* **Home** (the default first tab, where Homebase opens) — what concerns you (see [Home tab](#home-tab)).
-* **Kanban** — the column board with drag-and-drop.
-* **Table** — every card as a row, in board order (workflow status, then position), with columns for Title, Status, Owner, Epic, Category, Priority, Start Date, Due Date, and Description.
-* **Calendar** — dated cards by month, week or day (see [Calendar View](#calendar-view)).
-* **Ideas** — a scratch pad for things you might do, before they're on the board (see [api.md](api.md#ideas)). Each idea is private or public. Open ideas sit on a free canvas: drag them anywhere and they stay there, in a layout each person keeps for themselves; on a phone they're a list in the canvas's reading order. **Start it** turns one into a card or, for a bigger idea, an epic; **Not now** parks it under Someday. Both sit on the right of the tile and **Delete** on the left. Your own open idea opens for editing, with **Start it** beside Save (it saves your edits first). The header search (title, notes, category, who wrote it, size) and the category filter apply here too; owner and epic filters don't. Ideas that don't match vanish, and the rest keep their places on the canvas.
-* **Automation** — scan findings waiting for review (see [api.md](api.md#automated-findings-scanners)).
+* **Home** (the default first tab, where Homebase opens) — what concerns you (see [Home tab](#home-tab)), including **Needs your decision** (scan findings to accept or dismiss, see [api.md](api.md#automated-findings-scanners)).
+* **Notes** (`#notes`; `#ideas` still works) — sticky notes for things you might do, before they're tasks (see [api.md](api.md#notes)). Each is private or shared. Open notes sit on a free canvas: drag them anywhere and they stay there, in a layout each person keeps for themselves; on a phone they're a list in the canvas's reading order, and a note's saved spot is ignored there. **Start it** turns one into a task or, for a bigger idea, a project; **Not now** parks it under Someday. The header search lists matching notes too.
+* **Tasks** — a switch between **List** (tasks grouped by project, with the tap-to-advance circle), **Board** (`#kanban`, the column board with drag-and-drop), **Table** (`#table`, below) and the **Attic**.
+* **Collections** — photos (see [Collections](#collections-photos)).
+* **Calendar** — dated tasks by month, week, day or agenda (see [Calendar View](#calendar-view)).
+* **Systems** (admins) — Homebase itself and the systems you run (see [Server status](#server-status)).
+
+A **first-run tour** (`static/js/core/tour.js`) shows each person the left column
+tab by tab, then the top row, once (`tour_done`); steps with nothing on screen are
+skipped, so phones get the bottom bar. An admin's first click on the avatar starts
+a short tour of Settings, User Mgmt and the Activity Log (`account_tour_done`).
+**Settings → Show the tour again** brings back both. Dashboard screens never get it.
 
 Each person's own settings are saved to their account, so they follow them to
 every device (`homebase/features/preferences.py`, one validator per key):
@@ -317,12 +324,18 @@ every device (`homebase/features/preferences.py`, one validator per key):
   three letters (empty: the first letter of your name) and any colour (unset:
   the theme's). Only you see it; it isn't shown to anyone else.
 
-**Themes** (account menu → **Themes**) are kept per browser instead
+**Themes** (avatar menu → **Themes**) are kept per browser instead
 (`localStorage` key `homebase.theme`), applied by an inline script before the
 page draws, so there is no flash. A picker shows each one with five swatches:
-Workshop Light, Workshop (dark), Deep Ocean, Evergreen, Ember and Obsidian. The
-last four are dark palettes: `data-theme="dark"` plus `data-palette` on the
-page, so every dark-mode rule still applies. Each sets nine base colours in
+Workshop Light, Workshop (dark), Deep Ocean, Evergreen, Ember, Obsidian, Frosted
+Glass and Frosted Glass Dark. All but Workshop Light and Frosted Glass are dark:
+`data-theme="dark"`, and the palettes add `data-palette` on the page, so every
+dark-mode rule still applies. The two **Frosted Glass** themes (after Wessam
+Lauf's MIT-licensed Home Assistant theme) have a see-through `--surface`;
+`css/glass.css` blurs the sidebar, top bar, big panels and popups over a colour
+wash or your wallpaper, and turns them solid without `backdrop-filter` or with
+reduced transparency. A **dashboard account's** theme is set by an admin in
+User Mgmt instead (its `theme`, see [api.md](api.md#dashboard-accounts-a-shared-screen)). Each sets nine base colours in
 `css/base.css` and a shared block works out the rest. The sign-in page follows
 the same choice (`static/js/core/theme.js`).
 
@@ -334,7 +347,7 @@ day's ring, Momentum, owner badges). Amber is left for warnings.
 `data-intensity` on the page), sets how strong the gradient on raised boxes is:
 Minimal 0%, Subtle 5%, Balanced 10% (the default) or Vibrant 20%.
 
-The **Attic** isn't a tab: it opens from the account menu. It holds **Archived** cards
+The **Attic** isn't a tab: it's the fourth view of **Tasks** (List | Board | Table | Attic). It holds **Archived** cards
 (old Done cards, see [api.md](api.md#archive)) and, for admins, the **Trash**. Old
 `#archive` links open it. The **Hall of Accomplishments** isn't a tab either
 (see [Hall of Accomplishments](#hall-of-accomplishments-and-achievements)).
@@ -343,6 +356,8 @@ In the Table view:
 
 * Clicking (or pressing **Enter** on) a row opens the same edit modal as a board card.
 * The header search box filters the rows with the same title/description matching.
+* Clicking a column heading sorts by it: ascending, then descending, then back to board order (`aria-sort` and an arrow on the heading; empty cells always last; status in workflow order, priority Low → High). The sort lasts until the page reloads.
+* Every row is one line: long titles and descriptions end in "…" with the whole text on hover, and badges don't wrap. On phones the rows are cards and wrap as usual.
 * With no cards at all the table shows a "No cards yet" hint; with a search that matches nothing it shows the same "no cards match" banner as the board.
 
 ---
@@ -360,7 +375,7 @@ The **Calendar** tab has four views, picked with the **Month / Week / Day / Agen
 * Clicking a card opens the same edit modal as a board card. Today is highlighted; cards whose due date has passed are flagged as overdue.
 * The header search box and filters narrow every view with the same matching as the board; a search that matches nothing in the period shown says so.
 * Cards with neither a start nor a due date do not appear in the calendar.
-* The active view is stored in the URL hash (`#home` / `#kanban` / `#table` / `#calendar` / `#automation` / `#systems` / `#archive`), so reloading or using the browser back button lands on the view you were looking at. With no hash, Home opens.
+* The active view is stored in the URL hash (`#home` / `#notes` / `#tasks` / `#kanban` / `#table` / `#attic` / `#collections` / `#calendar` / `#systems` / `#settings`; old `#automation`, `#archive` and `#ideas` links still land), so reloading or using the browser back button lands on the view you were looking at. With no hash, Home opens.
 * All views always show the same data; a card created, edited, or deleted in one view appears (or disappears) in the others.
 
 ---
@@ -452,10 +467,12 @@ Example layout:
 
 ```text
 +-------------------------------------------------------------+
-| Homebase             [ Search cards by title or description ]  + New Card |
-+-------------------------------------------------------------+
-| Home | Kanban | Table | Calendar | Ideas | Automation | Systems (admins)
-+-------------------------------------------------------------+
+| Home        | [ Search tasks and notes ] Filters Categories + Capture  🔔 (S) |
+| Notes       +---------------------------------------------------------------+
+| Tasks       |  List | Board | Table | Attic                                 |
+| Collections |                                                               |
+| Calendar    |                                                               |
+| Systems     |                                                               |
 
 +----------------+----------------+----------------+
 | TO DO          | IN PROGRESS    | DONE           |
@@ -862,11 +879,12 @@ before relying on them. Schema migration runs automatically on startup.
    user database is empty; thereafter, administrators manage accounts in the
    application. Do not put passwords on the command line.
 3. Start the app and sign in. The last active administrator cannot be
-   deactivated or demoted. From **User Mgmt** in the account menu, an
+   deactivated or demoted. From **Settings → User Mgmt**, an
    administrator can create accounts, change roles, deactivate accounts, reset
-   passwords, and manage API keys. It opens on the **Active** tab;
-   deactivated accounts are on the **Deactivated** tab, where they can be
-   activated again.
+   passwords, manage API keys and pick a dashboard's theme. It opens on the
+   **Active** tab; deactivated accounts are on the **Deactivated** tab, where
+   they can be activated again. **All | Admins | Users | Dashboards** narrows
+   either tab by role.
 
 ### Admin accounts in test deployments
 
@@ -1086,7 +1104,7 @@ finished (`finished_at`, `finished_by`, `duration_days` in the epic, worked
 out from its cards, so nothing extra is stored). When a refresh after your own
 change shows an epic newly finished by you, a trophy card celebrates it (after
 any open dialog closes; confetti only without reduced motion). The **Hall of
-Accomplishments** (`#hall`, from the account menu and More) shows three
+Accomplishments** (`#hall`, on your **Profile** from the avatar menu and More) shows three
 medal cards with the trophy: gold for epics you finished, silver for cards you
 finished (credited like Momentum) and bronze for your ideas you started (as a
 card or an epic). A reopened card comes off the silver count; finished epics and started ideas
@@ -1146,8 +1164,7 @@ or activated; key prefixes only),
   entries or rotate twice.
 - **Never blocks a change:** if a log write fails, the change still goes
   through, and the error is reported on the app log.
-- **Viewing it:** admins open **Activity Log** from the account menu (under
-  User Mgmt) to see the 500 most recent changes, filter them by user, and
+- **Viewing it:** admins open **Settings → Activity Log** to see the 500 most recent changes, filter them by user, and
   search them. The API is `GET /api/activity?limit=N` (admin only, newest
   first, up to 1000).
 - **Reading the raw file:**

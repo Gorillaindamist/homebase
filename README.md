@@ -4,8 +4,8 @@ A small, self-hosted task board for your home: everything you need to get
 done, in one place, shared with the AI helpers that work on it with you.
 
 You and your AIs each have an account. You plan and track work from a Home
-page, a Kanban board, a table and a calendar; your AIs create and update cards through the REST API with their own
-keys. Every change is recorded under whoever made it, so you always know what
+page, a task list, a board, a table and a calendar; your AIs create and update tasks through the REST API with
+their own keys. Every change is recorded under whoever made it, so you always know what
 an AI did. Automated jobs, like a weekly server scan, can report findings into
 an inbox for you to review.
 
@@ -21,64 +21,72 @@ step.
 
 <img src="docs/screenshots/home-phone.png" alt="Home on a phone, Workshop theme" width="260">
 
-*Sample data, shown in five of the six themes.*
+*Sample data, shown in five of the eight themes.*
 
 ## Features
 
-- **Home page** for each person: their reminders, their open cards, cards they
-  watch, unread notifications, and what others changed on their cards.
-- **Board, Table and Calendar views** with drag and drop between To Do,
-  In Progress and Done.
-- **Cards** with priority, start and due dates, owner, category and epic.
-  Search and filter by text, owner, category and epic.
-- **Epics** to group cards toward a bigger goal, with progress bars; add
-  cards straight from the epic.
+- **Six tabs:** Home, Notes, Tasks, Collections, Calendar and (admins) Systems, plus
+  Settings. A **first-run tour** shows each person around once (Settings → *Show the
+  tour again*); admins get a short extra tour of User Mgmt the first time they open
+  their avatar menu.
+- **Home page** for each person: My day (today's tasks and reminders), decisions
+  waiting on them, their open tasks and projects, tasks they watch, notes, and what
+  others changed on their tasks.
+- **Tasks** with a tap-to-advance circle (Not yet ○, On it ◐, Done ●), priority,
+  start and due dates, owner, category and project. Shown as a list grouped by
+  project, a **Board** with drag and drop, a **Table** you can sort by any column,
+  and the **Attic** (archived tasks, and the trash for admins).
+- **Projects** group tasks toward a bigger goal ("Redo the shed"), with progress
+  bars; add tasks straight from the project.
+- **Search** in the top bar finds tasks (by title, description, category, project
+  or status) and notes; **Filters** narrow the task views by owner, category,
+  project and date.
 - **Comments and @mentions**, with a notification bell.
-- **Watchers:** follow a card, or add other people, to hear about its comments,
+- **Watchers:** follow a task, or add other people, to hear about its comments,
   moves, owner and due date changes.
 - **Reminders:** private, dated, optionally repeating; snooze them, set them on
-  a card, or turn one into a card. The bell tells you when they, and your
-  cards, come due.
-- **Notes:** sticky notes for things you might do, before they're on the
-  board. Private or shared, arranged freely on a canvas, set aside for
-  someday, or started as a card or an epic, with a once-a-month nudge about
+  a task, or turn one into a task. The bell tells you when they, and your
+  tasks, come due.
+- **Notes:** sticky notes for things you might do, before they're tasks. Private
+  or shared, arranged freely on a board (a plain list on a phone), set aside for
+  someday, or started as a task or a project, with a once-a-month nudge about
   the ones you've left alone.
 - **Collections:** the family's photos in folders, private or shared. Upload from a
   phone or computer (HEIC included); browse them in a Photos-style viewer with swipe;
   **Save to phone** through the share sheet, or download a folder or a selection as a
   zip. Originals are kept; the copies shown in Homebase carry no location. Admins
   set how much of the disk photos may use.
-- **Make it yours:** put the sidebar in your own order and arrange Home (saved to
-  your account; the first tab is where Homebase opens), pick one of six
-  colour themes, set your avatar's letters and colour or upload a **profile photo**
-  (cropped round as you watch), and put a photo from Collections behind your
-  Homebase as a **wallpaper**.
+- **Make it yours:** put the tabs in your own order and arrange Home (saved to
+  your account; the first tab is where Homebase opens), pick one of eight
+  colour themes (including **Frosted Glass**, light and dark), set your avatar's
+  letters and colour or upload a **profile photo** (cropped round as you watch), and
+  put a photo from Collections behind your Homebase as a **wallpaper**.
 - **Dashboard accounts** for a shared screen such as a kitchen tablet: the clock,
   weather, today's tasks for everyone (tap one to read it), a month **calendar** of
   dated tasks, the shared notes board and whether the network is up. Anyone can
   leave a note there, which lands in Notes for someone to pick up. Idle, it becomes
   a **photo screensaver** from the folders ticked for it; an admin can give it a
-  background photo too.
+  background photo and pick its theme in User Mgmt.
 - **Weather** on Home: an admin sets the town, and the forecast comes from
   Open-Meteo (free, no key; only the town leaves your network).
-- **Momentum and achievements:** a Home widget with the cards you finished
+- **Momentum and achievements:** a Home widget with the tasks you finished
   each day this week against last week (no streaks), a trophy when you finish
-  an epic, and the **Hall of Accomplishments** with your totals and 14 hidden
-  achievements. All private to you.
-- **Accounts:** admins and regular users. Give each AI its own regular account.
+  a project, and the **Hall of Accomplishments** on your Profile with your totals
+  and 14 hidden achievements. All private to you.
+- **Accounts:** admins, regular users and dashboards, filtered by role in User Mgmt.
+  Give each AI its own regular account.
 - **API keys for AIs and scripts:** several per account, each allowed only what you
-  tick; a plain REST API with Bearer keys
-  ([docs/api.md](docs/api.md)).
+  tick; a plain REST API with Bearer keys, in the app's words (`/api/tasks`,
+  `/api/projects`, `/api/notes`; the older `/api/cards`, `/api/epics` and
+  `/api/ideas` still work for now) ([docs/api.md](docs/api.md)).
 - **Activity log** of every change (who, browser or which key, old and new
   values), with one-click **Revert**.
-- **The Attic** (in the account menu): archived cards, which Done cards
-  move to automatically and can be exported, and, for admins, the trash, where
-  deleted cards can be restored.
-- **Automation inbox:** `POST /api/automation/report` turns findings from a
-  script or AI into cards to review, without duplicates.
+- **Needs your decision:** `POST /api/automation/report` turns findings from a
+  script or AI into tasks waiting on Home for you to accept or dismiss, without
+  duplicates.
 - **Systems and integrations** for admins: a green, yellow or red light for each thing
   you run. Connect a **Pi-hole**, an **Ansible** server, or any **server or application
-  port** from the Systems tab; problems become cards that close by themselves
+  port** from the Systems tab; problems become tasks that close by themselves
   ([docs/integrations.md](docs/integrations.md)).
 - **Homebase itself in Systems** for admins: the first tile, yellow when something
   needs attention (low disk, no recent backup, certificate expiring, push off). Its
@@ -88,8 +96,8 @@ step.
   ([setup](docs/deployment.md#turn-on-update-now-optional)).
 - **Optional HTTPS at no extra cost**, with a self-signed certificate Homebase
   makes itself, or one from your own CA ([how](#turn-on-https-optional)).
-- Works on a phone (a bottom bar, filters in a panel, sections that
-  minimize).
+- Works on a phone (a bottom bar with More, filters in a panel, sections that
+  minimize) and can be added to the Home Screen for push notifications.
 
 ## Quick start with Docker
 
@@ -154,12 +162,12 @@ then run `docker compose up -d`. Open `https://<serverip>:9443`.
 >   `docker compose logs`, then continue.
 > - **HTTP on port 8080 turns off.** Update bookmarks, and any firewall rule that
 >   limits 8080: it doesn't cover 9443.
-> - **AIs and scripts need the certificate file.** Download it from **Server
->   Status** as an admin (see [Connect an AI](#connect-an-ai)).
+> - **AIs and scripts need the certificate file.** Download it from **Settings →
+>   HTTPS** as an admin (see [Connect an AI](#connect-an-ai)).
 > - **Portainer uses 9443 too.** If you run it, choose another port, such as
 >   `HTTPS_PORT=9444`.
 
-Have your own CA? Install your certificate from **Server Status** → **Use your own
+Have your own CA? Install your certificate from **Settings → HTTPS** → **Use your own
 certificate**. The bell reminds admins before a certificate expires. To go back to
 HTTP, remove `HTTPS_PORT` and run `docker compose up -d`.
 [Full guide](docs/deployment.md#turn-on-https-optional).
@@ -167,7 +175,7 @@ HTTP, remove `HTTPS_PORT` and run `docker compose up -d`.
 ## iPhone and phone notifications (optional)
 
 Homebase can be added to a phone's Home Screen like an app and send lock-screen
-alerts: comments, changes to cards you watch, cards assigned to you, reminders and
+alerts: comments, changes to tasks you watch, tasks assigned to you, reminders and
 due dates. No App Store app, Apple account or Mac is needed. Each Homebase sends its
 own alerts through Apple's, Google's or Mozilla's push service, so the server only
 needs to reach the internet. Nothing has to reach the server from outside.
@@ -176,9 +184,9 @@ needs to reach the internet. Nothing has to reach the server from outside.
    site whose certificate they don't trust, and the self-signed one from
    `HTTPS_PORT` doesn't count on its own. Pick one:
    - **Homebase's own CA** (simplest at home): with `HTTPS_PORT` and `HTTPS_HOSTS`
-     set, open **Server Status → Make a certificate phones can trust** and restart.
+     set, open **Settings → HTTPS → Make a certificate phones can trust** and restart.
      Each phone then installs Homebase's CA once, from
-     `https://SERVER:PORT/homebase-ca.cer`, following the steps Server Status
+     `https://SERVER:PORT/homebase-ca.cer`, following the steps Settings → HTTPS
      shows. The CA can only vouch for the addresses in `HTTPS_HOSTS`, and renewals
      reuse it ([details](docs/deployment.md#turn-on-https-optional)).
    - **Tailscale**: `tailscale serve` gives the server a free trusted
@@ -187,7 +195,7 @@ needs to reach the internet. Nothing has to reach the server from outside.
      certificate ([how](docs/self-hosting.md#https-through-a-reverse-proxy)). The
      domain can point at a home network address and use a DNS challenge, so nothing
      is exposed.
-   - **A CA you already run**: sign Homebase's request from **Server Status → Use
+   - **A CA you already run**: sign Homebase's request from **Settings → HTTPS → Use
      your own certificate**, install it, and restart. Then install that CA on the
      iPhone as above. Limit it to Homebase's addresses with name constraints, so
      it can't vouch for other sites. Constrain host names *and* IP addresses: a
@@ -212,8 +220,8 @@ needs to reach the internet. Nothing has to reach the server from outside.
    Add to Home Screen**, open Homebase from the new icon and sign in. Then go to
    **Profile → Phone notifications → Turn on for this device** and tap **Send test**.
 
-Tapping an alert opens that card. Under Profile, each person picks which kinds of
-alert reach their phone (moves and other changes to watched cards start off; the
+Tapping an alert opens that task. Under Profile, each person picks which kinds of
+alert reach their phone (moves and other changes to watched tasks start off; the
 bell always keeps everything), sees their devices,
 can rename or remove them, and can hide what alerts say on the lock screen. Signing
 out, or an admin deactivating the account or resetting its password, stops that
@@ -260,25 +268,25 @@ and asks about the rest:
 
 ## Connect an AI
 
-1. As admin, open **User Mgmt** from the account menu and create a **User**
+1. As admin, open **Settings → User Mgmt** and create a **User**
    account for the AI, for example `claude`.
 2. Click **API keys** → **Add key**, tick what it may do, and copy the key (it's
    shown once).
 3. Have the AI send it with every request:
 
 ```bash
-curl "http://<serverip>:8080/api/cards" -H "Authorization: Bearer hb_..."
+curl "http://<serverip>:8080/api/tasks" -H "Authorization: Bearer hb_..."
 ```
 
 Use `localhost` instead of `<serverip>` if the AI runs on the server itself.
 
 **With HTTPS on**, the AI must also be told to trust the board's certificate. In
-**Server Status**, click **Download certificate**, save the file on the machine that
+**Settings → HTTPS**, click **Download certificate**, save the file on the machine that
 runs the AI, and use the `https://` address:
 
 ```bash
 curl --cacert ~/.config/homebase/homebase.crt \
-  "https://<serverip>:9443/api/cards" -H "Authorization: Bearer hb_..."
+  "https://<serverip>:9443/api/tasks" -H "Authorization: Bearer hb_..."
 ```
 
 Don't use `curl -k`: it skips the check that the key is going to your server.
@@ -306,7 +314,7 @@ after changing it. Without Docker, environment variables override it.
 | `ACTIVITY_LOG_PATH` | next to the database | Activity log file |
 | `ACTIVITY_LOG_MAX_BYTES` | `20971520` | Cap for the log and its one rotated copy (20 MB) |
 | `TIMEZONE` | `UTC` | Time zone for "today" on the server, for example `America/Chicago` |
-| `ARCHIVE_AFTER_DAYS` | `30` | Archive Done cards unchanged this long; `0` turns it off |
+| `ARCHIVE_AFTER_DAYS` | `30` | Archive Done tasks unchanged this long; `0` turns it off |
 | `PUSH_CONTACT` | empty (off) | Turns on [phone notifications](#iphone-and-phone-notifications-optional): `mailto:you@your-domain.org` or `https://your-domain.org` (no path) |
 | `PUSH_TTL` | `86400` | How long an alert waits for a phone that is off, in seconds |
 | `PUSH_ENABLED` | `true` | `false` turns phone notifications off without removing `PUSH_CONTACT` |
@@ -339,7 +347,7 @@ sign-in, so don't give an AI an account password.
 | [docs/api.md](docs/api.md) | The REST API for AIs and scripts |
 | [docs/testing.md](docs/testing.md) | Running and writing the tests |
 | [docs/design.md](docs/design.md) | How every feature behaves, and the original design spec |
-| [scanners/](scanners/README.md) | Example: send weekly scan findings to the Automation tab |
+| [scanners/](scanners/README.md) | Example: send weekly scan findings to Home's Needs your decision |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Development setup and how to send changes |
 | [CHANGELOG.md](CHANGELOG.md) | What changed, and when |
 

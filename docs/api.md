@@ -624,8 +624,8 @@ What happens to each finding:
   reminder comment every `remind_after_days` while it stays open. Comments
   ring the task owner's bell, so they're quiet until someone accepts the task
   (see `owner` above). A scan that finds the task unchanged adds nothing.
-* **Task in Done**: it reopens into the first column and back into the
-  Automation tab, with a comment — and the kept previous state, if its title
+* **Task in Done**: it reopens into the first column and back into
+  Home's **Needs your decision**, with a comment — and the kept previous state, if its title
   or description changed.
 * **Dismissed, or in the trash**: left alone (`suppressed`).
 
@@ -641,8 +641,8 @@ Tasks from findings carry extra fields: `automation_source`,
 `POST /api/automation/tasks/<id>/review` accepts a finding onto the board and
 hands it to whoever accepted it;
 `POST /api/automation/tasks/<id>/dismiss` (`{"dismissed": false}` to undo)
-moves it to Done and stops later scans reopening it. The Automation tab uses
-both.
+moves it to Done and stops later scans reopening it. Home's **Needs your
+decision** (Create task / Dismiss) uses both.
 
 `GET /api/systems` (admins only) lists the systems:
 `[{"system", "address", "state", "reported_at", "checks": [{"source", "reported_at", "facts"}], "findings": [{"card_id", "title", "severity", "first_seen"}]}]`.

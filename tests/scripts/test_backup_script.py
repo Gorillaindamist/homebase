@@ -32,7 +32,10 @@ def backup(tmp_path):
         os.utime(folder / 'backups' / name, (1_700_000_000 - age * 86400,) * 2)
     (folder / 'backups' / 'before-the-move.db').write_text('mine')
 
+    runs = []
+
     def run(env_file=None, **env):
+        runs.append(1)
         if env_file is not None:
             (folder / '.env').write_text(env_file)
         clean = {k: v for k, v in os.environ.items() if k not in ('KEEP', 'CONTAINER', 'FAKE_KEY', 'FAKE_CA', 'FAKE_PHOTOS')}
@@ -42,7 +45,8 @@ def backup(tmp_path):
         names = {p.name for p in (folder / 'backups').iterdir() if not p.name.endswith(KEYS) and p.name != 'photos'}
         assert 'before-the-move.db' in names   # never pruned
         kept = sorted(names & set(OLD))
-        assert len(names) == len(kept) + 2     # plus the new one
+        # Plus the new one: one per run, as two runs a second apart get two names (backups are named to the second).
+        assert 1 <= len(names) - len(kept) - 1 <= len(runs)
         return kept, result.stderr
     return run
 
