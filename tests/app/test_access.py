@@ -98,7 +98,7 @@ POLICY = {
     # Automation
     ('POST', '/api/automation/report'): SIGNED_IN,
     ('POST', '/api/automation/cards/<int:card_id>/review'): SIGNED_IN,
-    ('POST', '/api/automation/cards/<int:card_id>/dismiss'): SIGNED_IN,
+    ('POST', '/api/automation/cards/<int:card_id>/dismiss'): SIGNED_IN,   # a connected tool's card: admin only, test_playbooks.py
     ('GET', '/api/systems'): ADMIN,
     ('DELETE', '/api/systems'): ADMIN,
     ('GET', '/api/integrations/tools'): ADMIN,
