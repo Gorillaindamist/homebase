@@ -9,7 +9,7 @@ It sends the playbook's name, each host's result and the name of the task that
 failed, and each host's ansible_host and proxmox_vmid if it has them. If a playbook runs
 "apt list --upgradable", also the names of those packages,
 and whether /run/reboot-required exists if it looks at that. If a playbook sets the fact
-homebase_proxmox (playbooks/proxmox/proxmox-report.yml), that report. Never other output,
+homebase_proxmox, that report. Never other output,
 variables or passwords. It can't stop or slow a playbook
 beyond a few seconds: any problem is only a warning.
 """

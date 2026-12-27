@@ -10,9 +10,8 @@ that waits for security updates or a restart. Other updates are only shown.
 
 An admin can say how often a playbook should run. When it doesn't, that is a card too.
 
-A playbook can also send a Proxmox report (playbooks/proxmox/proxmox-report.yml in the
-labops project): guests with their snapshots and last backup, storage, and each node's
-last backup job. Storage that is almost full, and a failed backup job, are cards.
+A playbook can also send a Proxmox report (the fact homebase_proxmox): guests with their
+snapshots and last backup, storage, and each node's last backup job. Storage that is almost full, and a failed backup job, are cards.
 """
 
 import hashlib

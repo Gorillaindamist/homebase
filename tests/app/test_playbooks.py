@@ -539,23 +539,23 @@ TB = 10 ** 12
 
 
 def proxmox(free=500, job_ok=True, **over):
-    return {'guests': [{'vmid': 102, 'name': 'AI-testbox', 'node': 'HomeLab', 'type': 'qemu', 'status': 'running',
-                        'snapshots': {'lab-prepatch-20261226-045748': 1798260000}, 'last_backup': 1798200000},
+    return {'guests': [{'vmid': 102, 'name': 'web-1', 'node': 'node-a', 'type': 'qemu', 'status': 'running',
+                        'snapshots': {'lab-prepatch-20260101-120000': 1798260000}, 'last_backup': 1798200000},
                        {'vmid': 105, 'name': '', 'node': 'pve', 'type': 'lxc', 'status': 'running', 'snapshots': {}, 'last_backup': None}],
-            'storage': [{'node': 'HomeLab', 'storage': 'local-lvm', 'total': 1000 * TB, 'used': (1000 - free) * TB, 'shared': False, 'active': True},
-                        {'node': 'HomeLab', 'storage': 'nas', 'total': 10, 'used': 9, 'shared': True, 'active': True},
+            'storage': [{'node': 'node-a', 'storage': 'local-lvm', 'total': 1000 * TB, 'used': (1000 - free) * TB, 'shared': False, 'active': True},
+                        {'node': 'node-a', 'storage': 'nas', 'total': 10, 'used': 9, 'shared': True, 'active': True},
                         {'node': 'pve', 'storage': 'nas', 'total': 10, 'used': 9, 'shared': True, 'active': True},
                         {'node': 'pve', 'storage': 'usb', 'total': 10, 'used': 10, 'shared': False, 'active': False}],
-            'backup_jobs': [{'node': 'HomeLab', 'ended': 1798200500, 'ok': job_ok, 'status': 'OK' if job_ok else 'job errors'}], **over}
+            'backup_jobs': [{'node': 'node-a', 'ended': 1798200500, 'ok': job_ok, 'status': 'OK' if job_ok else 'job errors'}], **over}
 
 
 def test_a_proxmox_report_is_shown_and_its_problems_are_cards(site):
     assert site.send(run({'localhost': host()}, playbook=REPORT, proxmox=proxmox(free=150, job_ok=False))).status_code == 200
     shown = site.system()['integration']['runs'][0]['proxmox']
-    assert [g['vmid'] for g in shown['guests']] == [102, 105] and shown['guests'][0]['snapshots'] == {'lab-prepatch-20261226-045748': 1798260000}
+    assert [g['vmid'] for g in shown['guests']] == [102, 105] and shown['guests'][0]['snapshots'] == {'lab-prepatch-20260101-120000': 1798260000}
     # shared storage once; an inactive one says nothing
-    assert open_cards(site) == ['Proxmox storage local-lvm on HomeLab is almost full', 'Proxmox storage nas is almost full',
-                                'The last backup job on HomeLab failed']
+    assert open_cards(site) == ['Proxmox storage local-lvm on node-a is almost full', 'Proxmox storage nas is almost full',
+                                'The last backup job on node-a failed']
     site.send(run({'localhost': host()}, playbook=REPORT, proxmox={**proxmox(free=150), 'storage': []}))
     assert open_cards(site) == []
 
@@ -592,10 +592,10 @@ def test_the_plugin_sends_the_proxmox_report_and_vmids(monkeypatch):
 
 def test_snapshot_expiries_are_kept_and_old_reports_have_none(site):
     with_expiry = proxmox()
-    with_expiry['guests'][0]['expires'] = {'lab-prepatch-20261226-045748': 1798864800}
+    with_expiry['guests'][0]['expires'] = {'lab-prepatch-20260101-120000': 1798864800}
     site.send(run({'localhost': host()}, playbook=REPORT, proxmox=with_expiry))
     guests = site.system()['integration']['runs'][0]['proxmox']['guests']
-    assert guests[0]['expires'] == {'lab-prepatch-20261226-045748': 1798864800} and guests[1]['expires'] == {}
+    assert guests[0]['expires'] == {'lab-prepatch-20260101-120000': 1798864800} and guests[1]['expires'] == {}
     bad = proxmox()
     bad['guests'][0]['expires'] = {'x': 'soon'}
     assert site.send(run({'localhost': host()}, playbook=REPORT, proxmox=bad)).status_code == 400

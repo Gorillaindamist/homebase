@@ -99,19 +99,18 @@ package lists: after installing updates, run it again to close the cards.
 **Servers.** Under the windows, Systems lists every server a playbook checked for updates: how
 many are waiting, how many are security updates, whether it needs a restart, and its health.
 Health comes from a system in Systems with the same name as the server in Ansible, or the
-same address as its `ansible_host` (say, a Pi-hole at 192.168.1.155 for the host `piehole` with
-`ansible_host=192.168.1.155`); without one it says *Not watched*. The address needs this version of
+same address as its `ansible_host` (say, a Pi-hole at 192.168.1.53 for the host `dns1` with
+`ansible_host=192.168.1.53`); without one it says *Not watched*. The address needs this version of
 the plugin: press **New key** and run the script again on the Ansible server. Click a server to open its Ansible page.
 
 **Proxmox.** A playbook can also send a report on your Proxmox cluster by setting the fact
-`homebase_proxmox`; `proxmox-report.yml` in the labops project does, read-only, with the
-Proxmox API token it already has. Homebase never gets that token. The Servers table under the
+`homebase_proxmox` (the shape is in [api.md](api.md), under `proxmox`): for example a read-only
+playbook that reads the Proxmox API with a token the Ansible server keeps. Homebase never gets that token. The Servers table under the
 windows then becomes **Proxmox**: one row per guest with its snapshots and last backup, and the
 updates Ansible found for it beside them (the host whose `proxmox_vmid` in your inventory is the
 guest's ID, or else the host with the guest's name; if two guests share a name, set
-`proxmox_vmid`). When the names differ, the row shows both. **Next expiry** is when the cleanup
-playbook may first take one of the guest's snapshots, by the snapshot policy on the Ansible
-server. Every Ansible host without a guest of its own gets its own row. Under it are the storage pools with how much is free, and each node's last
+`proxmox_vmid`). When the names differ, the row shows both. **Next expiry** is when a snapshot
+cleanup may first take one of the guest's snapshots, as the report says (`expires`). Every Ansible host without a guest of its own gets its own row. Under it are the storage pools with how much is free, and each node's last
 backup job. Storage under 20% free and a failed backup job are cards of the Ansible server,
 which close by themselves once the next report is fine. If a run fails before it builds the
 report, the last report stays. Run it on a timer, and set **Alert if it doesn't run** for it.
