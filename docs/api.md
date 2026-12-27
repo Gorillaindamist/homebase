@@ -671,6 +671,8 @@ A system connected on the Systems page also has `integration` (else `null`):
 | `POST /api/integrations/test` | try `tool`, `address` and `secret` once; answers a `token` |
 | `GET /api/integrations/test/<token>` | `{"waiting": true}`, then once `{"error", "problems", "facts"}` |
 | `POST /api/integrations/<id>/key` | Ansible: a new key for sending results, inside the `setup` script (shown once) |
+| `POST /api/integrations/<id>/requests` | Ansible: ask for `{"job", "inputs": {"<input>": "<value>"}}`, one the server offers, as a preview |
+| `DELETE /api/integrations/<id>/requests/<request id>` | cancel one still `waiting` (409 once the server took it) |
 
 `POST /api/integrations/runs` takes one playbook's result, only with that key:
 `{"playbook", "check", "limited", "seconds", "hosts": {"web": {"result": "ok|failed|unreachable", "changed": 0, "task": ""}}}`.
@@ -681,7 +683,16 @@ A host may add `"updates": {"security": ["openssl"], "other": [], "reboot": fals
 "total", "used", "shared", "active"}], "backup_jobs": [{"node", "ended", "ok", "status"}]}`, times in seconds
 since 1970 and sizes in bytes, as Proxmox gives them.
 An Ansible system's `integration` also has `connected`, `runs` (each playbook's latest result, with its
-`proxmox` report or `null`) and `updates` (by server).
+`proxmox` report or `null`), `updates` (by server), `jobs` (what its checker offers:
+`[{"name", "label", "inputs": [{"name", "label", "values"}]}]`), `asked_at` (when it last asked, `""`
+never) and `requests`, newest first: `{"id", "job", "label", "inputs", "status":
+"waiting|running|done|failed|cancelled", "asked_by", "asked_at", "taken_at", "finished_at", "exit_code",
+"hosts", "messages": [{"task", "message"}]}`.
+
+The server's checker, with the same key: `POST /api/integrations/requests/take` with `{"jobs": [...]}`
+answers `{"request": {"id", "job", "inputs"}}` (now `running`) or `{"request": null}`;
+`POST /api/integrations/requests/<id>/finish` with `{"exit_code"}` (-1: it didn't run). The run it
+started sends `"request": <id>` and `"messages"` with its result.
 
 Apart from that script no answer ever holds a key. See [integrations.md](integrations.md).
 

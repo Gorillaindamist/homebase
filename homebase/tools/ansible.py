@@ -39,6 +39,7 @@ def setup(settings: dict) -> str:
     """What to paste into a terminal on the Ansible server. Starts with a space, which
     keeps it (and the key) out of the shell's history on most systems."""
     plugin = Path(__file__).with_name("ansible_callback.py").read_text()
+    checker = Path(__file__).with_name("ansible_jobs.py").read_text()
     return f""" (
 umask 077
 mkdir -p ~/.config/homebase/ansible.d ~/.ansible/plugins/callback
@@ -49,6 +50,8 @@ cat > "$settings" <<'END_OF_HOMEBASE'
 END_OF_HOMEBASE
 cat > ~/.ansible/plugins/callback/homebase.py <<'END_OF_HOMEBASE'
 {plugin}END_OF_HOMEBASE
+cat > ~/.config/homebase/homebase-jobs.py <<'END_OF_HOMEBASE'
+{checker}END_OF_HOMEBASE
 python3 ~/.ansible/plugins/callback/homebase.py "$settings"
 )
 """

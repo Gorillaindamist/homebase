@@ -5,7 +5,8 @@ No response ever holds a tool's key: see features/integrations.py."""
 from flask import Blueprint, abort, current_app, g, jsonify, request
 
 from homebase.common.requests import json_object
-from homebase.features import activity, automation, integrations
+from homebase.features import activity, automation, integrations, jobs
+from homebase.common.errors import ValidationError
 from homebase.features.auth import admin_required
 from homebase.tools import TOOLS
 
@@ -121,6 +122,59 @@ def runs():
     if applied:
         automation.log_report(g.conn, *applied)
     return jsonify(name=_name(row))
+
+
+def _of_key() -> dict:
+    row = integrations.of_key(g.conn, g.user["api_key_id"]) if "api_key_id" in g.user.keys() else None
+    return row or abort(403, description="Only a connected tool can do this, with the key Homebase made for it.")
+
+
+@bp.post("/integrations/requests/take")
+def take_request():
+    """The Ansible server's checker: {"jobs": its catalog}. Answers the oldest waiting request, or null."""
+    row = _of_key()
+    if not TOOLS[row["tool"]].RUNS:
+        abort(403, description="Only an Ansible server runs jobs.")
+    taken = jobs.take(g.conn, row, json_object())
+    if taken:
+        activity.record("integration.request.take", name=_name(row), request=taken["id"])
+    return jsonify(request=taken)
+
+
+@bp.post("/integrations/requests/<int:request_id>/finish")
+def finish_request(request_id: int):
+    """{"exit_code"}, from the checker, once the playbook has ended."""
+    row = _of_key()
+    try:
+        jobs.finish(g.conn, row, request_id, json_object())
+    except LookupError:
+        abort(404, description="No such running request for this server.")
+    return jsonify(id=request_id)
+
+
+@bp.post("/integrations/<int:integration_id>/requests")
+@admin_required
+def ask(integration_id: int):
+    """{"job", "inputs"}: one of the jobs the Ansible server offers, as a preview."""
+    row = _or_404(integration_id)
+    if not TOOLS[row["tool"]].RUNS:
+        raise ValidationError("Only an Ansible server runs jobs.")
+    made = jobs.ask(g.conn, row, g.user["id"], json_object())
+    activity.record("integration.request", name=_name(row), job=made["label"], inputs=made["inputs"])
+    return jsonify(id=made["id"]), 201
+
+
+@bp.delete("/integrations/<int:integration_id>/requests/<int:request_id>")
+@admin_required
+def cancel(integration_id: int, request_id: int):
+    """A request still waiting for the server."""
+    row = _or_404(integration_id)
+    try:
+        found = jobs.cancel(g.conn, row, request_id)
+    except LookupError:
+        abort(404, description="Request not found.")
+    activity.record("integration.request.cancel", name=_name(row), job=found["label"])
+    return "", 204
 
 
 @bp.post("/integrations/test")

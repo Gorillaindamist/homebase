@@ -26,7 +26,7 @@ from homebase.common import sealed
 from homebase.common.clock import utcnow_iso
 from homebase.common.errors import ConflictError, ValidationError
 from homebase.common.exchange import read_json, write
-from homebase.features import api_keys, automation, playbooks
+from homebase.features import api_keys, automation, jobs, playbooks
 from homebase.tools import TOOLS
 
 logger = logging.getLogger("homebase")
@@ -339,11 +339,17 @@ def of_key(conn: sqlite3.Connection, key_id: int) -> dict | None:
 def take_run(conn: sqlite3.Connection, row: dict, data: dict) -> tuple[dict, dict] | None:
     """Keep a playbook's result and bring its cards in line. Returns (report, result) for the log."""
     run = playbooks.validate(data)
+    started_by = data.get("request")   # a job Homebase asked for (jobs.py)
+    if started_by is not None and (isinstance(started_by, bool) or not isinstance(started_by, int)):
+        raise ValidationError("request must be a request's id.")
+    messages = jobs.validate_messages(data.get("messages", []))
     with database.transaction(conn):
         row = get(conn, row["id"])   # again under the lock: it may just have been resumed, or deleted
         if row is None:
             return None
         playbooks.save(conn, row["id"], run)
+        if started_by is not None:
+            jobs.attach_run(conn, row["id"], started_by, run, messages)
         return None if row["paused"] else _report_runs(conn, row)
 
 
@@ -406,7 +412,8 @@ def with_systems(conn: sqlite3.Connection, systems: list[dict]) -> list[dict]:
                                  "devices": json.loads(row["devices"])}
         if TOOLS[row["tool"]].RUNS:   # connected: its key was used at least once
             runs = playbooks.latest(conn, row["id"])
-            system["integration"].update(connected=bool(row["last_used_at"]), runs=runs, updates=playbooks.updates(runs))
+            system["integration"].update(connected=bool(row["last_used_at"]), runs=runs, updates=playbooks.updates(runs),
+                                         jobs=json.loads(row["jobs"]), asked_at=row["asked_at"], requests=jobs.recent(conn, row["id"]))
         if row["paused"]:
             system["state"] = "paused"
         elif row["error"]:

@@ -196,6 +196,91 @@ Homebase.systems = (function () {
     return box;
   }
 
+  // ---- Jobs an admin asks the Ansible server for (features/jobs.py) ----
+
+  const STATUS = { waiting: 'Waiting for the Ansible server', running: 'Running', done: 'Done', cancelled: 'Cancelled' };
+
+  function status(request) {
+    if (request.status !== 'failed') return STATUS[request.status];
+    return request.exit_code === -1 ? 'Didn’t run' : 'Failed (exit ' + request.exit_code + ')';
+  }
+
+  function askForm(system, job) {
+    const form = el('form', 'sys-job');
+    form.append(el('strong', '', job.label));
+    const selects = job.inputs.map(function (input) {
+      const label = el('label', '', input.label + ' ');
+      const select = el('select');
+      select.name = input.name;
+      input.values.forEach(function (value) { const option = el('option', '', value); option.value = value; select.append(option); });
+      label.append(select);
+      form.append(label);
+      return select;
+    });
+    const button = el('button', 'btn btn-primary', 'Ask for a preview');
+    button.type = 'submit';
+    form.append(button);
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      const inputs = {};
+      selects.forEach(function (select) { inputs[select.name] = select.value; });
+      change(Homebase.api.request('POST', '/api/integrations/' + system.integration.id + '/requests', { job: job.name, inputs: inputs }),
+        'Asked. The Ansible server takes it on its next check.');
+    });
+    return form;
+  }
+
+  function requestRow(system, request) {
+    const row = el('details', 'sys-run' + (request.status === 'failed' ? ' is-bad' : ''));
+    const key = 'request' + request.id;
+    row.open = key in opened ? opened[key] : false;
+    const head = el('summary');
+    head.addEventListener('click', function () { opened[key] = !row.open; });
+    const values = Object.values(request.inputs).join(', ');
+    head.append(el('strong', '', request.label + (values ? ' · ' + values : '')),
+      el('span', 'home-note', status(request) + ' · asked by ' + request.asked_by + ' ' + ago(request.asked_at)));
+    row.append(head);
+    if (request.status === 'waiting') {
+      const cancel = el('button', 'btn', 'Cancel');
+      cancel.type = 'button';
+      cancel.addEventListener('click', function () {
+        change(Homebase.api.request('DELETE', '/api/integrations/' + system.integration.id + '/requests/' + request.id), 'Cancelled.');
+      });
+      row.append(cancel);
+    }
+    const hosts = Object.keys(request.hosts).sort();
+    if (hosts.length) {
+      const list = el('dl', 'sys-hosts');
+      hosts.forEach(function (host) {
+        const pair = el('div', request.hosts[host].result === 'ok' ? '' : 'is-bad');
+        pair.append(el('dt', '', host), el('dd', '', hostResult(request.hosts[host], true)));
+        list.append(pair);
+      });
+      row.append(list);
+    }
+    request.messages.forEach(function (m) { row.append(el('p', 'home-note', m.task), el('pre', 'sys-message', m.message)); });
+    if (!hosts.length && !request.messages.length && ['done', 'failed'].indexOf(request.status) >= 0) {
+      row.append(el('p', 'auto-empty', 'No result came back. Is the homebase plugin installed on the Ansible server?'));
+    }
+    return row;
+  }
+
+  function jobs(system) {
+    const it = system.integration;
+    const box = el('section', 'sys-check sys-jobs');
+    box.append(el('h3', 'auto-section-title', 'Jobs'));
+    if (!it.asked_at) {
+      box.append(el('p', 'auto-empty', 'The Ansible server hasn’t asked for jobs yet. To offer some, list them in ' +
+        '~/.config/homebase/jobs.json there and run ~/.config/homebase/homebase-jobs.py on a timer (see docs/integrations.md).'));
+      return box;
+    }
+    box.append(el('p', 'home-note', 'Previews only: every job runs with --check. The Ansible server last asked ' + ago(it.asked_at) + '.'));
+    if (!it.jobs.length) box.append(el('p', 'auto-empty', 'Its jobs.json lists no jobs.'));
+    it.jobs.forEach(function (job) { box.append(askForm(system, job)); });
+    it.requests.forEach(function (request) { box.append(requestRow(system, request)); });
+    return box;
+  }
+
   // ---- Pending updates, from a playbook that looks for them ----
 
   function updatesSummary(it) {
@@ -646,6 +731,7 @@ Homebase.systems = (function () {
     system.checks.filter(function (c) { return c.facts.length; }).forEach(function (c) { box.append(check(c)); });
     if (hasUpdates(system)) box.append(updates(system.integration));
     if (system.integration && system.integration.runs) box.append(playbooks(system));
+    if (system.integration && system.integration.runs) box.append(jobs(system));
     if (system.integration && system.integration.devices.length) box.append(devices(system.integration));
     if (system.integration) box.append(connection(system));
     return box;

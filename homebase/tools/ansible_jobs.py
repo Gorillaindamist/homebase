@@ -1,0 +1,114 @@
+"""Runs the jobs Homebase asks for, if this Ansible server allows them. Put there by Homebase's Systems page.
+
+Belongs in ~/.config/homebase/homebase-jobs.py, run every few minutes by a timer as the
+user that runs Ansible. Homebase never connects to this server: this asks it.
+
+Only the jobs in ~/.config/homebase/jobs.json can run, and only with the values listed
+there. Homebase never writes that file: you do. Each visit sends it to every Homebase
+(so it can offer those jobs) and takes at most one request, which it checks against the
+file again. Every job runs as a preview, with --check, whatever Homebase asks:
+
+    {"project": "/home/ansible/my-project",
+     "jobs": [{"name": "snapshot-preview", "label": "Snapshot preview",
+               "playbook": "playbooks/proxmox/proxmox-snapshots.yml",
+               "inputs": [{"name": "vmid", "label": "Guest", "values": ["100", "102"]}]},
+              {"name": "patch-preview", "label": "Patching preview", "playbook": "playbooks/update-servers.yml",
+               "inputs": [{"name": "limit", "label": "Servers", "values": ["web", "all"], "limit": true}]}]}
+
+An input is an extra variable (-e), or with "limit": true the hosts it runs on. The
+homebase plugin sends the result, with the preview's debug messages, to the Homebase
+that asked. Run it with --dry-run to see what it would send, without asking for anything.
+"""
+
+import fcntl
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+
+JOBS = os.path.expanduser("~/.config/homebase/jobs.json")
+PLUGIN = os.path.expanduser("~/.ansible/plugins/callback/homebase.py")
+LOCK = os.path.expanduser("~/.config/homebase/jobs.lock")
+TIMEOUT = 30 * 60   # a preview that runs longer than this is stopped
+
+
+def plugin():
+    spec = importlib.util.spec_from_file_location("homebase_plugin", PLUGIN)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def allowed():
+    with open(JOBS) as file:
+        settings = json.load(file)
+    jobs = {job["name"]: job for job in settings["jobs"]}
+    return settings["project"], jobs
+
+
+def catalog(jobs):
+    """What Homebase may offer: no playbook paths, only names, labels and values."""
+    return [{"name": job["name"], "label": job["label"],
+             "inputs": [{"name": i["name"], "label": i["label"], "values": [str(v) for v in i["values"]]} for i in job["inputs"]]}
+            for job in jobs.values()]
+
+
+def command(project, job, inputs):
+    """The ansible-playbook command for a request, or ValueError if this server doesn't allow it."""
+    if not isinstance(inputs, dict) or set(inputs) != {i["name"] for i in job["inputs"]}:
+        raise ValueError("inputs don't match %s" % job["name"])
+    args, extra = ["ansible-playbook", "--check", os.path.join(project, job["playbook"])], {}
+    for item in job["inputs"]:
+        value = inputs[item["name"]]
+        if value not in [str(v) for v in item["values"]]:
+            raise ValueError("%s isn't allowed for %s" % (value, item["name"]))
+        if item.get("limit"):
+            args.append("--limit=" + value)
+        else:
+            extra[item["name"]] = value
+    if extra:
+        args += ["--extra-vars", json.dumps(extra)]   # JSON: a value can't add a variable of its own
+    return args
+
+
+def visit(hb, settings, project, jobs):
+    taken = hb.post(settings, {"jobs": catalog(jobs)}, "/api/integrations/requests/take")["request"]
+    if not taken:
+        return
+    code = -1
+    try:
+        job = jobs.get(taken["job"])
+        if job is None:
+            raise ValueError("%s isn't in %s" % (taken["job"], JOBS))
+        args = command(project, job, taken["inputs"])
+        print("Request %s: %s" % (taken["id"], " ".join(args)), flush=True)
+        env = dict(os.environ, HOMEBASE_REQUEST="%s %s" % (settings["url"], taken["id"]))
+        code = subprocess.run(args, cwd=project, env=env, timeout=TIMEOUT).returncode
+    except (ValueError, OSError, subprocess.TimeoutExpired) as error:
+        print("Request %s not run: %s" % (taken["id"], error), file=sys.stderr)
+    hb.post(settings, {"exit_code": code}, "/api/integrations/requests/%s/finish" % taken["id"])
+
+
+def main():
+    project, jobs = allowed()
+    if "--dry-run" in sys.argv:
+        print(json.dumps(catalog(jobs), indent=1))
+        return
+    with open(LOCK, "w") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return   # the last visit is still running a job
+        hb, problems = plugin(), []
+        for settings in hb.homebases():
+            try:
+                visit(hb, settings, project, jobs)
+            except (OSError, ValueError, KeyError) as error:
+                problems.append("%s: %s" % (settings["url"], error))
+        if problems:
+            raise SystemExit("; ".join(problems))
+
+
+if __name__ == "__main__":
+    main()

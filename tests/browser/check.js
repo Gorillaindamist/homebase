@@ -1149,6 +1149,29 @@ const checks = {
     await page.click('.sys-window:has-text("127.0.0.2")'); await page.waitForSelector('.sys-back');
     ok('systems: full storage and a failed backup are the Ansible server’s alerts', /almost full/.test(await page.textContent('#systems-root'))
       && /backup job on pve failed/.test(await page.textContent('#systems-root')) && !(await page.$('#systems-root .sys-proxmox')));
+    ok('systems: jobs wait for the Ansible server to ask', /hasn’t asked for jobs yet/.test(await page.textContent('#systems-root .sys-jobs')));
+    const catalog = { jobs: [{ name: 'snapshot-preview', label: 'Snapshot preview', inputs: [{ name: 'vmid', label: 'Guest', values: ['100', '102'] }] }] };
+    const checker = (path, body) => fetch(BASE + path, { method: 'POST', headers: { Authorization: 'Bearer ' + runKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body) }).then(r => r.json());
+    await checker('/api/integrations/requests/take', catalog);
+    await page.reload(); await page.waitForSelector('.sys-job');
+    await page.selectOption('.sys-job select', '102'); await page.click('.sys-job .btn:has-text("Ask for a preview")');
+    await page.waitForSelector('.sys-jobs .sys-run');
+    await page.selectOption('.sys-job select', '100'); await page.click('.sys-job .btn:has-text("Ask for a preview")');
+    await page.waitForFunction(() => document.querySelectorAll('.sys-jobs .sys-run').length === 2);
+    await page.click('.sys-jobs .sys-run summary'); await page.click('.sys-jobs .sys-run .btn:has-text("Cancel")');
+    await page.waitForFunction(() => /Cancelled ·/.test(document.querySelector('.sys-jobs').textContent));
+    const taken = (await checker('/api/integrations/requests/take', catalog)).request;
+    await checker('/api/integrations/runs', { playbook: 'proxmox/proxmox-snapshots.yml', check: true, limited: false, seconds: 4, request: taken.id,
+      hosts: { localhost: { result: 'ok', changed: 0, task: '' } }, messages: [{ task: 'Show target and proposed action', message: '{\n "action": "PREVIEW ONLY"\n}' }] });
+    await checker('/api/integrations/requests/' + taken.id + '/finish', { exit_code: 0 });
+    await page.reload(); await page.waitForSelector('.sys-jobs .sys-run');
+    const asked = await page.$$eval('.sys-jobs .sys-run summary', all => all.map(s => s.textContent));
+    await page.click('.sys-jobs .sys-run:has-text("Done") summary');
+    await page.locator('.sys-jobs').screenshot({ path: (process.env.SHOTS || '/tmp') + '/systems-jobs.png' }).catch(() => {});
+    ok('systems: an asked preview shows who asked, how it went and what it said',
+      /^Snapshot preview · 100Cancelled · asked by /.test(asked[0]) && /^Snapshot preview · 102Done · asked by /.test(asked[1])
+      && (await page.textContent('.sys-jobs .sys-run[open] .sys-message')).includes('PREVIEW ONLY'), asked.join(' | '));
     await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
     await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 2);   // Homebase and Pi-hole
     const device = (ip, name, dhcp, reserved) => ({ ip, name, dhcp, reserved, vendor: 'Raspberry Pi Trading Ltd', mac: 'b8:27:eb:00:00:' + ip.split('.')[3].padStart(2, '0') });

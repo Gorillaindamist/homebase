@@ -1,0 +1,179 @@
+"""Jobs an admin asks a connected Ansible server to run: only what its checker offers, one at a time."""
+import pytest
+
+from helpers import bearer, key_for
+from test_playbooks import host, run, site  # noqa: F401  (the fixture)
+
+CATALOG = [{'name': 'snapshot-preview', 'label': 'Snapshot preview',
+            'inputs': [{'name': 'vmid', 'label': 'Guest', 'values': ['100', '102']}]},
+           {'name': 'patch-preview', 'label': 'Patching preview',
+            'inputs': [{'name': 'target', 'label': 'Servers', 'values': ['web', 'all']}]}]
+
+
+def take(site, catalog=CATALOG, key=None):
+    return site.app.test_client().post('/api/integrations/requests/take', json={'jobs': catalog}, headers=bearer(key or site.key))
+
+
+def finish(site, request_id, code=0, key=None):
+    return site.app.test_client().post(f'/api/integrations/requests/{request_id}/finish', json={'exit_code': code},
+                                       headers=bearer(key or site.key))
+
+
+def ask(site, job='snapshot-preview', **inputs):
+    return site.browser.post(f'/api/integrations/{site.id}/requests', json={'job': job, 'inputs': inputs or {'vmid': '102'}})
+
+
+def requests(site):
+    return [(r['label'], r['inputs'], r['status']) for r in site.system()['integration']['requests']]
+
+
+def test_a_preview_goes_from_asked_to_taken_to_done_with_its_messages(site):
+    assert ask(site).status_code == 400   # nothing offered yet: the checker hasn't asked
+    assert take(site).json == {'request': None}
+    shown = site.system()['integration']
+    assert shown['jobs'] == CATALOG and shown['asked_at']
+    made = ask(site)
+    assert made.status_code == 201 and requests(site) == [('Snapshot preview', {'vmid': '102'}, 'waiting')]
+    taken = take(site).json['request']
+    assert taken == {'id': made.json['id'], 'job': 'snapshot-preview', 'inputs': {'vmid': '102'}}
+    assert take(site).json == {'request': None}   # one at a time: it's running now
+    sent = run({'localhost': host()}, playbook='proxmox/proxmox-snapshots.yml', check=True, request=taken['id'],
+               messages=[{'task': 'Show target and proposed action', 'message': '{"can_create_snapshot": true}'}])
+    assert site.send(sent).status_code == 200
+    assert finish(site, taken['id']).status_code == 200
+    done = site.system()['integration']['requests'][0]
+    assert (done['status'], done['exit_code'], done['hosts']['localhost']['result']) == ('done', 0, 'ok')
+    assert done['messages'] == [{'task': 'Show target and proposed action', 'message': '{"can_create_snapshot": true}'}]
+    assert finish(site, taken['id']).status_code == 404   # only once
+
+
+def test_only_jobs_and_values_the_server_offers(site):
+    take(site)
+    assert ask(site, 'reboot-everything', vmid='102').status_code == 400
+    assert ask(site, vmid='999').status_code == 400
+    assert ask(site, vmid='102', extra='--become').status_code == 400
+    assert site.browser.post(f'/api/integrations/{site.id}/requests', json={'job': 'snapshot-preview', 'inputs': {}}).status_code == 400
+    assert ask(site, 'patch-preview', target='all').status_code == 201
+
+
+@pytest.mark.parametrize('catalog', [None, [{'name': 'Bad Name', 'label': 'x', 'inputs': []}],
+                                     [{'name': 'a', 'label': 'x', 'inputs': [{'name': 'v', 'label': 'V', 'values': []}]}],
+                                     [CATALOG[0], CATALOG[0]]])
+def test_a_bad_catalog_is_refused(site, catalog):
+    assert take(site, catalog).status_code == 400
+
+
+def test_a_waiting_request_can_be_cancelled_but_not_a_taken_one(site):
+    take(site)
+    first, second = ask(site).json['id'], ask(site, vmid='100').json['id']
+    assert site.browser.delete(f'/api/integrations/{site.id}/requests/{second}').status_code == 204
+    assert take(site).json['request']['id'] == first
+    assert site.browser.delete(f'/api/integrations/{site.id}/requests/{first}').status_code == 409
+    assert take(site).json == {'request': None}   # the cancelled one is never handed out
+    assert [status for _, _, status in requests(site)] == ['cancelled', 'running']
+
+
+def test_a_failed_job_says_so(site):
+    take(site)
+    ask(site)
+    taken = take(site).json['request']
+    assert finish(site, taken['id'], 2).status_code == 200
+    assert requests(site)[0][2] == 'failed' and site.system()['integration']['requests'][0]['exit_code'] == 2
+
+
+def test_only_the_servers_own_key_takes_and_finishes_and_no_key_asks(site):
+    take(site)
+    request_id = ask(site).json['id']
+    other = key_for(site.app, 'admin')
+    assert take(site, key=other).status_code == 403
+    assert site.app.test_client().post(f'/api/integrations/{site.id}/requests', json={'job': 'snapshot-preview', 'inputs': {'vmid': '102'}},
+                                       headers=bearer(other)).status_code == 403
+    take(site)
+    assert finish(site, request_id, key=other).status_code == 403
+
+
+def test_a_run_with_someone_elses_request_id_changes_nothing(site):
+    take(site)
+    ask(site)
+    site.send(run({'localhost': host()}, request=12345, messages=[{'task': 't', 'message': 'm'}]))
+    assert site.system()['integration']['requests'][0]['messages'] == []   # still waiting, and 12345 isn't one
+    assert site.send(run({'localhost': host()}, request='1')).status_code == 400
+
+
+def test_the_checker_runs_only_an_allowed_preview(site, tmp_path):
+    """The real setup script and checker in a real shell, a fake ansible-playbook, the real app."""
+    import json
+    import subprocess
+    import threading
+    from werkzeug.serving import make_server
+
+    bin_dir = tmp_path / 'bin'
+    bin_dir.mkdir()
+    (bin_dir / 'ansible-playbook').write_text('#!/bin/sh\nprintf "%s\\n" "$HOMEBASE_REQUEST" "$@" > "$HOME/ran"\n')
+    (bin_dir / 'ansible-playbook').chmod(0o755)
+    env = {'HOME': str(tmp_path), 'PATH': f'{bin_dir}:/usr/bin:/bin'}
+    web = make_server('127.0.0.1', 0, site.app, threaded=True)
+    threading.Thread(target=web.serve_forever, daemon=True).start()
+    url = f'http://127.0.0.1:{web.server_port}'
+    try:
+        subprocess.run(['bash', '-c', site.setup.replace('HOMEBASE_URL', url)], env=env, check=True, capture_output=True, timeout=30)
+        jobs = {'project': str(tmp_path), 'jobs': [{'name': 'snapshot-preview', 'label': 'Snapshot preview', 'playbook': 'snap.yml',
+                'inputs': [{'name': 'vmid', 'label': 'Guest', 'values': [100, '102 delete=true']}]},
+                {'name': 'patch-preview', 'label': 'Patching preview', 'playbook': 'up.yml',
+                 'inputs': [{'name': 'limit', 'label': 'Servers', 'values': ['web'], 'limit': True}]}]}
+        (tmp_path / '.config/homebase/jobs.json').write_text(json.dumps(jobs))
+
+        def visit():
+            return subprocess.run(['python3', str(tmp_path / '.config/homebase/homebase-jobs.py')], env=env,
+                                  capture_output=True, text=True, timeout=30)
+        assert visit().returncode == 0 and not (tmp_path / 'ran').exists()   # nothing asked yet
+        assert [j['name'] for j in site.system()['integration']['jobs']] == ['snapshot-preview', 'patch-preview']
+        request_id = ask(site, vmid='102 delete=true').json['id']
+        assert visit().returncode == 0
+        ran = (tmp_path / 'ran').read_text().splitlines()
+        assert ran == [f'{url} {request_id}', '--check', str(tmp_path / 'snap.yml'), '--extra-vars', '{"vmid": "102 delete=true"}']
+        ask(site, 'patch-preview', limit='web')
+        assert visit().returncode == 0
+        assert (tmp_path / 'ran').read_text().splitlines()[1:] == ['--check', str(tmp_path / 'up.yml'), '--limit=web']
+        assert [status for _, _, status in requests(site)] == ['done', 'done']
+
+        # Homebase offers a job the file no longer has: the checker refuses it and says so.
+        ask(site, 'patch-preview', limit='web')
+        jobs['jobs'].pop()
+        (tmp_path / '.config/homebase/jobs.json').write_text(json.dumps(jobs))
+        (tmp_path / 'ran').unlink()
+        visit()
+        assert not (tmp_path / 'ran').exists() and site.system()['integration']['requests'][0]['exit_code'] == -1
+    finally:
+        web.shutdown()
+
+
+def test_the_plugin_sends_messages_only_to_the_homebase_that_asked(monkeypatch):
+    from types import SimpleNamespace
+    from homebase.tools import ansible_callback
+
+    posted = []
+    monkeypatch.setattr(ansible_callback, 'homebases', lambda: [{'url': 'http://a'}, {'url': 'http://b'}])
+    monkeypatch.setattr(ansible_callback, 'post', lambda settings, data: posted.append((settings['url'], data)))
+    monkeypatch.setattr(ansible_callback, 'context', SimpleNamespace(CLIARGS={'check': True}))
+
+    def play(asked):
+        if asked:
+            monkeypatch.setenv('HOMEBASE_REQUEST', 'http://b 7')
+        else:
+            monkeypatch.delenv('HOMEBASE_REQUEST', raising=False)
+        plugin = ansible_callback.CallbackModule()
+        plugin.v2_playbook_on_start(SimpleNamespace(_file_name='/srv/lab/snap.yml'))
+        named = SimpleNamespace(get_name=lambda: 'localhost')
+        for result in ({'msg': {'action': 'PREVIEW ONLY'}}, {'censored': 'hidden by no_log'}):
+            plugin.v2_runner_on_ok(SimpleNamespace(_host=named, _result=result,
+                                                   _task=SimpleNamespace(args={}, action='ansible.builtin.debug', get_name=lambda: 'Show plan')))
+        plugin.v2_playbook_on_stats(SimpleNamespace(processed={'localhost': 1}, summarize=lambda h: {'ok': 1, 'changed': 0, 'unreachable': 0, 'failures': 0}))
+
+    play(False)
+    assert [('request' in data, 'messages' in data) for _, data in posted] == [(False, False), (False, False)]
+    posted.clear()
+    play(True)
+    by_url = dict(posted)
+    assert 'request' not in by_url['http://a'] and by_url['http://b']['request'] == 7
+    assert by_url['http://b']['messages'] == [{'task': 'Show plan', 'message': '{\n "action": "PREVIEW ONLY"\n}'}]

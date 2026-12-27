@@ -1084,7 +1084,9 @@ them and must match):
   Under the windows, a table of the servers Ansible checked for updates; with a
   Proxmox report it becomes one row per guest, with snapshots, next expiry and
   last backup beside the updates, then storage and backup jobs
-  ([integrations.md](integrations.md)).
+  ([integrations.md](integrations.md)). An Ansible server's page has **Jobs**:
+  previews an admin asks for, which the server's checker takes when it asks
+  (`features/jobs.py`, `tools/ansible_jobs.py`).
   All update every minute.
 * **Automation inbox:** findings waiting for review.
 * **Ideas:** your open ones.

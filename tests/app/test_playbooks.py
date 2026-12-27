@@ -434,7 +434,7 @@ LINES = ['Listing...', 'openssl/noble-updates,noble-security 3.0.13 amd64 [upgra
     ([({'cmd': 'cat list', 'rc': 0, 'stdout_lines': LINES}, {}), ({'censored': 'no_log'}, {})], None)])
 def test_the_plugin_finds_pending_updates(monkeypatch, results, found):
     sent = []
-    monkeypatch.setattr(ansible_callback, 'send', sent.append)
+    monkeypatch.setattr(ansible_callback, 'send', lambda data, messages=(): sent.append(data))
     monkeypatch.setattr(ansible_callback, 'context', SimpleNamespace(CLIARGS={}))
     plugin = ansible_callback.CallbackModule()
     plugin.v2_playbook_on_start(SimpleNamespace(_file_name='/srv/lab/one.yml'))
@@ -456,7 +456,7 @@ class Stats:
 
 def test_the_plugin_reports_each_playbook_of_a_command_and_never_breaks_it(monkeypatch):
     sent, warnings = [], []
-    monkeypatch.setattr(ansible_callback, 'send', sent.append)
+    monkeypatch.setattr(ansible_callback, 'send', lambda data, messages=(): sent.append(data))
     monkeypatch.setattr(ansible_callback, 'context', SimpleNamespace(CLIARGS={'tags': ('web', 'db'), 'subset': 'a'}))
     plugin = ansible_callback.CallbackModule()
     plugin._display = SimpleNamespace(warning=warnings.append)
@@ -470,7 +470,7 @@ def test_the_plugin_reports_each_playbook_of_a_command_and_never_breaks_it(monke
         ('lab/one.yml --tags web,db', True, False, {'a': host('failed', task='Copy it')}),
         ('lab/two.yml --tags web,db', True, False, {'b': host(changed=1)})]
 
-    def refuse(_):
+    def refuse(*_):
         raise OSError('down')
     monkeypatch.setattr(ansible_callback, 'send', refuse)
     plugin.v2_playbook_on_stats(Stats({'c': {'ok': 1}}))
@@ -495,7 +495,7 @@ def test_only_an_admin_signed_in_can_dismiss_a_tools_card(site):
 
 def test_the_plugin_sends_each_hosts_address(monkeypatch):
     sent = []
-    monkeypatch.setattr(ansible_callback, 'send', sent.append)
+    monkeypatch.setattr(ansible_callback, 'send', lambda data, messages=(): sent.append(data))
     monkeypatch.setattr(ansible_callback, 'context', SimpleNamespace(CLIARGS={}))
     plugin = ansible_callback.CallbackModule()
     plugin.v2_playbook_on_start(SimpleNamespace(_file_name='/srv/lab/one.yml'))
@@ -577,7 +577,7 @@ def test_a_bad_proxmox_report_is_refused(site, report):
 
 def test_the_plugin_sends_the_proxmox_report_and_vmids(monkeypatch):
     sent = []
-    monkeypatch.setattr(ansible_callback, 'send', sent.append)
+    monkeypatch.setattr(ansible_callback, 'send', lambda data, messages=(): sent.append(data))
     monkeypatch.setattr(ansible_callback, 'context', SimpleNamespace(CLIARGS={}))
     plugin = ansible_callback.CallbackModule()
     plugin.v2_playbook_on_start(SimpleNamespace(_file_name='/srv/lab/proxmox/proxmox-report.yml'))

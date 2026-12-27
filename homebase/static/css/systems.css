@@ -104,7 +104,6 @@
 .sys-hosts dt { color: var(--text-muted); }
 .sys-hosts dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
 .sys-expected { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding: 0 16px 12px; color: var(--text-muted); font-size: 0.88rem; }
-.sys-expected select { font: inherit; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--input-bg); color: var(--text); }
 
 /* The devices a Pi-hole knows. */
 .sys-devices { overflow-x: auto; padding: 0 16px 12px; }
@@ -140,3 +139,11 @@
 .sys-diskbar-wrap .is-free { --c: var(--border); }
 .sys-diskbar > span, .sys-diskkey i { background: var(--c); }
 .sys-change { display: flex; width: fit-content; margin-top: 8px; font-weight: 400; white-space: nowrap; }
+
+.sys-job { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 8px 0; }
+.sys-job label { display: flex; align-items: center; gap: 8px; color: var(--text-muted); }
+.sys-job select, .sys-expected select { font: inherit; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--input-bg); color: var(--text); }
+.sys-jobs .sys-run > .btn { margin: 0 16px 12px; }
+.sys-jobs .sys-run > .home-note { margin: 4px 16px; }
+.sys-message { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 24em; overflow: auto; margin: 0 16px 12px;
+  padding: 8px; border-radius: 6px; background: var(--column-bg); border: 1px solid var(--border); font-size: 0.85em; }

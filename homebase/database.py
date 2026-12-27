@@ -173,7 +173,26 @@ CREATE TABLE IF NOT EXISTS integrations (
     error       TEXT    NOT NULL DEFAULT '',
     created_at  TEXT    NOT NULL,
     api_key_id  INTEGER REFERENCES api_keys(id) ON DELETE SET NULL,   -- it sends playbook results with this
+    jobs        TEXT    NOT NULL DEFAULT '[]',  -- JSON: the jobs its checker offers (jobs.validate_catalog)
+    asked_at    TEXT    NOT NULL DEFAULT '',    -- when its checker last asked for a job
     UNIQUE (tool, address)
+);
+
+-- Jobs an admin asked a connected Ansible server to run (see jobs.py).
+CREATE TABLE IF NOT EXISTS integration_requests (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    integration_id INTEGER NOT NULL REFERENCES integrations(id) ON DELETE CASCADE,
+    job            TEXT    NOT NULL,
+    label          TEXT    NOT NULL,
+    inputs         TEXT    NOT NULL,                  -- JSON: {input: value}
+    status         TEXT    NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'running', 'done', 'failed', 'cancelled')),
+    asked_by       INTEGER NOT NULL REFERENCES users(id),
+    asked_at       TEXT    NOT NULL,
+    taken_at       TEXT,
+    finished_at    TEXT,
+    exit_code      INTEGER,
+    hosts          TEXT    NOT NULL DEFAULT '{}',     -- JSON: the run's hosts, as in integration_runs
+    messages       TEXT    NOT NULL DEFAULT '[]'      -- JSON: its debug messages, [{"task", "message"}]
 );
 
 -- The latest result of each playbook a connected Ansible server ran (see playbooks.py).
@@ -582,6 +601,10 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE integrations ADD COLUMN devices TEXT NOT NULL DEFAULT '[]'")
     if "name" not in integration_columns:
         conn.execute("ALTER TABLE integrations ADD COLUMN name TEXT NOT NULL DEFAULT ''")
+    if "jobs" not in integration_columns:
+        conn.execute("ALTER TABLE integrations ADD COLUMN jobs TEXT NOT NULL DEFAULT '[]'")
+    if "asked_at" not in integration_columns:
+        conn.execute("ALTER TABLE integrations ADD COLUMN asked_at TEXT NOT NULL DEFAULT ''")
 
     run_columns = {row["name"] for row in conn.execute("PRAGMA table_info(integration_runs)")}
     if "expected" not in run_columns:

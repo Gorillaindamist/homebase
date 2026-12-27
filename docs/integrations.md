@@ -129,9 +129,37 @@ report, the last report stays. Run it on a timer, and set **Alert if it doesn't 
   carries on. If you expect that playbook (above), a missing result becomes a card, also when it
   ran while Homebase was off.
 
-Homebase can't sign in to the server or start anything there. The server's key can only send
-these results, and only for itself. It sends names of playbooks, hosts, the task that failed
-and packages to update, never other output or variables, so keep secrets out of task names. It adds
+**Jobs (previews only).** An admin can ask the Ansible server for a job on its page, under
+**Jobs**: pick one and its values, press **Ask for a preview**, and read what the playbook says it
+would do (its `debug` messages) and how each host went. Homebase still never connects to the
+server: a checker the setup script puts at `~/.config/homebase/homebase-jobs.py` asks every few
+minutes. It offers only the jobs **you** list in `~/.config/homebase/jobs.json` on the server,
+which Homebase never writes, with only the values listed there, and checks each request against
+that file again before it runs it. Every job runs with `--check`, whatever Homebase asks, so your
+playbooks must preview in check mode (read with `check_mode: false`, stop before writing when
+`ansible_check_mode`):
+
+```json
+{"project": "/home/ansible/my-project",
+ "jobs": [{"name": "snapshot-preview", "label": "Snapshot preview",
+           "playbook": "playbooks/proxmox/proxmox-snapshots.yml",
+           "inputs": [{"name": "vmid", "label": "Guest", "values": ["101", "102"]}]},
+          {"name": "patch-preview", "label": "Patching preview", "playbook": "playbooks/update-servers.yml",
+           "inputs": [{"name": "limit", "label": "Servers", "values": ["web-1", "all"], "limit": true}]}]}
+```
+
+An input is an extra variable (`-e`, passed as JSON so a value can't add a variable of its own),
+or with `"limit": true` the hosts to run on. Run the checker on a timer as the user that runs
+Ansible, every 2 minutes for example (`OnUnitActiveSec=2min`, with `HOME` set). It runs one job at
+a time and stops one after 30 minutes; `homebase-jobs.py --dry-run` prints what it offers. A
+request waits until the server takes it and can be cancelled until then; one that never finishes
+shows as failed after an hour. Homebase keeps each server's newest 50.
+
+Homebase can't sign in to the server or start anything there itself. The server's key can only send
+these results and take the jobs above, and only for itself. It sends names of playbooks, hosts, the task that failed
+and packages to update, never other output or variables, so keep secrets out of task names. A job
+Homebase asked for also sends its `debug` messages, only to that Homebase: keep secrets out of
+them too (`no_log` hides one). It adds
 `~/.ansible/plugins/callback/homebase.py` and, for each Homebase, a settings file named after its
 address in `~/.config/homebase/ansible.d/` (with the key, readable only by that user), such as
 `homebase.example.com.json`. One Ansible server can report to several Homebases, a test copy and
