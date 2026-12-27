@@ -275,6 +275,14 @@ Homebase.systems = (function () {
   function since(seconds) { return seconds ? ago(new Date(seconds * 1000).toISOString()) : '–'; }
   function newest(snapshots) { return Math.max.apply(null, [0].concat(Object.values(snapshots))); }
 
+  // The first managed snapshot the cleanup playbook may take (expires: from the controller's snapshot policy).
+  function nextExpiry(guest) {
+    const at = Object.values(guest.expires || {});
+    if (!at.length) return '–';
+    const days = (Math.min.apply(null, at) - Date.now() / 1000) / 86400;
+    return days <= 0 ? 'Cleanup can take one' : days < 1 ? 'In ' + Math.ceil(days * 24) + ' h' : 'In ' + Math.ceil(days) + ' days';
+  }
+
   // ---- Proxmox, from a playbook that sends a report (playbooks/proxmox/proxmox-report.yml) ----
 
   function proxmoxOf(it) {
@@ -319,11 +327,12 @@ Homebase.systems = (function () {
       && (names.indexOf(s.system.toLowerCase()) >= 0 || names.indexOf((s.address || '').toLowerCase()) >= 0); });
   }
 
-  // The guest a server is: by its proxmox_vmid, else by the same name.
+  // The guest a server is: by its proxmox_vmid, else the one guest with its name (two with that name: neither).
   function guestOf(report, it, host) {
     if (!report) return null;
     const vmid = hostSays(it, host, 'vmid');
-    return report.guests.find(function (g) { return vmid !== '' ? g.vmid === vmid : g.name.toLowerCase() === host.toLowerCase(); }) || null;
+    const found = report.guests.filter(function (g) { return vmid !== '' ? g.vmid === vmid : g.name.toLowerCase() === host.toLowerCase(); });
+    return found.length === 1 ? found[0] : null;
   }
 
   // Servers under the windows. With a Proxmox report, one row per guest (and per Ansible host that isn't one),
@@ -340,11 +349,18 @@ Homebase.systems = (function () {
     if (!hosts.length && !report) return null;
     const security = function (host) { return host ? found[host].updates.security.length : 0; };
     const total = function (host) { return host ? security(host) + found[host].updates.other.length : 0; };
-    const guestFor = function (host) { return guestOf(report, found[host].from.integration, host); };
-    // Each line: a guest, its Ansible host, or both.
-    const lines = (report ? report.guests : []).map(function (guest) {
-      return { guest: guest, host: hosts.find(function (h) { return guestFor(h) === guest; }) || '' };
-    }).concat(hosts.filter(function (h) { return !report || !guestFor(h); }).map(function (h) { return { guest: null, host: h }; }));
+    // Each line: a guest, its Ansible host, or both. A guest goes to one host, those with its proxmox_vmid first;
+    // a second host for it gets a line of its own, so no host is ever left out.
+    const claimed = new Map();
+    hosts.slice().sort(function (a, b) {
+      return (hostSays(found[a].from.integration, a, 'vmid') === '') - (hostSays(found[b].from.integration, b, 'vmid') === '') || a.localeCompare(b);
+    }).forEach(function (h) {
+      const guest = guestOf(report, found[h].from.integration, h);
+      if (guest && !claimed.has(guest)) claimed.set(guest, h);
+    });
+    const taken = Array.from(claimed.values());
+    const lines = (report ? report.guests : []).map(function (guest) { return { guest: guest, host: claimed.get(guest) || '' }; })
+      .concat(hosts.filter(function (h) { return taken.indexOf(h) < 0; }).map(function (h) { return { guest: null, host: h }; }));
     lines.sort(function (a, b) {
       return security(b.host) - security(a.host) || total(b.host) - total(a.host)
         || (a.guest ? a.guest.vmid : Infinity) - (b.guest ? b.guest.vmid : Infinity) || a.host.localeCompare(b.host);
@@ -352,10 +368,11 @@ Homebase.systems = (function () {
     const box = el('section', 'sys-check');
     box.append(el('h3', 'auto-section-title', report ? 'Proxmox' : 'Servers'));
     const titles = (report ? ['VM', 'Name', 'Node', 'Status'] : ['Server']).concat(['Updates', 'Security', 'Restart'],
-      report ? ['Snapshots', 'Newest snapshot', 'Last backup'] : [], ['Health', 'Checked']);
+      report ? ['Snapshots', 'Newest snapshot', 'Next expiry', 'Last backup'] : [], ['Health', 'Checked']);
     box.append(grid(titles, lines.map(function (line) {
       const g = line.guest, host = line.host, u = host ? found[host].updates : null;
-      let name = (g && g.name) || host || '–';
+      // The guest's name, and the host's beside it when they differ (joined by proxmox_vmid).
+      let name = g ? (g.name || host || '–') + (host && host.toLowerCase() !== g.name.toLowerCase() ? ' (' + host + ')' : '') : host;
       if (host) {   // its packages are on the Ansible server's page
         name = el('a', '', name);
         name.href = '#' + link(found[host].from);
@@ -363,13 +380,14 @@ Homebase.systems = (function () {
       const watched = watching(host || (g && g.name) || '', host ? hostSays(found[host].from.integration, host, 'address') : '');
       const row = (report ? [g ? String(g.vmid) : '–', name, g ? g.node : '–', g ? g.status : '–'] : [name]).concat(
         u ? [String(total(host)), security(host) ? el('strong', 'sys-bad', String(security(host))) : '0', u.reboot ? 'Needed' : '–'] : ['–', '–', '–'],
-        report ? (g ? [String(Object.keys(g.snapshots).length), since(newest(g.snapshots)), since(g.last_backup)] : ['–', '–', '–']) : [],
+        report ? (g ? [String(Object.keys(g.snapshots).length), since(newest(g.snapshots)), nextExpiry(g), since(g.last_backup)] : ['–', '–', '–', '–']) : [],
         [watched ? STATES[watched.state] : 'Not watched', u ? ago(u.seen_at) : '–']);
       if (security(host)) row.className = 'is-bad';
       return row;
     }), 'sys-servers sys-run'));
     if (report) proxmoxRest(report).forEach(function (table) { box.append(table); });
-    box.append(el('p', 'auto-empty', 'Updates come from Ansible, matched to a guest by the host\u2019s proxmox_vmid or else the same name. '
+    box.append(el('p', 'auto-empty', 'Updates come from Ansible, matched to a guest by the host\u2019s proxmox_vmid or else the same name '
+      + '(two guests with one name: set proxmox_vmid). Next expiry follows the snapshot policy on the Ansible server. '
       + 'Health comes from a system here with the same name, or the host\u2019s address (ansible_host).'));
     return box;
   }

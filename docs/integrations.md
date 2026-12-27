@@ -108,8 +108,10 @@ the plugin: press **New key** and run the script again on the Ansible server. Cl
 Proxmox API token it already has. Homebase never gets that token. The Servers table under the
 windows then becomes **Proxmox**: one row per guest with its snapshots and last backup, and the
 updates Ansible found for it beside them (the host whose `proxmox_vmid` in your inventory is the
-guest's ID, or else the host with the guest's name). Ansible hosts that aren't guests stay in the
-table below them. Under it are the storage pools with how much is free, and each node's last
+guest's ID, or else the host with the guest's name; if two guests share a name, set
+`proxmox_vmid`). When the names differ, the row shows both. **Next expiry** is when the cleanup
+playbook may first take one of the guest's snapshots, by the snapshot policy on the Ansible
+server. Every Ansible host without a guest of its own gets its own row. Under it are the storage pools with how much is free, and each node's last
 backup job. Storage under 20% free and a failed backup job are cards of the Ansible server,
 which close by themselves once the next report is fine. If a run fails before it builds the
 report, the last report stays. Run it on a timer, and set **Alert if it doesn't run** for it.

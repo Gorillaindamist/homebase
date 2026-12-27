@@ -588,3 +588,14 @@ def test_the_plugin_sends_the_proxmox_report_and_vmids(monkeypatch):
         plugin.v2_runner_on_ok(SimpleNamespace(_host=SimpleNamespace(get_name=lambda n=name: n), _task=SimpleNamespace(args={}), _result=data))
     plugin.v2_playbook_on_stats(Stats({'localhost': {'ok': 1}, 'pi': {'ok': 1}}))
     assert sent[0]['proxmox'] == {'guests': []} and sent[0]['hosts']['pi']['vmid'] == 105 and 'vmid' not in sent[0]['hosts']['localhost']
+
+
+def test_snapshot_expiries_are_kept_and_old_reports_have_none(site):
+    with_expiry = proxmox()
+    with_expiry['guests'][0]['expires'] = {'lab-prepatch-20261226-045748': 1798864800}
+    site.send(run({'localhost': host()}, playbook=REPORT, proxmox=with_expiry))
+    guests = site.system()['integration']['runs'][0]['proxmox']['guests']
+    assert guests[0]['expires'] == {'lab-prepatch-20261226-045748': 1798864800} and guests[1]['expires'] == {}
+    bad = proxmox()
+    bad['guests'][0]['expires'] = {'x': 'soon'}
+    assert site.send(run({'localhost': host()}, playbook=REPORT, proxmox=bad)).status_code == 400

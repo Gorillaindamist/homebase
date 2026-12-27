@@ -94,14 +94,16 @@ def _proxmox(sent) -> dict:
         raise ValidationError("proxmox must be a report.")
     guests = []
     for guest in _list(sent, "guests", GUESTS_MAX):
-        snapshots = guest.get("snapshots")
-        if guest.get("type") not in ("qemu", "lxc") or not isinstance(snapshots, dict) or len(snapshots) > SNAPSHOTS_MAX:
+        snapshots, expires = guest.get("snapshots"), guest.get("expires", {})   # expires: only reports from 2026-12-27 on
+        if guest.get("type") not in ("qemu", "lxc") or not all(isinstance(d, dict) and len(d) <= SNAPSHOTS_MAX for d in (snapshots, expires)):
             raise ValidationError(f"each guest needs a type (qemu or lxc) and at most {SNAPSHOTS_MAX} snapshots.")
         guests.append({
             "vmid": _count(guest.get("vmid"), "vmid"), "type": guest["type"],
             "name": _name(guest["name"], "a guest's name", HOST_MAX_LENGTH) if guest.get("name") else "",
             "node": _name(guest.get("node"), "node", HOST_MAX_LENGTH), "status": _name(guest.get("status"), "status", 20),
             "snapshots": {_name(name, "a snapshot", NAME_MAX_LENGTH): _time(at, "a snapshot's time") for name, at in snapshots.items()},
+            # When the cleanup playbook may take each snapshot it manages, by the controller's own policy.
+            "expires": {_name(name, "a snapshot", NAME_MAX_LENGTH): _time(at, "a snapshot's expiry") for name, at in expires.items()},
             "last_backup": None if guest.get("last_backup") is None else _time(guest["last_backup"], "last_backup")})
     storage = [{"node": _name(pool.get("node"), "node", HOST_MAX_LENGTH), "storage": _name(pool.get("storage"), "storage", HOST_MAX_LENGTH),
                 "total": _bytes(pool.get("total"), "total"), "used": _bytes(pool.get("used"), "used"),
