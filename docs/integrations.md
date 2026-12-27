@@ -119,10 +119,14 @@ the plugin: press **New key** and run the script again on the Ansible server. Cl
 
 Homebase can't sign in to the server or start anything there. The server's key can only send
 these results, and only for itself. It sends names of playbooks, hosts, the task that failed
-and packages to update, never other output or variables, so keep secrets out of task names. The two files it adds are
-`~/.config/homebase/ansible.json` (with the key, readable only by that user) and
-`~/.ansible/plugins/callback/homebase.py`. Delete them to stop it. Run the script from **New
-key** again if Homebase's address or certificate changes.
+and packages to update, never other output or variables, so keep secrets out of task names. It adds
+`~/.ansible/plugins/callback/homebase.py` and, for each Homebase, a settings file named after its
+address in `~/.config/homebase/ansible.d/` (with the key, readable only by that user), such as
+`homebase.example.com.json`. One Ansible server can report to several Homebases, a test copy and
+the real one for example: each script writes only its own file. Delete a Homebase's file to stop
+reporting to it, or the plugin to stop them all. Run the script from **New key** again if
+Homebase's address or certificate changes. A `~/.config/homebase/ansible.json` from an older
+Homebase still works.
 
 ## Watch any server or application
 

@@ -74,7 +74,7 @@ Homebase.integration = (function () {
     const text = el('textarea', 'integration-script');
     text.readOnly = true;
     text.rows = 8;
-    text.value = script.replace('HOMEBASE_URL', location.origin);
+    text.value = script.split('HOMEBASE_URL').join(location.origin);
     text.setAttribute('aria-label', 'Setup script');
     const copy = el('button', 'btn btn-primary', 'Copy');
     copy.type = 'button';

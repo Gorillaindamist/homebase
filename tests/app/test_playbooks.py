@@ -414,7 +414,7 @@ def test_the_setup_script_connects_the_server(site, tmp_path):
     finally:
         web.shutdown()
     assert 'Connected to Homebase as Ansible 10.0.0.5' in done.stdout, done.stderr
-    assert (tmp_path / '.config/homebase/ansible.json').stat().st_mode & 0o777 == 0o600
+    assert (tmp_path / f'.config/homebase/ansible.d/127.0.0.1-{web.server_port}.json').stat().st_mode & 0o777 == 0o600
     assert site.setup.startswith(' ') and site.system()['integration']['connected'] is True
 
 
@@ -512,3 +512,23 @@ def test_a_hosts_address_is_kept(site):
     assert site.send(run({'web': {**host(), 'address': ' 10.0.0.7 '}, 'db': host()})).status_code == 200
     hosts = site.system()['integration']['runs'][0]['hosts']
     assert hosts['web']['address'] == '10.0.0.7' and 'address' not in hosts['db']
+
+
+def test_the_plugin_sends_to_every_homebase_once(monkeypatch, tmp_path):
+    monkeypatch.setenv('HOME', str(tmp_path))
+    folder = tmp_path / '.config/homebase/ansible.d'
+    folder.mkdir(parents=True)
+    (folder / 'test.json').write_text(json.dumps({'url': 'http://test', 'key': 'new'}))
+    (folder / 'real.json').write_text(json.dumps({'url': 'http://real', 'key': 'real'}))
+    (tmp_path / '.config/homebase/ansible.json').write_text(json.dumps({'url': 'http://test', 'key': 'old'}))
+    got = []
+
+    def post(settings, data):
+        got.append(settings['key'])
+        if settings['url'] == 'http://real':
+            raise OSError('down')
+        return {'name': 'x'}
+    monkeypatch.setattr(ansible_callback, 'post', post)
+    with pytest.raises(OSError, match='http://real: down'):
+        ansible_callback.send({})
+    assert sorted(got) == ['new', 'real']   # the old shared file lost to test's own one; real's failure stopped nothing

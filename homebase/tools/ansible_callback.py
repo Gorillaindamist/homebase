@@ -1,8 +1,9 @@
 """Sends the result of each playbook to Homebase. Put there by Homebase's Systems page.
 
-Belongs in ~/.ansible/plugins/callback/homebase.py, with its settings in
-~/.config/homebase/ansible.json. Delete both files to stop it. Run it by itself to
-test the connection.
+Belongs in ~/.ansible/plugins/callback/homebase.py. Each Homebase it reports to has
+its own settings file in ~/.config/homebase/ansible.d/: delete one to stop reporting to
+that Homebase, or this file to stop them all. Run it by itself to test the connection
+(give a settings file to test only that one).
 
 It sends the playbook's name, each host's result and the name of the task that
 failed, and each host's ansible_host address if it has one. If a playbook runs
@@ -12,8 +13,10 @@ variables or passwords. It can't stop or slow a playbook
 beyond a few seconds: any problem is only a warning.
 """
 
+import glob
 import json
 import os
+import sys
 import re
 import ssl
 import time
@@ -33,15 +36,42 @@ short_description: Sends playbook results to Homebase
 description: Sends each playbook's result per host to Homebase.
 """
 
-SETTINGS = "~/.config/homebase/ansible.json"
+SETTINGS = "~/.config/homebase/ansible.d"
+OLD_SETTINGS = "~/.config/homebase/ansible.json"   # from before one file per Homebase; still read
 TIMEOUT = 5
 # openssl/noble-updates,noble-security 3.0.13 amd64 [upgradable from: 3.0.12]
 PACKAGE = re.compile(r"^([^/\s]+)/(\S+) \S+ \S+ \[upgradable from: ")
 
 
+def homebases():
+    """Each Homebase's settings, once per address; its own file wins over the old shared one."""
+    found = {}
+    for path in [os.path.expanduser(OLD_SETTINGS)] + sorted(glob.glob(os.path.join(os.path.expanduser(SETTINGS), "*.json"))):
+        try:
+            with open(path) as file:
+                settings = json.load(file)
+        except FileNotFoundError:
+            continue
+        found[settings["url"]] = settings
+    return list(found.values())
+
+
 def send(data):
-    with open(os.path.expanduser(SETTINGS)) as file:
-        settings = json.load(file)
+    """To every Homebase. One that fails doesn't stop the others; its problem is raised after."""
+    every, problems, answer = homebases(), [], None
+    if not every:
+        raise OSError("no settings in " + SETTINGS)
+    for settings in every:
+        try:
+            answer = post(settings, data)
+        except (OSError, ValueError) as error:
+            problems.append("%s: %s" % (settings["url"], error))
+    if problems:
+        raise OSError("; ".join(problems))
+    return answer
+
+
+def post(settings, data):
     tls = None
     if settings["url"].startswith("https:"):
         tls = ssl.create_default_context()
@@ -160,6 +190,12 @@ class CallbackModule(CallbackBase):
 
 if __name__ == "__main__":
     try:
-        print("Connected to Homebase as %s. The next playbook will show up there." % send({})["name"])
+        if len(sys.argv) > 1:
+            with open(sys.argv[1]) as file:
+                every = [json.load(file)]
+        else:
+            every = homebases()
+        for settings in every:
+            print("Connected to Homebase as %s. The next playbook will show up there." % post(settings, {})["name"])
     except (OSError, ValueError, KeyError) as error:
         raise SystemExit("Could not reach Homebase: %s" % error)

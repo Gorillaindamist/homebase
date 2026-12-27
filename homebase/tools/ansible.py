@@ -40,13 +40,14 @@ def setup(settings: dict) -> str:
     plugin = Path(__file__).with_name("ansible_callback.py").read_text()
     return f""" (
 umask 077
-mkdir -p ~/.config/homebase ~/.ansible/plugins/callback
-rm -f ~/.config/homebase/ansible.json
-cat > ~/.config/homebase/ansible.json <<'END_OF_HOMEBASE'
+mkdir -p ~/.config/homebase/ansible.d ~/.ansible/plugins/callback
+settings=~/.config/homebase/ansible.d/$(printf '%s' '{settings["url"]}' | sed 's#^[a-z]*://##; s#[^A-Za-z0-9.-]#-#g').json
+rm -f "$settings"
+cat > "$settings" <<'END_OF_HOMEBASE'
 {json.dumps(settings, indent=1)}
 END_OF_HOMEBASE
 cat > ~/.ansible/plugins/callback/homebase.py <<'END_OF_HOMEBASE'
 {plugin}END_OF_HOMEBASE
-python3 ~/.ansible/plugins/callback/homebase.py
+python3 ~/.ansible/plugins/callback/homebase.py "$settings"
 )
 """
