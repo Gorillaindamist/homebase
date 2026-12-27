@@ -238,6 +238,56 @@ Homebase.systems = (function () {
     return Boolean(system.integration && system.integration.updates && Object.keys(system.integration.updates).length);
   }
 
+  // ---- Servers at a glance: every server an Ansible playbook checked for updates ----
+
+  // shortcut: health comes from a system with the host's own name or address; add a chosen link when names differ.
+  function watching(host) {
+    const name = host.toLowerCase();
+    return systems.find(function (s) { return !(s.integration && s.integration.runs)
+      && (s.system.toLowerCase() === name || (s.address || '').toLowerCase() === name); });
+  }
+
+  function servers() {
+    const found = {};   // host → { updates, from: the Ansible system }; the newest look wins, as in playbooks.updates
+    systems.filter(hasUpdates).forEach(function (system) {
+      Object.entries(system.integration.updates).forEach(function (pair) {
+        if (!found[pair[0]] || pair[1].seen_at > found[pair[0]].updates.seen_at) found[pair[0]] = { updates: pair[1], from: system };
+      });
+    });
+    const hosts = Object.keys(found);
+    if (!hosts.length) return null;
+    const security = function (host) { return found[host].updates.security.length; };
+    const total = function (host) { return security(host) + found[host].updates.other.length; };
+    hosts.sort(function (a, b) { return security(b) - security(a) || total(b) - total(a) || a.localeCompare(b); });
+    const box = el('section', 'sys-check');
+    box.append(el('h3', 'auto-section-title', 'Servers'));
+    const scroll = el('div', 'sys-devices sys-servers sys-run');
+    const table = el('table');
+    const titles = el('tr');
+    ['Server', 'Updates', 'Security', 'Restart', 'Health', 'Checked'].forEach(function (text) {
+      const cell = el('th', '', text);
+      cell.scope = 'col';
+      titles.append(cell);
+    });
+    table.createTHead().append(titles);
+    const body = table.createTBody();
+    hosts.forEach(function (host) {
+      const u = found[host].updates;
+      const watched = watching(host);
+      const name = el('a', '', host);
+      name.href = '#' + link(found[host].from);
+      const row = el('tr', security(host) ? 'is-bad' : '');
+      const first = el('td');
+      first.append(name);
+      row.append(first, el('td', 'sys-num', String(total(host))), el('td', 'sys-num', String(security(host))),
+        el('td', '', u.reboot ? 'Needed' : '–'), el('td', '', watched ? STATES[watched.state] : 'Not watched'), el('td', '', ago(u.seen_at)));
+      body.append(row);
+    });
+    scroll.append(table);
+    box.append(scroll, el('p', 'auto-empty', 'Health comes from a system here with the same name or address as the server in Ansible.'));
+    return box;
+  }
+
   // ---- Devices on the network, read from a Pi-hole ----
 
   // By address, so 192.168.1.9 comes before 192.168.1.10.
@@ -529,6 +579,8 @@ Homebase.systems = (function () {
         return;
       }
       systems.forEach(function (system) { grid.append(systemWindow(system)); });
+      const table = servers();
+      if (table) root.append(table);
     }, drawn === wanted);
     drawn = wanted;
     Homebase.motion.cascade(document.getElementById('view-systems'));

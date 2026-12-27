@@ -96,6 +96,12 @@ about a needed restart if the playbook looks at `/run/reboot-required`. Ordinary
 listed without a card. The list is as fresh as that playbook's last run, and as the server's own
 package lists: after installing updates, run it again to close the cards.
 
+**Servers.** Under the windows, Systems lists every server a playbook checked for updates: how
+many are waiting, how many are security updates, whether it needs a restart, and its health.
+Health comes from a system in Systems with the same name or address as the server in Ansible
+(say, a server check named `pihole` for the Ansible host `pihole`); without one it says *Not
+watched*. Click a server to open its Ansible page.
+
 - The card closes when the playbook works on those hosts. After `--limit`, the other
   hosts keep their last result; a full run that works drops hosts it no longer covers.
 - While the server is paused its results are kept, without cards. Resuming it brings the
