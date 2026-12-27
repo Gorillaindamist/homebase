@@ -1115,11 +1115,11 @@ const checks = {
     ok('systems: opening a server names the packages', (await page.textContent('.sys-run[open]')).includes('Securitylibc6, openssl'));
     await fetch(BASE + '/api/integrations/runs', { method: 'POST', headers: { Authorization: 'Bearer ' + runKey, 'Content-Type': 'application/json' },
       body: JSON.stringify({ playbook: 'playbooks/pihole.yml', check: false, limited: false, seconds: 3,
-        hosts: { 'pi-hole': { result: 'ok', changed: 0, task: '', updates: { security: [], other: ['curl'], reboot: false } } } }) });
+        hosts: { piehole: { result: 'ok', changed: 0, task: '', address: '10.0.0.2', updates: { security: [], other: ['curl'], reboot: false } } } }) });
     await page.click('#tab-systems'); await page.waitForSelector('.sys-servers tbody tr');
     const glance = await page.$$eval('.sys-servers tbody tr', rows => rows.map(r => [...r.cells].slice(0, 5).map(c => c.textContent).join(' ')));
-    ok('systems: Servers lists each one, security first, with health from a system of the same name',
-      glance.join(' | ') === 'web 3 2 Needed Not watched | pi-hole 1 0 – Healthy | db 0 0 – Not watched', glance.join(' | '));
+    ok('systems: Servers lists each one, security first, with health from a system at its address',
+      glance.join(' | ') === 'web 3 2 Needed Not watched | piehole 1 0 – Healthy | db 0 0 – Not watched', glance.join(' | '));
     await page.click('.sys-servers a:has-text("db")'); await page.waitForSelector('.sys-packages', { state: 'attached' });
     ok('systems: a server in the table opens its Ansible page', (await hash(page)).endsWith('127.0.0.2'), await hash(page));
     await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');

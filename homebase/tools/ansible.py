@@ -15,7 +15,7 @@ SOURCES = ("ansible",)
 RUNS = "ansible-runs"
 TAKES_PORT = False
 WILL = ("Check that the server answers on your network, without signing in",
-        "Receive the result of each playbook it runs: the playbook's name, its hosts, and the task that failed",
+        "Receive the result of each playbook it runs: the playbook's name, its hosts with their addresses, and the task that failed",
         "Receive which updates a server waits for, from playbooks that run “apt list --upgradable”")
 WONT = ("Sign in to the server or to the machines it manages",
         "Start or change playbooks",

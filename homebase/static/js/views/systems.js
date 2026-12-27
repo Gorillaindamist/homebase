@@ -240,11 +240,17 @@ Homebase.systems = (function () {
 
   // ---- Servers at a glance: every server an Ansible playbook checked for updates ----
 
-  // shortcut: health comes from a system with the host's own name or address; add a chosen link when names differ.
-  function watching(host) {
-    const name = host.toLowerCase();
+  // The address Ansible connects to (ansible_host), from the newest run that sent one.
+  function addressOf(it, host) {
+    const run = it.runs.find(function (r) { return r.hosts[host] && r.hosts[host].address; });
+    return run ? run.hosts[host].address : '';
+  }
+
+  // shortcut: health comes from a system with the host's name or address; add a chosen link if neither matches.
+  function watching(host, address) {
+    const names = [host.toLowerCase(), address.toLowerCase()].filter(Boolean);
     return systems.find(function (s) { return !(s.integration && s.integration.runs)
-      && (s.system.toLowerCase() === name || (s.address || '').toLowerCase() === name); });
+      && (names.indexOf(s.system.toLowerCase()) >= 0 || names.indexOf((s.address || '').toLowerCase()) >= 0); });
   }
 
   function servers() {
@@ -273,7 +279,7 @@ Homebase.systems = (function () {
     const body = table.createTBody();
     hosts.forEach(function (host) {
       const u = found[host].updates;
-      const watched = watching(host);
+      const watched = watching(host, addressOf(found[host].from.integration, host));
       const name = el('a', '', host);
       name.href = '#' + link(found[host].from);
       const row = el('tr', security(host) ? 'is-bad' : '');
@@ -284,7 +290,7 @@ Homebase.systems = (function () {
       body.append(row);
     });
     scroll.append(table);
-    box.append(scroll, el('p', 'auto-empty', 'Health comes from a system here with the same name or address as the server in Ansible.'));
+    box.append(scroll, el('p', 'auto-empty', 'Health comes from a system here with the same name as the server in Ansible, or its address (ansible_host).'));
     return box;
   }
 

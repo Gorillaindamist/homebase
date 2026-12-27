@@ -70,6 +70,8 @@ def validate(data: dict) -> dict:
         clean[_name(host, "a host's name", HOST_MAX_LENGTH)] = {
             "result": entry["result"], "changed": _count(entry.get("changed"), "changed"),
             "task": _name(task, "task", TASK_MAX_LENGTH) if task else ""}
+        if entry.get("address"):
+            clean[_name(host, "a host's name", HOST_MAX_LENGTH)]["address"] = _name(entry["address"], "a host's address", HOST_MAX_LENGTH)
         if entry.get("updates") is not None and not data["check"]:
             clean[_name(host, "a host's name", HOST_MAX_LENGTH)]["updates"] = {
                 **_updates(entry["updates"]), "seen_at": utcnow_iso()}

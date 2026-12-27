@@ -491,3 +491,24 @@ def test_only_an_admin_signed_in_can_dismiss_a_tools_card(site):
     # Lifting the suppression turns monitoring back on, so anyone may.
     assert client.post(f'/api/automation/cards/{card["id"]}/dismiss', headers=bearer(alice),
                        json={'dismissed': False}).status_code == 200
+
+
+def test_the_plugin_sends_each_hosts_address(monkeypatch):
+    sent = []
+    monkeypatch.setattr(ansible_callback, 'send', sent.append)
+    monkeypatch.setattr(ansible_callback, 'context', SimpleNamespace(CLIARGS={}))
+    plugin = ansible_callback.CallbackModule()
+    plugin.v2_playbook_on_start(SimpleNamespace(_file_name='/srv/lab/one.yml'))
+    known = {'a': {'ansible_host': '10.0.0.7'}, 'b': {}, 'c': {'ansible_host': '{{ lookup("x") }}'}}
+    variables = SimpleNamespace(get_vars=lambda play, host, include_hostvars: known[host.get_name()])
+    plugin.v2_playbook_on_play_start(SimpleNamespace(get_variable_manager=lambda: variables))
+    for name in 'abc':
+        plugin.v2_runner_on_ok(SimpleNamespace(_host=SimpleNamespace(get_name=lambda n=name: n), _task=SimpleNamespace(args={}), _result={}))
+    plugin.v2_playbook_on_stats(Stats({name: {'ok': 1} for name in 'abc'}))
+    assert {name: entry.get('address') for name, entry in sent[0]['hosts'].items()} == {'a': '10.0.0.7', 'b': None, 'c': None}
+
+
+def test_a_hosts_address_is_kept(site):
+    assert site.send(run({'web': {**host(), 'address': ' 10.0.0.7 '}, 'db': host()})).status_code == 200
+    hosts = site.system()['integration']['runs'][0]['hosts']
+    assert hosts['web']['address'] == '10.0.0.7' and 'address' not in hosts['db']

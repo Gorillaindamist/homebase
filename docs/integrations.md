@@ -98,9 +98,10 @@ package lists: after installing updates, run it again to close the cards.
 
 **Servers.** Under the windows, Systems lists every server a playbook checked for updates: how
 many are waiting, how many are security updates, whether it needs a restart, and its health.
-Health comes from a system in Systems with the same name or address as the server in Ansible
-(say, a server check named `pihole` for the Ansible host `pihole`); without one it says *Not
-watched*. Click a server to open its Ansible page.
+Health comes from a system in Systems with the same name as the server in Ansible, or the
+same address as its `ansible_host` (say, a Pi-hole at 192.168.1.155 for the host `piehole` with
+`ansible_host=192.168.1.155`); without one it says *Not watched*. The address needs this version of
+the plugin: press **New key** and run the script again on the Ansible server. Click a server to open its Ansible page.
 
 - The card closes when the playbook works on those hosts. After `--limit`, the other
   hosts keep their last result; a full run that works drops hosts it no longer covers.
