@@ -114,8 +114,7 @@
 
 /* Servers at a glance, under the windows. */
 .sys-servers { padding-top: 4px; }
-.sys-servers .sys-num, .sys-servers th:nth-child(2), .sys-servers th:nth-child(3) { text-align: right; }
-.sys-servers tr.is-bad td:nth-child(3) { color: var(--high); font-weight: 600; }
+.sys-servers .sys-bad { color: var(--high); }
 .sys-proxmox { padding-top: 4px; }
 .sys-proxmox tr.is-bad td { color: var(--high); }
 

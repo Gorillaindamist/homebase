@@ -261,7 +261,7 @@ Homebase.systems = (function () {
     rows.forEach(function (cells) {
       const row = el('tr', cells.className || '');
       cells.forEach(function (cell) {
-        const td = el('td', typeof cell === 'number' ? 'sys-num' : '');
+        const td = el('td');
         if (cell instanceof Node) td.append(cell); else td.textContent = String(cell);
         row.append(td);
       });
@@ -295,32 +295,21 @@ Homebase.systems = (function () {
 
   function free(pool) { return Math.round(100 * (pool.total - pool.used) / pool.total); }
 
-  function proxmoxSummary(report) {
-    const lowest = Math.min.apply(null, [100].concat(pools(report).map(free)));
-    return report.guests.length + ' guests · lowest storage ' + lowest + '% free';
-  }
-
-  function proxmox(report) {
-    const box = el('section', 'sys-check');
-    box.append(el('h3', 'auto-section-title', 'Proxmox'));
-    const storage = pools(report).map(function (p) {
+  // Storage and each node's last backup job, under the guests.
+  function proxmoxRest(report) {
+    const out = [grid(['Storage', 'Free'], pools(report).map(function (p) {
       const row = [p.where, free(p) + '%'];
       if (free(p) < 20) row.className = 'is-bad';
       return row;
-    });
-    box.append(grid(['Storage', 'Free'], storage, 'sys-run sys-proxmox'));
-    const guests = report.guests.slice().sort(function (a, b) { return a.vmid - b.vmid; }).map(function (g) {
-      return [g.vmid, g.name || '–', g.node, g.status, Object.keys(g.snapshots).length, since(newest(g.snapshots)), since(g.last_backup)];
-    });
-    box.append(grid(['VM', 'Name', 'Node', 'Status', 'Snapshots', 'Newest snapshot', 'Last backup'], guests, 'sys-run sys-proxmox'));
+    }), 'sys-run sys-proxmox')];
     if (report.backup_jobs.length) {
-      box.append(grid(['Node', 'Last backup job', 'Ended'], report.backup_jobs.map(function (j) {
+      out.push(grid(['Node', 'Last backup job', 'Ended'], report.backup_jobs.map(function (j) {
         const row = [j.node, j.ok ? 'Worked' : 'Failed: ' + j.status, since(j.ended)];
         if (!j.ok) row.className = 'is-bad';
         return row;
       }), 'sys-run sys-proxmox'));
     }
-    return box;
+    return out;
   }
 
   // shortcut: health comes from a system with the host's name or address; add a chosen link if neither matches.
@@ -337,6 +326,8 @@ Homebase.systems = (function () {
     return report.guests.find(function (g) { return vmid !== '' ? g.vmid === vmid : g.name.toLowerCase() === host.toLowerCase(); }) || null;
   }
 
+  // Servers under the windows. With a Proxmox report, one row per guest (and per Ansible host that isn't one),
+  // with its updates beside it, then storage and backup jobs; without one, Ansible's hosts alone.
   function servers() {
     const found = {};   // host → { updates, from: the Ansible system }; the newest look wins, as in playbooks.updates
     systems.filter(hasUpdates).forEach(function (system) {
@@ -344,30 +335,42 @@ Homebase.systems = (function () {
         if (!found[pair[0]] || pair[1].seen_at > found[pair[0]].updates.seen_at) found[pair[0]] = { updates: pair[1], from: system };
       });
     });
-    const hosts = Object.keys(found);
-    if (!hosts.length) return null;
-    const security = function (host) { return found[host].updates.security.length; };
-    const total = function (host) { return security(host) + found[host].updates.other.length; };
-    hosts.sort(function (a, b) { return security(b) - security(a) || total(b) - total(a) || a.localeCompare(b); });
     const report = systems.map(function (s) { return proxmoxOf(s.integration); }).find(Boolean);
+    const hosts = Object.keys(found);
+    if (!hosts.length && !report) return null;
+    const security = function (host) { return host ? found[host].updates.security.length : 0; };
+    const total = function (host) { return host ? security(host) + found[host].updates.other.length : 0; };
+    const guestFor = function (host) { return guestOf(report, found[host].from.integration, host); };
+    // Each line: a guest, its Ansible host, or both.
+    const lines = (report ? report.guests : []).map(function (guest) {
+      return { guest: guest, host: hosts.find(function (h) { return guestFor(h) === guest; }) || '' };
+    }).concat(hosts.filter(function (h) { return !report || !guestFor(h); }).map(function (h) { return { guest: null, host: h }; }));
+    lines.sort(function (a, b) {
+      return security(b.host) - security(a.host) || total(b.host) - total(a.host)
+        || (a.guest ? a.guest.vmid : Infinity) - (b.guest ? b.guest.vmid : Infinity) || a.host.localeCompare(b.host);
+    });
     const box = el('section', 'sys-check');
-    box.append(el('h3', 'auto-section-title', 'Servers'));
-    const titles = ['Server', 'Updates', 'Security', 'Restart'].concat(report ? ['Last snapshot'] : [], ['Health', 'Checked']);
-    box.append(grid(titles, hosts.map(function (host) {
-      const it = found[host].from.integration;
-      const u = found[host].updates;
-      const watched = watching(host, hostSays(it, host, 'address'));
-      const guest = guestOf(report, it, host);
-      const name = el('a', '', host);
-      name.href = '#' + link(found[host].from);
-      const row = [name, total(host), security(host), u.reboot ? 'Needed' : '–'].concat(
-        report ? [guest ? since(newest(guest.snapshots)) : 'Not in Proxmox'] : [],
-        [watched ? STATES[watched.state] : 'Not watched', ago(u.seen_at)]);
+    box.append(el('h3', 'auto-section-title', report ? 'Proxmox' : 'Servers'));
+    const titles = (report ? ['VM', 'Name', 'Node', 'Status'] : ['Server']).concat(['Updates', 'Security', 'Restart'],
+      report ? ['Snapshots', 'Newest snapshot', 'Last backup'] : [], ['Health', 'Checked']);
+    box.append(grid(titles, lines.map(function (line) {
+      const g = line.guest, host = line.host, u = host ? found[host].updates : null;
+      let name = (g && g.name) || host || '–';
+      if (host) {   // its packages are on the Ansible server's page
+        name = el('a', '', name);
+        name.href = '#' + link(found[host].from);
+      }
+      const watched = watching(host || (g && g.name) || '', host ? hostSays(found[host].from.integration, host, 'address') : '');
+      const row = (report ? [g ? String(g.vmid) : '–', name, g ? g.node : '–', g ? g.status : '–'] : [name]).concat(
+        u ? [String(total(host)), security(host) ? el('strong', 'sys-bad', String(security(host))) : '0', u.reboot ? 'Needed' : '–'] : ['–', '–', '–'],
+        report ? (g ? [String(Object.keys(g.snapshots).length), since(newest(g.snapshots)), since(g.last_backup)] : ['–', '–', '–']) : [],
+        [watched ? STATES[watched.state] : 'Not watched', u ? ago(u.seen_at) : '–']);
       if (security(host)) row.className = 'is-bad';
       return row;
     }), 'sys-servers sys-run'));
-    box.append(el('p', 'auto-empty', 'Health comes from a system here with the same name as the server in Ansible, or its address (ansible_host).'
-      + (report ? ' Last snapshot comes from the guest with its proxmox_vmid, or else the same name.' : '')));
+    if (report) proxmoxRest(report).forEach(function (table) { box.append(table); });
+    box.append(el('p', 'auto-empty', 'Updates come from Ansible, matched to a guest by the host\u2019s proxmox_vmid or else the same name. '
+      + 'Health comes from a system here with the same name, or the host\u2019s address (ansible_host).'));
     return box;
   }
 
@@ -606,7 +609,6 @@ Homebase.systems = (function () {
     quickFacts(system).forEach(function (fact) { box.append(line(fact[0], fact[1])); });
     if (system.integration && system.integration.runs) box.append(line('Playbooks', playbookSummary(system.integration)));
     if (hasUpdates(system)) box.append(line('Updates', updatesSummary(system.integration)));
-    if (proxmoxOf(system.integration)) box.append(line('Proxmox', proxmoxSummary(proxmoxOf(system.integration))));
     if (system.findings.length) box.append(el('span', 'sys-alert', system.findings[0].title
       + (system.findings.length > 1 ? ' and ' + (system.findings.length - 1) + ' more' : '')));
     box.append(el('span', 'home-note sys-checked', lastReport(system)));
@@ -625,7 +627,6 @@ Homebase.systems = (function () {
       system.state === 'ok' ? 'No alerts.' : system.state === 'waiting' ? 'The first check hasn’t come in yet.' : 'Nothing open, but it isn’t being checked right now.'));
     system.checks.filter(function (c) { return c.facts.length; }).forEach(function (c) { box.append(check(c)); });
     if (hasUpdates(system)) box.append(updates(system.integration));
-    if (proxmoxOf(system.integration)) box.append(proxmox(proxmoxOf(system.integration)));
     if (system.integration && system.integration.runs) box.append(playbooks(system));
     if (system.integration && system.integration.devices.length) box.append(devices(system.integration));
     if (system.integration) box.append(connection(system));

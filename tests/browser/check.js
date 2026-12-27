@@ -1128,15 +1128,18 @@ const checks = {
         proxmox: { guests: [{ vmid: 102, name: 'web', node: 'pve', type: 'qemu', status: 'running', snapshots: { 'lab-prepatch-20261226-045748': now - 3 * 86400 }, last_backup: now - 86400 }],
           storage: [{ node: 'pve', storage: 'local-lvm', total: 100 * 1e9, used: 90 * 1e9, shared: false, active: true }],
           backup_jobs: [{ node: 'pve', ended: now - 3600, ok: false, status: 'job errors' }] } }) });
-    await page.click('#tab-systems'); await page.waitForSelector('.sys-window:has-text("Proxmox")');
-    ok('systems: the Ansible window sums up Proxmox', (await page.textContent('.sys-window:has-text("127.0.0.2")')).includes('Proxmox1 guests · lowest storage 10% free'));
-    const snapped = await page.$$eval('.sys-servers tbody tr', rows => rows.map(r => r.cells[0].textContent + ' ' + r.cells[4].textContent));
-    ok('systems: Servers shows each guest’s last snapshot', /^web [A-Z][a-z]{2} \d+$/.test(snapped[0]) && snapped.includes('db Not in Proxmox'), snapped.join(' | '));
-    await page.click('.sys-window:has-text("127.0.0.2")'); await page.waitForSelector('.sys-proxmox');
-    const tables = await page.$$eval('.sys-proxmox', all => all.map(t => [...t.querySelectorAll('tbody tr')].map(r => (r.className ? '! ' : '') + [...r.cells].map(c => c.textContent).join(' ')).join(', ')));
-    ok('systems: its page lists Proxmox storage, guests and backup jobs', tables.length === 3 && tables[0] === '! local-lvm on pve 10%'
-      && tables[1].startsWith('102 web pve running 1 ') && tables[2].startsWith('! pve Failed: job errors'), tables.join(' | '));
-    ok('systems: full storage and a failed backup are alerts', /almost full/.test(await page.textContent('#systems-root')) && /backup job on pve failed/.test(await page.textContent('#systems-root')));
+    await page.click('#tab-systems'); await page.waitForSelector('.sys-servers th:has-text("Snapshots")');
+    const merged = await page.$$eval('.sys-servers tbody tr', rows => rows.map(r => [...r.cells].map(c => c.textContent)));
+    ok('systems: with Proxmox, the table under the windows has a row per guest with its updates, then other hosts',
+      merged.map(r => r.slice(0, 8).join(' ')).join(' | ') === '102 web pve running 3 2 Needed 1 | – piehole – – 1 0 – – | – db – – 0 0 – –'
+      && merged[1][10] === 'Healthy', merged.map(r => r.join(' ')).join(' | '));
+    const tables = await page.$$eval('#systems-root .sys-proxmox', all => all.map(t => [...t.querySelectorAll('tbody tr')].map(r => (r.className ? '! ' : '') + [...r.cells].map(c => c.textContent).join(' ')).join(', ')));
+    ok('systems: storage and backup jobs are under it', (await page.textContent('#systems-root .sys-check .auto-section-title')) === 'Proxmox'
+      && tables.join(' | ') === '! local-lvm on pve 10% | ! pve Failed: job errors 1h ago', tables.join(' | '));
+    ok('systems: the Ansible window leaves Proxmox to that table', !(await page.textContent('.sys-window:has-text("127.0.0.2")')).includes('guests'));
+    await page.click('.sys-window:has-text("127.0.0.2")'); await page.waitForSelector('.sys-back');
+    ok('systems: full storage and a failed backup are the Ansible server’s alerts', /almost full/.test(await page.textContent('#systems-root'))
+      && /backup job on pve failed/.test(await page.textContent('#systems-root')) && !(await page.$('#systems-root .sys-proxmox')));
     await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
     await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 2);   // Homebase and Pi-hole
     const device = (ip, name, dhcp, reserved) => ({ ip, name, dhcp, reserved, vendor: 'Raspberry Pi Trading Ltd', mac: 'b8:27:eb:00:00:' + ip.split('.')[3].padStart(2, '0') });
