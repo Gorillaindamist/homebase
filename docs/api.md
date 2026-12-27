@@ -674,8 +674,14 @@ A system connected on the Systems page also has `integration` (else `null`):
 
 `POST /api/integrations/runs` takes one playbook's result, only with that key:
 `{"playbook", "check", "limited", "seconds", "hosts": {"web": {"result": "ok|failed|unreachable", "changed": 0, "task": ""}}}`.
-A host may add `"updates": {"security": ["openssl"], "other": [], "reboot": false}`.
-An Ansible system's `integration` also has `connected`, `runs` (each playbook's latest result) and `updates` (by server).
+A host may add `"updates": {"security": ["openssl"], "other": [], "reboot": false}`, its
+`"address"` (`ansible_host`) and its `"vmid"` (`proxmox_vmid`). A run may add a Proxmox report:
+`"proxmox": {"guests": [{"vmid", "name", "node", "type": "qemu|lxc", "status", "snapshots": {"<name>": <created>},
+"expires": {"<name>": <when cleanup may take it>}, "last_backup": <time or null>}], "storage": [{"node", "storage",
+"total", "used", "shared", "active"}], "backup_jobs": [{"node", "ended", "ok", "status"}]}`, times in seconds
+since 1970 and sizes in bytes, as Proxmox gives them.
+An Ansible system's `integration` also has `connected`, `runs` (each playbook's latest result, with its
+`proxmox` report or `null`) and `updates` (by server).
 
 Apart from that script no answer ever holds a key. See [integrations.md](integrations.md).
 
