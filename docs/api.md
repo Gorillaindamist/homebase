@@ -641,7 +641,9 @@ Tasks from findings carry extra fields: `automation_source`,
 `POST /api/automation/tasks/<id>/review` accepts a finding onto the board and
 hands it to whoever accepted it;
 `POST /api/automation/tasks/<id>/dismiss` (`{"dismissed": false}` to undo)
-moves it to Done and stops later scans reopening it. Home's **Needs your
+moves it to Done and stops later scans reopening it. Dismissing a task a connected
+tool made (Pi-hole, Ansible, Server) needs an administrator signed in with a password,
+so an AI or a lost key can't switch an alert off; anyone may undo it. Home's **Needs your
 decision** (Create task / Dismiss) uses both.
 
 `GET /api/systems` (admins only) lists the systems:
@@ -672,8 +674,14 @@ A system connected on the Systems page also has `integration` (else `null`):
 
 `POST /api/integrations/runs` takes one playbook's result, only with that key:
 `{"playbook", "check", "limited", "seconds", "hosts": {"web": {"result": "ok|failed|unreachable", "changed": 0, "task": ""}}}`.
-A host may add `"updates": {"security": ["openssl"], "other": [], "reboot": false}`.
-An Ansible system's `integration` also has `connected`, `runs` (each playbook's latest result) and `updates` (by server).
+A host may add `"updates": {"security": ["openssl"], "other": [], "reboot": false}`, its
+`"address"` (`ansible_host`) and its `"vmid"` (`proxmox_vmid`). A run may add a Proxmox report:
+`"proxmox": {"guests": [{"vmid", "name", "node", "type": "qemu|lxc", "status", "snapshots": {"<name>": <created>},
+"expires": {"<name>": <when cleanup may take it>}, "last_backup": <time or null>}], "storage": [{"node", "storage",
+"total", "used", "shared", "active"}], "backup_jobs": [{"node", "ended", "ok", "status"}]}`, times in seconds
+since 1970 and sizes in bytes, as Proxmox gives them.
+An Ansible system's `integration` also has `connected`, `runs` (each playbook's latest result, with its
+`proxmox` report or `null`) and `updates` (by server).
 
 Apart from that script no answer ever holds a key. See [integrations.md](integrations.md).
 

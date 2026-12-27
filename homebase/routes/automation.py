@@ -5,7 +5,7 @@ from flask import Blueprint, abort, g, jsonify, request
 
 from homebase.common.errors import ValidationError
 from homebase.common.requests import json_object
-from homebase.features import activity, automation, workflow
+from homebase.features import activity, automation, integrations, workflow
 from homebase.features import cards as card_repo
 
 bp = Blueprint("automation", __name__)
@@ -51,6 +51,10 @@ def dismiss(card_id: int):
     dismissed = data.get("dismissed", True) if isinstance(data, dict) else True
     if not isinstance(dismissed, bool):
         raise ValidationError("dismissed must be true or false.")
+    # Dismissing stops later runs from reopening it, so an AI or a lost key could switch monitoring off.
+    if dismissed and integrations.reported(g.conn, card_id) and (
+            g.user["role"] != "admin" or "api_key_id" in g.user.keys()):
+        abort(403, description="Only an administrator, signed in with a password, can dismiss an alert from a connected tool.")
     automation.set_dismissed(g.conn, card_id, g.user["id"], dismissed)
     if dismissed:
         card_repo.update_card(g.conn, card_id, {"status": workflow.done_status()}, g.user["id"])

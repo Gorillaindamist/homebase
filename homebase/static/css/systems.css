@@ -112,6 +112,12 @@
 .sys-devices th, .sys-devices td { padding: 8px 16px 8px 0; text-align: left; border-top: 1px solid var(--border); white-space: nowrap; }
 .sys-devices th { border-top: 0; color: var(--text-muted); font-weight: 600; }
 
+/* Servers at a glance, under the windows. */
+.sys-servers { padding-top: 4px; }
+.sys-servers .sys-bad { color: var(--high); }
+.sys-proxmox { padding-top: 4px; }
+.sys-proxmox tr.is-bad td { color: var(--high); }
+
 .sys-delete { margin-left: auto; }
 .sys-packages div { justify-content: flex-start; }
 .sys-packages dt { flex: 0 0 64px; }

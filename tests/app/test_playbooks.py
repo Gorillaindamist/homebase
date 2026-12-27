@@ -414,7 +414,7 @@ def test_the_setup_script_connects_the_server(site, tmp_path):
     finally:
         web.shutdown()
     assert 'Connected to Homebase as Ansible 10.0.0.5' in done.stdout, done.stderr
-    assert (tmp_path / '.config/homebase/ansible.json').stat().st_mode & 0o777 == 0o600
+    assert (tmp_path / f'.config/homebase/ansible.d/127.0.0.1-{web.server_port}.json').stat().st_mode & 0o777 == 0o600
     assert site.setup.startswith(' ') and site.system()['integration']['connected'] is True
 
 
@@ -475,3 +475,127 @@ def test_the_plugin_reports_each_playbook_of_a_command_and_never_breaks_it(monke
     monkeypatch.setattr(ansible_callback, 'send', refuse)
     plugin.v2_playbook_on_stats(Stats({'c': {'ok': 1}}))
     assert 'down' in warnings[0]
+
+
+def test_only_an_admin_signed_in_can_dismiss_a_tools_card(site):
+    from helpers import add_user, admin_session
+    site.send(run({'web': host('failed', task='Install nginx')}))
+    [card] = site.browser.get('/api/cards').json
+    alice = add_user(site.app, admin_session(site.app), 'alice')['key']
+    admin_key = key_for(site.app, 'admin')
+    client = site.app.test_client(use_cookies=False)
+    for who in (alice, admin_key):
+        assert client.post(f'/api/automation/cards/{card["id"]}/dismiss', headers=bearer(who)).status_code == 403
+    assert client.post(f'/api/automation/cards/{card["id"]}/review', headers=bearer(alice)).status_code == 200
+    assert site.browser.post(f'/api/automation/cards/{card["id"]}/dismiss').status_code == 200
+    # Lifting the suppression turns monitoring back on, so anyone may.
+    assert client.post(f'/api/automation/cards/{card["id"]}/dismiss', headers=bearer(alice),
+                       json={'dismissed': False}).status_code == 200
+
+
+def test_the_plugin_sends_each_hosts_address(monkeypatch):
+    sent = []
+    monkeypatch.setattr(ansible_callback, 'send', sent.append)
+    monkeypatch.setattr(ansible_callback, 'context', SimpleNamespace(CLIARGS={}))
+    plugin = ansible_callback.CallbackModule()
+    plugin.v2_playbook_on_start(SimpleNamespace(_file_name='/srv/lab/one.yml'))
+    known = {'a': {'ansible_host': '10.0.0.7'}, 'b': {}, 'c': {'ansible_host': '{{ lookup("x") }}'}}
+    variables = SimpleNamespace(get_vars=lambda play, host, include_hostvars: known[host.get_name()])
+    plugin.v2_playbook_on_play_start(SimpleNamespace(get_variable_manager=lambda: variables))
+    for name in 'abc':
+        plugin.v2_runner_on_ok(SimpleNamespace(_host=SimpleNamespace(get_name=lambda n=name: n), _task=SimpleNamespace(args={}), _result={}))
+    plugin.v2_playbook_on_stats(Stats({name: {'ok': 1} for name in 'abc'}))
+    assert {name: entry.get('address') for name, entry in sent[0]['hosts'].items()} == {'a': '10.0.0.7', 'b': None, 'c': None}
+
+
+def test_a_hosts_address_is_kept(site):
+    assert site.send(run({'web': {**host(), 'address': ' 10.0.0.7 '}, 'db': host()})).status_code == 200
+    hosts = site.system()['integration']['runs'][0]['hosts']
+    assert hosts['web']['address'] == '10.0.0.7' and 'address' not in hosts['db']
+
+
+def test_the_plugin_sends_to_every_homebase_once(monkeypatch, tmp_path):
+    monkeypatch.setenv('HOME', str(tmp_path))
+    folder = tmp_path / '.config/homebase/ansible.d'
+    folder.mkdir(parents=True)
+    (folder / 'test.json').write_text(json.dumps({'url': 'http://test', 'key': 'new'}))
+    (folder / 'real.json').write_text(json.dumps({'url': 'http://real', 'key': 'real'}))
+    (tmp_path / '.config/homebase/ansible.json').write_text(json.dumps({'url': 'http://test', 'key': 'old'}))
+    got = []
+
+    def post(settings, data):
+        got.append(settings['key'])
+        if settings['url'] == 'http://real':
+            raise OSError('down')
+        return {'name': 'x'}
+    monkeypatch.setattr(ansible_callback, 'post', post)
+    with pytest.raises(OSError, match='http://real: down'):
+        ansible_callback.send({})
+    assert sorted(got) == ['new', 'real']   # the old shared file lost to test's own one; real's failure stopped nothing
+
+
+REPORT = 'proxmox/proxmox-report.yml'
+TB = 10 ** 12
+
+
+def proxmox(free=500, job_ok=True, **over):
+    return {'guests': [{'vmid': 102, 'name': 'web-1', 'node': 'node-a', 'type': 'qemu', 'status': 'running',
+                        'snapshots': {'lab-prepatch-20260101-120000': 1798260000}, 'last_backup': 1798200000},
+                       {'vmid': 105, 'name': '', 'node': 'pve', 'type': 'lxc', 'status': 'running', 'snapshots': {}, 'last_backup': None}],
+            'storage': [{'node': 'node-a', 'storage': 'local-lvm', 'total': 1000 * TB, 'used': (1000 - free) * TB, 'shared': False, 'active': True},
+                        {'node': 'node-a', 'storage': 'nas', 'total': 10, 'used': 9, 'shared': True, 'active': True},
+                        {'node': 'pve', 'storage': 'nas', 'total': 10, 'used': 9, 'shared': True, 'active': True},
+                        {'node': 'pve', 'storage': 'usb', 'total': 10, 'used': 10, 'shared': False, 'active': False}],
+            'backup_jobs': [{'node': 'node-a', 'ended': 1798200500, 'ok': job_ok, 'status': 'OK' if job_ok else 'job errors'}], **over}
+
+
+def test_a_proxmox_report_is_shown_and_its_problems_are_cards(site):
+    assert site.send(run({'localhost': host()}, playbook=REPORT, proxmox=proxmox(free=150, job_ok=False))).status_code == 200
+    shown = site.system()['integration']['runs'][0]['proxmox']
+    assert [g['vmid'] for g in shown['guests']] == [102, 105] and shown['guests'][0]['snapshots'] == {'lab-prepatch-20260101-120000': 1798260000}
+    # shared storage once; an inactive one says nothing
+    assert open_cards(site) == ['Proxmox storage local-lvm on node-a is almost full', 'Proxmox storage nas is almost full',
+                                'The last backup job on node-a failed']
+    site.send(run({'localhost': host()}, playbook=REPORT, proxmox={**proxmox(free=150), 'storage': []}))
+    assert open_cards(site) == []
+
+
+def test_a_failed_run_keeps_the_last_report(site):
+    site.send(run({'localhost': host()}, playbook=REPORT, proxmox=proxmox()))
+    site.send(run({'localhost': host('failed', task='Read guests and storage across the cluster')}, playbook=REPORT))
+    assert site.system()['integration']['runs'][0]['proxmox']['guests'][0]['vmid'] == 102
+    site.send(run({'localhost': host()}, playbook=REPORT))
+    assert site.system()['integration']['runs'][0]['proxmox'] is None
+
+
+@pytest.mark.parametrize('report', [[], {**proxmox(), 'guests': None}, proxmox(guests=[{'vmid': 1, 'type': 'vm', 'node': 'a', 'status': 'x', 'snapshots': {}}]),
+                                    proxmox(storage=[{'node': 'a', 'storage': 'b', 'total': 1, 'used': 1, 'shared': 'no', 'active': True}]),
+                                    proxmox(backup_jobs=[{'node': 'a', 'ended': -1, 'ok': True, 'status': 'OK'}])])
+def test_a_bad_proxmox_report_is_refused(site, report):
+    assert site.send(run({'localhost': host()}, playbook=REPORT, proxmox=report)).status_code == 400
+
+
+def test_the_plugin_sends_the_proxmox_report_and_vmids(monkeypatch):
+    sent = []
+    monkeypatch.setattr(ansible_callback, 'send', sent.append)
+    monkeypatch.setattr(ansible_callback, 'context', SimpleNamespace(CLIARGS={}))
+    plugin = ansible_callback.CallbackModule()
+    plugin.v2_playbook_on_start(SimpleNamespace(_file_name='/srv/lab/proxmox/proxmox-report.yml'))
+    known = {'localhost': {}, 'pi': {'proxmox_vmid': '105'}}
+    plugin.v2_playbook_on_play_start(SimpleNamespace(get_variable_manager=lambda: SimpleNamespace(
+        get_vars=lambda play, host, include_hostvars: known[host.get_name()])))
+    for name, data in (('localhost', {'ansible_facts': {'homebase_proxmox': {'guests': []}}}), ('pi', {})):
+        plugin.v2_runner_on_ok(SimpleNamespace(_host=SimpleNamespace(get_name=lambda n=name: n), _task=SimpleNamespace(args={}), _result=data))
+    plugin.v2_playbook_on_stats(Stats({'localhost': {'ok': 1}, 'pi': {'ok': 1}}))
+    assert sent[0]['proxmox'] == {'guests': []} and sent[0]['hosts']['pi']['vmid'] == 105 and 'vmid' not in sent[0]['hosts']['localhost']
+
+
+def test_snapshot_expiries_are_kept_and_old_reports_have_none(site):
+    with_expiry = proxmox()
+    with_expiry['guests'][0]['expires'] = {'lab-prepatch-20260101-120000': 1798864800}
+    site.send(run({'localhost': host()}, playbook=REPORT, proxmox=with_expiry))
+    guests = site.system()['integration']['runs'][0]['proxmox']['guests']
+    assert guests[0]['expires'] == {'lab-prepatch-20260101-120000': 1798864800} and guests[1]['expires'] == {}
+    bad = proxmox()
+    bad['guests'][0]['expires'] = {'x': 'soon'}
+    assert site.send(run({'localhost': host()}, playbook=REPORT, proxmox=bad)).status_code == 400

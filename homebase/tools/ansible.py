@@ -15,8 +15,9 @@ SOURCES = ("ansible",)
 RUNS = "ansible-runs"
 TAKES_PORT = False
 WILL = ("Check that the server answers on your network, without signing in",
-        "Receive the result of each playbook it runs: the playbook's name, its hosts, and the task that failed",
-        "Receive which updates a server waits for, from playbooks that run “apt list --upgradable”")
+        "Receive the result of each playbook it runs: the playbook's name, its hosts with their addresses, and the task that failed",
+        "Receive which updates a server waits for, from playbooks that run “apt list --upgradable”",
+        "Receive a Proxmox report (guests, snapshots, storage, backups) from a playbook that makes one")
 WONT = ("Sign in to the server or to the machines it manages",
         "Start or change playbooks",
         "Receive other task output, variables or passwords")
@@ -40,13 +41,14 @@ def setup(settings: dict) -> str:
     plugin = Path(__file__).with_name("ansible_callback.py").read_text()
     return f""" (
 umask 077
-mkdir -p ~/.config/homebase ~/.ansible/plugins/callback
-rm -f ~/.config/homebase/ansible.json
-cat > ~/.config/homebase/ansible.json <<'END_OF_HOMEBASE'
+mkdir -p ~/.config/homebase/ansible.d ~/.ansible/plugins/callback
+settings=~/.config/homebase/ansible.d/$(printf '%s' '{settings["url"]}' | sed 's#^[a-z]*://##; s#[^A-Za-z0-9.-]#-#g').json
+rm -f "$settings"
+cat > "$settings" <<'END_OF_HOMEBASE'
 {json.dumps(settings, indent=1)}
 END_OF_HOMEBASE
 cat > ~/.ansible/plugins/callback/homebase.py <<'END_OF_HOMEBASE'
 {plugin}END_OF_HOMEBASE
-python3 ~/.ansible/plugins/callback/homebase.py
+python3 ~/.ansible/plugins/callback/homebase.py "$settings"
 )
 """

@@ -41,7 +41,8 @@ DHCP shows as off and only the second list is filled. Homebase only reads this.
 
 **New devices.** The first check remembers every device Pi-hole already knows and
 reports none. From then on each new one gets a single card: **Dismiss** it if it's
-yours, accept it if you want to look into it. Phones can use a made-up MAC address
+yours, accept it if you want to look into it. Only an administrator, signed in with a
+password, can dismiss a card from a connected tool: dismissing stops it coming back. Phones can use a made-up MAC address
 that changes now and then; such a phone shows up as new again, unless you turn that
 off for your own Wi-Fi. This notices devices, it doesn't block them.
 
@@ -95,6 +96,25 @@ about a needed restart if the playbook looks at `/run/reboot-required`. Ordinary
 listed without a card. The list is as fresh as that playbook's last run, and as the server's own
 package lists: after installing updates, run it again to close the cards.
 
+**Servers.** Under the windows, Systems lists every server a playbook checked for updates: how
+many are waiting, how many are security updates, whether it needs a restart, and its health.
+Health comes from a system in Systems with the same name as the server in Ansible, or the
+same address as its `ansible_host` (say, a Pi-hole at 192.168.1.53 for the host `dns1` with
+`ansible_host=192.168.1.53`); without one it says *Not watched*. The address needs this version of
+the plugin: press **New key** and run the script again on the Ansible server. Click a server to open its Ansible page.
+
+**Proxmox.** A playbook can also send a report on your Proxmox cluster by setting the fact
+`homebase_proxmox` (the shape is in [api.md](api.md), under `proxmox`): for example a read-only
+playbook that reads the Proxmox API with a token the Ansible server keeps. Homebase never gets that token. The Servers table under the
+windows then becomes **Proxmox**: one row per guest with its snapshots and last backup, and the
+updates Ansible found for it beside them (the host whose `proxmox_vmid` in your inventory is the
+guest's ID, or else the host with the guest's name; if two guests share a name, set
+`proxmox_vmid`). When the names differ, the row shows both. **Next expiry** is when a snapshot
+cleanup may first take one of the guest's snapshots, as the report says (`expires`). Every Ansible host without a guest of its own gets its own row. Under it are the storage pools with how much is free, and each node's last
+backup job. Storage under 20% free and a failed backup job are cards of the Ansible server,
+which close by themselves once the next report is fine. If a run fails before it builds the
+report, the last report stays. Run it on a timer, and set **Alert if it doesn't run** for it.
+
 - The card closes when the playbook works on those hosts. After `--limit`, the other
   hosts keep their last result; a full run that works drops hosts it no longer covers.
 - While the server is paused its results are kept, without cards. Resuming it brings the
@@ -111,10 +131,14 @@ package lists: after installing updates, run it again to close the cards.
 
 Homebase can't sign in to the server or start anything there. The server's key can only send
 these results, and only for itself. It sends names of playbooks, hosts, the task that failed
-and packages to update, never other output or variables, so keep secrets out of task names. The two files it adds are
-`~/.config/homebase/ansible.json` (with the key, readable only by that user) and
-`~/.ansible/plugins/callback/homebase.py`. Delete them to stop it. Run the script from **New
-key** again if Homebase's address or certificate changes.
+and packages to update, never other output or variables, so keep secrets out of task names. It adds
+`~/.ansible/plugins/callback/homebase.py` and, for each Homebase, a settings file named after its
+address in `~/.config/homebase/ansible.d/` (with the key, readable only by that user), such as
+`homebase.example.com.json`. One Ansible server can report to several Homebases, a test copy and
+the real one for example: each script writes only its own file. Delete a Homebase's file to stop
+reporting to it, or the plugin to stop them all. Run the script from **New key** again if
+Homebase's address or certificate changes. A `~/.config/homebase/ansible.json` from an older
+Homebase still works.
 
 ## Watch any server or application
 

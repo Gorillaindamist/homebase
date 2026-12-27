@@ -186,6 +186,7 @@ CREATE TABLE IF NOT EXISTS integration_runs (
     ran_at         TEXT    NOT NULL,
     expected       TEXT    NOT NULL DEFAULT '',   -- how often it should run: a key of playbooks.EXPECTED, or ''
     late           INTEGER NOT NULL DEFAULT 0,    -- it didn't, and that was reported
+    report         TEXT    NOT NULL DEFAULT '',   -- JSON: the Proxmox report it sent (playbooks._proxmox), or ''
     PRIMARY KEY (integration_id, playbook, is_check)
 );
 
@@ -587,6 +588,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE integration_runs ADD COLUMN expected TEXT NOT NULL DEFAULT ''")
     if "late" not in run_columns:
         conn.execute("ALTER TABLE integration_runs ADD COLUMN late INTEGER NOT NULL DEFAULT 0")
+    if "report" not in run_columns:
+        conn.execute("ALTER TABLE integration_runs ADD COLUMN report TEXT NOT NULL DEFAULT ''")
 
     reminder_columns = {row["name"] for row in conn.execute("PRAGMA table_info(reminders)")}
     if "repeat" not in reminder_columns:

@@ -1113,6 +1113,42 @@ const checks = {
     ok('systems: its page lists each server’s updates', waiting[0].startsWith('web2 security · 1 other · needs a restart') && waiting[1].startsWith('dbUp to date'), waiting.join(' | '));
     await page.click('.sys-run summary');
     ok('systems: opening a server names the packages', (await page.textContent('.sys-run[open]')).includes('Securitylibc6, openssl'));
+    await fetch(BASE + '/api/integrations/runs', { method: 'POST', headers: { Authorization: 'Bearer ' + runKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ playbook: 'playbooks/pihole.yml', check: false, limited: false, seconds: 3,
+        hosts: { dns1: { result: 'ok', changed: 0, task: '', address: '10.0.0.2', updates: { security: [], other: ['curl'], reboot: false } } } }) });
+    await page.click('#tab-systems'); await page.waitForSelector('.sys-servers tbody tr');
+    const glance = await page.$$eval('.sys-servers tbody tr', rows => rows.map(r => [...r.cells].slice(0, 5).map(c => c.textContent).join(' ')));
+    ok('systems: Servers lists each one, security first, with health from a system at its address',
+      glance.join(' | ') === 'web 3 2 Needed Not watched | dns1 1 0 – Healthy | db 0 0 – Not watched', glance.join(' | '));
+    await page.click('.sys-servers a:has-text("db")'); await page.waitForSelector('.sys-packages', { state: 'attached' });
+    ok('systems: a server in the table opens its Ansible page', (await hash(page)).endsWith('127.0.0.2'), await hash(page));
+    const now = Math.floor(Date.now() / 1000);
+    const guest = (vmid, name, more) => Object.assign({ vmid, name, node: 'pve', type: 'qemu', status: 'running', snapshots: {}, last_backup: null }, more);
+    await fetch(BASE + '/api/integrations/runs', { method: 'POST', headers: { Authorization: 'Bearer ' + runKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ playbook: 'proxmox/proxmox-report.yml', check: false, limited: false, seconds: 4, hosts: { localhost: { result: 'ok', changed: 0, task: '' } },
+        proxmox: { guests: [guest(102, 'web', { snapshots: { 'lab-prepatch-20260101-120000': now - 3 * 86400, keep: now - 9 * 86400 },
+          expires: { 'lab-prepatch-20260101-120000': now + 4 * 86400 - 60 }, last_backup: now - 86400 }), guest(103, 'twin'), guest(104, 'twin')],
+          storage: [{ node: 'pve', storage: 'local-lvm', total: 100 * 1e9, used: 90 * 1e9, shared: false, active: true }],
+          backup_jobs: [{ node: 'pve', ended: now - 3600, ok: false, status: 'job errors' }] } }) });
+    // db is guest 102 by its proxmox_vmid, so web (same name as 102) gets a line of its own; twin matches two guests, so neither.
+    await fetch(BASE + '/api/integrations/runs', { method: 'POST', headers: { Authorization: 'Bearer ' + runKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ playbook: 'playbooks/more.yml', check: false, limited: false, seconds: 4, hosts: {
+        db: { result: 'ok', changed: 0, task: '', vmid: 102, updates: { security: [], other: [], reboot: false } },
+        twin: { result: 'ok', changed: 0, task: '', updates: { security: [], other: ['vim'], reboot: false } } } }) });
+    await page.click('#tab-systems'); await page.waitForSelector('.sys-servers th:has-text("Snapshots")');
+    const merged = await page.$$eval('.sys-servers tbody tr', rows => rows.map(r => [...r.cells].map(c => c.textContent)));
+    ok('systems: with Proxmox, a row per guest with its updates, and every host that has no guest of its own',
+      merged.map(r => r.slice(0, 8).join(' ')).join(' | ') === '– web – – 3 2 Needed – | – dns1 – – 1 0 – – | – twin – – 1 0 – – | '
+        + '102 web (db) pve running 0 0 – 2 | 103 twin pve running – – – 0 | 104 twin pve running – – – 0'
+      && merged[1][11] === 'Healthy', merged.map(r => r.join(' ')).join(' | '));
+    ok('systems: Next expiry follows the snapshot policy the report sent', merged[3][9] === 'In 4 days' && merged[4][9] === '–', merged[3].join(' '));
+    const tables = await page.$$eval('#systems-root .sys-proxmox', all => all.map(t => [...t.querySelectorAll('tbody tr')].map(r => (r.className ? '! ' : '') + [...r.cells].map(c => c.textContent).join(' ')).join(', ')));
+    ok('systems: storage and backup jobs are under it', (await page.textContent('#systems-root .sys-check .auto-section-title')) === 'Proxmox'
+      && tables.join(' | ') === '! local-lvm on pve 10% | ! pve Failed: job errors 1h ago', tables.join(' | '));
+    ok('systems: the Ansible window leaves Proxmox to that table', !(await page.textContent('.sys-window:has-text("127.0.0.2")')).includes('guests'));
+    await page.click('.sys-window:has-text("127.0.0.2")'); await page.waitForSelector('.sys-back');
+    ok('systems: full storage and a failed backup are the Ansible server’s alerts', /almost full/.test(await page.textContent('#systems-root'))
+      && /backup job on pve failed/.test(await page.textContent('#systems-root')) && !(await page.$('#systems-root .sys-proxmox')));
     await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
     await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 2);   // Homebase and Pi-hole
     const device = (ip, name, dhcp, reserved) => ({ ip, name, dhcp, reserved, vendor: 'Raspberry Pi Trading Ltd', mac: 'b8:27:eb:00:00:' + ip.split('.')[3].padStart(2, '0') });

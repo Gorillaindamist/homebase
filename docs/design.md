@@ -1081,6 +1081,10 @@ them and must match):
   Clicking one opens its own page (`#systems/<name>`). The **Systems** tab
   (`#systems`, admins) has a window per system with its address and two facts,
   which opens the same page (`views/systems.js`, `automation.list_systems`).
+  Under the windows, a table of the servers Ansible checked for updates; with a
+  Proxmox report it becomes one row per guest, with snapshots, next expiry and
+  last backup beside the updates, then storage and backup jobs
+  ([integrations.md](integrations.md)).
   All update every minute.
 * **Automation inbox:** findings waiting for review.
 * **Ideas:** your open ones.

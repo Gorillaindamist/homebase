@@ -1,18 +1,23 @@
 """Sends the result of each playbook to Homebase. Put there by Homebase's Systems page.
 
-Belongs in ~/.ansible/plugins/callback/homebase.py, with its settings in
-~/.config/homebase/ansible.json. Delete both files to stop it. Run it by itself to
-test the connection.
+Belongs in ~/.ansible/plugins/callback/homebase.py. Each Homebase it reports to has
+its own settings file in ~/.config/homebase/ansible.d/: delete one to stop reporting to
+that Homebase, or this file to stop them all. Run it by itself to test the connection
+(give a settings file to test only that one).
 
 It sends the playbook's name, each host's result and the name of the task that
-failed. If a playbook runs "apt list --upgradable", also the names of those packages,
-and whether /run/reboot-required exists if it looks at that. Never other output,
+failed, and each host's ansible_host and proxmox_vmid if it has them. If a playbook runs
+"apt list --upgradable", also the names of those packages,
+and whether /run/reboot-required exists if it looks at that. If a playbook sets the fact
+homebase_proxmox, that report. Never other output,
 variables or passwords. It can't stop or slow a playbook
 beyond a few seconds: any problem is only a warning.
 """
 
+import glob
 import json
 import os
+import sys
 import re
 import ssl
 import time
@@ -32,15 +37,42 @@ short_description: Sends playbook results to Homebase
 description: Sends each playbook's result per host to Homebase.
 """
 
-SETTINGS = "~/.config/homebase/ansible.json"
+SETTINGS = "~/.config/homebase/ansible.d"
+OLD_SETTINGS = "~/.config/homebase/ansible.json"   # from before one file per Homebase; still read
 TIMEOUT = 5
 # openssl/noble-updates,noble-security 3.0.13 amd64 [upgradable from: 3.0.12]
 PACKAGE = re.compile(r"^([^/\s]+)/(\S+) \S+ \S+ \[upgradable from: ")
 
 
+def homebases():
+    """Each Homebase's settings, once per address; its own file wins over the old shared one."""
+    found = {}
+    for path in [os.path.expanduser(OLD_SETTINGS)] + sorted(glob.glob(os.path.join(os.path.expanduser(SETTINGS), "*.json"))):
+        try:
+            with open(path) as file:
+                settings = json.load(file)
+        except FileNotFoundError:
+            continue
+        found[settings["url"]] = settings
+    return list(found.values())
+
+
 def send(data):
-    with open(os.path.expanduser(SETTINGS)) as file:
-        settings = json.load(file)
+    """To every Homebase. One that fails doesn't stop the others; its problem is raised after."""
+    every, problems, answer = homebases(), [], None
+    if not every:
+        raise OSError("no settings in " + SETTINGS)
+    for settings in every:
+        try:
+            answer = post(settings, data)
+        except (OSError, ValueError) as error:
+            problems.append("%s: %s" % (settings["url"], error))
+    if problems:
+        raise OSError("; ".join(problems))
+    return answer
+
+
+def post(settings, data):
     tls = None
     if settings["url"].startswith("https:"):
         tls = ssl.create_default_context()
@@ -66,9 +98,28 @@ class CallbackModule(CallbackBase):
         path = os.path.abspath(playbook._file_name)
         # The folder too: many projects have a site.yml.
         self.name = os.path.join(os.path.basename(os.path.dirname(path)), os.path.basename(path))
-        self.started, self.tasks, self.updates = time.time(), {}, {}
+        self.started, self.tasks, self.updates, self.addresses, self.play = time.time(), {}, {}, {}, None
+        self.vmids, self.proxmox = {}, None
+
+    def v2_playbook_on_play_start(self, play):
+        self.play = play
+
+    def _remember_address(self, result):
+        """Its ansible_host and proxmox_vmid, so Homebase can match the server by those too."""
+        host = getattr(result, "host", None) or result._host
+        if host.get_name() in self.addresses or self.play is None:
+            return
+        try:
+            found = self.play.get_variable_manager().get_vars(play=self.play, host=host, include_hostvars=False)
+        except Exception:   # an address is a nice-to-have
+            found = {}
+        address, vmid = found.get("ansible_host"), found.get("proxmox_vmid")
+        self.addresses[host.get_name()] = address if isinstance(address, str) and "{{" not in address else ""
+        if str(vmid).isdigit():
+            self.vmids[host.get_name()] = int(vmid)
 
     def _remember_task(self, result):
+        self._remember_address(result)
         host = getattr(result, "host", None) or result._host
         task = getattr(result, "task", None) or result._task
         self.tasks[host.get_name()] = task.get_name()
@@ -81,6 +132,11 @@ class CallbackModule(CallbackBase):
         self._remember_task(result)
 
     def v2_runner_on_ok(self, result):
+        self._remember_address(result)
+        data = result.result if hasattr(result, "result") else result._result
+        report = (data.get("ansible_facts") or {}).get("homebase_proxmox")
+        if isinstance(report, dict):
+            self.proxmox = report
         try:
             self._look_for_updates(result)
         except Exception as error:
@@ -124,6 +180,10 @@ class CallbackModule(CallbackBase):
             result = "unreachable" if count["unreachable"] else "failed" if count["failures"] else "ok"
             hosts[host] = {"result": result, "changed": count["changed"],
                            "task": "" if result == "ok" else self.tasks.get(host, "")}
+            if self.addresses.get(host):
+                hosts[host]["address"] = self.addresses[host]
+            if host in self.vmids:
+                hosts[host]["vmid"] = self.vmids[host]
             if "security" in self.updates.get(host, {}):
                 hosts[host]["updates"] = {"reboot": False, **self.updates[host]}
         if not hosts:
@@ -135,12 +195,21 @@ class CallbackModule(CallbackBase):
             value = value if isinstance(value, str) else ",".join(value or ())
             if value and value != "all":
                 name += " %s %s" % (flag, value)
-        send({"playbook": name, "check": bool(options.get("check")), "limited": bool(options.get("subset")),
-              "seconds": int(time.time() - self.started), "hosts": hosts})
+        run = {"playbook": name, "check": bool(options.get("check")), "limited": bool(options.get("subset")),
+               "seconds": int(time.time() - self.started), "hosts": hosts}
+        if self.proxmox is not None:
+            run["proxmox"] = self.proxmox
+        send(run)
 
 
 if __name__ == "__main__":
     try:
-        print("Connected to Homebase as %s. The next playbook will show up there." % send({})["name"])
+        if len(sys.argv) > 1:
+            with open(sys.argv[1]) as file:
+                every = [json.load(file)]
+        else:
+            every = homebases()
+        for settings in every:
+            print("Connected to Homebase as %s. The next playbook will show up there." % post(settings, {})["name"])
     except (OSError, ValueError, KeyError) as error:
         raise SystemExit("Could not reach Homebase: %s" % error)
