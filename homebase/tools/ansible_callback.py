@@ -6,9 +6,10 @@ that Homebase, or this file to stop them all. Run it by itself to test the conne
 (give a settings file to test only that one).
 
 It sends the playbook's name, each host's result and the name of the task that
-failed, and each host's ansible_host address if it has one. If a playbook runs
+failed, and each host's ansible_host and proxmox_vmid if it has them. If a playbook runs
 "apt list --upgradable", also the names of those packages,
-and whether /run/reboot-required exists if it looks at that. Never other output,
+and whether /run/reboot-required exists if it looks at that. If a playbook sets the fact
+homebase_proxmox (playbooks/proxmox/proxmox-report.yml), that report. Never other output,
 variables or passwords. It can't stop or slow a playbook
 beyond a few seconds: any problem is only a warning.
 """
@@ -98,20 +99,24 @@ class CallbackModule(CallbackBase):
         # The folder too: many projects have a site.yml.
         self.name = os.path.join(os.path.basename(os.path.dirname(path)), os.path.basename(path))
         self.started, self.tasks, self.updates, self.addresses, self.play = time.time(), {}, {}, {}, None
+        self.vmids, self.proxmox = {}, None
 
     def v2_playbook_on_play_start(self, play):
         self.play = play
 
     def _remember_address(self, result):
-        """Its ansible_host, so Homebase can match the server by address too."""
+        """Its ansible_host and proxmox_vmid, so Homebase can match the server by those too."""
         host = getattr(result, "host", None) or result._host
         if host.get_name() in self.addresses or self.play is None:
             return
         try:
-            found = self.play.get_variable_manager().get_vars(play=self.play, host=host, include_hostvars=False).get("ansible_host")
+            found = self.play.get_variable_manager().get_vars(play=self.play, host=host, include_hostvars=False)
         except Exception:   # an address is a nice-to-have
-            found = None
-        self.addresses[host.get_name()] = found if isinstance(found, str) and "{{" not in found else ""
+            found = {}
+        address, vmid = found.get("ansible_host"), found.get("proxmox_vmid")
+        self.addresses[host.get_name()] = address if isinstance(address, str) and "{{" not in address else ""
+        if str(vmid).isdigit():
+            self.vmids[host.get_name()] = int(vmid)
 
     def _remember_task(self, result):
         self._remember_address(result)
@@ -128,6 +133,10 @@ class CallbackModule(CallbackBase):
 
     def v2_runner_on_ok(self, result):
         self._remember_address(result)
+        data = result.result if hasattr(result, "result") else result._result
+        report = (data.get("ansible_facts") or {}).get("homebase_proxmox")
+        if isinstance(report, dict):
+            self.proxmox = report
         try:
             self._look_for_updates(result)
         except Exception as error:
@@ -173,6 +182,8 @@ class CallbackModule(CallbackBase):
                            "task": "" if result == "ok" else self.tasks.get(host, "")}
             if self.addresses.get(host):
                 hosts[host]["address"] = self.addresses[host]
+            if host in self.vmids:
+                hosts[host]["vmid"] = self.vmids[host]
             if "security" in self.updates.get(host, {}):
                 hosts[host]["updates"] = {"reboot": False, **self.updates[host]}
         if not hosts:
@@ -184,8 +195,11 @@ class CallbackModule(CallbackBase):
             value = value if isinstance(value, str) else ",".join(value or ())
             if value and value != "all":
                 name += " %s %s" % (flag, value)
-        send({"playbook": name, "check": bool(options.get("check")), "limited": bool(options.get("subset")),
-              "seconds": int(time.time() - self.started), "hosts": hosts})
+        run = {"playbook": name, "check": bool(options.get("check")), "limited": bool(options.get("subset")),
+               "seconds": int(time.time() - self.started), "hosts": hosts}
+        if self.proxmox is not None:
+            run["proxmox"] = self.proxmox
+        send(run)
 
 
 if __name__ == "__main__":

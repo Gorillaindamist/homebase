@@ -9,6 +9,10 @@ A playbook that lists a server's pending updates also makes one card for each se
 that waits for security updates or a restart. Other updates are only shown.
 
 An admin can say how often a playbook should run. When it doesn't, that is a card too.
+
+A playbook can also send a Proxmox report (playbooks/proxmox/proxmox-report.yml in the
+labops project): guests with their snapshots and last backup, storage, and each node's
+last backup job. Storage that is almost full, and a failed backup job, are cards.
 """
 
 import hashlib
@@ -28,6 +32,11 @@ HOSTS_IN_CARD = 50
 PACKAGES_MAX = 2000
 PACKAGE_MAX_LENGTH = 100
 RESULTS = ("ok", "failed", "unreachable")
+GUESTS_MAX = 1000
+SNAPSHOTS_MAX = 100        # per guest
+STORAGE_MAX = 500
+JOBS_MAX = 100
+STORAGE_MIN_FREE = 0.20    # below this the snapshot playbook refuses to take snapshots
 # How often a playbook can be expected, with two hours to spare for one that starts or ends later.
 EXPECTED = {"day": timedelta(days=1, hours=2), "week": timedelta(days=7, hours=2), "month": timedelta(days=31, hours=2)}
 
@@ -55,6 +64,55 @@ def _updates(sent) -> dict:
     return clean
 
 
+def _time(value, what: str) -> int:
+    """Seconds since 1970, as Proxmox gives them."""
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value < 10 ** 11:
+        raise ValidationError(f"{what} must be a time in seconds.")
+    return value
+
+
+def _bytes(value, what: str) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not 0 <= value < 10 ** 18:
+        raise ValidationError(f"{what} must be a number of bytes.")
+    return value
+
+
+def _flag(value, what: str) -> bool:
+    if not isinstance(value, bool):
+        raise ValidationError(f"{what} must be true or false.")
+    return value
+
+
+def _list(sent: dict, key: str, longest: int) -> list:
+    if not isinstance(sent.get(key), list) or len(sent[key]) > longest or not all(isinstance(i, dict) for i in sent[key]):
+        raise ValidationError(f"proxmox.{key} must list at most {longest} entries.")
+    return sent[key]
+
+
+def _proxmox(sent) -> dict:
+    if not isinstance(sent, dict):
+        raise ValidationError("proxmox must be a report.")
+    guests = []
+    for guest in _list(sent, "guests", GUESTS_MAX):
+        snapshots = guest.get("snapshots")
+        if guest.get("type") not in ("qemu", "lxc") or not isinstance(snapshots, dict) or len(snapshots) > SNAPSHOTS_MAX:
+            raise ValidationError(f"each guest needs a type (qemu or lxc) and at most {SNAPSHOTS_MAX} snapshots.")
+        guests.append({
+            "vmid": _count(guest.get("vmid"), "vmid"), "type": guest["type"],
+            "name": _name(guest["name"], "a guest's name", HOST_MAX_LENGTH) if guest.get("name") else "",
+            "node": _name(guest.get("node"), "node", HOST_MAX_LENGTH), "status": _name(guest.get("status"), "status", 20),
+            "snapshots": {_name(name, "a snapshot", NAME_MAX_LENGTH): _time(at, "a snapshot's time") for name, at in snapshots.items()},
+            "last_backup": None if guest.get("last_backup") is None else _time(guest["last_backup"], "last_backup")})
+    storage = [{"node": _name(pool.get("node"), "node", HOST_MAX_LENGTH), "storage": _name(pool.get("storage"), "storage", HOST_MAX_LENGTH),
+                "total": _bytes(pool.get("total"), "total"), "used": _bytes(pool.get("used"), "used"),
+                "shared": _flag(pool.get("shared"), "shared"), "active": _flag(pool.get("active"), "active")}
+               for pool in _list(sent, "storage", STORAGE_MAX)]
+    jobs = [{"node": _name(job.get("node"), "node", HOST_MAX_LENGTH), "ended": _time(job.get("ended"), "ended"),
+             "ok": _flag(job.get("ok"), "ok"), "status": _name(job.get("status"), "status", TASK_MAX_LENGTH)}
+            for job in _list(sent, "backup_jobs", JOBS_MAX)]
+    return {"guests": guests, "storage": storage, "backup_jobs": jobs}
+
+
 def validate(data: dict) -> dict:
     hosts = data.get("hosts")
     if not isinstance(hosts, dict) or not 1 <= len(hosts) <= HOSTS_MAX:
@@ -72,18 +130,21 @@ def validate(data: dict) -> dict:
             "task": _name(task, "task", TASK_MAX_LENGTH) if task else ""}
         if entry.get("address"):
             clean[_name(host, "a host's name", HOST_MAX_LENGTH)]["address"] = _name(entry["address"], "a host's address", HOST_MAX_LENGTH)
+        if entry.get("vmid") is not None:
+            clean[_name(host, "a host's name", HOST_MAX_LENGTH)]["vmid"] = _count(entry["vmid"], "vmid")
         if entry.get("updates") is not None and not data["check"]:
             clean[_name(host, "a host's name", HOST_MAX_LENGTH)]["updates"] = {
                 **_updates(entry["updates"]), "seen_at": utcnow_iso()}
     return {"playbook": _name(data.get("playbook"), "playbook", NAME_MAX_LENGTH), "check": data["check"],
-            "limited": data["limited"], "seconds": _count(data.get("seconds"), "seconds"), "hosts": clean}
+            "limited": data["limited"], "seconds": _count(data.get("seconds"), "seconds"), "hosts": clean,
+            "proxmox": None if data.get("proxmox") is None else _proxmox(data["proxmox"])}
 
 
 def save(conn: sqlite3.Connection, integration_id: int, run: dict) -> None:
     """Keep a run as its playbook's latest result. The caller's transaction."""
     key = (integration_id, run["playbook"], run["check"])
     hosts = run["hosts"]
-    row = conn.execute("SELECT hosts, expected FROM integration_runs WHERE integration_id = ? AND playbook = ? "
+    row = conn.execute("SELECT hosts, expected, report FROM integration_runs WHERE integration_id = ? AND playbook = ? "
                           "AND is_check = ?", key).fetchone()
     # With --limit, or stopped halfway by a failure, it says nothing about hosts it didn't get to.
     before = json.loads(row["hosts"]) if row else {}
@@ -91,12 +152,15 @@ def save(conn: sqlite3.Connection, integration_id: int, run: dict) -> None:
         # It stopped before it got to the updates: what was waiting still is.
         if entry["result"] != "ok" and "updates" not in entry and "updates" in before.get(host, {}):
             entry["updates"] = before[host]["updates"]
-    if run["limited"] or any(host["result"] != "ok" for host in hosts.values()):
+    trouble = any(host["result"] != "ok" for host in hosts.values())
+    if run["limited"] or trouble:
         hosts = dict(list({**before, **hosts}.items())[-HOSTS_MAX:])
+    # It stopped before it got to the report: the last one is still the best there is.
+    report = json.dumps(run["proxmox"]) if run["proxmox"] is not None else row["report"] if row and trouble else ""
     # shortcut: a run with --limit counts as a run, so it can delay a "didn't run" card by one period.
-    conn.execute("INSERT OR REPLACE INTO integration_runs (integration_id, playbook, is_check, hosts, seconds, ran_at, expected) "
-                 "VALUES (?, ?, ?, ?, ?, ?, ?)",
-                 (*key, json.dumps(hosts), run["seconds"], utcnow_iso(), row["expected"] if row else ""))
+    conn.execute("INSERT OR REPLACE INTO integration_runs (integration_id, playbook, is_check, hosts, seconds, ran_at, expected, report) "
+                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                 (*key, json.dumps(hosts), run["seconds"], utcnow_iso(), row["expected"] if row else "", report))
     _forget_old(conn, integration_id)
 
 
@@ -153,7 +217,8 @@ def latest(conn: sqlite3.Connection, integration_id: int) -> list[dict]:
     """Every playbook's latest result, newest first."""
     return [{"playbook": row["playbook"], "check": bool(row["is_check"]), "seconds": row["seconds"],
              "ran_at": row["ran_at"], "hosts": json.loads(row["hosts"]),
-             "expected": row["expected"], "late": bool(row["late"])}
+             "expected": row["expected"], "late": bool(row["late"]),
+             "proxmox": json.loads(row["report"]) if row["report"] else None}
             for row in conn.execute("SELECT * FROM integration_runs WHERE integration_id = ? "
                                     "ORDER BY ran_at DESC, rowid DESC", (integration_id,))]
 
@@ -194,6 +259,32 @@ def _late(run: dict) -> dict:
                            "page in Systems."}
 
 
+def _proxmox_findings(runs: list[dict]) -> list[dict]:
+    """From the newest Proxmox report. Words that stay the same from run to run, so a card isn't updated each time."""
+    report = next((run["proxmox"] for run in runs if run["proxmox"]), None)
+    if not report:
+        return []
+    found, seen = [], set()
+    for pool in report["storage"]:
+        where = pool["storage"] if pool["shared"] else f"{pool['storage']} on {pool['node']}"   # shared: listed by each node
+        if where in seen or not pool["active"] or not pool["total"]:
+            continue
+        seen.add(where)
+        if pool["total"] - pool["used"] < STORAGE_MIN_FREE * pool["total"]:
+            found.append({"fingerprint": f"proxmox-storage:{where}", "severity": "high",
+                          "title": f"Proxmox storage {where} is almost full"[:200],
+                          "description": f"Less than {STORAGE_MIN_FREE:.0%} of it is free. Below that the snapshot playbook "
+                                         "won't take snapshots there, and guests on it may stop when it fills up.\n\n"
+                                         "This task closes by itself once the Proxmox report sees more free space."})
+    for job in report["backup_jobs"]:
+        if not job["ok"]:
+            found.append({"fingerprint": f"proxmox-backup:{job['node']}", "severity": "high",
+                          "title": f"The last backup job on {job['node']} failed"[:200],
+                          "description": f"Proxmox says: {job['status']}. Its task log on {job['node']} (Datacenter > Tasks) "
+                                         "says which guests. This task closes by itself once a backup job there works."})
+    return found
+
+
 def findings(runs: list[dict]) -> list[dict]:
     found = [_late(run) for run in runs if run["late"]]
     for run in runs:
@@ -212,5 +303,5 @@ def findings(runs: list[dict]) -> list[dict]:
             "title": f"Playbook {run['playbook']} didn't work on every host"[:200],
             "description": f"{text}\n\nAnsible's own output on its server says why. This task closes by itself "
                            "once the playbook works on these hosts."})
-    return found + [_waiting(host, seen) for host, seen in sorted(updates(runs).items())
-                    if seen["security"] or seen["reboot"]]
+    return found + _proxmox_findings(runs) + [_waiting(host, seen) for host, seen in sorted(updates(runs).items())
+                                              if seen["security"] or seen["reboot"]]

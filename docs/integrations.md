@@ -103,6 +103,16 @@ same address as its `ansible_host` (say, a Pi-hole at 192.168.1.155 for the host
 `ansible_host=192.168.1.155`); without one it says *Not watched*. The address needs this version of
 the plugin: press **New key** and run the script again on the Ansible server. Click a server to open its Ansible page.
 
+**Proxmox.** A playbook can also send a report on your Proxmox cluster by setting the fact
+`homebase_proxmox`; `proxmox-report.yml` in the labops project does, read-only, with the
+Proxmox API token it already has. Homebase never gets that token. The Ansible server's page
+then lists storage with how much is free, each guest with its snapshots and last backup, and
+each node's last backup job, and its window sums it up. Storage under 20% free and a failed
+backup job are cards, which close by themselves once the next report is fine. Servers gets a
+**Last snapshot** column: the guest whose ID is the host's `proxmox_vmid` in your inventory,
+or else the guest with the host's name. If a run fails before it builds the report, the last
+report stays. Run it on a timer, and set **Alert if it doesn't run** for it.
+
 - The card closes when the playbook works on those hosts. After `--limit`, the other
   hosts keep their last result; a full run that works drops hosts it no longer covers.
 - While the server is paused its results are kept, without cards. Resuming it brings the

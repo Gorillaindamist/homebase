@@ -532,3 +532,59 @@ def test_the_plugin_sends_to_every_homebase_once(monkeypatch, tmp_path):
     with pytest.raises(OSError, match='http://real: down'):
         ansible_callback.send({})
     assert sorted(got) == ['new', 'real']   # the old shared file lost to test's own one; real's failure stopped nothing
+
+
+REPORT = 'proxmox/proxmox-report.yml'
+TB = 10 ** 12
+
+
+def proxmox(free=500, job_ok=True, **over):
+    return {'guests': [{'vmid': 102, 'name': 'AI-testbox', 'node': 'HomeLab', 'type': 'qemu', 'status': 'running',
+                        'snapshots': {'lab-prepatch-20261226-045748': 1798260000}, 'last_backup': 1798200000},
+                       {'vmid': 105, 'name': '', 'node': 'pve', 'type': 'lxc', 'status': 'running', 'snapshots': {}, 'last_backup': None}],
+            'storage': [{'node': 'HomeLab', 'storage': 'local-lvm', 'total': 1000 * TB, 'used': (1000 - free) * TB, 'shared': False, 'active': True},
+                        {'node': 'HomeLab', 'storage': 'nas', 'total': 10, 'used': 9, 'shared': True, 'active': True},
+                        {'node': 'pve', 'storage': 'nas', 'total': 10, 'used': 9, 'shared': True, 'active': True},
+                        {'node': 'pve', 'storage': 'usb', 'total': 10, 'used': 10, 'shared': False, 'active': False}],
+            'backup_jobs': [{'node': 'HomeLab', 'ended': 1798200500, 'ok': job_ok, 'status': 'OK' if job_ok else 'job errors'}], **over}
+
+
+def test_a_proxmox_report_is_shown_and_its_problems_are_cards(site):
+    assert site.send(run({'localhost': host()}, playbook=REPORT, proxmox=proxmox(free=150, job_ok=False))).status_code == 200
+    shown = site.system()['integration']['runs'][0]['proxmox']
+    assert [g['vmid'] for g in shown['guests']] == [102, 105] and shown['guests'][0]['snapshots'] == {'lab-prepatch-20261226-045748': 1798260000}
+    # shared storage once; an inactive one says nothing
+    assert open_cards(site) == ['Proxmox storage local-lvm on HomeLab is almost full', 'Proxmox storage nas is almost full',
+                                'The last backup job on HomeLab failed']
+    site.send(run({'localhost': host()}, playbook=REPORT, proxmox={**proxmox(free=150), 'storage': []}))
+    assert open_cards(site) == []
+
+
+def test_a_failed_run_keeps_the_last_report(site):
+    site.send(run({'localhost': host()}, playbook=REPORT, proxmox=proxmox()))
+    site.send(run({'localhost': host('failed', task='Read guests and storage across the cluster')}, playbook=REPORT))
+    assert site.system()['integration']['runs'][0]['proxmox']['guests'][0]['vmid'] == 102
+    site.send(run({'localhost': host()}, playbook=REPORT))
+    assert site.system()['integration']['runs'][0]['proxmox'] is None
+
+
+@pytest.mark.parametrize('report', [[], {**proxmox(), 'guests': None}, proxmox(guests=[{'vmid': 1, 'type': 'vm', 'node': 'a', 'status': 'x', 'snapshots': {}}]),
+                                    proxmox(storage=[{'node': 'a', 'storage': 'b', 'total': 1, 'used': 1, 'shared': 'no', 'active': True}]),
+                                    proxmox(backup_jobs=[{'node': 'a', 'ended': -1, 'ok': True, 'status': 'OK'}])])
+def test_a_bad_proxmox_report_is_refused(site, report):
+    assert site.send(run({'localhost': host()}, playbook=REPORT, proxmox=report)).status_code == 400
+
+
+def test_the_plugin_sends_the_proxmox_report_and_vmids(monkeypatch):
+    sent = []
+    monkeypatch.setattr(ansible_callback, 'send', sent.append)
+    monkeypatch.setattr(ansible_callback, 'context', SimpleNamespace(CLIARGS={}))
+    plugin = ansible_callback.CallbackModule()
+    plugin.v2_playbook_on_start(SimpleNamespace(_file_name='/srv/lab/proxmox/proxmox-report.yml'))
+    known = {'localhost': {}, 'pi': {'proxmox_vmid': '105'}}
+    plugin.v2_playbook_on_play_start(SimpleNamespace(get_variable_manager=lambda: SimpleNamespace(
+        get_vars=lambda play, host, include_hostvars: known[host.get_name()])))
+    for name, data in (('localhost', {'ansible_facts': {'homebase_proxmox': {'guests': []}}}), ('pi', {})):
+        plugin.v2_runner_on_ok(SimpleNamespace(_host=SimpleNamespace(get_name=lambda n=name: n), _task=SimpleNamespace(args={}), _result=data))
+    plugin.v2_playbook_on_stats(Stats({'localhost': {'ok': 1}, 'pi': {'ok': 1}}))
+    assert sent[0]['proxmox'] == {'guests': []} and sent[0]['hosts']['pi']['vmid'] == 105 and 'vmid' not in sent[0]['hosts']['localhost']
