@@ -126,7 +126,14 @@ def test_the_checker_runs_only_an_allowed_preview(site, tmp_path):
         def visit():
             return subprocess.run(['python3', str(tmp_path / '.config/homebase/homebase-jobs.py')], env=env,
                                   capture_output=True, text=True, timeout=30)
-        assert visit().returncode == 0 and not (tmp_path / 'ran').exists()   # nothing asked yet
+        # An older Homebase without jobs, also set up here, is skipped without an error.
+        old = make_server('127.0.0.1', 0, lambda environ, start: (start('404 Not Found', []), [b''])[1])
+        threading.Thread(target=old.serve_forever, daemon=True).start()
+        (tmp_path / '.config/homebase/ansible.d/old.json').write_text(json.dumps({'url': f'http://127.0.0.1:{old.server_port}', 'key': 'k', 'ca': []}))
+        done = visit()
+        assert done.returncode == 0 and not (tmp_path / 'ran').exists(), done.stderr   # nothing asked yet
+        old.shutdown()
+        (tmp_path / '.config/homebase/ansible.d/old.json').unlink()
         assert [j['name'] for j in site.system()['integration']['jobs']] == ['snapshot-preview', 'patch-preview']
         request_id = ask(site, vmid='102 delete=true').json['id']
         assert visit().returncode == 0

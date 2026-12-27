@@ -26,6 +26,7 @@ import json
 import os
 import subprocess
 import sys
+import urllib.error
 
 JOBS = os.path.expanduser("~/.config/homebase/jobs.json")
 PLUGIN = os.path.expanduser("~/.ansible/plugins/callback/homebase.py")
@@ -77,7 +78,12 @@ def command(project, job, inputs):
 
 
 def visit(hb, settings, project, jobs):
-    taken = hb.post(settings, {"jobs": catalog(jobs)}, "/api/integrations/requests/take")["request"]
+    try:
+        taken = hb.post(settings, {"jobs": catalog(jobs)}, "/api/integrations/requests/take")["request"]
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return   # a Homebase from before jobs: nothing to ask it
+        raise
     if not taken:
         return
     code = -1
