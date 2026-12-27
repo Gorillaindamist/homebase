@@ -140,7 +140,7 @@ playbooks must preview in check mode (read with `check_mode: false`, stop before
 `ansible_check_mode`):
 
 ```json
-{"project": "/home/ansible/my-project",
+{"project": "/home/ansible/my-project", "inventory": "inventory/hosts.ini",
  "jobs": [{"name": "snapshot-preview", "label": "Snapshot preview",
            "playbook": "playbooks/proxmox/proxmox-snapshots.yml",
            "inputs": [{"name": "vmid", "label": "Guest", "values": ["101", "102"]}]},
@@ -148,7 +148,7 @@ playbooks must preview in check mode (read with `check_mode: false`, stop before
            "inputs": [{"name": "limit", "label": "Servers", "values": ["web-1", "all"], "limit": true}]}]}
 ```
 
-An input is an extra variable (`-e`, passed as JSON so a value can't add a variable of its own),
+`inventory` is optional (`-i`, inside the project). An input is an extra variable (`-e`, passed as JSON so a value can't add a variable of its own),
 or with `"limit": true` the hosts to run on. Run the checker on a timer as the user that runs
 Ansible, every 2 minutes for example (`OnUnitActiveSec=2min`, with `HOME` set). It runs one job at
 a time and stops one after 30 minutes; `homebase-jobs.py --dry-run` prints what it offers. A

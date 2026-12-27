@@ -8,14 +8,14 @@ there. Homebase never writes that file: you do. Each visit sends it to every Hom
 (so it can offer those jobs) and takes at most one request, which it checks against the
 file again. Every job runs as a preview, with --check, whatever Homebase asks:
 
-    {"project": "/home/ansible/my-project",
+    {"project": "/home/ansible/my-project", "inventory": "inventory/hosts.ini",
      "jobs": [{"name": "snapshot-preview", "label": "Snapshot preview",
                "playbook": "playbooks/proxmox/proxmox-snapshots.yml",
                "inputs": [{"name": "vmid", "label": "Guest", "values": ["100", "102"]}]},
               {"name": "patch-preview", "label": "Patching preview", "playbook": "playbooks/update-servers.yml",
                "inputs": [{"name": "limit", "label": "Servers", "values": ["web", "all"], "limit": true}]}]}
 
-An input is an extra variable (-e), or with "limit": true the hosts it runs on. The
+"inventory" (-i, inside the project) is optional. An input is an extra variable (-e), or with "limit": true the hosts it runs on. The
 homebase plugin sends the result, with the preview's debug messages, to the Homebase
 that asked. Run it with --dry-run to see what it would send, without asking for anything.
 """
@@ -44,6 +44,8 @@ def allowed():
     with open(JOBS) as file:
         settings = json.load(file)
     jobs = {job["name"]: job for job in settings["jobs"]}
+    for job in jobs.values():
+        job["inventory"] = settings.get("inventory", "")
     return settings["project"], jobs
 
 
@@ -59,6 +61,8 @@ def command(project, job, inputs):
     if not isinstance(inputs, dict) or set(inputs) != {i["name"] for i in job["inputs"]}:
         raise ValueError("inputs don't match %s" % job["name"])
     args, extra = ["ansible-playbook", "--check", os.path.join(project, job["playbook"])], {}
+    if job["inventory"]:
+        args += ["-i", os.path.join(project, job["inventory"])]
     for item in job["inputs"]:
         value = inputs[item["name"]]
         if value not in [str(v) for v in item["values"]]:

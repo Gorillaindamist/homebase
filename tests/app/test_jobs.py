@@ -117,7 +117,7 @@ def test_the_checker_runs_only_an_allowed_preview(site, tmp_path):
     url = f'http://127.0.0.1:{web.server_port}'
     try:
         subprocess.run(['bash', '-c', site.setup.replace('HOMEBASE_URL', url)], env=env, check=True, capture_output=True, timeout=30)
-        jobs = {'project': str(tmp_path), 'jobs': [{'name': 'snapshot-preview', 'label': 'Snapshot preview', 'playbook': 'snap.yml',
+        jobs = {'project': str(tmp_path), 'inventory': 'hosts.ini', 'jobs': [{'name': 'snapshot-preview', 'label': 'Snapshot preview', 'playbook': 'snap.yml',
                 'inputs': [{'name': 'vmid', 'label': 'Guest', 'values': [100, '102 delete=true']}]},
                 {'name': 'patch-preview', 'label': 'Patching preview', 'playbook': 'up.yml',
                  'inputs': [{'name': 'limit', 'label': 'Servers', 'values': ['web'], 'limit': True}]}]}
@@ -131,10 +131,11 @@ def test_the_checker_runs_only_an_allowed_preview(site, tmp_path):
         request_id = ask(site, vmid='102 delete=true').json['id']
         assert visit().returncode == 0
         ran = (tmp_path / 'ran').read_text().splitlines()
-        assert ran == [f'{url} {request_id}', '--check', str(tmp_path / 'snap.yml'), '--extra-vars', '{"vmid": "102 delete=true"}']
+        assert ran == [f'{url} {request_id}', '--check', str(tmp_path / 'snap.yml'), '-i', str(tmp_path / 'hosts.ini'),
+                       '--extra-vars', '{"vmid": "102 delete=true"}']
         ask(site, 'patch-preview', limit='web')
         assert visit().returncode == 0
-        assert (tmp_path / 'ran').read_text().splitlines()[1:] == ['--check', str(tmp_path / 'up.yml'), '--limit=web']
+        assert (tmp_path / 'ran').read_text().splitlines()[1:] == ['--check', str(tmp_path / 'up.yml'), '-i', str(tmp_path / 'hosts.ini'), '--limit=web']
         assert [status for _, _, status in requests(site)] == ['done', 'done']
 
         # Homebase offers a job the file no longer has: the checker refuses it and says so.
