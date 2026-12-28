@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     username TEXT NOT NULL UNIQUE COLLATE NOCASE,
     password_hash TEXT NOT NULL,
-    role TEXT NOT NULL CHECK (role IN ('admin', 'user', 'dashboard')),
+    role TEXT NOT NULL CHECK (role IN ('admin', 'user', 'dashboard', 'automation')),
     active INTEGER NOT NULL DEFAULT 1 CHECK (active IN (0, 1)),
     session_version INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL
@@ -548,16 +548,17 @@ def _migrate(conn: sqlite3.Connection) -> None:
     if "archived_by" not in epic_columns:
         conn.execute("ALTER TABLE epics ADD COLUMN archived_by INTEGER REFERENCES users(id)")
 
-    # The dashboard role (a shared screen). SQLite can't ALTER a CHECK, and rebuilding users would need
+    # The dashboard role (a shared screen), then the automation one. SQLite can't ALTER a CHECK, and rebuilding users would need
     # foreign keys off, which can't change inside this transaction; so the CHECK's text is edited in place,
     # as https://sqlite.org/lang_altertable.html#otheralter describes for constraints existing rows already meet.
     users_sql = conn.execute("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").fetchone()[0]
-    old_check = "CHECK (role IN ('admin', 'user'))"
-    if old_check in users_sql:
+    old_check = next((check for check in ("CHECK (role IN ('admin', 'user'))", "CHECK (role IN ('admin', 'user', 'dashboard'))")
+                      if check in users_sql), None)
+    if old_check:
         schema_version = conn.execute("PRAGMA schema_version").fetchone()[0]
         conn.execute("PRAGMA writable_schema = ON")
         conn.execute("UPDATE sqlite_master SET sql = ? WHERE type = 'table' AND name = 'users'",
-                     (users_sql.replace(old_check, "CHECK (role IN ('admin', 'user', 'dashboard'))"),))
+                     (users_sql.replace(old_check, "CHECK (role IN ('admin', 'user', 'dashboard', 'automation'))"),))
         conn.execute(f"PRAGMA schema_version = {schema_version + 1}")
         conn.execute("PRAGMA writable_schema = OFF")
 

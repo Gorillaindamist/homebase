@@ -44,8 +44,8 @@ Homebase.users = (function () {
     const role = document.createElement('select');
     role.setAttribute('aria-label', 'Role');
     // A dashboard is a shared screen such as the kitchen tablet: it shows the household, read-only.
-    const ROLE_NAMES = { user: 'User', admin: 'Admin', dashboard: 'Dashboard (shared screen)' };
-    for (const value of ['user', 'admin', 'dashboard']) {
+    const ROLE_NAMES = { user: 'User', admin: 'Admin', automation: 'Automation (a person who may run jobs)', dashboard: 'Dashboard (shared screen)' };
+    for (const value of ['user', 'admin', 'automation', 'dashboard']) {
       const opt = document.createElement('option');
       opt.value = value;
       opt.textContent = ROLE_NAMES[value];
@@ -122,6 +122,7 @@ Homebase.users = (function () {
       ['all', 'All', function () { return true; }],
       ['admin', 'Admins', function (u) { return u.role === 'admin'; }],
       ['user', 'Users', function (u) { return u.role === 'user'; }],
+      ['automation', 'Automation', function (u) { return u.role === 'automation'; }],
       ['dashboard', 'Dashboards', function (u) { return u.role === 'dashboard'; }],
     ];
     let kind = KINDS[0];
@@ -241,9 +242,12 @@ Homebase.users = (function () {
             list.insertBefore(edit, row.nextSibling);
             nameField.focus();
           }),
-          // A dashboard stays one (it's signed in on a shared screen); a person switches between user and admin.
-          user.role === 'dashboard' ? '' : button(user.role === 'admin' ? 'Make User' : 'Make Admin', function () {
-            update(user, { role: user.role === 'admin' ? 'user' : 'admin' });
+          // A dashboard stays one (it's signed in on a shared screen); a person switches between the other roles.
+          // Automation is never an AI's, so not for an account with API keys (the server refuses it too).
+          ...(user.role === 'dashboard' ? [] : ['user', 'admin', 'automation']).filter(function (r) {
+            return r !== user.role && !(r === 'automation' && user.api_key);
+          }).map(function (r) {
+            return button('Make ' + ROLE_NAMES[r].split(' ')[0], function () { update(user, { role: r }); });
           }),
           button(user.active ? 'Deactivate' : 'Activate', function () {
             if (!user.active || !user.api_key) {
@@ -295,8 +299,8 @@ Homebase.users = (function () {
           theme.addEventListener('change', function () { update(user, { theme: theme.value || null }); });
           actions.append(theme);
         }
-        // A deactivated user can't have a key, nor can a dashboard.
-        if (user.active && user.role !== 'dashboard') actions.append(
+        // A deactivated user can't have a key, nor can a dashboard or Automation.
+        if (user.active && user.role !== 'dashboard' && user.role !== 'automation') actions.append(
           button('API keys', function () {
             Homebase.apiKeys.open(user);   // in this dialog's place; its Back button returns here
           })

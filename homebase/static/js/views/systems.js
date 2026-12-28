@@ -1,5 +1,5 @@
 /* Systems: Homebase itself first (GET /api/status, #systems/homebase), then the tools
-   your scanners watch and whether they're healthy (GET /api/systems, admins only). Home's Systems widget shows one line each and
+   your scanners watch and whether they're healthy (GET /api/systems; the Automation role gets only the Ansible servers' jobs). Home's Systems widget shows one line each and
    the Systems tab (#systems) one window each. Clicking either opens that system's
    own page (#systems/<name>): its open alerts and the facts from the latest
    reports. All are redrawn every minute while on screen. */
@@ -25,6 +25,7 @@ Homebase.systems = (function () {
   }
 
   function admin() { return Boolean(Homebase.state.user && Homebase.state.user.role === 'admin'); }
+  function allowed() { return admin() || Boolean(Homebase.state.user && Homebase.state.user.role === 'automation'); }
   function shown(name) { return !document.getElementById('view-' + name).hidden; }
   function ago(ts) { return Homebase.notifications.relative(ts); }
 
@@ -196,7 +197,7 @@ Homebase.systems = (function () {
     return box;
   }
 
-  // ---- Jobs an admin asks the Ansible server for (features/jobs.py) ----
+  // ---- Jobs an admin or Automation asks the Ansible server for (features/jobs.py) ----
 
   const STATUS = { waiting: 'Waiting for the Ansible server', running: 'Running', done: 'Done', cancelled: 'Cancelled' };
 
@@ -724,8 +725,11 @@ Homebase.systems = (function () {
     const head = el('header', 'sys-head');
     const name = el('div', 'home-item-body');
     name.append(el('h2', '', title(system)), el('span', 'home-note', STATES[system.state] + (system.reported_at ? ' · ' + lastReport(system) : '')));
-    head.append(light(system), name, deleteButton(system));
-    box.append(head, el('h3', 'auto-section-title', 'Alerts (' + system.findings.length + ')'));
+    head.append(light(system), name);
+    box.append(head);
+    if (!admin()) { box.append(jobs(system)); return box; }
+    head.append(deleteButton(system));
+    box.append(el('h3', 'auto-section-title', 'Alerts (' + system.findings.length + ')'));
     box.append(system.findings.length ? alerts(system) : el('p', 'auto-empty',
       system.state === 'ok' ? 'No alerts.' : system.state === 'waiting' ? 'The first check hasn’t come in yet.' : 'Nothing open, but it isn’t being checked right now.'));
     system.checks.filter(function (c) { return c.facts.length; }).forEach(function (c) { box.append(check(c)); });
@@ -744,7 +748,7 @@ Homebase.systems = (function () {
     document.getElementById('systems-add').hidden = !admin();
     const root = document.getElementById('systems-root');
     redraw(root, function () {
-      if (!admin()) { root.append(el('p', 'auto-empty', 'Only admins can see the systems.')); return; }
+      if (!allowed()) { root.append(el('p', 'auto-empty', 'Only admins can see the systems.')); return; }
       if (one) {
         const back = el('button', 'btn sys-back', '← All systems');
         back.type = 'button';
@@ -765,7 +769,8 @@ Homebase.systems = (function () {
       if (server) grid.append(homebaseWindow());
       root.append(grid);
       if (!systems.length) {
-        root.append(el('p', 'auto-empty', 'Nothing else connected yet. Add your first tool with the + above.'));
+        root.append(el('p', 'auto-empty', admin() ? 'Nothing else connected yet. Add your first tool with the + above.'
+          : 'No Ansible server is connected yet. An admin can add one.'));
         return;
       }
       systems.forEach(function (system) { grid.append(systemWindow(system)); });
@@ -779,9 +784,9 @@ Homebase.systems = (function () {
   // ---- Loading ----
 
   async function load() {
-    if (!admin()) return;
+    if (!allowed()) return;
     const answers = await Promise.allSettled([Homebase.api.getSystems(),
-      shown('systems') ? Homebase.api.getStatus() : Promise.resolve(server)]);
+      admin() && shown('systems') ? Homebase.api.getStatus() : Promise.resolve(server)]);
     systems = answers[0].value || systems;
     failed = answers[0].status === 'rejected' ? answers[0].reason.message : '';   // never keep showing an old green light
     server = answers[1].value || null;
@@ -802,7 +807,7 @@ Homebase.systems = (function () {
   async function tick(event) {
     if (!event && !waiting() && Date.now() - lastTick < REFRESH_MS) return;
     lastTick = Date.now();
-    if (document.visibilityState !== 'visible' || !admin() || !(shown('home') || shown('systems'))) return;
+    if (document.visibilityState !== 'visible' || !allowed() || !(shown('home') || shown('systems'))) return;
     await load();
     const widget = document.querySelector('.sys-rows');
     if (widget) redraw(widget, fill, true);

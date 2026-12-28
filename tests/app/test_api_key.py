@@ -232,7 +232,7 @@ def test_promoting_an_account_gives_its_key_no_admin_endpoint(app, promoted):
     client, _, key, _ = promoted
     checked = set()
     for rule in app.url_map.iter_rules():
-        if not getattr(app.view_functions[rule.endpoint], 'admin_only', False):
+        if not hasattr(app.view_functions[rule.endpoint], 'roles'):
             continue
         url = rule.rule
         for argument in rule.arguments:

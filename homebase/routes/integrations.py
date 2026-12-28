@@ -1,4 +1,5 @@
-"""Integrations and the Systems page (mounted at /api by app.py). Administrators only.
+"""Integrations and the Systems page (mounted at /api by app.py). Administrators only,
+except the Ansible server's jobs, which the Automation role may use too.
 
 No response ever holds a tool's key: see features/integrations.py."""
 
@@ -7,7 +8,7 @@ from flask import Blueprint, abort, current_app, g, jsonify, request
 from homebase.common.requests import json_object
 from homebase.features import activity, automation, integrations, jobs
 from homebase.common.errors import ValidationError
-from homebase.features.auth import admin_required
+from homebase.features.auth import admin_required, automation_required
 from homebase.tools import TOOLS
 
 bp = Blueprint("integrations", __name__)
@@ -23,10 +24,11 @@ def _name(row: dict) -> str:
 
 
 @bp.get("/systems")
-@admin_required
+@automation_required
 def systems():
-    """The watched tools and their health. Admins only: facts describe the network."""
-    return jsonify(integrations.with_systems(g.conn, automation.list_systems(g.conn)))
+    """The watched tools and their health. Facts describe the network, so the Automation role gets only the jobs."""
+    found = integrations.with_systems(g.conn, automation.list_systems(g.conn))
+    return jsonify(found if g.user["role"] == "admin" else integrations.only_jobs(found))
 
 
 @bp.delete("/systems")
@@ -153,7 +155,7 @@ def finish_request(request_id: int):
 
 
 @bp.post("/integrations/<int:integration_id>/requests")
-@admin_required
+@automation_required
 def ask(integration_id: int):
     """{"job", "inputs"}: one of the jobs the Ansible server offers, as a preview."""
     row = _or_404(integration_id)
@@ -165,7 +167,7 @@ def ask(integration_id: int):
 
 
 @bp.delete("/integrations/<int:integration_id>/requests/<int:request_id>")
-@admin_required
+@automation_required
 def cancel(integration_id: int, request_id: int):
     """A request still waiting for the server."""
     row = _or_404(integration_id)

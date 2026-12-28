@@ -29,7 +29,7 @@ Homebase.tour = (function () {
   const ACCOUNT = [
     { targets: ['#menu-settings'], title: 'Settings', text: 'For admins, Settings is where you look after people and the server.',
       then: function () { document.getElementById('user-menu').hidden = true; switchView('settings'); } },
-    { targets: ['#menu-users'], later: true, title: 'User Mgmt', text: 'Add people and pick their role: user, admin, or Dashboard for a shared screen like the kitchen. Reset passwords and make API keys for AIs here.' },
+    { targets: ['#menu-users'], later: true, title: 'User Mgmt', text: 'Add people and pick their role: user, admin, Automation for someone who may run the server’s jobs, or Dashboard for a shared screen like the kitchen. Reset passwords and make API keys for AIs here.' },
     { targets: ['#menu-activity'], later: true, title: 'Activity Log', text: 'Who changed what, and when, with a way to undo a change.' },
   ];
   let box = null, ring = null, current = null, doneKey = null;

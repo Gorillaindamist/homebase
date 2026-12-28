@@ -21,7 +21,8 @@ from homebase.features.users import (
 )
 
 # dashboard: a shared screen such as the kitchen tablet (see features/dashboard.py), not a person.
-ROLES = ('admin', 'user', 'dashboard')
+# automation: a person who may also use the Ansible server's jobs, never an AI: no API keys.
+ROLES = ('admin', 'user', 'automation', 'dashboard')
 
 bp = Blueprint('users', __name__)
 
@@ -152,7 +153,7 @@ def create_user():
     validate_username(username)
     validate_password(password)
     if role not in ROLES:
-        raise ValidationError('Role must be admin, user or dashboard.')
+        raise ValidationError('Role must be admin, user, automation or dashboard.')
     validate_name(name)
     validate_email(email)
     try:
@@ -174,7 +175,7 @@ def update_user(user_id):
     if not data or set(data) - {'role', 'active', 'password', 'name', 'email', 'theme'}:
         raise ValidationError('Provide role, active, password, name, email or (a dashboard) theme.')
     if 'role' in data and data['role'] not in ROLES:
-        raise ValidationError('Role must be admin, user or dashboard.')
+        raise ValidationError('Role must be admin, user, automation or dashboard.')
     if 'active' in data and not isinstance(data['active'], bool):
         raise ValidationError('active must be a boolean.')
     if 'password' in data:
@@ -195,6 +196,9 @@ def update_user(user_id):
                 raise ValidationError('Only a dashboard account has a theme set here; people pick theirs in Themes.')
             old_theme = preferences.get_preferences(g.conn, user_id)['theme']
             preferences.set_theme(g.conn, user_id, data['theme'])
+        if role == 'automation' and role != user['role'] \
+                and g.conn.execute('SELECT 1 FROM api_keys WHERE user_id = ?', (user_id,)).fetchone():
+            raise ValidationError('This account has API keys, so it may be an AI’s. Automation is for people: revoke its keys first.')
         if user['role'] == 'admin' and user['active'] and (role != 'admin' or not active):
             count = g.conn.execute("SELECT COUNT(*) FROM users WHERE role = 'admin' AND active = 1").fetchone()[0]
             if count <= 1:

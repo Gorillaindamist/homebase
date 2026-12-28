@@ -73,7 +73,8 @@ step.
   each day this week against last week (no streaks), a trophy when you finish
   a project, and the **Hall of Accomplishments** on your Profile with your totals
   and 14 hidden achievements. All private to you.
-- **Accounts:** admins, regular users and dashboards, filtered by role in User Mgmt.
+- **Accounts:** admins, regular users, Automation (may use the Ansible server's jobs)
+  and dashboards, filtered by role in User Mgmt.
   Give each AI its own regular account.
 - **API keys for AIs and scripts:** several per account, each allowed only what you
   tick; a plain REST API with Bearer keys, in the app's words (`/api/tasks`,

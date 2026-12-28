@@ -653,7 +653,7 @@ async function boot() {
     Homebase.state.preferences = identity.preferences;
     const admin = identity.user.role === 'admin';
     const systemsTab = document.getElementById('tab-systems');
-    if (admin) systemsTab.hidden = false;
+    if (admin || identity.user.role === 'automation') systemsTab.hidden = false;
     else if (systemsTab) {   // gone already when "Try again" runs this twice
       systemsTab.remove();
       Homebase.TABS = Homebase.TABS.filter(function (name) { return name !== 'systems'; });

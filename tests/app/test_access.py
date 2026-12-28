@@ -16,6 +16,7 @@ from push_helpers import browser
 PUBLIC = 'public'        # no sign-in needed (writes still need the CSRF token)
 SIGNED_IN = 'signed in'  # any account, by browser or API key
 ADMIN = 'admin'          # an administrator signed in with a password
+AUTOMATION = 'automation'  # that, or someone with the Automation role
 BROWSER = 'browser'      # any account signed in with a password; API keys refused
 
 POLICY = {
@@ -99,7 +100,7 @@ POLICY = {
     ('POST', '/api/automation/report'): SIGNED_IN,
     ('POST', '/api/automation/cards/<int:card_id>/review'): SIGNED_IN,
     ('POST', '/api/automation/cards/<int:card_id>/dismiss'): SIGNED_IN,   # a connected tool's card: admin only, test_playbooks.py
-    ('GET', '/api/systems'): ADMIN,
+    ('GET', '/api/systems'): AUTOMATION,
     ('DELETE', '/api/systems'): ADMIN,
     ('GET', '/api/integrations/tools'): ADMIN,
     ('POST', '/api/integrations'): ADMIN,
@@ -111,8 +112,8 @@ POLICY = {
     ('POST', '/api/integrations/runs'): SIGNED_IN,   # and only an integration's own key: test_playbooks.py
     ('POST', '/api/integrations/requests/take'): SIGNED_IN,   # and only an Ansible server's own key: test_jobs.py
     ('POST', '/api/integrations/requests/<int:request_id>/finish'): SIGNED_IN,   # likewise
-    ('POST', '/api/integrations/<int:integration_id>/requests'): ADMIN,
-    ('DELETE', '/api/integrations/<int:integration_id>/requests/<int:request_id>'): ADMIN,
+    ('POST', '/api/integrations/<int:integration_id>/requests'): AUTOMATION,
+    ('DELETE', '/api/integrations/<int:integration_id>/requests/<int:request_id>'): AUTOMATION,
     ('GET', '/api/integrations/test/<token>'): ADMIN,
     # Ideas (each route also checks whose idea it is: see test_ideas.py)
     ('GET', '/api/ideas'): SIGNED_IN,
@@ -264,13 +265,13 @@ def test_every_endpoint_has_a_policy(app):
 
 
 def test_the_policy_matches_the_admin_decorator(app):
-    admin_only = {key for key, view in endpoints(app).items() if getattr(view, 'admin_only', False)}
-    assert admin_only == set(with_policy(ADMIN))
+    roles = {key: view.roles for key, view in endpoints(app).items() if hasattr(view, 'roles')}
+    assert roles == {**dict.fromkeys(with_policy(ADMIN), ('admin',)), **dict.fromkeys(with_policy(AUTOMATION), ('admin', 'automation'))}
 
 
 def test_reads_need_a_sign_in(app):
     client = app.test_client()
-    wrong = [(m, r, status) for m, r in with_policy(SIGNED_IN, ADMIN, BROWSER, methods=('GET',))
+    wrong = [(m, r, status) for m, r in with_policy(SIGNED_IN, ADMIN, AUTOMATION, BROWSER, methods=('GET',))
              if (status := call(client, m, r).status_code) != 401]
     assert wrong == []
 
@@ -285,7 +286,7 @@ def test_writes_need_the_csrf_token_even_when_signed_in(app, user):
     signed_in, _ = user
     token = signed_in.environ_base.pop('HTTP_X_CSRF_TOKEN')
     wrong = []
-    for method, rule in with_policy(PUBLIC, SIGNED_IN, ADMIN, BROWSER, methods=WRITES):
+    for method, rule in with_policy(PUBLIC, SIGNED_IN, ADMIN, AUTOMATION, BROWSER, methods=WRITES):
         for headers in ({}, {'X-CSRF-Token': token[::-1]}):
             response = call(signed_in, method, rule, **headers)
             if response.status_code != 403 or response.json['error'] != 'Invalid CSRF token.':
@@ -297,11 +298,20 @@ def test_writes_need_the_csrf_token_even_when_signed_in(app, user):
 def test_admin_endpoints_refuse_a_regular_users_browser(app, user):
     signed_in, _ = user
     wrong = []
-    for method, rule in with_policy(ADMIN):
+    for method, rule in with_policy(ADMIN, AUTOMATION):
         response = call(signed_in, method, rule)
-        if response.status_code != 403 or response.json['error'] != 'Administrator access required.':
+        if response.status_code != 403 or 'access required.' not in response.json['error']:
             wrong.append((method, rule, response.status_code))
     assert wrong == []
+
+
+def test_admin_endpoints_refuse_the_automation_role(app):
+    app.test_client(use_cookies=False).post('/api/users', headers=admin_session(app), json={
+        'username': 'olivia', 'password': 'a-secure-password', 'role': 'automation'})
+    signed_in = browser(app, 'olivia')
+    answers = {key: call(signed_in, *key) for key in with_policy(ADMIN)}
+    assert [(key, r.status_code) for key, r in answers.items()
+            if r.status_code != 403 or r.json['error'] != 'Administrator access required.'] == []
 
 
 def test_browser_endpoints_refuse_api_keys(app, user):
@@ -327,7 +337,7 @@ def test_a_key_does_only_what_its_permissions_say(app):
             response = client.open(url(rule), method=method, json={}, headers=headers)
             refused = response.status_code == 403 and 'API key' in (response.json or {}).get('error', '')
             policy = POLICY[method, rule]
-            if policy in (ADMIN, BROWSER):
+            if policy in (ADMIN, AUTOMATION, BROWSER):
                 allowed = False
             elif method == 'GET':
                 allowed = permission == 'read'

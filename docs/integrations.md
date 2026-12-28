@@ -129,8 +129,8 @@ report, the last report stays. Run it on a timer, and set **Alert if it doesn't 
   carries on. If you expect that playbook (above), a missing result becomes a card, also when it
   ran while Homebase was off.
 
-**Jobs (previews only).** An admin can ask the Ansible server for a job on its page, under
-**Jobs**: pick one and its values, press **Ask for a preview**, and read what the playbook says it
+**Jobs (previews only).** An admin, or a person an admin gave the **Automation** role in
+User Mgmt, can ask the Ansible server for a job on its page, under **Jobs**: pick one and its values, press **Ask for a preview**, and read what the playbook says it
 would do (its `debug` messages) and how each host went. Homebase still never connects to the
 server: a checker the setup script puts at `~/.config/homebase/homebase-jobs.py` asks every few
 minutes. It offers only the jobs **you** list in `~/.config/homebase/jobs.json` on the server,
@@ -154,6 +154,10 @@ Ansible, every 2 minutes for example (`OnUnitActiveSec=2min`, with `HOME` set). 
 a time and stops one after 30 minutes; `homebase-jobs.py --dry-run` prints what it offers. A
 request waits until the server takes it and can be cancelled until then; one that never finishes
 shows as failed after an hour. Homebase keeps each server's newest 50.
+
+Automation sees everyone's requests and can cancel waiting ones, and sees nothing else on Systems.
+It's for people, never an AI: an account with API keys can't have the role, and one with the role
+can't get keys. API keys can't ask for jobs at all, an admin's included.
 
 Homebase can't sign in to the server or start anything there itself. The server's key can only send
 these results and take the jobs above, and only for itself. It sends names of playbooks, hosts, the task that failed

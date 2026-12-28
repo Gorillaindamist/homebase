@@ -883,8 +883,10 @@ before relying on them. Schema migration runs automatically on startup.
    administrator can create accounts, change roles, deactivate accounts, reset
    passwords, manage API keys and pick a dashboard's theme. It opens on the
    **Active** tab; deactivated accounts are on the **Deactivated** tab, where
-   they can be activated again. **All | Admins | Users | Dashboards** narrows
-   either tab by role.
+   they can be activated again. **All | Admins | Users | Automation |
+   Dashboards** narrows either tab by role. **Automation** is for a person who may use the
+   Ansible server's jobs, never an AI: an account with API keys can't have it, and it can't
+   get any.
 
 ### Admin accounts in test deployments
 
@@ -1085,7 +1087,8 @@ them and must match):
   Proxmox report it becomes one row per guest, with snapshots, next expiry and
   last backup beside the updates, then storage and backup jobs
   ([integrations.md](integrations.md)). An Ansible server's page has **Jobs**:
-  previews an admin asks for, which the server's checker takes when it asks
+  previews an admin or the Automation role asks for (all that role sees of Systems),
+  which the server's checker takes when it asks
   (`features/jobs.py`, `tools/ansible_jobs.py`).
   All update every minute.
 * **Automation inbox:** findings waiting for review.

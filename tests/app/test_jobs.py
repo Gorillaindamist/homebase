@@ -1,7 +1,7 @@
 """Jobs an admin asks a connected Ansible server to run: only what its checker offers, one at a time."""
 import pytest
 
-from helpers import bearer, key_for
+from helpers import PASSWORD, activity_log, add_user, admin_session, bearer, key_for, sign_in
 from test_playbooks import host, run, site  # noqa: F401  (the fixture)
 
 CATALOG = [{'name': 'snapshot-preview', 'label': 'Snapshot preview',
@@ -90,6 +90,52 @@ def test_only_the_servers_own_key_takes_and_finishes_and_no_key_asks(site):
                                        headers=bearer(other)).status_code == 403
     take(site)
     assert finish(site, request_id, key=other).status_code == 403
+
+
+@pytest.fixture
+def olivia(site):
+    """Someone with the Automation role, signed in."""
+    made = site.browser.post('/api/users', json={'username': 'olivia', 'password': PASSWORD, 'role': 'automation'})
+    assert made.status_code == 201, made.json
+    browser = sign_in(site.app, 'olivia', PASSWORD)
+    browser.id = made.json['id']
+    return browser
+
+
+def test_automation_asks_sees_and_cancels_but_sees_only_the_jobs(site, olivia):
+    take(site)
+    site.send(run({'secret-host': host()}))
+    asked = ask(site).json['id']   # by the admin
+    mine = olivia.post(f'/api/integrations/{site.id}/requests', json={'job': 'snapshot-preview', 'inputs': {'vmid': '100'}})
+    assert mine.status_code == 201
+    assert activity_log(site.app, 'integration.request')[-1]['user'] == 'olivia'
+    answer = olivia.get('/api/systems')
+    system, = answer.json
+    assert set(system['integration']) == {'id', 'tool', 'name', 'jobs', 'asked_at', 'requests'}
+    assert (system['checks'], system['findings']) == ([], []) and 'secret-host' not in answer.text
+    assert system['integration']['jobs'] == CATALOG
+    assert [r['asked_by'] for r in system['integration']['requests']] == ['olivia', 'admin']
+    assert olivia.delete(f'/api/integrations/{site.id}/requests/{asked}').status_code == 204
+
+
+def test_automation_sees_no_other_tool(site, olivia):
+    site.browser.post('/api/integrations', json={'tool': 'server', 'address': '10.0.0.9', 'owner': 1})
+    assert len(site.browser.get('/api/systems').json) == 2
+    assert [s['integration']['tool'] for s in olivia.get('/api/systems').json] == ['ansible']
+
+
+def test_automation_is_never_an_account_with_api_keys(site, olivia):
+    admin = admin_session(site.app)
+    claude = add_user(site.app, admin, 'claude')   # with a key, like every AI's account
+    refused = site.browser.patch(f"/api/users/{claude['id']}", json={'role': 'automation'})
+    assert refused.status_code == 400 and 'API keys' in refused.json['error']
+    key = {'name': 'k', 'permissions': ['read']}
+    assert site.browser.post(f'/api/users/{olivia.id}/api-keys', json=key).status_code == 400
+    result = site.app.test_cli_runner().invoke(args=['create-api-key', 'olivia'])
+    assert result.exit_code == 1 and 'never an AI' in result.output
+    assert site.browser.patch(f'/api/users/{olivia.id}', json={'role': 'user'}).status_code == 200   # an admin takes it back
+    assert olivia.get('/api/systems').status_code == 401   # signed out by the change
+    assert site.browser.post(f'/api/users/{olivia.id}/api-keys', json=key).status_code == 201
 
 
 def test_a_run_with_someone_elses_request_id_changes_nothing(site):

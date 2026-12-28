@@ -1172,6 +1172,38 @@ const checks = {
     ok('systems: an asked preview shows who asked, how it went and what it said',
       /^Snapshot preview · 100Cancelled · asked by /.test(asked[0]) && /^Snapshot preview · 102Done · asked by /.test(asked[1])
       && (await page.textContent('.sys-jobs .sys-run[open] .sys-message')).includes('PREVIEW ONLY'), asked.join(' | '));
+    // Someone with the Automation role: the jobs, and nothing else on the Systems tab.
+    await page.evaluate(() => Homebase.users.open());
+    await page.click('#modal-root .btn-primary[type=submit]');
+    await page.fill('#create-user-fields input[aria-label="Username"]', 'olivia');
+    await page.fill('#create-user-fields input[type=password]', 'a-secure-password');
+    await page.selectOption('#create-user-fields select', 'automation');
+    await page.click('#modal-root .btn-primary[type=submit]'); await page.waitForSelector('.user-item:has-text("olivia (automation)")');
+    await page.click('.user-kinds [data-kind="automation"]');
+    const people = await page.$$eval('.user-item', all => all.map(r => r.textContent));
+    ok('systems: User Mgmt makes and filters Automation, without API keys', people.length === 1 && people[0].includes('Make UserMake Admin')
+      && !people[0].includes('Make Automation') && !people[0].includes('API keysNo'), people.join(' | '));
+    ok('systems: Automation has no API keys button', await page.locator('.user-item button:has-text("API keys")').count() === 0);
+    await page.click('.user-kinds [data-kind="user"]');
+    ok('systems: a user can be made Automation', await page.locator('.user-item:has-text("jamie") button:has-text("Make Automation")').count() === 1);
+    await page.keyboard.press('Escape');
+    const opCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const op = await opCtx.newPage();
+    op.on('pageerror', e => page.errors.push(e.message));
+    await op.goto(BASE + '/login');
+    await op.fill('#username', 'olivia'); await op.fill('#password', 'a-secure-password');
+    await Promise.all([op.waitForURL(u => !String(u).includes('/login')), op.press('#password', 'Enter')]);
+    await op.waitForSelector('.home-grid');
+    await op.goto(BASE + '/#systems'); await op.waitForSelector('.sys-window');
+    ok('systems: Automation sees only the Ansible server, and no + or widget', (await op.$$('.sys-window')).length === 1
+      && !(await visible(op, '#systems-add')) && !(await op.$('.home-systems, .sys-servers')));
+    await op.click('.sys-window'); await op.waitForSelector('.sys-job');
+    ok('systems: its page has the jobs and requests, no settings', (await op.$$('.sys-jobs .sys-run')).length === 2
+      && !(await op.$('.sys-delete, #systems-root .sys-check:not(.sys-jobs)')));
+    await op.click('.sys-job .btn:has-text("Ask for a preview")');
+    await op.waitForFunction(() => document.querySelectorAll('.sys-jobs .sys-run').length === 3);
+    ok('systems: Automation asks for a preview', /asked by olivia/.test(await op.textContent('.sys-jobs .sys-run summary')));
+    await opCtx.close();
     await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
     await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 2);   // Homebase and Pi-hole
     const device = (ip, name, dhcp, reserved) => ({ ip, name, dhcp, reserved, vendor: 'Raspberry Pi Trading Ltd', mac: 'b8:27:eb:00:00:' + ip.split('.')[3].padStart(2, '0') });
