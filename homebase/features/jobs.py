@@ -177,8 +177,7 @@ def take(conn: sqlite3.Connection, row: dict, data: dict) -> dict | None:
         if found is None:
             return None
         conn.execute("UPDATE integration_requests SET status = 'running', taken_at = ? WHERE id = ?", (utcnow_iso(), found["id"]))
-    return {"id": found["id"], "job": found["job"], "inputs": json.loads(found["inputs"]), "run": found["preview_id"] is not None,
-            "preview_id": found["preview_id"]}
+    return {"id": found["id"], "job": found["job"], "inputs": json.loads(found["inputs"]), "run": found["preview_id"] is not None}
 
 
 def _drop_stale_runs(conn: sqlite3.Connection, integration_id: int, catalog: list[dict]) -> None:

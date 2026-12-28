@@ -8,8 +8,7 @@ there. Homebase never writes that file: you do. Each visit sends it to every Hom
 (so it can offer those jobs) and takes at most one request, which it checks against the
 file again. Every job runs as a preview, with --check, unless its entry has "run" and someone in
 Homebase approved that preview: then the same job runs for real, with the extra variables "run"
-lists ({} for none) and, in the environment, HOMEBASE_APPROVED: the HOMEBASE_REQUEST its
-preview had, so a playbook can hold on to exactly what that preview showed. Leave "run" out and the job can never do more than preview:
+lists ({} for none). Leave "run" out and the job can never do more than preview:
 
     {"project": "/home/ansible/my-project", "inventory": "inventory/hosts.ini",
      "jobs": [{"name": "snapshot", "label": "Snapshot",
@@ -101,9 +100,6 @@ def visit(hb, settings, project, jobs):
         args = command(project, job, taken["inputs"], taken.get("run") is True)
         print("Request %s: %s" % (taken["id"], " ".join(args)), flush=True)
         env = dict(os.environ, HOMEBASE_REQUEST="%s %s" % (settings["url"], taken["id"]))
-        env.pop("HOMEBASE_APPROVED", None)
-        if taken.get("run") is True:
-            env["HOMEBASE_APPROVED"] = "%s %s" % (settings["url"], taken["preview_id"])
         code = subprocess.run(args, cwd=project, env=env, timeout=TIMEOUT).returncode
     except (ValueError, OSError, subprocess.TimeoutExpired) as error:
         print("Request %s not run: %s" % (taken["id"], error), file=sys.stderr)
