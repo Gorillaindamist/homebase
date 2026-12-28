@@ -687,13 +687,13 @@ since 1970 and sizes in bytes, as Proxmox gives them.
 An Ansible system's `integration` also has `connected`, `runs` (each playbook's latest result, with its
 `proxmox` report or `null`), `updates` (by server), `jobs` (what its checker offers:
 `[{"name", "label", "runs", "inputs": [{"name", "label", "values"}]}]`, `runs`: it may run for real), `asked_at` (when it last asked, `""`
-never) and `requests`, newest first: `{"id", "job", "label", "inputs", "status":
+never), `scripts_old` (its scripts are older than this Homebase's) and `requests`, newest first: `{"id", "job", "label", "inputs", "status":
 "waiting|running|done|failed|cancelled", "asked_by", "asked_at", "taken_at", "finished_at", "exit_code",
 "hosts", "messages": [{"task", "message"}], "preview_id", "can_approve", "steps": [{"step", "at"}]}`. `preview_id` is `null` for a
 preview, else this is a real run of that one. `POST /api/integrations/<id>/requests/<request id>/approve` (admins
 and Automation, by password) asks for the real run; 409 says why it can't be approved.
 
-The server's checker, with the same key: `POST /api/integrations/requests/take` with `{"jobs": [...]}`
+The server's checker, with the same key: `POST /api/integrations/requests/take` with `{"jobs": [...], "version"}`
 answers `{"request": {"id", "job", "inputs", "run"}}` (now `running`; `run`: for real) or `{"request": null}`;
 `POST /api/integrations/requests/<id>/progress` with `{"step"}` as each step starts;
 `POST /api/integrations/requests/<id>/finish` with `{"exit_code"}` (-1: it didn't run). The run it

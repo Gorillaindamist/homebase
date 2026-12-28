@@ -9,6 +9,7 @@ import json
 from pathlib import Path
 
 from homebase.tools import server
+from homebase.tools.ansible_callback import VERSION
 
 NAME = "Ansible"
 SOURCES = ("ansible",)
@@ -37,7 +38,8 @@ def run(address: str, secret: str, folder: Path) -> tuple:
 
 def setup(settings: dict) -> str:
     """What to paste into a terminal on the Ansible server. Starts with a space, which
-    keeps it (and the key) out of the shell's history on most systems."""
+    keeps it (and the key) out of the shell's history on most systems. Several Homebases can
+    share the server, so scripts from a newer one are left alone; only the settings are this one's."""
     plugin = Path(__file__).with_name("ansible_callback.py").read_text()
     checker = Path(__file__).with_name("ansible_jobs.py").read_text()
     return f""" (
@@ -48,10 +50,15 @@ rm -f "$settings"
 cat > "$settings" <<'END_OF_HOMEBASE'
 {json.dumps(settings, indent=1)}
 END_OF_HOMEBASE
+installed=$(sed -n 's/^VERSION = \\([0-9][0-9]*\\)$/\\1/p' ~/.ansible/plugins/callback/homebase.py 2>/dev/null)
+if [ "${{installed:-0}}" -gt {VERSION} ]; then
+echo "Kept the scripts already here: they are from a newer Homebase."
+else
 cat > ~/.ansible/plugins/callback/homebase.py <<'END_OF_HOMEBASE'
 {plugin}END_OF_HOMEBASE
 cat > ~/.config/homebase/homebase-jobs.py <<'END_OF_HOMEBASE'
 {checker}END_OF_HOMEBASE
+fi
 python3 ~/.ansible/plugins/callback/homebase.py "$settings"
 )
 """

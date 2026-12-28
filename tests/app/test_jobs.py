@@ -212,6 +212,56 @@ def test_what_cant_be_approved(site):
     assert take(site).json == {'request': None}
 
 
+def test_old_scripts_on_the_server_are_noticed(site, olivia):
+    from homebase.tools.ansible_callback import VERSION
+
+    def old(**sent):
+        assert site.app.test_client().post('/api/integrations/requests/take', json={'jobs': CATALOG, **sent},
+                                           headers=bearer(site.key)).status_code == 200
+        return site.system()['integration']['scripts_old']
+    assert site.system()['integration']['scripts_old'] is False   # never asked: nothing to say yet
+    assert old() is True   # from before versions
+    assert old(version=VERSION - 1) is True
+    assert old(version=VERSION) is False
+    assert old(version=VERSION + 1) is False   # shared with a newer Homebase
+    assert 'scripts_old' not in olivia.get('/api/systems').json[0]['integration']   # only an admin can fix it
+    assert site.app.test_client().post('/api/integrations/requests/take', json={'jobs': CATALOG, 'version': 'x'},
+                                       headers=bearer(site.key)).status_code == 400
+
+
+def test_a_changed_script_gets_a_new_version():
+    """Changed either file? Raise VERSION in ansible_callback.py if it does something new, then put the new hash here."""
+    import hashlib
+    from pathlib import Path
+    from homebase.tools import ansible_callback
+    tools = Path(ansible_callback.__file__).parent
+    found = hashlib.sha256(b''.join((tools / name).read_bytes() for name in ('ansible_callback.py', 'ansible_jobs.py'))).hexdigest()
+    assert (ansible_callback.VERSION, found[:16]) == (1, '5e0ea7cea156c883')
+
+
+def test_the_setup_script_never_puts_older_scripts_over_newer_ones(site, tmp_path):
+    import subprocess
+    plugin = tmp_path / '.ansible/plugins/callback/homebase.py'
+    checker = tmp_path / '.config/homebase/homebase-jobs.py'
+
+    def install():   # its last line can't reach Homebase here; the files are what counts
+        return subprocess.run(['bash', '-c', site.setup.replace('HOMEBASE_URL', 'http://127.0.0.1:1')], capture_output=True, text=True,
+                              env={'HOME': str(tmp_path), 'PATH': '/usr/bin:/bin'}, timeout=30).stdout
+    install()
+    shipped = plugin.read_text()
+    plugin.write_text('# before versions\n')
+    install()
+    assert plugin.read_text() == shipped
+    newer = shipped.replace('\nVERSION = 1\n', '\nVERSION = 99\n')
+    assert newer != shipped
+    plugin.write_text(newer)
+    checker.write_text('# newer\n')
+    (tmp_path / '.config/homebase/ansible.d/127.0.0.1-1.json').unlink()
+    assert 'newer Homebase' in install()
+    assert plugin.read_text() == newer and checker.read_text() == '# newer\n'
+    assert (tmp_path / '.config/homebase/ansible.d/127.0.0.1-1.json').exists()   # its own settings all the same
+
+
 def test_a_running_job_tells_its_steps(site):
     def step(request_id, name, key=None):
         return site.app.test_client().post(f'/api/integrations/requests/{request_id}/progress', json={'step': name},

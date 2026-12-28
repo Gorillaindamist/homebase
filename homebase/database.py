@@ -608,6 +608,8 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE integrations ADD COLUMN jobs TEXT NOT NULL DEFAULT '[]'")
     if "asked_at" not in integration_columns:
         conn.execute("ALTER TABLE integrations ADD COLUMN asked_at TEXT NOT NULL DEFAULT ''")
+    if "scripts" not in integration_columns:   # the version of the scripts on the Ansible server; 0: from before versions
+        conn.execute("ALTER TABLE integrations ADD COLUMN scripts INTEGER NOT NULL DEFAULT 0")
 
     request_columns = {row["name"] for row in conn.execute("PRAGMA table_info(integration_requests)")}
     if "steps" not in request_columns:   # JSON: the steps it has started, [{"step", "at"}]

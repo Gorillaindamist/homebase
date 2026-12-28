@@ -162,9 +162,12 @@ def cancel(conn: sqlite3.Connection, row: dict, request_id: int) -> dict:
 
 def take(conn: sqlite3.Connection, row: dict, data: dict) -> dict | None:
     """The checker's visit: keep its catalog, hand it the oldest waiting request (now running)."""
-    catalog = validate_catalog(data.get("jobs"))
+    catalog, version = validate_catalog(data.get("jobs")), data.get("version", 0)
+    if isinstance(version, bool) or not isinstance(version, int) or not 0 <= version <= 1_000_000:
+        raise ValidationError("version must be a whole number.")
     with database.transaction(conn):   # IMMEDIATE: two checkers at once can't take the same request
-        conn.execute("UPDATE integrations SET jobs = ?, asked_at = ? WHERE id = ?", (json.dumps(catalog), utcnow_iso(), row["id"]))
+        conn.execute("UPDATE integrations SET jobs = ?, asked_at = ?, scripts = ? WHERE id = ?",
+                     (json.dumps(catalog), utcnow_iso(), version, row["id"]))
         conn.execute("UPDATE integration_requests SET status = 'failed', exit_code = -1, finished_at = ? "
                      "WHERE integration_id = ? AND status = 'running' AND taken_at < ?",
                      (utcnow_iso(), row["id"], iso(datetime.now(timezone.utc) - STUCK)))

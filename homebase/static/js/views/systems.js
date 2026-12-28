@@ -746,6 +746,7 @@ Homebase.systems = (function () {
     quickFacts(system).forEach(function (fact) { box.append(line(fact[0], fact[1])); });
     if (system.integration && system.integration.runs) box.append(line('Playbooks', playbookSummary(system.integration)));
     if (hasUpdates(system)) box.append(line('Updates', updatesSummary(system.integration)));
+    if (system.integration && system.integration.scripts_old) box.append(el('span', 'sys-alert', 'Its scripts need updating'));
     if (system.findings.length) box.append(el('span', 'sys-alert', system.findings[0].title
       + (system.findings.length > 1 ? ' and ' + (system.findings.length - 1) + ' more' : '')));
     box.append(el('span', 'home-note sys-checked', lastReport(system)));
@@ -762,6 +763,10 @@ Homebase.systems = (function () {
     box.append(head);
     if (!admin()) { box.append(jobs(system)); return box; }
     head.append(deleteButton(system));
+    if (system.integration && system.integration.scripts_old) {
+      box.append(el('p', 'sys-alert', 'The scripts on this server are from an older Homebase, so jobs may miss newer features. ' +
+        'Press New key under Connection and run the script there. This goes away the next time the server asks for jobs.'));
+    }
     box.append(el('h3', 'auto-section-title', 'Alerts (' + system.findings.length + ')'));
     box.append(system.findings.length ? alerts(system) : el('p', 'auto-empty',
       system.state === 'ok' ? 'No alerts.' : system.state === 'waiting' ? 'The first check hasn’t come in yet.' : 'Nothing open, but it isn’t being checked right now.'));

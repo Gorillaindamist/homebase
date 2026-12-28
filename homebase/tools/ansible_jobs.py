@@ -85,7 +85,7 @@ def command(project, job, inputs, run=False):
 
 def visit(hb, settings, project, jobs):
     try:
-        taken = hb.post(settings, {"jobs": catalog(jobs)}, "/api/integrations/requests/take")["request"]
+        taken = hb.post(settings, {"jobs": catalog(jobs), "version": hb.VERSION}, "/api/integrations/requests/take")["request"]
     except urllib.error.HTTPError as error:
         if error.code == 404:
             return   # a Homebase from before jobs: nothing to ask it

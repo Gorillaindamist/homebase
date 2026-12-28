@@ -1162,11 +1162,13 @@ const checks = {
     await page.waitForFunction(() => document.querySelectorAll('.sys-jobs .sys-run').length === 2);
     await page.click('.sys-jobs .sys-run summary'); await page.click('.sys-jobs .sys-run .btn:has-text("Cancel")');
     await page.waitForFunction(() => /Cancelled ·/.test(document.querySelector('.sys-jobs').textContent));
-    const taken = (await checker('/api/integrations/requests/take', catalog)).request;
+    ok('systems: says when the server\'s scripts are old', /from an older Homebase/.test(await page.textContent('#systems-root')));
+    const taken = (await checker('/api/integrations/requests/take', { ...catalog, version: 1000 })).request;
     await checker('/api/integrations/runs', { playbook: 'proxmox/proxmox-snapshots.yml', check: true, limited: false, seconds: 4, request: taken.id,
       hosts: { localhost: { result: 'ok', changed: 0, task: '' } }, messages: [{ task: 'Show target and proposed action', message: '{\n "action": "PREVIEW ONLY"\n}' }] });
     await checker('/api/integrations/requests/' + taken.id + '/finish', { exit_code: 0 });
     await page.reload(); await page.waitForSelector('.sys-jobs .sys-run');
+    ok('systems: and stops once they are new', !/from an older Homebase/.test(await page.textContent('#systems-root')));
     const asked = await page.$$eval('.sys-jobs .sys-run summary', all => all.map(s => s.textContent));
     await page.click('.sys-jobs .sys-run:has-text("Done") summary');
     await page.locator('.sys-jobs').screenshot({ path: (process.env.SHOTS || '/tmp') + '/systems-jobs.png' }).catch(() => {});
