@@ -1085,7 +1085,7 @@ them and must match):
   which opens the same page (`views/systems.js`, `automation.list_systems`).
   Under the windows, a table of the servers Ansible checked for updates; with a
   Proxmox report it becomes one row per guest, with snapshots, next expiry and
-  last backup beside the updates, then storage and backup jobs
+  last backup beside the updates, then storage
   ([integrations.md](integrations.md)). An Ansible server's page has **Jobs**:
   previews an admin or a user with Automation asks for (all such a user sees of Systems),
   which the server's checker takes when it asks. A preview that worked can be approved to

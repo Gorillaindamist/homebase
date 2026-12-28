@@ -1155,8 +1155,8 @@ const checks = {
       && merged[1][11] === 'Healthy', merged.map(r => r.join(' ')).join(' | '));
     ok('systems: Next expiry follows the snapshot policy the report sent', merged[3][9] === 'In 4 days' && merged[4][9] === '–', merged[3].join(' '));
     const tables = await page.$$eval('#systems-root .sys-proxmox', all => all.map(t => [...t.querySelectorAll('tbody tr')].map(r => (r.className ? '! ' : '') + [...r.cells].map(c => c.textContent).join(' ')).join(', ')));
-    ok('systems: storage and backup jobs are under it', (await page.textContent('#systems-root .sys-check .auto-section-title')) === 'Proxmox'
-      && tables.join(' | ') === '! local-lvm on pve 10% | ! pve Failed: job errors 1h ago', tables.join(' | '));
+    ok('systems: storage is under it, without a table of backup jobs', (await page.textContent('#systems-root .sys-check .auto-section-title')) === 'Proxmox'
+      && tables.join(' | ') === '! local-lvm on pve 10%', tables.join(' | '));
     const heads = () => page.$$eval('.sys-servers th', all => all.map(h => h.textContent).join());
     const withBackups = await heads();
     await sendProxmox(null);

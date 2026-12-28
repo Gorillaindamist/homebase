@@ -118,8 +118,8 @@ windows then becomes **Proxmox**: one row per guest with its snapshots and last 
 updates Ansible found for it beside them (the host whose `proxmox_vmid` in your inventory is the
 guest's ID, or else the host with the guest's name; if two guests share a name, set
 `proxmox_vmid`). When the names differ, the row shows both. **Next expiry** is when a snapshot
-cleanup may first take one of the guest's snapshots, as the report says (`expires`). Every Ansible host without a guest of its own gets its own row. Under it are the storage pools with how much is free, and each node's last
-backup job. Storage under 20% free and a failed backup job are cards of the Ansible server,
+cleanup may first take one of the guest's snapshots, as the report says (`expires`). Every Ansible host without a guest of its own gets its own row. Under it are the storage pools with how much is free.
+Storage under 20% free and a failed backup job are cards of the Ansible server,
 which close by themselves once the next report is fine. If a run fails before it builds the
 report, the last report stays. Run it on a timer, and set **Alert if it doesn't run** for it.
 

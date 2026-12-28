@@ -429,21 +429,13 @@ Homebase.systems = (function () {
 
   function free(pool) { return Math.round(100 * (pool.total - pool.used) / pool.total); }
 
-  // Storage and each node's last backup job, under the guests.
-  function proxmoxRest(report) {
-    const out = [grid(['Storage', 'Free'], pools(report).map(function (p) {
+  // Storage, under the guests. A failed backup job is a card, so it needs no table here.
+  function storage(report) {
+    return grid(['Storage', 'Free'], pools(report).map(function (p) {
       const row = [p.where, free(p) + '%'];
       if (free(p) < 20) row.className = 'is-bad';
       return row;
-    }), 'sys-run sys-proxmox')];
-    if (report.backup_jobs.length) {
-      out.push(grid(['Node', 'Last backup job', 'Ended'], report.backup_jobs.map(function (j) {
-        const row = [j.node, j.ok ? 'Worked' : 'Failed: ' + j.status, since(j.ended)];
-        if (!j.ok) row.className = 'is-bad';
-        return row;
-      }), 'sys-run sys-proxmox'));
-    }
-    return out;
+    }), 'sys-run sys-proxmox');
   }
 
   // shortcut: health comes from a system with the host's name or address; add a chosen link if neither matches.
@@ -595,7 +587,7 @@ Homebase.systems = (function () {
   }
 
   // Servers under the windows. With a Proxmox report, one row per guest (and per Ansible host that isn't one),
-  // with its updates beside it, then storage and backup jobs; without one, Ansible's hosts alone.
+  // with its updates beside it, then storage; without one, Ansible's hosts alone.
   function servers() {
     const found = {};   // host → { updates, from: the Ansible system }; the newest look wins, as in playbooks.updates
     systems.filter(hasUpdates).forEach(function (system) {
@@ -661,7 +653,7 @@ Homebase.systems = (function () {
       const request = line.host && maintenance(found[line.host].from, line.host);
       if (request) box.append(requestRow(found[line.host].from, request));
     });
-    if (report) proxmoxRest(report).forEach(function (table) { box.append(table); });
+    if (report) box.append(storage(report));
     box.append(el('p', 'auto-empty', 'Updates come from Ansible, matched to a guest by the host\u2019s proxmox_vmid or else the same name '
       + '(two guests with one name: set proxmox_vmid). Next expiry follows the snapshot policy on the Ansible server. '
       + 'Health comes from a system here with the same name, or the host\u2019s address (ansible_host).'));
