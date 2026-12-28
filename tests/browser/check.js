@@ -1172,20 +1172,20 @@ const checks = {
     ok('systems: an asked preview shows who asked, how it went and what it said',
       /^Snapshot preview · 100Cancelled · asked by /.test(asked[0]) && /^Snapshot preview · 102Done · asked by /.test(asked[1])
       && (await page.textContent('.sys-jobs .sys-run[open] .sys-message')).includes('PREVIEW ONLY'), asked.join(' | '));
-    // Someone with the Automation role: the jobs, and nothing else on the Systems tab.
+    // A user who also has Automation: the jobs, and nothing else on the Systems tab.
     await page.evaluate(() => Homebase.users.open());
     await page.click('#modal-root .btn-primary[type=submit]');
     await page.fill('#create-user-fields input[aria-label="Username"]', 'olivia');
     await page.fill('#create-user-fields input[type=password]', 'a-secure-password');
-    await page.selectOption('#create-user-fields select', 'automation');
-    await page.click('#modal-root .btn-primary[type=submit]'); await page.waitForSelector('.user-item:has-text("olivia (automation)")');
+    await page.check('#create-user-fields .user-automation input');
+    await page.click('#modal-root .btn-primary[type=submit]'); await page.waitForSelector('.user-item:has-text("olivia (user, automation)")');
     await page.click('.user-kinds [data-kind="automation"]');
     const people = await page.$$eval('.user-item', all => all.map(r => r.textContent));
-    ok('systems: User Mgmt makes and filters Automation, without API keys', people.length === 1 && people[0].includes('Make UserMake Admin')
-      && !people[0].includes('Make Automation') && !people[0].includes('API keysNo'), people.join(' | '));
+    ok('systems: User Mgmt makes and filters Automation, without API keys', people.length === 1 && people[0].includes('Make AdminRemove Automation'), people.join(' | '));
     ok('systems: Automation has no API keys button', await page.locator('.user-item button:has-text("API keys")').count() === 0);
     await page.click('.user-kinds [data-kind="user"]');
-    ok('systems: a user can be made Automation', await page.locator('.user-item:has-text("jamie") button:has-text("Make Automation")').count() === 1);
+    ok('systems: a user can be given Automation, and one with it is still a user', await page.locator('.user-item:has-text("jamie") button:has-text("Give Automation")').count() === 1
+      && await page.locator('.user-item:has-text("olivia")').count() === 1);
     await page.keyboard.press('Escape');
     const opCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const op = await opCtx.newPage();
@@ -1269,7 +1269,7 @@ const checks = {
     await page.click('.user-kinds [data-kind="admin"]');
     ok('dashboard: the Admins filter shows only admins', (await listed()).every(n => n.endsWith('(admin)')));
     await page.click('.user-kinds [data-kind="user"]');
-    ok('dashboard: the Users filter leaves out admins and screens', (await listed()).every(n => n.endsWith('(user)')) && (await listed()).length > 0);
+    ok('dashboard: the Users filter leaves out admins and screens', (await listed()).every(n => /\(user(, automation)?\)$/.test(n)) && (await listed()).length > 0);
     await page.click('.user-kinds [data-kind="all"]');
     await row.locator('select[aria-label="Theme for kitchen"]').selectOption('frost-dark'); await page.waitForTimeout(300);
     ok('dashboard: User Mgmt sets the screen\'s theme', (await page.evaluate(() => Homebase.api.request('GET', '/api/users')))

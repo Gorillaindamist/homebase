@@ -635,7 +635,7 @@ PATCH  /api/preferences       change some of them; null resets one
 
 GET    /api/users             all accounts, with API key status            admin
 POST   /api/users             create an account                            admin
-PATCH  /api/users/<id>        role, active, password, name, email          admin
+PATCH  /api/users/<id>        role, automation, active, password, name, email  admin
 GET    /api/users/<id>/api-keys  the account's keys, and every permission  admin
 POST   /api/users/<id>/api-keys  add a key with a name and permissions     admin
 PATCH  /api/api-keys/<id>     rename a key or change its permissions       admin
@@ -884,8 +884,8 @@ before relying on them. Schema migration runs automatically on startup.
    passwords, manage API keys and pick a dashboard's theme. It opens on the
    **Active** tab; deactivated accounts are on the **Deactivated** tab, where
    they can be activated again. **All | Admins | Users | Automation |
-   Dashboards** narrows either tab by role. **Automation** is for a person who may use the
-   Ansible server's jobs, never an AI: an account with API keys can't have it, and it can't
+   Dashboards** narrows either tab by role. **Automation** is extra, on top of the role (`users.automation`),
+   for a person who may use the Ansible server's jobs, never an AI: an account with API keys can't have it, and it can't
    get any.
 
 ### Admin accounts in test deployments
@@ -1087,7 +1087,7 @@ them and must match):
   Proxmox report it becomes one row per guest, with snapshots, next expiry and
   last backup beside the updates, then storage and backup jobs
   ([integrations.md](integrations.md)). An Ansible server's page has **Jobs**:
-  previews an admin or the Automation role asks for (all that role sees of Systems),
+  previews an admin or a user with Automation asks for (all such a user sees of Systems),
   which the server's checker takes when it asks
   (`features/jobs.py`, `tools/ansible_jobs.py`).
   All update every minute.

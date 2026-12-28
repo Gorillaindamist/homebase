@@ -1,5 +1,5 @@
 """Integrations and the Systems page (mounted at /api by app.py). Administrators only,
-except the Ansible server's jobs, which the Automation role may use too.
+except the Ansible server's jobs, which people with Automation may use too.
 
 No response ever holds a tool's key: see features/integrations.py."""
 
@@ -26,7 +26,7 @@ def _name(row: dict) -> str:
 @bp.get("/systems")
 @automation_required
 def systems():
-    """The watched tools and their health. Facts describe the network, so the Automation role gets only the jobs."""
+    """The watched tools and their health. Facts describe the network, so Automation alone gets only the jobs."""
     found = integrations.with_systems(g.conn, automation.list_systems(g.conn))
     return jsonify(found if g.user["role"] == "admin" else integrations.only_jobs(found))
 

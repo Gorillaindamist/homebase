@@ -44,13 +44,21 @@ Homebase.users = (function () {
     const role = document.createElement('select');
     role.setAttribute('aria-label', 'Role');
     // A dashboard is a shared screen such as the kitchen tablet: it shows the household, read-only.
-    const ROLE_NAMES = { user: 'User', admin: 'Admin', automation: 'Automation (a person who may run jobs)', dashboard: 'Dashboard (shared screen)' };
-    for (const value of ['user', 'admin', 'automation', 'dashboard']) {
+    const ROLE_NAMES = { user: 'User', admin: 'Admin', dashboard: 'Dashboard (shared screen)' };
+    for (const value of ['user', 'admin', 'dashboard']) {
       const opt = document.createElement('option');
       opt.value = value;
       opt.textContent = ROLE_NAMES[value];
       role.appendChild(opt);
     }
+    // On top of the User role. Admins can already, and a dashboard isn't a person.
+    const automation = document.createElement('input');
+    automation.type = 'checkbox';
+    const automationLabel = document.createElement('label');
+    automationLabel.className = 'user-automation';
+    automationLabel.append(automation, ' Automation: may also use the Ansible server’s jobs');
+    function offerAutomation() { automationLabel.hidden = role.value !== 'user'; }
+    role.addEventListener('change', offerAutomation);
     const submit = document.createElement('button');
     submit.className = 'btn btn-primary';
     submit.type = 'submit';
@@ -60,7 +68,7 @@ Homebase.users = (function () {
     const fields = document.createElement('div');
     fields.className = 'form-field';
     fields.id = 'create-user-fields';
-    fields.append(username, name, email, password, role);
+    fields.append(username, name, email, password, role, automationLabel);
     const cancel = button('Cancel', function () { showFields(false); submit.focus(); });
     cancel.className = 'btn';
     submit.setAttribute('aria-controls', fields.id);
@@ -72,6 +80,7 @@ Homebase.users = (function () {
         username.focus();
       } else {
         form.reset();
+        offerAutomation();
         error.textContent = '';
       }
     }
@@ -122,7 +131,7 @@ Homebase.users = (function () {
       ['all', 'All', function () { return true; }],
       ['admin', 'Admins', function (u) { return u.role === 'admin'; }],
       ['user', 'Users', function (u) { return u.role === 'user'; }],
-      ['automation', 'Automation', function (u) { return u.role === 'automation'; }],
+      ['automation', 'Automation', function (u) { return u.automation; }],
       ['dashboard', 'Dashboards', function (u) { return u.role === 'dashboard'; }],
     ];
     let kind = KINDS[0];
@@ -196,7 +205,7 @@ Homebase.users = (function () {
         info.className = 'user-info';
         const label = document.createElement('span');
         label.className = 'category-name';
-        label.textContent = user.username + ' (' + user.role + ')';
+        label.textContent = user.username + ' (' + user.role + (user.automation ? ', automation' : '') + ')';
         const details = document.createElement('span');
         details.className = 'user-details';
         const parts = [user.name, user.email].filter(Boolean);
@@ -242,13 +251,15 @@ Homebase.users = (function () {
             list.insertBefore(edit, row.nextSibling);
             nameField.focus();
           }),
-          // A dashboard stays one (it's signed in on a shared screen); a person switches between the other roles.
-          // Automation is never an AI's, so not for an account with API keys (the server refuses it too).
-          ...(user.role === 'dashboard' ? [] : ['user', 'admin', 'automation']).filter(function (r) {
-            return r !== user.role && !(r === 'automation' && user.api_key);
-          }).map(function (r) {
-            return button('Make ' + ROLE_NAMES[r].split(' ')[0], function () { update(user, { role: r }); });
+          // A dashboard stays one (it's signed in on a shared screen); a person switches between user and admin.
+          user.role === 'dashboard' ? '' : button(user.role === 'admin' ? 'Make User' : 'Make Admin', function () {
+            update(user, { role: user.role === 'admin' ? 'user' : 'admin' });
           }),
+          // On top of the role; an admin can do all of it anyway. Never an AI's: not with API keys (the server refuses it too).
+          user.automation || (user.role === 'user' && !user.api_key)
+            ? button(user.automation ? 'Remove Automation' : 'Give Automation', function () {
+              update(user, { automation: !user.automation });
+            }) : '',
           button(user.active ? 'Deactivate' : 'Activate', function () {
             if (!user.active || !user.api_key) {
               update(user, { active: !user.active });
@@ -299,8 +310,8 @@ Homebase.users = (function () {
           theme.addEventListener('change', function () { update(user, { theme: theme.value || null }); });
           actions.append(theme);
         }
-        // A deactivated user can't have a key, nor can a dashboard or Automation.
-        if (user.active && user.role !== 'dashboard' && user.role !== 'automation') actions.append(
+        // A deactivated user can't have a key, nor can a dashboard or someone with Automation.
+        if (user.active && user.role !== 'dashboard' && !user.automation) actions.append(
           button('API keys', function () {
             Homebase.apiKeys.open(user);   // in this dialog's place; its Back button returns here
           })
@@ -320,6 +331,7 @@ Homebase.users = (function () {
           email: email.value.trim(),
           password: password.value,
           role: role.value,
+          automation: role.value === 'user' && automation.checked,
         });
         showFields(false);
         await render();

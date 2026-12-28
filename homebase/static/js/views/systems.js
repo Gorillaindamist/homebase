@@ -1,5 +1,5 @@
 /* Systems: Homebase itself first (GET /api/status, #systems/homebase), then the tools
-   your scanners watch and whether they're healthy (GET /api/systems; the Automation role gets only the Ansible servers' jobs). Home's Systems widget shows one line each and
+   your scanners watch and whether they're healthy (GET /api/systems; Automation alone gets only the Ansible servers' jobs). Home's Systems widget shows one line each and
    the Systems tab (#systems) one window each. Clicking either opens that system's
    own page (#systems/<name>): its open alerts and the facts from the latest
    reports. All are redrawn every minute while on screen. */
@@ -25,7 +25,7 @@ Homebase.systems = (function () {
   }
 
   function admin() { return Boolean(Homebase.state.user && Homebase.state.user.role === 'admin'); }
-  function allowed() { return admin() || Boolean(Homebase.state.user && Homebase.state.user.role === 'automation'); }
+  function allowed() { return admin() || Boolean(Homebase.state.user && Homebase.state.user.automation); }
   function shown(name) { return !document.getElementById('view-' + name).hidden; }
   function ago(ts) { return Homebase.notifications.relative(ts); }
 

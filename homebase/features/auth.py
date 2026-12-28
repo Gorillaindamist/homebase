@@ -20,24 +20,25 @@ from homebase.features.api_keys import PERMISSIONS, hash_token, permission_for, 
 KEY_LAST_USED_INTERVAL = timedelta(minutes=5)
 
 
-def _roles_required(roles, refusal):
-    """One of these roles, signed in with a password; API keys are always refused."""
+def _access_required(access, allowed, refusal):
+    """Someone `allowed` says yes to, signed in with a password; API keys are always refused."""
     def decorate(func):
         @wraps(func)
         def wrapped(*args, **kwargs):
             if g.user and 'api_key_id' in g.user.keys():
                 abort(403, description='Administrator actions need a browser sign-in. API keys can’t do them.')
-            if not g.user or g.user['role'] not in roles:
+            if not g.user or not allowed(g.user):
                 abort(403, description=refusal)
             return func(*args, **kwargs)
-        wrapped.roles = roles   # lets the tests find every endpoint that needs a role
+        wrapped.access = access   # lets the tests find every endpoint that needs it
         return wrapped
     return decorate
 
 
-admin_required = _roles_required(('admin',), 'Administrator access required.')
-# The Ansible server's jobs: admins, and people an admin gave the Automation role.
-automation_required = _roles_required(('admin', 'automation'), 'Administrator or Automation access required.')
+admin_required = _access_required('admin', lambda user: user['role'] == 'admin', 'Administrator access required.')
+# The Ansible server's jobs: admins, and people an admin gave Automation on top of their role.
+automation_required = _access_required('automation', lambda user: user['role'] == 'admin' or user['automation'],
+                                       'Administrator or Automation access required.')
 
 
 def require_key_permission(needed):

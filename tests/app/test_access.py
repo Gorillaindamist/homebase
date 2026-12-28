@@ -16,7 +16,7 @@ from push_helpers import browser
 PUBLIC = 'public'        # no sign-in needed (writes still need the CSRF token)
 SIGNED_IN = 'signed in'  # any account, by browser or API key
 ADMIN = 'admin'          # an administrator signed in with a password
-AUTOMATION = 'automation'  # that, or someone with the Automation role
+AUTOMATION = 'automation'  # that, or someone with Automation on top of their role
 BROWSER = 'browser'      # any account signed in with a password; API keys refused
 
 POLICY = {
@@ -265,8 +265,8 @@ def test_every_endpoint_has_a_policy(app):
 
 
 def test_the_policy_matches_the_admin_decorator(app):
-    roles = {key: view.roles for key, view in endpoints(app).items() if hasattr(view, 'roles')}
-    assert roles == {**dict.fromkeys(with_policy(ADMIN), ('admin',)), **dict.fromkeys(with_policy(AUTOMATION), ('admin', 'automation'))}
+    access = {key: view.access for key, view in endpoints(app).items() if hasattr(view, 'access')}
+    assert access == {**dict.fromkeys(with_policy(ADMIN), 'admin'), **dict.fromkeys(with_policy(AUTOMATION), 'automation')}
 
 
 def test_reads_need_a_sign_in(app):
@@ -305,9 +305,9 @@ def test_admin_endpoints_refuse_a_regular_users_browser(app, user):
     assert wrong == []
 
 
-def test_admin_endpoints_refuse_the_automation_role(app):
+def test_admin_endpoints_refuse_automation(app):
     app.test_client(use_cookies=False).post('/api/users', headers=admin_session(app), json={
-        'username': 'olivia', 'password': 'a-secure-password', 'role': 'automation'})
+        'username': 'olivia', 'password': 'a-secure-password', 'role': 'user', 'automation': True})
     signed_in = browser(app, 'olivia')
     answers = {key: call(signed_in, *key) for key in with_policy(ADMIN)}
     assert [(key, r.status_code) for key, r in answers.items()

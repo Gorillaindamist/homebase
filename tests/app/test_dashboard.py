@@ -26,22 +26,19 @@ def make_card(app, who, **fields):
     return response.json
 
 
-@pytest.mark.parametrize('roles', ["'user'", "'user', 'dashboard'"])
-def test_an_old_database_takes_the_newer_roles(tmp_path, roles):
+def test_an_old_database_takes_the_dashboard_role(tmp_path):
     path = tmp_path / 'old.db'
     database.initialize(path)
     conn = sqlite3.connect(path)
     sql = conn.execute("SELECT sql FROM sqlite_master WHERE name = 'users'").fetchone()[0]
     conn.execute('ALTER TABLE users RENAME TO users_new')   # rebuild users with the old CHECK
-    old = sql.replace("'user', 'dashboard', 'automation'", roles)
-    assert old != sql
-    conn.execute(old)
+    conn.execute(sql.replace("'user', 'dashboard'", "'user'"))
     conn.execute('DROP TABLE users_new')
     conn.commit()
     conn.close()
     database.initialize(path)
     conn = sqlite3.connect(path)
-    conn.execute("INSERT INTO users (username, password_hash, role, created_at) VALUES ('kitchen', 'x', 'dashboard', 'now'), ('olivia', 'x', 'automation', 'now')")
+    conn.execute("INSERT INTO users (username, password_hash, role, created_at) VALUES ('kitchen', 'x', 'dashboard', 'now')")
     assert conn.execute('PRAGMA integrity_check').fetchone()[0] == 'ok'
     with pytest.raises(sqlite3.IntegrityError):
         conn.execute("INSERT INTO users (username, password_hash, role, created_at) VALUES ('x', 'x', 'boss', 'now')")

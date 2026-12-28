@@ -88,8 +88,8 @@ def add_key(conn, user_id, name, permissions=None):
     The plaintext token is shown exactly once; only its SHA-256 hash is
     stored, so a leaked database does not leak usable credentials.
     """
-    if conn.execute('SELECT role FROM users WHERE id = ?', (user_id,)).fetchone()['role'] == 'automation':
-        raise ValidationError('An Automation account can’t have API keys: that role is for people, never an AI.')
+    if conn.execute('SELECT automation FROM users WHERE id = ?', (user_id,)).fetchone()['automation']:
+        raise ValidationError('An account with Automation can’t have API keys: Automation is for people, never an AI.')
     token = 'hb_' + secrets.token_urlsafe(32)
     conn.execute(
         'INSERT INTO api_keys (user_id, name, prefix, token_hash, created_at, permissions) VALUES (?, ?, ?, ?, ?, ?)',

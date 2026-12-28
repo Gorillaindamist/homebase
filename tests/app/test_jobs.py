@@ -94,8 +94,8 @@ def test_only_the_servers_own_key_takes_and_finishes_and_no_key_asks(site):
 
 @pytest.fixture
 def olivia(site):
-    """Someone with the Automation role, signed in."""
-    made = site.browser.post('/api/users', json={'username': 'olivia', 'password': PASSWORD, 'role': 'automation'})
+    """A regular user who also has Automation, signed in."""
+    made = site.browser.post('/api/users', json={'username': 'olivia', 'password': PASSWORD, 'role': 'user', 'automation': True})
     assert made.status_code == 201, made.json
     browser = sign_in(site.app, 'olivia', PASSWORD)
     browser.id = made.json['id']
@@ -124,17 +124,30 @@ def test_automation_sees_no_other_tool(site, olivia):
     assert [s['integration']['tool'] for s in olivia.get('/api/systems').json] == ['ansible']
 
 
+def test_automation_is_on_top_of_the_role(site, olivia):
+    path = f'/api/users/{olivia.id}'
+    me = olivia.get('/api/auth/me').json['user']
+    assert (me['role'], me['automation']) == ('user', 1)
+    assert olivia.post('/api/cards', json={'title': 'Hers', 'status': 'todo'}).status_code == 201   # still a user
+    changed = site.browser.patch(path, json={'role': 'admin'}).json   # the role changes, Automation stays
+    assert (changed['role'], changed['automation']) == ('admin', 1)
+    assert site.browser.patch(path, json={'role': 'dashboard'}).status_code == 400
+    assert site.browser.patch(path, json={'automation': 'yes'}).status_code == 400
+    site.browser.patch(path, json={'automation': False})
+    assert activity_log(site.app, 'user.update')[-1]['changes'] == {'automation': [1, 0]}
+
+
 def test_automation_is_never_an_account_with_api_keys(site, olivia):
     admin = admin_session(site.app)
     claude = add_user(site.app, admin, 'claude')   # with a key, like every AI's account
-    refused = site.browser.patch(f"/api/users/{claude['id']}", json={'role': 'automation'})
+    refused = site.browser.patch(f"/api/users/{claude['id']}", json={'automation': True})
     assert refused.status_code == 400 and 'API keys' in refused.json['error']
     key = {'name': 'k', 'permissions': ['read']}
     assert site.browser.post(f'/api/users/{olivia.id}/api-keys', json=key).status_code == 400
     result = site.app.test_cli_runner().invoke(args=['create-api-key', 'olivia'])
     assert result.exit_code == 1 and 'never an AI' in result.output
-    assert site.browser.patch(f'/api/users/{olivia.id}', json={'role': 'user'}).status_code == 200   # an admin takes it back
-    assert olivia.get('/api/systems').status_code == 401   # signed out by the change
+    assert site.browser.patch(f'/api/users/{olivia.id}', json={'automation': False}).status_code == 200   # an admin takes it back
+    assert olivia.get('/api/systems').status_code == 403   # at once, still signed in
     assert site.browser.post(f'/api/users/{olivia.id}/api-keys', json=key).status_code == 201
 
 

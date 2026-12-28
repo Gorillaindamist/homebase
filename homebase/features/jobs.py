@@ -1,4 +1,4 @@
-"""Jobs an admin, or someone with the Automation role, asks a connected Ansible server to run (tools/ansible_jobs.py there).
+"""Jobs an admin, or someone with Automation, asks a connected Ansible server to run (tools/ansible_jobs.py there).
 
 Homebase never reaches the server. Its checker asks every few minutes, sending the jobs
 its own allowed jobs file lists (the catalog: each job's inputs and the only values they

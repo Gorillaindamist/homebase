@@ -422,7 +422,7 @@ def with_systems(conn: sqlite3.Connection, systems: list[dict]) -> list[dict]:
 
 
 def only_jobs(systems: list[dict]) -> list[dict]:
-    """What the Automation role sees of with_systems(): the Ansible servers and their jobs, nothing else about the network."""
+    """What someone with Automation, not an admin, sees of with_systems(): the Ansible servers and their jobs, nothing else about the network."""
     return [{**{key: system[key] for key in ("system", "address", "state", "reported_at")}, "checks": [], "findings": [],
              "integration": {key: system["integration"][key] for key in ("id", "tool", "name", "jobs", "asked_at", "requests")}}
             for system in systems if system["integration"] and "jobs" in system["integration"]]
