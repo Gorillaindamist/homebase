@@ -42,7 +42,7 @@ description: Sends each playbook's result per host to Homebase.
 
 # Of this file and ansible_jobs.py together. Raise it when either changes what it does: Homebase then
 # asks for the setup script to be run again, and the script never puts an older version over a newer one.
-VERSION = 1
+VERSION = 2
 SETTINGS = "~/.config/homebase/ansible.d"
 OLD_SETTINGS = "~/.config/homebase/ansible.json"   # from before one file per Homebase; still read
 TIMEOUT = 5

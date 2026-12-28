@@ -148,7 +148,10 @@ playbooks must preview in check mode (read with `check_mode: false`, stop before
            "inputs": [{"name": "limit", "label": "Servers", "values": ["web-1", "all"], "limit": true}]}]}
 ```
 
-`inventory` is optional (`-i`, inside the project). An input is an extra variable (`-e`, passed as JSON so a value can't add a variable of its own),
+`inventory` is optional (`-i`, inside the project); without it, the project's `ansible.cfg` decides.
+Instead of a list, `values` can be `{"group": "web"}` (the names of that inventory group's hosts) or
+`{"group": "web", "var": "proxmox_vmid"}` (that variable of each), so a new server is offered without
+editing this file; a job left without any value isn't offered. An input is an extra variable (`-e`, passed as JSON so a value can't add a variable of its own),
 or with `"limit": true` the hosts to run on. Run the checker on a timer as the user that runs
 Ansible, every 2 minutes for example (`OnUnitActiveSec=2min`, with `HOME` set). It runs one job at
 a time and stops one after 30 minutes; `homebase-jobs.py --dry-run` prints what it offers. A

@@ -17,7 +17,9 @@ lists ({} for none). Leave "run" out and the job can never do more than preview:
               {"name": "patch-preview", "label": "Patching preview", "playbook": "playbooks/update-servers.yml",
                "inputs": [{"name": "limit", "label": "Servers", "values": ["web", "all"], "limit": true}]}]}
 
-"inventory" (-i, inside the project) is optional. An input is an extra variable (-e), or with "limit": true the hosts it runs on. The
+"inventory" (-i, inside the project) is optional: without it, the project's ansible.cfg decides. Values can
+come from the inventory instead of a list: {"group": "web"} for the names of its hosts, or
+{"group": "web", "var": "proxmox_vmid"} for that variable of each. A job without any value isn't offered. An input is an extra variable (-e), or with "limit": true the hosts it runs on. The
 homebase plugin sends the result, with the preview's debug messages, to the Homebase
 that asked. Run it with --dry-run to see what it would send, without asking for anything.
 """
@@ -43,9 +45,30 @@ def plugin():
     return module
 
 
+def from_inventory(settings):
+    """Replace each {"group", "var"} by the values the inventory has for it now."""
+    wanted = [i for job in settings["jobs"] for i in job["inputs"] if isinstance(i["values"], dict)]
+    if not wanted:
+        return
+    args = ["ansible-inventory", "--list"]
+    if settings.get("inventory"):
+        args += ["-i", os.path.join(settings["project"], settings["inventory"])]
+    found = json.loads(subprocess.run(args, cwd=settings["project"], stdout=subprocess.PIPE, check=True, timeout=60).stdout)
+
+    def hosts(group):
+        entry = found.get(group, {})
+        return entry.get("hosts", []) + [host for child in entry.get("children", []) for host in hosts(child)]
+    for item in wanted:
+        names, var = list(dict.fromkeys(hosts(item["values"]["group"]))), item["values"].get("var")
+        known = found["_meta"]["hostvars"]
+        item["values"] = [known[n][var] for n in names if var in known.get(n, {})] if var else names
+
+
 def allowed():
     with open(JOBS) as file:
         settings = json.load(file)
+    from_inventory(settings)
+    settings["jobs"] = [job for job in settings["jobs"] if all(i["values"] for i in job["inputs"])]
     jobs = {job["name"]: job for job in settings["jobs"]}
     for job in jobs.values():
         job["inventory"] = settings.get("inventory", "")
