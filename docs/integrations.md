@@ -170,8 +170,10 @@ server refuses anything but a preview, whatever Homebase asks. A preview can be 
 within an hour. A run the server hasn't taken an hour after its approval never starts, nor does
 one whose approver has lost the right to approve. A run is never repeated by itself: if it shows
 **No result**, look at the server before you try again. The run looks at the server afresh, so if
-things changed since the preview it may do something else: only give `run` to a playbook where
-that's safe. A job that deletes "the oldest one", for example, may pick another. A run is also
+things changed since the preview it may do something else. A playbook where that matters, such as
+one that deletes "the oldest one", can check: the run has the preview's `HOMEBASE_REQUEST` in
+`HOMEBASE_APPROVED`, so the preview can write what it chose to a file named after the one, and the
+run can refuse anything else. A run is also
 stopped after 30 minutes, so list single servers, not large groups.
 
 Someone with Automation stays a regular user, sees everyone's requests and can cancel waiting ones, and sees nothing else on Systems.

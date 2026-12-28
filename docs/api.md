@@ -694,7 +694,7 @@ preview, else this is a real run of that one. `POST /api/integrations/<id>/reque
 and Automation, by password) asks for the real run; 409 says why it can't be approved.
 
 The server's checker, with the same key: `POST /api/integrations/requests/take` with `{"jobs": [...], "version"}`
-answers `{"request": {"id", "job", "inputs", "run"}}` (now `running`; `run`: for real) or `{"request": null}`;
+answers `{"request": {"id", "job", "inputs", "run", "preview_id"}}` (now `running`; `run`: for real) or `{"request": null}`;
 `POST /api/integrations/requests/<id>/progress` with `{"step"}` as each step starts;
 `POST /api/integrations/requests/<id>/finish` with `{"exit_code"}` (-1: it didn't run). The run it
 started sends `"request": <id>` and `"messages"` with its result.

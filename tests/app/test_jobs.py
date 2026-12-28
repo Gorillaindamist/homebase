@@ -35,7 +35,7 @@ def test_a_preview_goes_from_asked_to_taken_to_done_with_its_messages(site):
     made = ask(site)
     assert made.status_code == 201 and requests(site) == [('Snapshot preview', {'vmid': '102'}, 'waiting')]
     taken = take(site).json['request']
-    assert taken == {'id': made.json['id'], 'job': 'snapshot-preview', 'inputs': {'vmid': '102'}, 'run': False}
+    assert taken == {'id': made.json['id'], 'job': 'snapshot-preview', 'inputs': {'vmid': '102'}, 'run': False, 'preview_id': None}
     assert take(site).json == {'request': None}   # one at a time: it's running now
     sent = run({'localhost': host()}, playbook='proxmox/proxmox-snapshots.yml', check=True, request=taken['id'],
                messages=[{'task': 'Show target and proposed action', 'message': '{"can_create_snapshot": true}'}])
@@ -183,7 +183,7 @@ def test_an_approved_preview_runs_for_real_once_with_the_same_values(site, olivi
     made = approve(site, preview, olivia)
     assert made.status_code == 201
     assert approve(site, preview).status_code == 409   # once
-    assert take(site).json['request'] == {'id': made.json['id'], 'job': 'snapshot-preview', 'inputs': {'vmid': '102'}, 'run': True}
+    assert take(site).json['request'] == {'id': made.json['id'], 'job': 'snapshot-preview', 'inputs': {'vmid': '102'}, 'run': True, 'preview_id': preview}
     site.send(run({'localhost': host(changed=1)}, request=made.json['id']))
     finish(site, made.json['id'])
     real, asked = site.system()['integration']['requests']
@@ -236,7 +236,7 @@ def test_a_changed_script_gets_a_new_version():
     from homebase.tools import ansible_callback
     tools = Path(ansible_callback.__file__).parent
     found = hashlib.sha256(b''.join((tools / name).read_bytes() for name in ('ansible_callback.py', 'ansible_jobs.py'))).hexdigest()
-    assert (ansible_callback.VERSION, found[:16]) == (1, '5e0ea7cea156c883')
+    assert (ansible_callback.VERSION, found[:16]) == (2, 'e2ef79b56a876d07')
 
 
 def test_the_setup_script_never_puts_older_scripts_over_newer_ones(site, tmp_path):
@@ -252,7 +252,7 @@ def test_the_setup_script_never_puts_older_scripts_over_newer_ones(site, tmp_pat
     plugin.write_text('# before versions\n')
     install()
     assert plugin.read_text() == shipped
-    newer = shipped.replace('\nVERSION = 1\n', '\nVERSION = 99\n')
+    newer = shipped.replace('\nVERSION = 2\n', '\nVERSION = 99\n')
     assert newer != shipped
     plugin.write_text(newer)
     checker.write_text('# newer\n')
@@ -340,7 +340,7 @@ def test_the_checker_runs_only_what_its_file_allows(site, tmp_path):
 
     bin_dir = tmp_path / 'bin'
     bin_dir.mkdir()
-    (bin_dir / 'ansible-playbook').write_text('#!/bin/sh\nprintf "%s\\n" "$HOMEBASE_REQUEST" "$@" > "$HOME/ran"\n')
+    (bin_dir / 'ansible-playbook').write_text('#!/bin/sh\nprintf "%s\\n" "$HOMEBASE_REQUEST$HOMEBASE_APPROVED" "$@" > "$HOME/ran"\n')
     (bin_dir / 'ansible-playbook').chmod(0o755)
     env = {'HOME': str(tmp_path), 'PATH': f'{bin_dir}:/usr/bin:/bin'}
     web = make_server('127.0.0.1', 0, site.app, threaded=True)
@@ -381,7 +381,7 @@ def test_the_checker_runs_only_what_its_file_allows(site, tmp_path):
         real = approve(site, request_id).json['id']
         assert visit().returncode == 0
         assert (tmp_path / 'ran').read_text().splitlines() == [
-            f'{url} {real}', str(tmp_path / 'snap.yml'), '-i', str(tmp_path / 'hosts.ini'), '--extra-vars', '{"vmid": "102 delete=true", "create": true}']
+            f'{url} {real}{url} {request_id}', str(tmp_path / 'snap.yml'), '-i', str(tmp_path / 'hosts.ini'), '--extra-vars', '{"vmid": "102 delete=true", "create": true}']
         ask(site, 'patch-preview', limit='web')
         assert visit().returncode == 0
         assert (tmp_path / 'ran').read_text().splitlines()[1:] == ['--check', str(tmp_path / 'up.yml'), '-i', str(tmp_path / 'hosts.ini'), '--limit=web']
