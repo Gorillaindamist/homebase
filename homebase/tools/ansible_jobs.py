@@ -103,7 +103,7 @@ def visit(hb, settings, project, jobs):
         code = subprocess.run(args, cwd=project, env=env, timeout=TIMEOUT).returncode
     except (ValueError, OSError, subprocess.TimeoutExpired) as error:
         print("Request %s not run: %s" % (taken["id"], error), file=sys.stderr)
-    hb.post(settings, {"exit_code": code}, "/api/integrations/requests/%s/finish" % taken["id"])
+    hb.post_patiently(settings, {"exit_code": code}, "/api/integrations/requests/%s/finish" % taken["id"])
 
 
 def main():

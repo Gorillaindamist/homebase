@@ -143,6 +143,16 @@ def take_request():
     return jsonify(request=taken)
 
 
+@bp.post("/integrations/requests/<int:request_id>/progress")
+def progress_request(request_id: int):
+    """{"step"}, from the plugin, as each task named "step: ..." starts."""
+    try:
+        jobs.progress(g.conn, _of_key(), request_id, json_object())
+    except LookupError:
+        abort(404, description="No such running request for this server.")
+    return jsonify(id=request_id)
+
+
 @bp.post("/integrations/requests/<int:request_id>/finish")
 def finish_request(request_id: int):
     """{"exit_code"}, from the checker, once the playbook has ended."""

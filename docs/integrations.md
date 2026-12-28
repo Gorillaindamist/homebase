@@ -155,6 +155,10 @@ a time and stops one after 30 minutes; `homebase-jobs.py --dry-run` prints what 
 request waits until the server takes it and can be cancelled until then; one that never finishes
 shows as failed after an hour. Homebase keeps each server's newest 50.
 
+**Progress.** A task named `step: ...` in the playbook shows up with the request as it starts, for
+example `step: Install updates`. When a run restarts the server Homebase itself is on, its result
+waits up to five minutes for Homebase to come back.
+
 **Approve & run.** A job with `"run"` in `jobs.json` can also run for real: open a preview that
 worked and press **Approve & run**. The server then runs the same playbook with the same values,
 without `--check` and with the extra variables `run` lists (`{}` for none). Without `run`, the

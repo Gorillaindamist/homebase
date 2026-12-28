@@ -212,6 +212,45 @@ def test_what_cant_be_approved(site):
     assert take(site).json == {'request': None}
 
 
+def test_a_running_job_tells_its_steps(site):
+    def step(request_id, name, key=None):
+        return site.app.test_client().post(f'/api/integrations/requests/{request_id}/progress', json={'step': name},
+                                           headers=bearer(key or site.key)).status_code
+    take(site)
+    request_id = ask(site).json['id']
+    assert step(request_id, 'Snapshot') == 404   # not running yet
+    take(site)
+    assert (step(request_id, 'Snapshot'), step(request_id, 'Install updates'), step(request_id, '')) == (200, 200, 400)
+    assert step(request_id, 'Mine', key_for(site.app, 'admin')) == 403
+    assert [s['step'] for s in site.system()['integration']['requests'][0]['steps']] == ['Snapshot', 'Install updates']
+    finish(site, request_id)
+    assert step(request_id, 'Late') == 404
+
+
+def test_a_result_waits_for_a_homebase_that_is_restarting(monkeypatch):
+    import io
+    import urllib.error
+    from homebase.tools import ansible_callback as plugin
+    waited, answers = [], []
+
+    def post(settings, data, path):
+        answer = answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        return answer
+    monkeypatch.setattr(plugin, 'post', post)
+    monkeypatch.setattr(plugin.time, 'sleep', waited.append)
+    error = lambda code: urllib.error.HTTPError('u', code, 'x', {}, io.BytesIO())
+    answers[:] = [ConnectionRefusedError(), error(502), {'id': 1}]
+    assert plugin.post_patiently({}, {}, '/x') == {'id': 1} and waited == [5, 10]
+    answers[:] = [error(404), {'id': 1}]
+    with pytest.raises(urllib.error.HTTPError):   # refused: asking again won't help
+        plugin.post_patiently({}, {}, '/x')
+    answers[:] = [ConnectionRefusedError()] * (len(plugin.WAITS) + 1)
+    with pytest.raises(OSError):
+        plugin.post_patiently({}, {}, '/x')
+
+
 def test_a_cancelled_run_can_be_approved_again(site):
     preview = previewed(site)
     first = approve(site, preview).json['id']
@@ -325,7 +364,7 @@ def test_the_plugin_sends_messages_only_to_the_homebase_that_asked(monkeypatch):
 
     posted = []
     monkeypatch.setattr(ansible_callback, 'homebases', lambda: [{'url': 'http://a'}, {'url': 'http://b'}])
-    monkeypatch.setattr(ansible_callback, 'post', lambda settings, data: posted.append((settings['url'], data)))
+    monkeypatch.setattr(ansible_callback, 'post', lambda settings, data, path='': posted.append((settings['url'], data)))
     monkeypatch.setattr(ansible_callback, 'context', SimpleNamespace(CLIARGS={'check': True}))
 
     def play(asked):

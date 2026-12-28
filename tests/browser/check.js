@@ -1098,7 +1098,8 @@ const checks = {
     const runKey = /"key": "(hb_[^"]+)"/.exec(script)[1];
     const sendRun = (hosts) => fetch(BASE + '/api/integrations/runs', { method: 'POST', headers: { Authorization: 'Bearer ' + runKey, 'Content-Type': 'application/json' },
       body: JSON.stringify({ playbook: 'playbooks/daily.yml', check: false, limited: false, seconds: 16, hosts }) });
-    await page.keyboard.press('Escape');
+    // Closing a dialog goes back in the history; a reload before that has happened is aborted.
+    await Promise.all([page.waitForEvent('framenavigated'), page.keyboard.press('Escape')]);
     await sendRun({ web: { result: 'ok', changed: 2, task: '' }, db: { result: 'failed', changed: 0, task: 'Install it' } });
     await page.reload(); await page.waitForSelector('.sys-window:has-text("127.0.0.2")');
     ok('systems: its window counts failing playbooks', (await page.textContent('.sys-window:has-text("127.0.0.2")')).includes('1 of 1 failing'));
@@ -1178,10 +1179,14 @@ const checks = {
     await page.waitForFunction(() => /Real run · Waiting/.test(document.querySelector('.sys-jobs').textContent));
     const real = (await checker('/api/integrations/requests/take', catalog)).request;
     ok('systems: the approved run is for real, with the same guest', real.run === true && real.inputs.vmid === '102');
+    for (const step of ['Preflight', 'Snapshot']) await checker('/api/integrations/requests/' + real.id + '/progress', { step });
+    await page.waitForFunction(() => /Running: Snapshot/.test(document.querySelector('.sys-jobs').textContent), null, { timeout: 15000 });
+    ok('systems: a running job shows its step by itself, without a reload', true);
     await checker('/api/integrations/runs', { playbook: 'proxmox/proxmox-snapshots.yml', check: false, limited: false, seconds: 9, request: real.id,
       hosts: { localhost: { result: 'ok', changed: 1, task: '' } }, messages: [] });
     await checker('/api/integrations/requests/' + real.id + '/finish', { exit_code: 0 });
     await page.reload(); await page.waitForSelector('.sys-jobs .sys-run');
+    ok('systems: and which steps it did', (await page.$$eval('.sys-jobs .sys-run:first-of-type .sys-steps li', all => all.map(l => l.textContent).join())) === 'PreflightDone,SnapshotDone');
     ok('systems: a real run says so, and its preview can\'t be approved twice',
       /Real run · Done · approved by /.test(await page.textContent('.sys-jobs .sys-run summary'))
       && await page.locator('.sys-jobs .btn:has-text("Approve & run")').count() === 0);

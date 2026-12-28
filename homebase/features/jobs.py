@@ -30,6 +30,7 @@ VALUES_MAX = 500
 LABEL_MAX_LENGTH = 100
 VALUE_MAX_LENGTH = 100
 MESSAGES_MAX = 20
+STEPS_MAX = 30
 MESSAGE_MAX_LENGTH = 4000
 STUCK = timedelta(hours=1)  # a running request older than this failed: the checker stops a job after 30 minutes
 APPROVE_WITHIN = timedelta(hours=1)  # after its preview; and an approved run not taken within this long never starts
@@ -101,7 +102,8 @@ def _row(row) -> dict:
     return {"id": row["id"], "job": row["job"], "label": row["label"], "inputs": json.loads(row["inputs"]),
             "status": row["status"], "asked_by": row["asked_by_name"], "asked_at": row["asked_at"],
             "taken_at": row["taken_at"], "finished_at": row["finished_at"], "exit_code": row["exit_code"],
-            "hosts": json.loads(row["hosts"]), "messages": json.loads(row["messages"]), "preview_id": row["preview_id"]}
+            "hosts": json.loads(row["hosts"]), "messages": json.loads(row["messages"]), "preview_id": row["preview_id"],
+            "steps": json.loads(row["steps"])}
 
 
 def recent(conn: sqlite3.Connection, integration) -> list[dict]:
@@ -201,6 +203,20 @@ def finish(conn: sqlite3.Connection, row: dict, request_id: int, data: dict) -> 
         conn.execute("UPDATE integration_requests SET status = ?, exit_code = ?, finished_at = ? WHERE id = ?",
                      ("done" if code == 0 else "failed", code, utcnow_iso(), request_id))
     return dict(found)
+
+
+def progress(conn: sqlite3.Connection, row: dict, request_id: int, data: dict) -> None:
+    """{"step"}: a running job has started its next step."""
+    step = _text(data.get("step"), "step", LABEL_MAX_LENGTH)
+    with database.transaction(conn):
+        found = conn.execute("SELECT steps FROM integration_requests WHERE id = ? AND integration_id = ? AND status = 'running'",
+                             (request_id, row["id"])).fetchone()
+        if found is None:
+            raise LookupError
+        steps = json.loads(found["steps"])
+        if len(steps) < STEPS_MAX:
+            conn.execute("UPDATE integration_requests SET steps = ? WHERE id = ?",
+                         (json.dumps([*steps, {"step": step, "at": utcnow_iso()}]), request_id))
 
 
 def validate_messages(sent) -> list[dict]:

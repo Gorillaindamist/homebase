@@ -10,9 +10,11 @@ failed, and each host's ansible_host and proxmox_vmid if it has them. If a playb
 "apt list --upgradable", also the names of those packages,
 and whether /run/reboot-required exists if it looks at that. If a playbook sets the fact
 homebase_proxmox, that report. When Homebase asked for the run (ansible_jobs.py sets
-HOMEBASE_REQUEST), that Homebase alone also gets the messages of its debug tasks. Never other output,
+HOMEBASE_REQUEST), that Homebase alone also gets the messages of its debug tasks, and the
+name of each task called "step: ..." as it starts. Never other output,
 variables or passwords. It can't stop or slow a playbook
-beyond a few seconds: any problem is only a warning.
+beyond a few seconds: any problem is only a warning. For a run Homebase asked for it waits
+up to five minutes at the end, as that run may have restarted Homebase itself.
 """
 
 import glob
@@ -42,6 +44,8 @@ SETTINGS = "~/.config/homebase/ansible.d"
 OLD_SETTINGS = "~/.config/homebase/ansible.json"   # from before one file per Homebase; still read
 TIMEOUT = 5
 MESSAGES_MAX = 20
+STEP = "step: "
+WAITS = (5, 10, 15, 30, 60, 60, 60, 60)   # seconds between tries, while Homebase may be restarting
 DEBUG = ("debug", "ansible.builtin.debug", "ansible.legacy.debug")
 # openssl/noble-updates,noble-security 3.0.13 amd64 [upgradable from: 3.0.12]
 PACKAGE = re.compile(r"^([^/\s]+)/(\S+) \S+ \S+ \[upgradable from: ")
@@ -72,9 +76,11 @@ def send(data, messages=()):
     if not every:
         raise OSError("no settings in " + SETTINGS)
     for settings in every:
-        mine = dict(data, request=asker[1], messages=list(messages)) if asker and asker[0] == settings["url"] else data
         try:
-            answer = post(settings, mine)
+            if asker and asker[0] == settings["url"]:
+                answer = post_patiently(settings, dict(data, request=asker[1], messages=list(messages)))
+            else:
+                answer = post(settings, data)
         except (OSError, ValueError) as error:
             problems.append("%s: %s" % (settings["url"], error))
     if problems:
@@ -92,6 +98,20 @@ def post(settings, data, path="/api/integrations/runs"):
         "Authorization": "Bearer " + settings["key"], "Content-Type": "application/json"})
     with urllib.request.urlopen(request, timeout=TIMEOUT, context=tls) as response:
         return json.load(response)
+
+
+def post_patiently(settings, data, path="/api/integrations/runs"):
+    """post(), again and again while Homebase can't be reached. An answer that refuses is final."""
+    for wait in WAITS:
+        try:
+            return post(settings, data, path)
+        except urllib.error.HTTPError as error:
+            if error.code < 500:
+                raise
+        except OSError:
+            pass
+        time.sleep(wait)
+    return post(settings, data, path)
 
 
 class CallbackModule(CallbackBase):
@@ -113,6 +133,17 @@ class CallbackModule(CallbackBase):
 
     def v2_playbook_on_play_start(self, play):
         self.play = play
+
+    def v2_playbook_on_task_start(self, task, is_conditional):
+        asker, name = asked_by(), task.get_name()
+        if not asker or not name.startswith(STEP):
+            return
+        for settings in homebases():
+            if settings["url"] == asker[0]:
+                try:
+                    post(settings, {"step": name[len(STEP):]}, "/api/integrations/requests/%s/progress" % asker[1])
+                except (OSError, ValueError):
+                    pass   # only progress: the result comes at the end
 
     def _remember_address(self, result):
         """Its ansible_host and proxmox_vmid, so Homebase can match the server by those too."""

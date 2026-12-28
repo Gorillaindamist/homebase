@@ -202,6 +202,7 @@ Homebase.systems = (function () {
   const STATUS = { waiting: 'Waiting for the Ansible server', running: 'Running', done: 'Done', cancelled: 'Cancelled' };
 
   function status(request) {
+    if (request.status === 'running' && request.steps.length) return 'Running: ' + request.steps[request.steps.length - 1].step;
     if (request.status !== 'failed') return STATUS[request.status];
     if (request.preview_id && request.exit_code === -1) {
       return request.taken_at ? 'No result: check the server before trying again' : 'Never started';
@@ -251,6 +252,17 @@ Homebase.systems = (function () {
         change(Homebase.api.request('DELETE', '/api/integrations/' + system.integration.id + '/requests/' + request.id), 'Cancelled.');
       });
       row.append(cancel);
+    }
+    if (request.steps.length) {
+      const steps = el('ol', 'sys-steps');
+      request.steps.forEach(function (s, i) {
+        const last = i === request.steps.length - 1;
+        const state = !last || request.status === 'done' ? 'Done' : request.status === 'running' ? 'Now' : 'Stopped here';
+        const item = el('li', state === 'Stopped here' ? 'is-bad' : '');
+        item.append(el('span', '', s.step), el('span', 'home-note', state));
+        steps.append(item);
+      });
+      row.append(steps);
     }
     const hosts = Object.keys(request.hosts).sort();
     if (hosts.length) {
@@ -821,9 +833,13 @@ Homebase.systems = (function () {
     drawPage();
   }
 
-  function waiting() { return (systems || []).some(function (s) { return s.state === 'waiting'; }); }
+  function waiting() {
+    return (systems || []).some(function (s) {
+      return s.state === 'waiting' || ((s.integration && s.integration.requests) || []).some(function (r) { return r.status === 'waiting' || r.status === 'running'; });
+    });
+  }
 
-  // Every REFRESH_MS, and every WAITING_MS while a new tool's first report is on its way.
+  // Every REFRESH_MS, and every WAITING_MS while a new tool's first report, or a job's result, is on its way.
   let lastTick = 0;
   async function tick(event) {
     if (!event && !waiting() && Date.now() - lastTick < REFRESH_MS) return;

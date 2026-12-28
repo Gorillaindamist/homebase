@@ -145,5 +145,8 @@
 .sys-job select, .sys-expected select { font: inherit; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--input-bg); color: var(--text); }
 .sys-jobs .sys-run > .btn { margin: 0 16px 12px; }
 .sys-jobs .sys-run > .home-note { margin: 4px 16px; }
+.sys-steps { margin: 0 16px 12px; padding-left: 20px; }
+.sys-steps li > span + span { margin-left: 12px; }
+.sys-steps .is-bad .home-note { color: var(--high); }
 .sys-message { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 24em; overflow: auto; margin: 0 16px 12px;
   padding: 8px; border-radius: 6px; background: var(--column-bg); border: 1px solid var(--border); font-size: 0.85em; }
