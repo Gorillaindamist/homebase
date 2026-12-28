@@ -106,6 +106,11 @@ If the server's `jobs.json` has a job named `maintain` (see **Jobs** below) with
 choice to make, each server with updates or a restart waiting gets a **Maintain** button. It asks for the preview; reading it,
 approving it and following the run all happen under the table.
 
+With two or more such servers, **Maintain all** above the table does them together: it asks for every preview, you approve them
+once, and the server runs them one at a time. If one fails, those after it don't start; you can approve the rest again
+within the hour. A server whose preview fails is left out. The order is the one the Ansible server lists them in
+(for a group, the inventory's), with a Pi-hole (watched here, or named like one) last, so the others keep their DNS. At most 25 at once.
+
 **Proxmox.** A playbook can also send a report on your Proxmox cluster by setting the fact
 `homebase_proxmox` (the shape is in [api.md](api.md), under `proxmox`): for example a read-only
 playbook that reads the Proxmox API with a token the Ansible server keeps. Homebase never gets that token. The Servers table under the

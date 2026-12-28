@@ -204,6 +204,44 @@ def cancel(integration_id: int, request_id: int):
     return "", 204
 
 
+@bp.post("/integrations/<int:integration_id>/batches")
+@automation_required
+def ask_batch(integration_id: int):
+    """{"job", "inputs": [...]}: the same job for several servers, as previews."""
+    row = _or_404(integration_id)
+    if not TOOLS[row["tool"]].RUNS:
+        raise ValidationError("Only an Ansible server runs jobs.")
+    made = jobs.ask_batch(g.conn, row, g.user["id"], json_object())
+    activity.record("integration.batch", name=_name(row), job=made["label"], inputs=made["inputs"], batch=made["batch"])
+    return jsonify(batch=made["batch"]), 201
+
+
+@bp.post("/integrations/<int:integration_id>/batches/<int:batch>/approve")
+@automation_required
+def approve_batch(integration_id: int, batch: int):
+    """Run its previews for real, one after another, until one fails."""
+    row = _or_404(integration_id)
+    try:
+        made = jobs.approve_batch(g.conn, row, batch, g.user["id"])
+    except LookupError:
+        abort(404, description="Batch not found.")
+    activity.record("integration.batch.approve", name=_name(row), job=made["label"], inputs=made["inputs"], batch=made["batch"])
+    return jsonify(batch=made["batch"]), 201
+
+
+@bp.delete("/integrations/<int:integration_id>/batches/<int:batch>")
+@automation_required
+def cancel_batch(integration_id: int, batch: int):
+    """Those of its requests the server hasn't taken yet."""
+    row = _or_404(integration_id)
+    try:
+        found = jobs.cancel_batch(g.conn, row, batch)
+    except LookupError:
+        abort(404, description="Batch not found.")
+    activity.record("integration.batch.cancel", name=_name(row), job=found["label"], inputs=found["inputs"], batch=batch)
+    return "", 204
+
+
 @bp.post("/integrations/test")
 @admin_required
 def start_test():

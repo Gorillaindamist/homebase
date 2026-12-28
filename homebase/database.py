@@ -617,6 +617,9 @@ def _migrate(conn: sqlite3.Connection) -> None:
     if "preview_id" not in request_columns:
         # NULL: a preview. Otherwise a real run, and the preview someone approved (which may be forgotten by now).
         conn.execute("ALTER TABLE integration_requests ADD COLUMN preview_id INTEGER")
+    if "batch" not in request_columns:
+        # Asked, or approved, together: the id of the first of them. NULL: by itself.
+        conn.execute("ALTER TABLE integration_requests ADD COLUMN batch INTEGER")
 
     run_columns = {row["name"] for row in conn.execute("PRAGMA table_info(integration_runs)")}
     if "expected" not in run_columns:

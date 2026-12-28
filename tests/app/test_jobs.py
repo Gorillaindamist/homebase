@@ -333,6 +333,113 @@ def test_an_approved_run_that_must_not_start_any_more_never_does(site, olivia, w
     assert (request['id'], request['status'], request['exit_code'], request['taken_at']) == (made, 'failed', -1, None)
 
 
+FLEET = [{'name': 'maintain', 'label': 'Maintain', 'runs': True,
+          'inputs': [{'name': 'target', 'label': 'Server', 'values': ['web', 'db', 'dns1']}]}]
+
+
+def batches(site, path='', browser=None, **data):
+    return (browser or site.browser).post(f'/api/integrations/{site.id}/batches{path}', json=data)
+
+
+def work(site, code=0, catalog=FLEET):
+    """The checker takes the next request and ends it: (server, for real), or None."""
+    taken = take(site, catalog).json['request']
+    if taken is None:
+        return None
+    site.send(run({'localhost': host()}, check=not taken['run'], request=taken['id']))
+    finish(site, taken['id'], code)
+    return taken['inputs']['target'], taken['run']
+
+
+def fleet(site, *codes):
+    """A batch of previews for db, web and dns1, each ended with its code: its id."""
+    take(site, FLEET)
+    made = batches(site, job='maintain', inputs=[{'target': name} for name in ('db', 'web', 'dns1')])
+    assert made.status_code == 201
+    for code in codes:
+        work(site, code)
+    return made.json['batch']
+
+
+def statuses(site, real=True):
+    return {r['inputs']['target']: r['status'] for r in site.system()['integration']['requests'] if bool(r['preview_id']) is real}
+
+
+def test_a_batch_runs_in_order_after_one_approval(site, olivia):
+    batch = fleet(site, 0, 0)
+    assert batches(site, f'/{batch}/approve').status_code == 409   # dns1's preview isn't there yet
+    assert work(site) == ('dns1', False)
+    assert batches(site, f'/{batch}/approve', olivia).status_code == 201
+    assert batches(site, f'/{batch}/approve').status_code == 409   # once
+    assert [work(site) for _ in range(4)] == [('db', True), ('web', True), ('dns1', True), None]
+    assert set(statuses(site).values()) == {'done'}
+
+
+def test_a_batch_stops_at_the_first_failure_and_the_rest_can_be_approved_again(site):
+    batch = fleet(site, 0, 0, 0)
+    batches(site, f'/{batch}/approve')
+    assert work(site, code=2) == ('db', True)
+    assert statuses(site) == {'db': 'failed', 'web': 'cancelled', 'dns1': 'cancelled'}
+    assert take(site, FLEET).json == {'request': None}
+    assert batches(site, f'/{batch}/approve').status_code == 201
+    assert [work(site) for _ in range(3)] == [('web', True), ('dns1', True), None]   # not db again
+
+
+def test_a_failed_preview_is_left_out_of_the_batch(site):
+    batch = fleet(site, 0, 4, 0)
+    assert batches(site, f'/{batch}/approve').status_code == 201
+    assert [work(site) for _ in range(3)] == [('db', True), ('dns1', True), None]
+
+
+def test_a_batch_waits_for_a_result_that_is_still_on_its_way(site):
+    batches(site, f'/{fleet(site, 0, 0, 0)}/approve')
+    assert take(site, FLEET).json['request']['inputs'] == {'target': 'db'}
+    assert take(site, FLEET).json == {'request': None}   # db never said how it went
+    age(site, 2, 'taken_at')
+    assert take(site, FLEET).json == {'request': None}
+    assert statuses(site) == {'db': 'failed', 'web': 'cancelled', 'dns1': 'cancelled'}
+
+
+def test_a_long_batch_goes_on_but_not_after_the_server_was_away(site):
+    batches(site, f'/{fleet(site, 0, 0, 0)}/approve')
+    assert work(site) == ('db', True)
+    age(site, 2, 'asked_at')   # approved long ago, but db ended just now
+    assert work(site) == ('web', True)
+    age(site, 2, 'asked_at', 'finished_at')
+    assert work(site) is None
+    assert statuses(site)['dns1'] == 'failed'
+
+
+def test_the_rest_of_a_batch_can_be_cancelled(site):
+    batch = fleet(site, 0)
+    url = f'/api/integrations/{site.id}/batches/{batch}'
+    assert site.browser.delete(url).status_code == 204
+    assert statuses(site, real=False) == {'db': 'done', 'web': 'cancelled', 'dns1': 'cancelled'}
+    assert site.browser.delete(url).status_code == 409
+
+
+@pytest.mark.parametrize('inputs', [None, {}, [], [{'target': 'other'}], [{'target': 'web'}, {'target': 'web'}], ['web'],
+                                    [{'target': 'web'}, {}], [{'target': 'web'}] * 26])
+def test_a_bad_batch_asks_for_nothing(site, inputs):
+    take(site, FLEET)
+    assert batches(site, job='maintain', inputs=inputs).status_code == 400
+    assert batches(site, job=['maintain'], inputs=[{'target': 'web'}]).status_code == 400
+    assert requests(site) == []
+
+
+def test_who_may_use_batches(site):
+    batch = fleet(site, 0, 0, 0)
+    assert batches(site, '/999/approve').status_code == 404
+    assert site.browser.delete(f'/api/integrations/{site.id}/batches/999').status_code == 404
+    assert site.browser.post('/api/users', json={'username': 'jamie', 'password': PASSWORD, 'role': 'user'}).status_code == 201
+    jamie = sign_in(site.app, 'jamie', PASSWORD)
+    assert batches(site, f'/{batch}/approve', jamie).status_code == 403
+    assert batches(site, '', jamie, job='maintain', inputs=[{'target': 'web'}]).status_code == 403
+    assert jamie.delete(f'/api/integrations/{site.id}/batches/{batch}').status_code == 403
+    client = site.app.test_client()
+    assert client.post(f'/api/integrations/{site.id}/batches/{batch}/approve', headers=bearer(site.key)).status_code == 403
+
+
 def test_a_run_with_someone_elses_request_id_changes_nothing(site):
     take(site)
     ask(site)

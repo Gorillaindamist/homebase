@@ -478,8 +478,95 @@ Homebase.systems = (function () {
     return latest && (!latest.finished_at || Date.now() - Date.parse(latest.finished_at) < 60 * REFRESH_MS) ? latest : null;
   }
 
-  function maintainCell(system, host, needed) {
-    const inputs = maintainInputs(system, host);
+  // Whether to offer Maintain: something waits, the server allows it, and no request for it is still open.
+  function canMaintain(system, host, updates) {
+    const request = maintenance(system, host);
+    return Boolean(maintainInputs(system, host)) && (updates.security.length + updates.other.length > 0 || updates.reboot)
+      && !(request && (!request.finished_at || request.can_approve));
+  }
+
+  // Several servers at once, above the table: ask for their previews, approve them together, follow the runs.
+  // The server takes them one at a time and starts no more after one that fails (features/jobs.py).
+  function maintainAll(system, found) {
+    const servers = function (n) { return n + (n === 1 ? ' server' : ' servers'); };
+    const it = system.integration;
+    const url = '/api/integrations/' + it.id + '/batches';
+    const box = el('div', 'sys-all');
+    const button = function (text, kind, action) {
+      const b = el('button', 'btn' + kind, text);
+      b.type = 'button';
+      b.addEventListener('click', function () { action(b); });
+      box.append(b);
+    };
+    const newest = it.requests.find(function (r) { return r.job === 'maintain' && r.batch; });
+    const batch = newest ? it.requests.filter(function (r) { return r.batch === newest.batch; }).reverse() : [];
+    const target = function (r) {
+      return Object.values(r.inputs).find(function (value) { return value in found; }) || Object.values(r.inputs)[0];
+    };
+    const names = function (all) { return all.map(target).join(', '); };
+    const having = function (status) { return batch.filter(function (r) { return r.status === status; }); };
+    const waiting = having('waiting'), running = having('running'), failed = having('failed'), done = having('done');
+    const real = Boolean(newest && newest.preview_id);
+    if (waiting.length || running.length) {
+      box.append(el('span', '', real
+        ? 'Maintaining ' + servers(batch.length) + ', one at a time: ' + done.length + ' done' + (running.length ? ', now ' + names(running) : '') + '.'
+        : 'Previewing ' + servers(batch.length) + ': ' + (done.length + failed.length) + ' ready. Nothing changes until you approve.'));
+      if (waiting.length) {
+        button('Cancel the rest', '', function (b) {
+          b.disabled = true;
+          change(Homebase.api.request('DELETE', url + '/' + newest.batch), 'Cancelled those that hadn’t started.');
+        });
+      }
+      return box;
+    }
+    const recent = batch.some(function (r) { return r.finished_at && Date.now() - Date.parse(r.finished_at) < 60 * REFRESH_MS; });
+    if (recent && real) {
+      const left = having('cancelled');
+      box.append(el('span', failed.length ? 'sys-bad' : '', failed.length
+        ? 'Stopped: ' + names(failed) + ' failed.' + (left.length ? ' Not started: ' + names(left) + '.' : '')
+        : done.length + ' of ' + servers(batch.length) + ' maintained.' + (left.length ? ' Cancelled: ' + names(left) + '.' : '')));
+    }
+    // The previews these came from: after a stop, those that didn't start can be approved again.
+    const first = real ? it.requests.find(function (r) { return r.id === newest.preview_id; }) : newest;
+    const previews = first ? it.requests.filter(function (r) { return r.batch && r.batch === first.batch && !r.preview_id; }).reverse() : [];
+    const ready = previews.filter(function (r) { return r.can_approve; });
+    if (ready.length) {
+      const bad = previews.filter(function (r) { return r.status === 'failed'; });
+      if (!real) {
+        box.append(el('span', '', 'Read the previews under the table, then approve them together.'
+          + (bad.length ? ' Left out, as the preview failed: ' + names(bad) + '.' : '')));
+      }
+      button('Approve & run ' + (real ? 'the rest' : 'all') + ' (' + ready.length + ')', ' btn-primary', function () {
+        Homebase.confirm({
+          title: 'Maintain ' + servers(ready.length) + ' for real?',
+          message: 'One at a time, in this order: ' + names(ready) + '. If one fails, the rest doesn’t start.',
+          confirmLabel: 'Approve & run',
+          onConfirm: function () {
+            return change(Homebase.api.request('POST', url + '/' + first.batch + '/approve'), 'Approved. The Ansible server takes the first on its next check.');
+          },
+        });
+      });
+    }
+    // In the Ansible server's own order, but a Pi-hole last: the others may need its DNS.
+    const isPihole = function (host) {
+      const seen = watching(host, hostSays(it, host, 'address'));
+      return Boolean(seen && seen.integration && seen.integration.tool === 'pihole') || /pi-?hole/i.test(host + ' ' + (seen ? seen.system : ''));
+    };
+    const order = it.jobs.filter(function (j) { return j.name === 'maintain'; })
+      .flatMap(function (j) { return j.inputs.flatMap(function (i) { return i.values; }); });
+    const hosts = Object.keys(found).filter(function (h) { return found[h].from === system && canMaintain(system, h, found[h].updates); })
+      .sort(function (a, b) { return isPihole(a) - isPihole(b) || order.indexOf(a) - order.indexOf(b); });
+    if (hosts.length > 1) {
+      button('Maintain all (' + hosts.length + ')', '', function (b) {
+        b.disabled = true;
+        change(Homebase.api.request('POST', url, { job: 'maintain', inputs: hosts.map(function (h) { return maintainInputs(system, h); }) }),
+          'Asked for ' + hosts.length + ' previews. Nothing changes until you approve them.');
+      });
+    }
+    return box.childNodes.length ? box : null;
+  }
+
+  function maintainCell(system, host, updates) {
     const request = maintenance(system, host);
     const cell = el('span', 'sys-maintain');
     if (request) {   // opens it under the table
@@ -493,13 +580,13 @@ Homebase.systems = (function () {
       });
       cell.append(see);
     }
-    if (inputs && needed && !(request && (!request.finished_at || request.can_approve))) {
+    if (canMaintain(system, host, updates)) {
       const button = el('button', 'btn', 'Maintain');
       button.type = 'button';
       button.setAttribute('aria-label', 'Maintain ' + host);
       button.addEventListener('click', function () {
         button.disabled = true;
-        change(Homebase.api.request('POST', '/api/integrations/' + system.integration.id + '/requests', { job: 'maintain', inputs: inputs }),
+        change(Homebase.api.request('POST', '/api/integrations/' + system.integration.id + '/requests', { job: 'maintain', inputs: maintainInputs(system, host) }),
           'Asked for a preview. Nothing changes until you approve it.');
       });
       cell.append(button);
@@ -546,6 +633,10 @@ Homebase.systems = (function () {
     const maintained = hosts.some(function (h) { return maintainInputs(found[h].from, h) || maintenance(found[h].from, h); });
     const box = el('section', 'sys-check sys-jobs');
     box.append(el('h3', 'auto-section-title', report ? 'Proxmox' : 'Servers'));
+    new Set(hosts.map(function (h) { return found[h].from; })).forEach(function (system) {
+      const all = maintainAll(system, found);
+      if (all) box.append(all);
+    });
     const titles = (report ? ['VM', 'Name', 'Node', 'Status'] : ['Server']).concat(['Updates', 'Security', 'Restart'], maintained ? ['Maintenance'] : [],
       report ? ['Snapshots', 'Newest snapshot', 'Next expiry'].concat(backups ? ['Last backup'] : []) : [], ['Health', 'Checked']);
     box.append(grid(titles, lines.map(function (line) {
@@ -560,7 +651,7 @@ Homebase.systems = (function () {
       const node = g ? '' : nodeOf(host);
       const row = (report ? [g ? String(g.vmid) : '–', name, g ? g.node : node || '–', g ? g.status : node ? 'Proxmox host' : '–'] : [name]).concat(
         u ? [String(total(host)), security(host) ? el('strong', 'sys-bad', String(security(host))) : '0', u.reboot ? 'Needed' : '–'] : ['–', '–', '–'],
-        maintained ? [u ? maintainCell(found[host].from, host, total(host) > 0 || u.reboot) : '–'] : [],
+        maintained ? [u ? maintainCell(found[host].from, host, u) : '–'] : [],
         report ? (g ? [String(Object.keys(g.snapshots).length), since(newest(g.snapshots)), nextExpiry(g)] : ['–', '–', '–']).concat(backups ? [g ? since(g.last_backup) : '–'] : []) : [],
         [watched ? STATES[watched.state] : '–', u ? ago(u.seen_at) : '–']);
       if (security(host)) row.className = 'is-bad';

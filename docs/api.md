@@ -675,6 +675,9 @@ A system connected on the Systems page also has `integration` (else `null`):
 | `POST /api/integrations/<id>/key` | Ansible: a new key for sending results, inside the `setup` script (shown once) |
 | `POST /api/integrations/<id>/requests` | Ansible: ask for `{"job", "inputs": {"<input>": "<value>"}}`, one the server offers, as a preview |
 | `DELETE /api/integrations/<id>/requests/<request id>` | cancel one still `waiting` (409 once the server took it) |
+| `POST /api/integrations/<id>/batches` | the same job for up to 25 servers: `{"job", "inputs": [{"<input>": "<value>"}, ...]}`, as previews in that order; answers `{"batch"}` |
+| `POST /api/integrations/<id>/batches/<batch>/approve` | run each of its previews that worked, one at a time until one fails; answers the runs' own `{"batch"}` (409 while a preview is still to come) |
+| `DELETE /api/integrations/<id>/batches/<batch>` | cancel those still `waiting` |
 
 `POST /api/integrations/runs` takes one playbook's result, only with that key:
 `{"playbook", "check", "limited", "seconds", "hosts": {"web": {"result": "ok|failed|unreachable", "changed": 0, "task": ""}}}`.
@@ -690,8 +693,8 @@ An Ansible system's `integration` also has `connected`, `runs` (each playbook's 
 never), `scripts_old` (its scripts are older than this Homebase's), `guests`
 (`{vmid: name}` from its Proxmox report) and `requests`, newest first: `{"id", "job", "label", "inputs", "status":
 "waiting|running|done|failed|cancelled", "asked_by", "asked_at", "taken_at", "finished_at", "exit_code",
-"hosts", "messages": [{"task", "message"}], "preview_id", "can_approve", "steps": [{"step", "at"}]}`. `preview_id` is `null` for a
-preview, else this is a real run of that one. `POST /api/integrations/<id>/requests/<request id>/approve` (admins
+"hosts", "messages": [{"task", "message"}], "preview_id", "batch", "can_approve", "steps": [{"step", "at"}]}`. `preview_id` is `null` for a
+preview, else this is a real run of that one; `batch` is shared by those asked for, or approved, together (`null`: by itself). `POST /api/integrations/<id>/requests/<request id>/approve` (admins
 and Automation, by password) asks for the real run; 409 says why it can't be approved.
 
 The server's checker, with the same key: `POST /api/integrations/requests/take` with `{"jobs": [...], "version"}`

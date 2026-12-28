@@ -1237,6 +1237,34 @@ const checks = {
     await result(false, live.id); await checker('/api/integrations/requests/' + live.id + '/finish', { exit_code: 2 });
     await page.waitForSelector('.sys-servers .btn:has-text("Failed")', { timeout: 15000 });
     ok('systems: a failed one says so and can be tried again', (await cells()).startsWith('web:Failed (exit 2)Maintain,'), await cells());
+    // Maintain all: dns1 is offered first, but Homebase watches it as a Pi-hole, so it goes last.
+    const fleet = { jobs: [{ ...maintain.jobs.at(-1), inputs: [{ name: 'target', label: 'Server', values: ['dns1', 'web'] }] }] };
+    await checker('/api/integrations/requests/take', fleet);
+    await page.reload(); await page.waitForSelector('.sys-all .btn');
+    const all = () => page.textContent('.sys-all');
+    ok('systems: Maintain all is offered for the servers with something waiting', (await all()) === 'Maintain all (2)', await all());
+    const next = async code => {
+      const r = (await checker('/api/integrations/requests/take', fleet)).request;
+      if (!r) return 'none';
+      await result(!r.run, r.id, 'PLAN ' + r.inputs.target); await checker('/api/integrations/requests/' + r.id + '/finish', { exit_code: code });
+      return r.inputs.target + (r.run ? '!' : '');
+    };
+    await page.click('.sys-all .btn'); await page.waitForSelector('.sys-all:has-text("Previewing 2 servers: 0 ready")');
+    const looked = [await next(0), await next(0)];
+    await page.waitForSelector('.sys-all .btn:has-text("Approve & run all (2)")', { timeout: 15000 });
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/systems-maintain-all.png', fullPage: true });
+    await page.click('.sys-all .btn-primary');
+    const question = await page.textContent('#confirm-root');
+    await page.click('#confirm-root .btn:has-text("Approve & run")'); await page.waitForSelector('.sys-all:has-text("Maintaining 2 servers")');
+    ok('systems: one approval for all, and the Pi-hole goes last', looked.join() === 'web,dns1' && question.includes('in this order: web, dns1.'), looked.join() + question);
+    const ran = [await next(2), await next(0)];
+    await page.waitForSelector('.sys-all:has-text("Stopped")', { timeout: 15000 });
+    ok('systems: it stops at the first failure and offers the rest', ran.join() === 'web!,none'
+      && (await all()).startsWith('Stopped: web failed. Not started: dns1.Approve & run the rest (1)'), ran.join() + await all());
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/systems-maintain-stopped.png', fullPage: true });
+    await page.click('.sys-all .btn-primary'); await page.click('#confirm-root .btn:has-text("Approve & run")');
+    await page.waitForSelector('.sys-all:has-text("Maintaining 1 server,")');
+    await next(0); await page.waitForSelector('.sys-all:has-text("1 of 1 server maintained.")', { timeout: 15000 });
     await checker('/api/integrations/requests/take', catalog);
     await page.click('.sys-window:has-text("127.0.0.2")'); await page.waitForSelector('.sys-back');
     // A user who also has Automation: the jobs, and nothing else on the Systems tab.
@@ -1265,10 +1293,10 @@ const checks = {
     ok('systems: Automation sees only the Ansible server, and no + or widget', (await op.$$('.sys-window')).length === 1
       && !(await visible(op, '#systems-add')) && !(await op.$('.home-systems, .sys-servers')));
     await op.click('.sys-window'); await op.waitForSelector('.sys-job');
-    ok('systems: its page has the jobs and requests, no settings', (await op.$$('.sys-jobs .sys-run')).length === 5
+    ok('systems: its page has the jobs and requests, no settings', (await op.$$('.sys-jobs .sys-run')).length === 10
       && !(await op.$('.sys-delete, #systems-root .sys-check:not(.sys-jobs)')));
     await op.click('.sys-job .btn:has-text("Ask for a preview")');
-    await op.waitForFunction(() => document.querySelectorAll('.sys-jobs .sys-run').length === 6);
+    await op.waitForFunction(() => document.querySelectorAll('.sys-jobs .sys-run').length === 11);
     ok('systems: Automation asks for a preview', /asked by olivia/.test(await op.textContent('.sys-jobs .sys-run summary')));
     await opCtx.close();
     await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
