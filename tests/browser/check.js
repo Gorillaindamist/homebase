@@ -162,6 +162,15 @@ const checks = {
     await page.fill('#card-search', '');
     await page.click('#capture-button');
     ok('desktop: Capture offers Task, Idea, Reminder', (await page.$$eval('#capture-menu [data-create]', els => els.map(e => e.dataset.create).join())) === 'card,idea,reminder');
+    const size = page.viewportSize(), off = [];
+    for (const width of [size.width, 1920, 1101, 1100, 760]) {
+      await page.setViewportSize({ width, height: size.height });
+      const [button, menu] = [await page.locator('#capture-button').boundingBox(), await page.locator('#capture-menu').boundingBox()];
+      if (!menu || Math.min(Math.abs(menu.x - button.x), Math.abs(menu.x + menu.width - button.x - button.width)) > 1 || menu.x < 0 || menu.y < button.y + button.height || menu.y > button.y + button.height + 16 || menu.x + menu.width > width) off.push(width + ': ' + JSON.stringify([button, menu]));
+    }
+    await page.setViewportSize(size);
+    ok('desktop: the Capture menu opens under its button, at any width', !off.length, off.join(' | '));
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/capture-menu.png' });
     await page.click('#capture-menu [data-create="card"]'); await page.waitForTimeout(200);
     ok('desktop: Capture → Task opens the task dialog', (await page.$eval('#modal-root', e => e.textContent)).includes('New task'));
     ok('desktop: New task offers Task | Project', await visible(page, '.card-kind'));
