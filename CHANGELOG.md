@@ -24,6 +24,7 @@ Newest first. Dates are when the work was done.
 | Epics | **Progress bars have one segment per card**, in the epic's colour: filled when done, striped when started, an empty slot when not. Epics with more than 40 cards share segments. |
 | Systems | **Ask the Ansible server for a preview:** an admin picks a job and its values on the Ansible page and reads what the playbook would do. The server's checker asks Homebase for work, runs only the jobs and values its own `jobs.json` allows, with `--check`. Homebase still never connects to the server. |
 | Systems | **Approve & run:** a preview that worked can be approved, once and within an hour, and the Ansible server then runs the same job with the same values for real. Only jobs with `run` in the server's own `jobs.json`; the rest stay previews. A running job shows its steps live, from tasks named `step: ...`. |
+| Systems | **Clearer Proxmox table:** the Proxmox host itself is named as one, and Last backup only shows once a guest has a backup. |
 | Systems | **Job values can come from the inventory:** `"values": {"group": "web"}` in `jobs.json`, so new servers are offered without editing it. |
 | Systems | **Jobs show guest names:** `web (102)` instead of only the ID, from the Proxmox report. |
 | Systems | **Says when the scripts on the Ansible server are old,** so you know to run the setup script again. The script no longer puts an older version over a newer one. |

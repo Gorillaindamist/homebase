@@ -490,10 +490,16 @@ Homebase.systems = (function () {
       return security(b.host) - security(a.host) || total(b.host) - total(a.host)
         || (a.guest ? a.guest.vmid : Infinity) - (b.guest ? b.guest.vmid : Infinity) || a.host.localeCompare(b.host);
     });
+    // A host named like a Proxmox node is that node. No column for backups when no guest has one.
+    const nodeOf = function (host) {
+      const all = report ? report.guests.concat(report.storage).map(function (x) { return x.node; }) : [];
+      return all.find(function (node) { return node.toLowerCase() === host.toLowerCase(); });
+    };
+    const backups = Boolean(report) && report.guests.some(function (g) { return g.last_backup; });
     const box = el('section', 'sys-check');
     box.append(el('h3', 'auto-section-title', report ? 'Proxmox' : 'Servers'));
     const titles = (report ? ['VM', 'Name', 'Node', 'Status'] : ['Server']).concat(['Updates', 'Security', 'Restart'],
-      report ? ['Snapshots', 'Newest snapshot', 'Next expiry', 'Last backup'] : [], ['Health', 'Checked']);
+      report ? ['Snapshots', 'Newest snapshot', 'Next expiry'].concat(backups ? ['Last backup'] : []) : [], ['Health', 'Checked']);
     box.append(grid(titles, lines.map(function (line) {
       const g = line.guest, host = line.host, u = host ? found[host].updates : null;
       // The guest's name, and the host's beside it when they differ (joined by proxmox_vmid).
@@ -503,10 +509,11 @@ Homebase.systems = (function () {
         name.href = '#' + link(found[host].from);
       }
       const watched = watching(host || (g && g.name) || '', host ? hostSays(found[host].from.integration, host, 'address') : '');
-      const row = (report ? [g ? String(g.vmid) : '–', name, g ? g.node : '–', g ? g.status : '–'] : [name]).concat(
+      const node = g ? '' : nodeOf(host);
+      const row = (report ? [g ? String(g.vmid) : '–', name, g ? g.node : node || '–', g ? g.status : node ? 'Proxmox host' : '–'] : [name]).concat(
         u ? [String(total(host)), security(host) ? el('strong', 'sys-bad', String(security(host))) : '0', u.reboot ? 'Needed' : '–'] : ['–', '–', '–'],
-        report ? (g ? [String(Object.keys(g.snapshots).length), since(newest(g.snapshots)), nextExpiry(g), since(g.last_backup)] : ['–', '–', '–', '–']) : [],
-        [watched ? STATES[watched.state] : 'Not watched', u ? ago(u.seen_at) : '–']);
+        report ? (g ? [String(Object.keys(g.snapshots).length), since(newest(g.snapshots)), nextExpiry(g)] : ['–', '–', '–']).concat(backups ? [g ? since(g.last_backup) : '–'] : []) : [],
+        [watched ? STATES[watched.state] : '–', u ? ago(u.seen_at) : '–']);
       if (security(host)) row.className = 'is-bad';
       return row;
     }), 'sys-servers sys-run'));
