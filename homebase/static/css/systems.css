@@ -114,6 +114,8 @@
 /* Servers at a glance, under the windows. */
 .sys-servers { padding-top: 4px; }
 .sys-servers .sys-bad { color: var(--high); }
+.sys-maintain { display: flex; gap: 8px; }
+.sys-maintain .btn { padding: 2px 12px; }
 .sys-proxmox { padding-top: 4px; }
 .sys-proxmox tr.is-bad td { color: var(--high); }
 

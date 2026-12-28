@@ -102,6 +102,9 @@ Health comes from a system in Systems with the same name as the server in Ansibl
 same address as its `ansible_host` (say, a Pi-hole at 192.168.1.53 for the host `dns1` with
 `ansible_host=192.168.1.53`); without one it says –. The address needs this version of
 the plugin: press **New key** and run the script again on the Ansible server. Click a server to open its Ansible page.
+If the server's `jobs.json` has a job named `maintain` (see **Jobs** below) with an input that lists the server, and no other
+choice to make, each server with updates or a restart waiting gets a **Maintain** button. It asks for the preview; reading it,
+approving it and following the run all happen under the table.
 
 **Proxmox.** A playbook can also send a report on your Proxmox cluster by setting the fact
 `homebase_proxmox` (the shape is in [api.md](api.md), under `proxmox`): for example a read-only

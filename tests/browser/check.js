@@ -1202,6 +1202,34 @@ const checks = {
     ok('systems: a real run says so, and its preview can\'t be approved twice',
       /Real run · Done · approved by /.test(await page.textContent('.sys-jobs .sys-run summary'))
       && await page.locator('.sys-jobs .btn:has-text("Approve & run")').count() === 0);
+    // The Maintain button in the servers table: asks, shows the preview under the table, and runs it once approved.
+    const maintain = { jobs: [...catalog.jobs, { name: 'maintain', label: 'Maintain a server', runs: true, inputs: [
+      { name: 'target', label: 'Server', values: ['web', 'db'] }, { name: 'snapshot_type', label: 'Snapshot', values: ['prepatch'] }] }] };
+    await checker('/api/integrations/requests/take', maintain);
+    await page.click('#tab-systems'); await page.reload(); await page.waitForSelector('.sys-servers th:has-text("Maintenance")');
+    const cells = () => page.$$eval('.sys-servers tbody tr', rows => rows.map(r => r.cells[1].textContent + ':' + r.cells[7].textContent).join());
+    ok('systems: Maintain is offered where something waits and the server allows it', (await cells()).startsWith('web:Maintain,dns1:–,twin:–,web (db):–'), await cells());
+    await page.click('.sys-servers .btn:has-text("Maintain")');
+    await page.waitForSelector('.sys-servers .btn:has-text("Waiting")');
+    const job = (await checker('/api/integrations/requests/take', maintain)).request;
+    ok('systems: it asks for a preview of that server', job.run === false && job.inputs.target === 'web' && job.inputs.snapshot_type === 'prepatch', JSON.stringify(job));
+    const result = (check, id, message) => checker('/api/integrations/runs', { playbook: 'playbooks/maintain-server.yml', check, limited: false, seconds: 4, request: id,
+      hosts: { localhost: { result: 'ok', changed: 0, task: '' } }, messages: message ? [{ task: 'Show the plan', message }] : [] });
+    await result(true, job.id, 'THE PLAN'); await checker('/api/integrations/requests/' + job.id + '/finish', { exit_code: 0 });
+    await page.click('.sys-servers .btn:has-text("Review")', { timeout: 15000 });
+    ok('systems: Review opens the preview under the table', (await page.textContent('#systems-root .sys-run[open] .sys-message')) === 'THE PLAN');
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/systems-maintain.png', fullPage: true });
+    await page.click('#systems-root .sys-run[open] .btn:has-text("Approve & run")'); await page.click('#confirm-root .btn:has-text("Approve & run")');
+    await page.waitForSelector('.sys-servers .btn:has-text("Waiting")');
+    const live = (await checker('/api/integrations/requests/take', maintain)).request;
+    await checker('/api/integrations/requests/' + live.id + '/progress', { step: 'Install updates' });
+    await page.waitForSelector('.sys-servers .btn:has-text("Running: Install updates")', { timeout: 15000 });
+    ok('systems: the approved run shows its step in the table', live.run === true && live.inputs.target === 'web');
+    await result(false, live.id); await checker('/api/integrations/requests/' + live.id + '/finish', { exit_code: 2 });
+    await page.waitForSelector('.sys-servers .btn:has-text("Failed")', { timeout: 15000 });
+    ok('systems: a failed one says so and can be tried again', (await cells()).startsWith('web:Failed (exit 2)Maintain,'), await cells());
+    await checker('/api/integrations/requests/take', catalog);
+    await page.click('.sys-window:has-text("127.0.0.2")'); await page.waitForSelector('.sys-back');
     // A user who also has Automation: the jobs, and nothing else on the Systems tab.
     await page.evaluate(() => Homebase.users.open());
     await page.click('#modal-root .btn-primary[type=submit]');
@@ -1228,10 +1256,10 @@ const checks = {
     ok('systems: Automation sees only the Ansible server, and no + or widget', (await op.$$('.sys-window')).length === 1
       && !(await visible(op, '#systems-add')) && !(await op.$('.home-systems, .sys-servers')));
     await op.click('.sys-window'); await op.waitForSelector('.sys-job');
-    ok('systems: its page has the jobs and requests, no settings', (await op.$$('.sys-jobs .sys-run')).length === 3
+    ok('systems: its page has the jobs and requests, no settings', (await op.$$('.sys-jobs .sys-run')).length === 5
       && !(await op.$('.sys-delete, #systems-root .sys-check:not(.sys-jobs)')));
     await op.click('.sys-job .btn:has-text("Ask for a preview")');
-    await op.waitForFunction(() => document.querySelectorAll('.sys-jobs .sys-run').length === 4);
+    await op.waitForFunction(() => document.querySelectorAll('.sys-jobs .sys-run').length === 6);
     ok('systems: Automation asks for a preview', /asked by olivia/.test(await op.textContent('.sys-jobs .sys-run summary')));
     await opCtx.close();
     await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');

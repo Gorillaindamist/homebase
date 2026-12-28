@@ -244,6 +244,7 @@ Homebase.systems = (function () {
   function requestRow(system, request) {
     const row = el('details', 'sys-run' + (request.status === 'failed' ? ' is-bad' : ''));
     const key = 'request' + request.id;
+    row.id = key;
     row.open = key in opened ? opened[key] : false;
     const head = el('summary');
     head.addEventListener('click', function () { opened[key] = !row.open; });
@@ -460,6 +461,52 @@ Homebase.systems = (function () {
     return found.length === 1 ? found[0] : null;
   }
 
+  // The inputs that make the job named "maintain" work on this host, if the Ansible server offers it: one input
+  // lists the host, and the others leave no choice.
+  function maintainInputs(system, host) {
+    const job = (system.integration.jobs || []).find(function (j) { return j.name === 'maintain'; });
+    const target = job && job.inputs.find(function (i) { return i.values.indexOf(host) >= 0; });
+    if (!target || job.inputs.some(function (i) { return i !== target && i.values.length > 1; })) return null;
+    return Object.fromEntries(job.inputs.map(function (i) { return [i.name, i === target ? host : i.values[0]]; }));
+  }
+
+  // Its latest maintenance (newest first), while that goes on and for an hour after: as long as a preview can be approved.
+  function maintenance(system, host) {
+    const latest = system.integration.requests.find(function (r) {
+      return r.job === 'maintain' && r.status !== 'cancelled' && Object.values(r.inputs).indexOf(host) >= 0;
+    });
+    return latest && (!latest.finished_at || Date.now() - Date.parse(latest.finished_at) < 60 * REFRESH_MS) ? latest : null;
+  }
+
+  function maintainCell(system, host, needed) {
+    const inputs = maintainInputs(system, host);
+    const request = maintenance(system, host);
+    const cell = el('span', 'sys-maintain');
+    if (request) {   // opens it under the table
+      const see = el('button', 'btn' + (request.can_approve ? ' btn-primary' : ''), request.can_approve ? 'Review' : status(request));
+      see.type = 'button';
+      see.setAttribute('aria-label', see.textContent + ', ' + host);
+      see.addEventListener('click', function () {
+        opened['request' + request.id] = true;
+        drawPage();
+        document.getElementById('request' + request.id).scrollIntoView({ block: 'nearest' });
+      });
+      cell.append(see);
+    }
+    if (inputs && needed && !(request && (!request.finished_at || request.can_approve))) {
+      const button = el('button', 'btn', 'Maintain');
+      button.type = 'button';
+      button.setAttribute('aria-label', 'Maintain ' + host);
+      button.addEventListener('click', function () {
+        button.disabled = true;
+        change(Homebase.api.request('POST', '/api/integrations/' + system.integration.id + '/requests', { job: 'maintain', inputs: inputs }),
+          'Asked for a preview. Nothing changes until you approve it.');
+      });
+      cell.append(button);
+    }
+    return cell.childNodes.length ? cell : '–';
+  }
+
   // Servers under the windows. With a Proxmox report, one row per guest (and per Ansible host that isn't one),
   // with its updates beside it, then storage and backup jobs; without one, Ansible's hosts alone.
   function servers() {
@@ -496,9 +543,10 @@ Homebase.systems = (function () {
       return all.find(function (node) { return node.toLowerCase() === host.toLowerCase(); });
     };
     const backups = Boolean(report) && report.guests.some(function (g) { return g.last_backup; });
-    const box = el('section', 'sys-check');
+    const maintained = hosts.some(function (h) { return maintainInputs(found[h].from, h) || maintenance(found[h].from, h); });
+    const box = el('section', 'sys-check sys-jobs');
     box.append(el('h3', 'auto-section-title', report ? 'Proxmox' : 'Servers'));
-    const titles = (report ? ['VM', 'Name', 'Node', 'Status'] : ['Server']).concat(['Updates', 'Security', 'Restart'],
+    const titles = (report ? ['VM', 'Name', 'Node', 'Status'] : ['Server']).concat(['Updates', 'Security', 'Restart'], maintained ? ['Maintenance'] : [],
       report ? ['Snapshots', 'Newest snapshot', 'Next expiry'].concat(backups ? ['Last backup'] : []) : [], ['Health', 'Checked']);
     box.append(grid(titles, lines.map(function (line) {
       const g = line.guest, host = line.host, u = host ? found[host].updates : null;
@@ -512,11 +560,16 @@ Homebase.systems = (function () {
       const node = g ? '' : nodeOf(host);
       const row = (report ? [g ? String(g.vmid) : '–', name, g ? g.node : node || '–', g ? g.status : node ? 'Proxmox host' : '–'] : [name]).concat(
         u ? [String(total(host)), security(host) ? el('strong', 'sys-bad', String(security(host))) : '0', u.reboot ? 'Needed' : '–'] : ['–', '–', '–'],
+        maintained ? [u ? maintainCell(found[host].from, host, total(host) > 0 || u.reboot) : '–'] : [],
         report ? (g ? [String(Object.keys(g.snapshots).length), since(newest(g.snapshots)), nextExpiry(g)] : ['–', '–', '–']).concat(backups ? [g ? since(g.last_backup) : '–'] : []) : [],
         [watched ? STATES[watched.state] : '–', u ? ago(u.seen_at) : '–']);
       if (security(host)) row.className = 'is-bad';
       return row;
     }), 'sys-servers sys-run'));
+    lines.forEach(function (line) {
+      const request = line.host && maintenance(found[line.host].from, line.host);
+      if (request) box.append(requestRow(found[line.host].from, request));
+    });
     if (report) proxmoxRest(report).forEach(function (table) { box.append(table); });
     box.append(el('p', 'auto-empty', 'Updates come from Ansible, matched to a guest by the host\u2019s proxmox_vmid or else the same name '
       + '(two guests with one name: set proxmox_vmid). Next expiry follows the snapshot policy on the Ansible server. '
