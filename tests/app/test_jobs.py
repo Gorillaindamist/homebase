@@ -4,9 +4,9 @@ import pytest
 from helpers import PASSWORD, activity_log, add_user, admin_session, bearer, key_for, sign_in
 from test_playbooks import host, run, site  # noqa: F401  (the fixture)
 
-CATALOG = [{'name': 'snapshot-preview', 'label': 'Snapshot preview',
+CATALOG = [{'name': 'snapshot-preview', 'label': 'Snapshot preview', 'runs': True,
             'inputs': [{'name': 'vmid', 'label': 'Guest', 'values': ['100', '102']}]},
-           {'name': 'patch-preview', 'label': 'Patching preview',
+           {'name': 'patch-preview', 'label': 'Patching preview', 'runs': False,
             'inputs': [{'name': 'target', 'label': 'Servers', 'values': ['web', 'all']}]}]
 
 
@@ -35,7 +35,7 @@ def test_a_preview_goes_from_asked_to_taken_to_done_with_its_messages(site):
     made = ask(site)
     assert made.status_code == 201 and requests(site) == [('Snapshot preview', {'vmid': '102'}, 'waiting')]
     taken = take(site).json['request']
-    assert taken == {'id': made.json['id'], 'job': 'snapshot-preview', 'inputs': {'vmid': '102'}}
+    assert taken == {'id': made.json['id'], 'job': 'snapshot-preview', 'inputs': {'vmid': '102'}, 'run': False}
     assert take(site).json == {'request': None}   # one at a time: it's running now
     sent = run({'localhost': host()}, playbook='proxmox/proxmox-snapshots.yml', check=True, request=taken['id'],
                messages=[{'task': 'Show target and proposed action', 'message': '{"can_create_snapshot": true}'}])
@@ -151,6 +151,89 @@ def test_automation_is_never_an_account_with_api_keys(site, olivia):
     assert site.browser.post(f'/api/users/{olivia.id}/api-keys', json=key).status_code == 201
 
 
+def previewed(site, job='snapshot-preview', **inputs):
+    """A preview that worked: its id."""
+    take(site)
+    request_id = ask(site, job, **inputs).json['id']
+    assert take(site).json['request']['id'] == request_id
+    site.send(run({'localhost': host()}, check=True, request=request_id))
+    finish(site, request_id)
+    return request_id
+
+
+def approve(site, request_id, browser=None):
+    return (browser or site.browser).post(f'/api/integrations/{site.id}/requests/{request_id}/approve')
+
+
+def age(site, hours, *columns):
+    """Make every request that much older."""
+    from datetime import datetime, timedelta, timezone
+    from homebase import database
+    from homebase.common.clock import iso
+    conn = database.connect(site.app.config['DATABASE_PATH'])
+    for column in columns:
+        conn.execute(f'UPDATE integration_requests SET {column} = ?', (iso(datetime.now(timezone.utc) - timedelta(hours=hours)),))
+    conn.commit()
+    conn.close()
+
+
+def test_an_approved_preview_runs_for_real_once_with_the_same_values(site, olivia):
+    preview = previewed(site, vmid='102')
+    assert site.system()['integration']['requests'][0]['can_approve'] is True
+    made = approve(site, preview, olivia)
+    assert made.status_code == 201
+    assert approve(site, preview).status_code == 409   # once
+    assert take(site).json['request'] == {'id': made.json['id'], 'job': 'snapshot-preview', 'inputs': {'vmid': '102'}, 'run': True}
+    site.send(run({'localhost': host(changed=1)}, request=made.json['id']))
+    finish(site, made.json['id'])
+    real, asked = site.system()['integration']['requests']
+    assert (real['status'], real['preview_id'], real['asked_by'], real['can_approve']) == ('done', preview, 'olivia', False)
+    assert asked['can_approve'] is False
+    assert approve(site, made.json['id']).status_code == 409   # a real run is not a preview
+    assert [e['action'] for e in activity_log(site.app, 'integration.request')][-3:] == [
+        'integration.request.approve', 'integration.request.take', 'integration.request.finish']
+
+
+def test_what_cant_be_approved(site):
+    take(site)
+    waiting = ask(site).json['id']
+    assert approve(site, waiting).status_code == 409
+    take(site)
+    finish(site, waiting)   # worked, but no result came: nobody has seen what it would do
+    assert approve(site, waiting).status_code == 409
+    assert approve(site, previewed(site, 'patch-preview', target='web')).status_code == 409   # previews only
+    assert approve(site, 999).status_code == 404
+    old = previewed(site)
+    age(site, 2, 'finished_at')
+    assert approve(site, old).status_code == 409
+    gone = previewed(site)
+    take(site, [CATALOG[1]])   # taken out of jobs.json since
+    assert approve(site, gone).status_code == 409
+    assert take(site).json == {'request': None}
+
+
+def test_a_cancelled_run_can_be_approved_again(site):
+    preview = previewed(site)
+    first = approve(site, preview).json['id']
+    assert site.browser.delete(f'/api/integrations/{site.id}/requests/{first}').status_code == 204
+    assert approve(site, preview).status_code == 201
+
+
+@pytest.mark.parametrize('why', ['too old', 'no longer allowed', 'approver lost Automation', 'approver deactivated'])
+def test_an_approved_run_that_must_not_start_any_more_never_does(site, olivia, why):
+    made = approve(site, previewed(site), olivia).json['id']
+    catalog = CATALOG
+    if why == 'too old':   # the Ansible server was off
+        age(site, 2, 'asked_at')
+    elif why == 'no longer allowed':
+        catalog = [{**CATALOG[0], 'runs': False}]
+    else:
+        site.browser.patch(f'/api/users/{olivia.id}', json={'automation': False} if 'lost' in why else {'active': False})
+    assert take(site, catalog).json == {'request': None}
+    request = site.system()['integration']['requests'][0]
+    assert (request['id'], request['status'], request['exit_code'], request['taken_at']) == (made, 'failed', -1, None)
+
+
 def test_a_run_with_someone_elses_request_id_changes_nothing(site):
     take(site)
     ask(site)
@@ -159,7 +242,7 @@ def test_a_run_with_someone_elses_request_id_changes_nothing(site):
     assert site.send(run({'localhost': host()}, request='1')).status_code == 400
 
 
-def test_the_checker_runs_only_an_allowed_preview(site, tmp_path):
+def test_the_checker_runs_only_what_its_file_allows(site, tmp_path):
     """The real setup script and checker in a real shell, a fake ansible-playbook, the real app."""
     import json
     import subprocess
@@ -176,7 +259,7 @@ def test_the_checker_runs_only_an_allowed_preview(site, tmp_path):
     url = f'http://127.0.0.1:{web.server_port}'
     try:
         subprocess.run(['bash', '-c', site.setup.replace('HOMEBASE_URL', url)], env=env, check=True, capture_output=True, timeout=30)
-        jobs = {'project': str(tmp_path), 'inventory': 'hosts.ini', 'jobs': [{'name': 'snapshot-preview', 'label': 'Snapshot preview', 'playbook': 'snap.yml',
+        jobs = {'project': str(tmp_path), 'inventory': 'hosts.ini', 'jobs': [{'name': 'snapshot-preview', 'label': 'Snapshot preview', 'playbook': 'snap.yml', 'run': {'create': True},
                 'inputs': [{'name': 'vmid', 'label': 'Guest', 'values': [100, '102 delete=true']}]},
                 {'name': 'patch-preview', 'label': 'Patching preview', 'playbook': 'up.yml',
                  'inputs': [{'name': 'limit', 'label': 'Servers', 'values': ['web'], 'limit': True}]}]}
@@ -199,10 +282,21 @@ def test_the_checker_runs_only_an_allowed_preview(site, tmp_path):
         ran = (tmp_path / 'ran').read_text().splitlines()
         assert ran == [f'{url} {request_id}', '--check', str(tmp_path / 'snap.yml'), '-i', str(tmp_path / 'hosts.ini'),
                        '--extra-vars', '{"vmid": "102 delete=true"}']
+        # Only for real once approved: no --check, and the variables "run" lists.
+        site.send(run({'localhost': host()}, check=True))
+        import sqlite3
+        conn = sqlite3.connect(site.app.config['DATABASE_PATH'])   # the fake ansible-playbook sends no result
+        conn.execute("UPDATE integration_requests SET hosts = '{\"localhost\": {\"result\": \"ok\", \"changed\": 0, \"task\": \"\"}}'")
+        conn.commit()
+        conn.close()
+        real = approve(site, request_id).json['id']
+        assert visit().returncode == 0
+        assert (tmp_path / 'ran').read_text().splitlines() == [
+            f'{url} {real}', str(tmp_path / 'snap.yml'), '-i', str(tmp_path / 'hosts.ini'), '--extra-vars', '{"vmid": "102 delete=true", "create": true}']
         ask(site, 'patch-preview', limit='web')
         assert visit().returncode == 0
         assert (tmp_path / 'ran').read_text().splitlines()[1:] == ['--check', str(tmp_path / 'up.yml'), '-i', str(tmp_path / 'hosts.ini'), '--limit=web']
-        assert [status for _, _, status in requests(site)] == ['done', 'done']
+        assert [status for _, _, status in requests(site)] == ['done', 'done', 'done']
 
         # Homebase offers a job the file no longer has: the checker refuses it and says so.
         ask(site, 'patch-preview', limit='web')
@@ -213,6 +307,16 @@ def test_the_checker_runs_only_an_allowed_preview(site, tmp_path):
         assert not (tmp_path / 'ran').exists() and site.system()['integration']['requests'][0]['exit_code'] == -1
     finally:
         web.shutdown()
+
+
+def test_the_checker_never_runs_a_preview_only_job_for_real():
+    from homebase.tools import ansible_jobs
+    job = {'name': 'patch', 'playbook': 'up.yml', 'inventory': '', 'inputs': []}
+    assert '--check' in ansible_jobs.command('/p', job, {})
+    for given in ({}, {'run': True}, {'run': None}):   # "run" must say which variables, even if none
+        with pytest.raises(ValueError):
+            ansible_jobs.command('/p', {**job, **given}, {}, run=True)
+    assert ansible_jobs.command('/p', {**job, 'run': {}}, {}, run=True) == ['ansible-playbook', '/p/up.yml']
 
 
 def test_the_plugin_sends_messages_only_to_the_homebase_that_asked(monkeypatch):

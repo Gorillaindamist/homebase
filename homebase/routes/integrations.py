@@ -148,9 +148,11 @@ def finish_request(request_id: int):
     """{"exit_code"}, from the checker, once the playbook has ended."""
     row = _of_key()
     try:
-        jobs.finish(g.conn, row, request_id, json_object())
+        done = jobs.finish(g.conn, row, request_id, data := json_object())
     except LookupError:
         abort(404, description="No such running request for this server.")
+    if done["preview_id"] is not None:
+        activity.record("integration.request.finish", name=_name(row), job=done["label"], request=request_id, exit_code=data["exit_code"])
     return jsonify(id=request_id)
 
 
@@ -163,6 +165,19 @@ def ask(integration_id: int):
         raise ValidationError("Only an Ansible server runs jobs.")
     made = jobs.ask(g.conn, row, g.user["id"], json_object())
     activity.record("integration.request", name=_name(row), job=made["label"], inputs=made["inputs"])
+    return jsonify(id=made["id"]), 201
+
+
+@bp.post("/integrations/<int:integration_id>/requests/<int:request_id>/approve")
+@automation_required
+def approve(integration_id: int, request_id: int):
+    """Run a preview for real, once: the same job and values, if the Ansible server allows it."""
+    row = _or_404(integration_id)
+    try:
+        made = jobs.approve(g.conn, row, request_id, g.user["id"])
+    except LookupError:
+        abort(404, description="Request not found.")
+    activity.record("integration.request.approve", name=_name(row), job=made["label"], inputs=made["inputs"], request=made["id"])
     return jsonify(id=made["id"]), 201
 
 

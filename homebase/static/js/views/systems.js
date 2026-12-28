@@ -203,6 +203,9 @@ Homebase.systems = (function () {
 
   function status(request) {
     if (request.status !== 'failed') return STATUS[request.status];
+    if (request.preview_id && request.exit_code === -1) {
+      return request.taken_at ? 'No result: check the server before trying again' : 'Never started';
+    }
     return request.exit_code === -1 ? 'Didn’t run' : 'Failed (exit ' + request.exit_code + ')';
   }
 
@@ -239,7 +242,7 @@ Homebase.systems = (function () {
     head.addEventListener('click', function () { opened[key] = !row.open; });
     const values = Object.values(request.inputs).join(', ');
     head.append(el('strong', '', request.label + (values ? ' · ' + values : '')),
-      el('span', 'home-note', status(request) + ' · asked by ' + request.asked_by + ' ' + ago(request.asked_at)));
+      el('span', 'home-note', (request.preview_id ? 'Real run · ' : '') + status(request) + (request.preview_id ? ' · approved by ' : ' · asked by ') + request.asked_by + ' ' + ago(request.asked_at)));
     row.append(head);
     if (request.status === 'waiting') {
       const cancel = el('button', 'btn', 'Cancel');
@@ -254,12 +257,28 @@ Homebase.systems = (function () {
       const list = el('dl', 'sys-hosts');
       hosts.forEach(function (host) {
         const pair = el('div', request.hosts[host].result === 'ok' ? '' : 'is-bad');
-        pair.append(el('dt', '', host), el('dd', '', hostResult(request.hosts[host], true)));
+        pair.append(el('dt', '', host), el('dd', '', hostResult(request.hosts[host], !request.preview_id)));
         list.append(pair);
       });
       row.append(list);
     }
     request.messages.forEach(function (m) { row.append(el('p', 'home-note', m.task), el('pre', 'sys-message', m.message)); });
+    if (request.can_approve) {
+      const approve = el('button', 'btn btn-primary', 'Approve & run');
+      approve.type = 'button';
+      approve.addEventListener('click', function () {
+        Homebase.confirm({
+          title: 'Run ' + request.label + (values ? ' · ' + values : '') + ' for real?',
+          message: 'Not a preview: the Ansible server makes the change on its next check. You can cancel until then.',
+          confirmLabel: 'Approve & run',
+          onConfirm: function () {
+            return change(Homebase.api.request('POST', '/api/integrations/' + system.integration.id + '/requests/' + request.id + '/approve'),
+              'Approved. The Ansible server takes it on its next check.');
+          },
+        });
+      });
+      row.append(approve);
+    }
     if (!hosts.length && !request.messages.length && ['done', 'failed'].indexOf(request.status) >= 0) {
       row.append(el('p', 'auto-empty', 'No result came back. Is the homebase plugin installed on the Ansible server?'));
     }
@@ -275,7 +294,9 @@ Homebase.systems = (function () {
         '~/.config/homebase/jobs.json there and run ~/.config/homebase/homebase-jobs.py on a timer (see docs/integrations.md).'));
       return box;
     }
-    box.append(el('p', 'home-note', 'Previews only: every job runs with --check. The Ansible server last asked ' + ago(it.asked_at) + '.'));
+    box.append(el('p', 'home-note', (it.jobs.some(function (job) { return job.runs; })
+      ? 'Every job starts as a preview. Read it, then approve it within an hour to run it for real, if the server allows that.'
+      : 'Previews only: every job runs with --check.') + ' The Ansible server last asked ' + ago(it.asked_at) + '.'));
     if (!it.jobs.length) box.append(el('p', 'auto-empty', 'Its jobs.json lists no jobs.'));
     it.jobs.forEach(function (job) { box.append(askForm(system, job)); });
     it.requests.forEach(function (request) { box.append(requestRow(system, request)); });

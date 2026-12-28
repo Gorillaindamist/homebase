@@ -129,20 +129,20 @@ report, the last report stays. Run it on a timer, and set **Alert if it doesn't 
   carries on. If you expect that playbook (above), a missing result becomes a card, also when it
   ran while Homebase was off.
 
-**Jobs (previews only).** An admin, or a user an admin gave **Automation** in User Mgmt (on top
+**Jobs.** An admin, or a user an admin gave **Automation** in User Mgmt (on top
 of their role), can ask the Ansible server for a job on its page, under **Jobs**: pick one and its values, press **Ask for a preview**, and read what the playbook says it
 would do (its `debug` messages) and how each host went. Homebase still never connects to the
 server: a checker the setup script puts at `~/.config/homebase/homebase-jobs.py` asks every few
 minutes. It offers only the jobs **you** list in `~/.config/homebase/jobs.json` on the server,
 which Homebase never writes, with only the values listed there, and checks each request against
-that file again before it runs it. Every job runs with `--check`, whatever Homebase asks, so your
+that file again before it runs it. Every job starts as a preview, with `--check`, so your
 playbooks must preview in check mode (read with `check_mode: false`, stop before writing when
 `ansible_check_mode`):
 
 ```json
 {"project": "/home/ansible/my-project", "inventory": "inventory/hosts.ini",
- "jobs": [{"name": "snapshot-preview", "label": "Snapshot preview",
-           "playbook": "playbooks/proxmox/proxmox-snapshots.yml",
+ "jobs": [{"name": "snapshot", "label": "Snapshot",
+           "playbook": "playbooks/proxmox/proxmox-snapshots.yml", "run": {"create": true},
            "inputs": [{"name": "vmid", "label": "Guest", "values": ["101", "102"]}]},
           {"name": "patch-preview", "label": "Patching preview", "playbook": "playbooks/update-servers.yml",
            "inputs": [{"name": "limit", "label": "Servers", "values": ["web-1", "all"], "limit": true}]}]}
@@ -154,6 +154,17 @@ Ansible, every 2 minutes for example (`OnUnitActiveSec=2min`, with `HOME` set). 
 a time and stops one after 30 minutes; `homebase-jobs.py --dry-run` prints what it offers. A
 request waits until the server takes it and can be cancelled until then; one that never finishes
 shows as failed after an hour. Homebase keeps each server's newest 50.
+
+**Approve & run.** A job with `"run"` in `jobs.json` can also run for real: open a preview that
+worked and press **Approve & run**. The server then runs the same playbook with the same values,
+without `--check` and with the extra variables `run` lists (`{}` for none). Without `run`, the
+server refuses anything but a preview, whatever Homebase asks. A preview can be approved once,
+within an hour. A run the server hasn't taken an hour after its approval never starts, nor does
+one whose approver has lost the right to approve. A run is never repeated by itself: if it shows
+**No result**, look at the server before you try again. The run looks at the server afresh, so if
+things changed since the preview it may do something else: only give `run` to a playbook where
+that's safe. A job that deletes "the oldest one", for example, may pick another. A run is also
+stopped after 30 minutes, so list single servers, not large groups.
 
 Someone with Automation stays a regular user, sees everyone's requests and can cancel waiting ones, and sees nothing else on Systems.
 It's for people, never an AI: an account with API keys can't have it, and one that has it

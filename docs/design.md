@@ -1088,7 +1088,8 @@ them and must match):
   last backup beside the updates, then storage and backup jobs
   ([integrations.md](integrations.md)). An Ansible server's page has **Jobs**:
   previews an admin or a user with Automation asks for (all such a user sees of Systems),
-  which the server's checker takes when it asks
+  which the server's checker takes when it asks. A preview that worked can be approved to
+  run for real, if the server's own file allows that job to
   (`features/jobs.py`, `tools/ansible_jobs.py`).
   All update every minute.
 * **Automation inbox:** findings waiting for review.

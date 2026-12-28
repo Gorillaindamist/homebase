@@ -6,11 +6,13 @@ user that runs Ansible. Homebase never connects to this server: this asks it.
 Only the jobs in ~/.config/homebase/jobs.json can run, and only with the values listed
 there. Homebase never writes that file: you do. Each visit sends it to every Homebase
 (so it can offer those jobs) and takes at most one request, which it checks against the
-file again. Every job runs as a preview, with --check, whatever Homebase asks:
+file again. Every job runs as a preview, with --check, unless its entry has "run" and someone in
+Homebase approved that preview: then the same job runs for real, with the extra variables "run"
+lists ({} for none). Leave "run" out and the job can never do more than preview:
 
     {"project": "/home/ansible/my-project", "inventory": "inventory/hosts.ini",
-     "jobs": [{"name": "snapshot-preview", "label": "Snapshot preview",
-               "playbook": "playbooks/proxmox/proxmox-snapshots.yml",
+     "jobs": [{"name": "snapshot", "label": "Snapshot",
+               "playbook": "playbooks/proxmox/proxmox-snapshots.yml", "run": {"create": true},
                "inputs": [{"name": "vmid", "label": "Guest", "values": ["100", "102"]}]},
               {"name": "patch-preview", "label": "Patching preview", "playbook": "playbooks/update-servers.yml",
                "inputs": [{"name": "limit", "label": "Servers", "values": ["web", "all"], "limit": true}]}]}
@@ -31,7 +33,7 @@ import urllib.error
 JOBS = os.path.expanduser("~/.config/homebase/jobs.json")
 PLUGIN = os.path.expanduser("~/.ansible/plugins/callback/homebase.py")
 LOCK = os.path.expanduser("~/.config/homebase/jobs.lock")
-TIMEOUT = 30 * 60   # a preview that runs longer than this is stopped
+TIMEOUT = 30 * 60   # a job that runs longer than this is stopped
 
 
 def plugin():
@@ -52,16 +54,18 @@ def allowed():
 
 def catalog(jobs):
     """What Homebase may offer: no playbook paths, only names, labels and values."""
-    return [{"name": job["name"], "label": job["label"],
+    return [{"name": job["name"], "label": job["label"], "runs": isinstance(job.get("run"), dict),
              "inputs": [{"name": i["name"], "label": i["label"], "values": [str(v) for v in i["values"]]} for i in job["inputs"]]}
             for job in jobs.values()]
 
 
-def command(project, job, inputs):
+def command(project, job, inputs, run=False):
     """The ansible-playbook command for a request, or ValueError if this server doesn't allow it."""
     if not isinstance(inputs, dict) or set(inputs) != {i["name"] for i in job["inputs"]}:
         raise ValueError("inputs don't match %s" % job["name"])
-    args, extra = ["ansible-playbook", "--check", os.path.join(project, job["playbook"])], {}
+    if run and not isinstance(job.get("run"), dict):
+        raise ValueError("%s may only be previewed" % job["name"])
+    args, extra = ["ansible-playbook"] + ([] if run else ["--check"]) + [os.path.join(project, job["playbook"])], {}
     if job["inventory"]:
         args += ["-i", os.path.join(project, job["inventory"])]
     for item in job["inputs"]:
@@ -72,6 +76,8 @@ def command(project, job, inputs):
             args.append("--limit=" + value)
         else:
             extra[item["name"]] = value
+    if run:
+        extra.update(job["run"])
     if extra:
         args += ["--extra-vars", json.dumps(extra)]   # JSON: a value can't add a variable of its own
     return args
@@ -91,7 +97,7 @@ def visit(hb, settings, project, jobs):
         job = jobs.get(taken["job"])
         if job is None:
             raise ValueError("%s isn't in %s" % (taken["job"], JOBS))
-        args = command(project, job, taken["inputs"])
+        args = command(project, job, taken["inputs"], taken.get("run") is True)
         print("Request %s: %s" % (taken["id"], " ".join(args)), flush=True)
         env = dict(os.environ, HOMEBASE_REQUEST="%s %s" % (settings["url"], taken["id"]))
         code = subprocess.run(args, cwd=project, env=env, timeout=TIMEOUT).returncode

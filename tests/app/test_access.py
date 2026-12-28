@@ -114,6 +114,7 @@ POLICY = {
     ('POST', '/api/integrations/requests/<int:request_id>/finish'): SIGNED_IN,   # likewise
     ('POST', '/api/integrations/<int:integration_id>/requests'): AUTOMATION,
     ('DELETE', '/api/integrations/<int:integration_id>/requests/<int:request_id>'): AUTOMATION,
+    ('POST', '/api/integrations/<int:integration_id>/requests/<int:request_id>/approve'): AUTOMATION,
     ('GET', '/api/integrations/test/<token>'): ADMIN,
     # Ideas (each route also checks whose idea it is: see test_ideas.py)
     ('GET', '/api/ideas'): SIGNED_IN,

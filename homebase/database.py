@@ -609,6 +609,10 @@ def _migrate(conn: sqlite3.Connection) -> None:
     if "asked_at" not in integration_columns:
         conn.execute("ALTER TABLE integrations ADD COLUMN asked_at TEXT NOT NULL DEFAULT ''")
 
+    if "preview_id" not in {row["name"] for row in conn.execute("PRAGMA table_info(integration_requests)")}:
+        # NULL: a preview. Otherwise a real run, and the preview someone approved (which may be forgotten by now).
+        conn.execute("ALTER TABLE integration_requests ADD COLUMN preview_id INTEGER")
+
     run_columns = {row["name"] for row in conn.execute("PRAGMA table_info(integration_runs)")}
     if "expected" not in run_columns:
         conn.execute("ALTER TABLE integration_runs ADD COLUMN expected TEXT NOT NULL DEFAULT ''")

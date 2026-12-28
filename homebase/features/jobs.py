@@ -3,8 +3,11 @@
 Homebase never reaches the server. Its checker asks every few minutes, sending the jobs
 its own allowed jobs file lists (the catalog: each job's inputs and the only values they
 may take), and takes one waiting request at a time. It checks the request against that
-file again, so Homebase can only ask for what the server already allows. For now every
-job runs as a preview (--check); the checker adds that flag itself.
+file again, so Homebase can only ask for what the server already allows.
+
+Every job starts as a preview (--check). A job whose entry in that file has "run" can then
+be approved: a second request, for the same values, that the checker runs for real. Only a
+preview that worked, within APPROVE_WITHIN, and only once.
 
 The playbook's result arrives like any other run (playbooks.py), carrying the request's
 id: then the run's hosts and the messages of its debug tasks are kept with the request,
@@ -29,6 +32,7 @@ VALUE_MAX_LENGTH = 100
 MESSAGES_MAX = 20
 MESSAGE_MAX_LENGTH = 4000
 STUCK = timedelta(hours=1)  # a running request older than this failed: the checker stops a job after 30 minutes
+APPROVE_WITHIN = timedelta(hours=1)  # after its preview; and an approved run not taken within this long never starts
 REQUESTS_KEPT = 50          # per server, the newest; waiting and running ones are always kept
 _NAME = re.compile(r"^[a-z0-9][a-z0-9_-]{0,49}$")
 STATUSES = ("waiting", "running", "done", "failed", "cancelled")
@@ -56,7 +60,7 @@ def validate_catalog(sent) -> list[dict]:
         if not isinstance(inputs, list) or len(inputs) > INPUTS_MAX or not all(isinstance(i, dict) for i in inputs):
             raise ValidationError(f"each job has at most {INPUTS_MAX} inputs.")
         clean = {"name": _key(job.get("name"), "a job's name"), "label": _text(job.get("label"), "a job's label", LABEL_MAX_LENGTH),
-                 "inputs": []}
+                 "runs": job.get("runs") is True, "inputs": []}
         for given in inputs:
             values = given.get("values")
             if not isinstance(values, list) or not 1 <= len(values) <= VALUES_MAX:
@@ -71,17 +75,40 @@ def validate_catalog(sent) -> list[dict]:
     return catalog
 
 
+def _offered(catalog: list[dict], name, inputs: dict) -> dict | None:
+    """The job, if the server's catalog still has it with these values."""
+    job = next((job for job in catalog if job["name"] == name), None)
+    if job is None or set(inputs) != {i["name"] for i in job["inputs"]} or any(inputs[i["name"]] not in i["values"] for i in job["inputs"]):
+        return None
+    return job
+
+
+def _why_not(conn: sqlite3.Connection, catalog: list[dict], found) -> str:
+    """Why this request can't be approved to run for real, or ""."""
+    if found["preview_id"] is not None or found["status"] != "done" or found["hosts"] == "{}":
+        return "Only a preview that worked, and sent its result, can be approved."
+    job = _offered(catalog, found["job"], json.loads(found["inputs"]))
+    if job is None or not job.get("runs"):
+        return "The Ansible server only allows previews of this job."
+    if found["finished_at"] < iso(datetime.now(timezone.utc) - APPROVE_WITHIN):
+        return "This preview is more than an hour old. Ask for a new one first."
+    if conn.execute("SELECT 1 FROM integration_requests WHERE preview_id = ? AND status != 'cancelled'", (found["id"],)).fetchone():
+        return "This preview has already been approved."
+    return ""
+
+
 def _row(row) -> dict:
     return {"id": row["id"], "job": row["job"], "label": row["label"], "inputs": json.loads(row["inputs"]),
             "status": row["status"], "asked_by": row["asked_by_name"], "asked_at": row["asked_at"],
             "taken_at": row["taken_at"], "finished_at": row["finished_at"], "exit_code": row["exit_code"],
-            "hosts": json.loads(row["hosts"]), "messages": json.loads(row["messages"])}
+            "hosts": json.loads(row["hosts"]), "messages": json.loads(row["messages"]), "preview_id": row["preview_id"]}
 
 
-def recent(conn: sqlite3.Connection, integration_id: int) -> list[dict]:
-    return [_row(row) for row in conn.execute(
+def recent(conn: sqlite3.Connection, integration) -> list[dict]:
+    catalog = json.loads(integration["jobs"])
+    return [{**_row(row), "can_approve": not _why_not(conn, catalog, row)} for row in conn.execute(
         "SELECT r.*, COALESCE(NULLIF(u.name, ''), u.username) AS asked_by_name FROM integration_requests r "
-        "JOIN users u ON u.id = r.asked_by WHERE r.integration_id = ? ORDER BY r.id DESC", (integration_id,))]
+        "JOIN users u ON u.id = r.asked_by WHERE r.integration_id = ? ORDER BY r.id DESC", (integration["id"],))]
 
 
 def ask(conn: sqlite3.Connection, row: dict, user_id: int, data: dict) -> dict:
@@ -104,6 +131,21 @@ def ask(conn: sqlite3.Connection, row: dict, user_id: int, data: dict) -> dict:
     return {"id": cursor.lastrowid, "label": job["label"], "inputs": given}
 
 
+def approve(conn: sqlite3.Connection, row: dict, request_id: int, user_id: int) -> dict:
+    """Ask for the real run of a preview: the same job and values, nothing else to choose."""
+    with database.transaction(conn):   # IMMEDIATE: two people can't both approve it
+        found = conn.execute("SELECT * FROM integration_requests WHERE id = ? AND integration_id = ?", (request_id, row["id"])).fetchone()
+        if found is None:
+            raise LookupError
+        catalog = conn.execute("SELECT jobs FROM integrations WHERE id = ?", (row["id"],)).fetchone()["jobs"]
+        if why := _why_not(conn, json.loads(catalog), found):
+            raise ConflictError(why)
+        cursor = conn.execute(
+            "INSERT INTO integration_requests (integration_id, job, label, inputs, asked_by, asked_at, preview_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (row["id"], found["job"], found["label"], found["inputs"], user_id, utcnow_iso(), request_id))
+    return {"id": cursor.lastrowid, "label": found["label"], "inputs": json.loads(found["inputs"])}
+
+
 def cancel(conn: sqlite3.Connection, row: dict, request_id: int) -> dict:
     """Only while it waits: once the server took it, Homebase can't stop it."""
     with database.transaction(conn):
@@ -124,12 +166,26 @@ def take(conn: sqlite3.Connection, row: dict, data: dict) -> dict | None:
         conn.execute("UPDATE integration_requests SET status = 'failed', exit_code = -1, finished_at = ? "
                      "WHERE integration_id = ? AND status = 'running' AND taken_at < ?",
                      (utcnow_iso(), row["id"], iso(datetime.now(timezone.utc) - STUCK)))
+        _drop_stale_runs(conn, row["id"], catalog)
         found = conn.execute("SELECT * FROM integration_requests WHERE integration_id = ? AND status = 'waiting' ORDER BY id LIMIT 1",
                              (row["id"],)).fetchone()
         if found is None:
             return None
         conn.execute("UPDATE integration_requests SET status = 'running', taken_at = ? WHERE id = ?", (utcnow_iso(), found["id"]))
-    return {"id": found["id"], "job": found["job"], "inputs": json.loads(found["inputs"])}
+    return {"id": found["id"], "job": found["job"], "inputs": json.loads(found["inputs"]), "run": found["preview_id"] is not None}
+
+
+def _drop_stale_runs(conn: sqlite3.Connection, integration_id: int, catalog: list[dict]) -> None:
+    """Approved runs that must not start any more: too old (the server was off), no longer
+    allowed there, or approved by someone who since lost the right to."""
+    oldest = iso(datetime.now(timezone.utc) - APPROVE_WITHIN)
+    for run in conn.execute("SELECT r.*, (u.active = 1 AND (u.role = 'admin' OR u.automation = 1)) AS may FROM integration_requests r "
+                            "JOIN users u ON u.id = r.asked_by WHERE r.integration_id = ? AND r.status = 'waiting' "
+                            "AND r.preview_id IS NOT NULL", (integration_id,)).fetchall():
+        job = _offered(catalog, run["job"], json.loads(run["inputs"]))
+        if run["asked_at"] < oldest or not run["may"] or job is None or not job["runs"]:
+            conn.execute("UPDATE integration_requests SET status = 'failed', exit_code = -1, finished_at = ? WHERE id = ?",
+                         (utcnow_iso(), run["id"]))
 
 
 def finish(conn: sqlite3.Connection, row: dict, request_id: int, data: dict) -> dict:

@@ -413,7 +413,7 @@ def with_systems(conn: sqlite3.Connection, systems: list[dict]) -> list[dict]:
         if TOOLS[row["tool"]].RUNS:   # connected: its key was used at least once
             runs = playbooks.latest(conn, row["id"])
             system["integration"].update(connected=bool(row["last_used_at"]), runs=runs, updates=playbooks.updates(runs),
-                                         jobs=json.loads(row["jobs"]), asked_at=row["asked_at"], requests=jobs.recent(conn, row["id"]))
+                                         jobs=json.loads(row["jobs"]), asked_at=row["asked_at"], requests=jobs.recent(conn, row))
         if row["paused"]:
             system["state"] = "paused"
         elif row["error"]:

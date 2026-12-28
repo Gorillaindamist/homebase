@@ -686,13 +686,15 @@ A host may add `"updates": {"security": ["openssl"], "other": [], "reboot": fals
 since 1970 and sizes in bytes, as Proxmox gives them.
 An Ansible system's `integration` also has `connected`, `runs` (each playbook's latest result, with its
 `proxmox` report or `null`), `updates` (by server), `jobs` (what its checker offers:
-`[{"name", "label", "inputs": [{"name", "label", "values"}]}]`), `asked_at` (when it last asked, `""`
+`[{"name", "label", "runs", "inputs": [{"name", "label", "values"}]}]`, `runs`: it may run for real), `asked_at` (when it last asked, `""`
 never) and `requests`, newest first: `{"id", "job", "label", "inputs", "status":
 "waiting|running|done|failed|cancelled", "asked_by", "asked_at", "taken_at", "finished_at", "exit_code",
-"hosts", "messages": [{"task", "message"}]}`.
+"hosts", "messages": [{"task", "message"}], "preview_id", "can_approve"}`. `preview_id` is `null` for a
+preview, else this is a real run of that one. `POST /api/integrations/<id>/requests/<request id>/approve` (admins
+and Automation, by password) asks for the real run; 409 says why it can't be approved.
 
 The server's checker, with the same key: `POST /api/integrations/requests/take` with `{"jobs": [...]}`
-answers `{"request": {"id", "job", "inputs"}}` (now `running`) or `{"request": null}`;
+answers `{"request": {"id", "job", "inputs", "run"}}` (now `running`; `run`: for real) or `{"request": null}`;
 `POST /api/integrations/requests/<id>/finish` with `{"exit_code"}` (-1: it didn't run). The run it
 started sends `"request": <id>` and `"messages"` with its result.
 

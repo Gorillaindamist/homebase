@@ -1150,7 +1150,7 @@ const checks = {
     ok('systems: full storage and a failed backup are the Ansible server’s alerts', /almost full/.test(await page.textContent('#systems-root'))
       && /backup job on pve failed/.test(await page.textContent('#systems-root')) && !(await page.$('#systems-root .sys-proxmox')));
     ok('systems: jobs wait for the Ansible server to ask', /hasn’t asked for jobs yet/.test(await page.textContent('#systems-root .sys-jobs')));
-    const catalog = { jobs: [{ name: 'snapshot-preview', label: 'Snapshot preview', inputs: [{ name: 'vmid', label: 'Guest', values: ['100', '102'] }] }] };
+    const catalog = { jobs: [{ name: 'snapshot-preview', label: 'Snapshot preview', runs: true, inputs: [{ name: 'vmid', label: 'Guest', values: ['100', '102'] }] }] };
     const checker = (path, body) => fetch(BASE + path, { method: 'POST', headers: { Authorization: 'Bearer ' + runKey, 'Content-Type': 'application/json' },
       body: JSON.stringify(body) }).then(r => r.json());
     await checker('/api/integrations/requests/take', catalog);
@@ -1172,6 +1172,19 @@ const checks = {
     ok('systems: an asked preview shows who asked, how it went and what it said',
       /^Snapshot preview · 100Cancelled · asked by /.test(asked[0]) && /^Snapshot preview · 102Done · asked by /.test(asked[1])
       && (await page.textContent('.sys-jobs .sys-run[open] .sys-message')).includes('PREVIEW ONLY'), asked.join(' | '));
+    await page.click('.sys-jobs .sys-run[open] .btn:has-text("Approve & run")');
+    ok('systems: running for real asks first', /Not a preview/.test(await page.textContent('#confirm-root')));
+    await page.click('#confirm-root .btn:has-text("Approve & run")');
+    await page.waitForFunction(() => /Real run · Waiting/.test(document.querySelector('.sys-jobs').textContent));
+    const real = (await checker('/api/integrations/requests/take', catalog)).request;
+    ok('systems: the approved run is for real, with the same guest', real.run === true && real.inputs.vmid === '102');
+    await checker('/api/integrations/runs', { playbook: 'proxmox/proxmox-snapshots.yml', check: false, limited: false, seconds: 9, request: real.id,
+      hosts: { localhost: { result: 'ok', changed: 1, task: '' } }, messages: [] });
+    await checker('/api/integrations/requests/' + real.id + '/finish', { exit_code: 0 });
+    await page.reload(); await page.waitForSelector('.sys-jobs .sys-run');
+    ok('systems: a real run says so, and its preview can\'t be approved twice',
+      /Real run · Done · approved by /.test(await page.textContent('.sys-jobs .sys-run summary'))
+      && await page.locator('.sys-jobs .btn:has-text("Approve & run")').count() === 0);
     // A user who also has Automation: the jobs, and nothing else on the Systems tab.
     await page.evaluate(() => Homebase.users.open());
     await page.click('#modal-root .btn-primary[type=submit]');
@@ -1198,10 +1211,10 @@ const checks = {
     ok('systems: Automation sees only the Ansible server, and no + or widget', (await op.$$('.sys-window')).length === 1
       && !(await visible(op, '#systems-add')) && !(await op.$('.home-systems, .sys-servers')));
     await op.click('.sys-window'); await op.waitForSelector('.sys-job');
-    ok('systems: its page has the jobs and requests, no settings', (await op.$$('.sys-jobs .sys-run')).length === 2
+    ok('systems: its page has the jobs and requests, no settings', (await op.$$('.sys-jobs .sys-run')).length === 3
       && !(await op.$('.sys-delete, #systems-root .sys-check:not(.sys-jobs)')));
     await op.click('.sys-job .btn:has-text("Ask for a preview")');
-    await op.waitForFunction(() => document.querySelectorAll('.sys-jobs .sys-run').length === 3);
+    await op.waitForFunction(() => document.querySelectorAll('.sys-jobs .sys-run').length === 4);
     ok('systems: Automation asks for a preview', /asked by olivia/.test(await op.textContent('.sys-jobs .sys-run summary')));
     await opCtx.close();
     await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
