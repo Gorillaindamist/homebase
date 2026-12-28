@@ -210,6 +210,12 @@ Homebase.systems = (function () {
     return request.exit_code === -1 ? 'Didn’t run' : 'Failed (exit ' + request.exit_code + ')';
   }
 
+  // A guest ID with the name Proxmox reported for it; any other value as it is.
+  function shownValue(system, input, value) {
+    const name = input === 'vmid' ? system.integration.guests[value] : '';
+    return name ? name + ' (' + value + ')' : value;
+  }
+
   function askForm(system, job) {
     const form = el('form', 'sys-job');
     form.append(el('strong', '', job.label));
@@ -217,7 +223,7 @@ Homebase.systems = (function () {
       const label = el('label', '', input.label + ' ');
       const select = el('select');
       select.name = input.name;
-      input.values.forEach(function (value) { const option = el('option', '', value); option.value = value; select.append(option); });
+      input.values.forEach(function (value) { const option = el('option', '', shownValue(system, input.name, value)); option.value = value; select.append(option); });
       label.append(select);
       form.append(label);
       return select;
@@ -241,7 +247,7 @@ Homebase.systems = (function () {
     row.open = key in opened ? opened[key] : false;
     const head = el('summary');
     head.addEventListener('click', function () { opened[key] = !row.open; });
-    const values = Object.values(request.inputs).join(', ');
+    const values = Object.keys(request.inputs).map(function (name) { return shownValue(system, name, request.inputs[name]); }).join(', ');
     head.append(el('strong', '', request.label + (values ? ' · ' + values : '')),
       el('span', 'home-note', (request.preview_id ? 'Real run · ' : '') + status(request) + (request.preview_id ? ' · approved by ' : ' · asked by ') + request.asked_by + ' ' + ago(request.asked_at)));
     row.append(head);

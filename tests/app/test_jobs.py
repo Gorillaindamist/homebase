@@ -2,7 +2,7 @@
 import pytest
 
 from helpers import PASSWORD, activity_log, add_user, admin_session, bearer, key_for, sign_in
-from test_playbooks import host, run, site  # noqa: F401  (the fixture)
+from test_playbooks import REPORT, host, proxmox, run, site  # noqa: F401  (the fixture)
 
 CATALOG = [{'name': 'snapshot-preview', 'label': 'Snapshot preview', 'runs': True,
             'inputs': [{'name': 'vmid', 'label': 'Guest', 'values': ['100', '102']}]},
@@ -111,7 +111,7 @@ def test_automation_asks_sees_and_cancels_but_sees_only_the_jobs(site, olivia):
     assert activity_log(site.app, 'integration.request')[-1]['user'] == 'olivia'
     answer = olivia.get('/api/systems')
     system, = answer.json
-    assert set(system['integration']) == {'id', 'tool', 'name', 'jobs', 'asked_at', 'requests'}
+    assert set(system['integration']) == {'id', 'tool', 'name', 'jobs', 'asked_at', 'guests', 'requests'}
     assert (system['checks'], system['findings']) == ([], []) and 'secret-host' not in answer.text
     assert system['integration']['jobs'] == CATALOG
     assert [r['asked_by'] for r in system['integration']['requests']] == ['olivia', 'admin']
@@ -210,6 +210,16 @@ def test_what_cant_be_approved(site):
     take(site, [CATALOG[1]])   # taken out of jobs.json since
     assert approve(site, gone).status_code == 409
     assert take(site).json == {'request': None}
+
+
+def test_jobs_come_with_the_guests_names(site, olivia):
+    take(site)
+    assert site.system()['integration']['guests'] == {}   # no Proxmox report yet
+    other = {**proxmox()['guests'][0], 'vmid': 200, 'name': 'private'}
+    unnamed = {'vmid': 105, 'type': 'lxc', 'node': 'node-a', 'status': 'running', 'snapshots': {}}
+    site.send(run({'localhost': host()}, playbook=REPORT, proxmox=proxmox(guests=[proxmox()['guests'][0], unnamed, other])))
+    assert site.system()['integration']['guests'] == {'102': 'web-1', '200': 'private'}
+    assert olivia.get('/api/systems').json[0]['integration']['guests'] == {'102': 'web-1'}   # only those a job offers
 
 
 def test_old_scripts_on_the_server_are_noticed(site, olivia):

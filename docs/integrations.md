@@ -159,6 +159,9 @@ shows as failed after an hour. Homebase keeps each server's newest 50.
 example `step: Install updates`. When a run restarts the server Homebase itself is on, its result
 waits up to five minutes for Homebase to come back.
 
+**Guest names.** An input called `vmid` shows each guest's name next to its ID once the server has
+sent a Proxmox report. The job still gets the ID.
+
 **Updating the scripts.** When Homebase ships a newer version of the scripts on the Ansible server,
 its page says so: press **New key** and run the script there again. With several Homebases, a script
 from an older one keeps the newer scripts that are already there and only adds its own settings.

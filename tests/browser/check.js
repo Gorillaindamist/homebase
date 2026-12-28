@@ -1156,6 +1156,8 @@ const checks = {
       body: JSON.stringify(body) }).then(r => r.json());
     await checker('/api/integrations/requests/take', catalog);
     await page.reload(); await page.waitForSelector('.sys-job');
+    const offered = await page.$$eval('.sys-job option', all => all.map(o => o.textContent).join());
+    ok('systems: a guest is offered by name, if Proxmox reported one', offered === '100,web (102)', offered);
     await page.selectOption('.sys-job select', '102'); await page.click('.sys-job .btn:has-text("Ask for a preview")');
     await page.waitForSelector('.sys-jobs .sys-run');
     await page.selectOption('.sys-job select', '100'); await page.click('.sys-job .btn:has-text("Ask for a preview")');
@@ -1173,7 +1175,7 @@ const checks = {
     await page.click('.sys-jobs .sys-run:has-text("Done") summary');
     await page.locator('.sys-jobs').screenshot({ path: (process.env.SHOTS || '/tmp') + '/systems-jobs.png' }).catch(() => {});
     ok('systems: an asked preview shows who asked, how it went and what it said',
-      /^Snapshot preview · 100Cancelled · asked by /.test(asked[0]) && /^Snapshot preview · 102Done · asked by /.test(asked[1])
+      /^Snapshot preview · 100Cancelled · asked by /.test(asked[0]) && /^Snapshot preview · web \(102\)Done · asked by /.test(asked[1])
       && (await page.textContent('.sys-jobs .sys-run[open] .sys-message')).includes('PREVIEW ONLY'), asked.join(' | '));
     await page.click('.sys-jobs .sys-run[open] .btn:has-text("Approve & run")');
     ok('systems: running for real asks first', /Not a preview/.test(await page.textContent('#confirm-root')));

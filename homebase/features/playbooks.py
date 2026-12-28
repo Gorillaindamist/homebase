@@ -224,6 +224,12 @@ def latest(conn: sqlite3.Connection, integration_id: int) -> list[dict]:
                                     "ORDER BY ran_at DESC, rowid DESC", (integration_id,))]
 
 
+def guest_names(runs: list[dict]) -> dict[str, str]:
+    """{vmid: name}, from the newest Proxmox report."""
+    report = next((run["proxmox"] for run in runs if run["proxmox"]), None)
+    return {str(guest["vmid"]): guest["name"] for guest in report["guests"] if guest["name"]} if report else {}
+
+
 def updates(runs: list[dict]) -> dict[str, dict]:
     """Each server's pending updates, from whichever playbook looked last."""
     found = {}

@@ -413,6 +413,7 @@ def with_systems(conn: sqlite3.Connection, systems: list[dict]) -> list[dict]:
         if TOOLS[row["tool"]].RUNS:   # connected: its key was used at least once
             runs = playbooks.latest(conn, row["id"])
             system["integration"].update(connected=bool(row["last_used_at"]), runs=runs, updates=playbooks.updates(runs),
+                                         guests=playbooks.guest_names(runs),
                                          jobs=json.loads(row["jobs"]), asked_at=row["asked_at"], requests=jobs.recent(conn, row),
                                          scripts_old=bool(row["asked_at"]) and row["scripts"] < TOOLS[row["tool"]].VERSION)
         if row["paused"]:
@@ -424,6 +425,12 @@ def with_systems(conn: sqlite3.Connection, systems: list[dict]) -> list[dict]:
 
 def only_jobs(systems: list[dict]) -> list[dict]:
     """What someone with Automation, not an admin, sees of with_systems(): the Ansible servers and their jobs, nothing else about the network."""
-    return [{**{key: system[key] for key in ("system", "address", "state", "reported_at")}, "checks": [], "findings": [],
-             "integration": {key: system["integration"][key] for key in ("id", "tool", "name", "jobs", "asked_at", "requests")}}
-            for system in systems if system["integration"] and "jobs" in system["integration"]]
+    found = []
+    for system in systems:
+        it = system["integration"]
+        if it and "jobs" in it:
+            offered = {value for job in it["jobs"] for given in job["inputs"] for value in given["values"]}
+            found.append({**{key: system[key] for key in ("system", "address", "state", "reported_at")}, "checks": [], "findings": [],
+                          "integration": {**{key: it[key] for key in ("id", "tool", "name", "jobs", "asked_at", "requests")},
+                                          "guests": {vmid: name for vmid, name in it["guests"].items() if vmid in offered}}})
+    return found
