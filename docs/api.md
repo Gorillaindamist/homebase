@@ -679,7 +679,7 @@ A system connected on the Systems page also has `integration` (else `null`):
 | `POST /api/integrations/<id>/watch` | Ansible: `{"hosts": ["web"]}`, watch these servers of its inventory (`integration.hosts`) at the address they have there, also when that changes |
 | `POST /api/integrations/<id>/requests` | Ansible: ask for `{"job", "inputs": {"<input>": "<value>"}}`, one the server offers, as a preview |
 | `DELETE /api/integrations/<id>/requests/<request id>` | cancel one still `waiting` (409 once the server took it) |
-| `POST /api/integrations/<id>/batches` | the same job for up to 25 servers: `{"job", "inputs": [{"<input>": "<value>"}, ...]}`, as previews in that order; answers `{"batch"}` |
+| `POST /api/integrations/<id>/batches` | the same job for up to 25 servers: `{"job", "inputs": [{"<input>": "<value>"}, ...]}`, as previews in that order, with Homebase's own server moved to the end; answers `{"batch"}` |
 | `POST /api/integrations/<id>/batches/<batch>/approve` | run each of its previews that worked, one at a time until one fails; answers the runs' own `{"batch"}` (409 while a preview is still to come) |
 | `DELETE /api/integrations/<id>/batches/<batch>` | cancel those still `waiting` |
 

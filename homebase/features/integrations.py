@@ -14,6 +14,7 @@ import json
 import logging
 import re
 import secrets
+import socket
 import sqlite3
 import time
 from datetime import datetime, timedelta, timezone
@@ -222,6 +223,15 @@ def update(conn: sqlite3.Connection, row: dict, data: dict) -> tuple[dict, tuple
 
 
 # ------------------------------------------- servers an Ansible server knows about
+
+def hosts_at(conn: sqlite3.Connection, ansible: dict, name: str) -> set[str]:
+    """The hosts of its inventory that are at this name or address."""
+    try:
+        addresses = {found[4][0] for found in socket.getaddrinfo(name, None)}
+    except OSError:   # not a name this server can look up
+        addresses = set()
+    return {host for host, address in _hosts(conn, ansible).items() if address == name or address in addresses}
+
 
 def _hosts(conn: sqlite3.Connection, ansible: dict) -> dict[str, str]:
     """{host: address} in its inventory: what its checker sent, else what its playbooks' results said (newest first)."""

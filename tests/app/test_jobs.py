@@ -366,6 +366,27 @@ def statuses(site, real=True):
     return {r['inputs']['target']: r['status'] for r in site.system()['integration']['requests'] if bool(r['preview_id']) is real}
 
 
+def test_homebases_own_server_goes_last(site, monkeypatch):
+    from homebase.features import integrations
+    known = {}
+
+    def look_up(name, _port):
+        if name not in known:
+            raise OSError
+        return [(None, None, None, '', (known[name], 0))]
+    monkeypatch.setattr(integrations.socket, 'getaddrinfo', look_up)
+    site.app.test_client().post('/api/integrations/requests/take', headers=bearer(site.key), json={
+        'jobs': FLEET, 'version': 4, 'hosts': {'web': '10.0.0.7', 'db': '10.0.0.8', 'dns1': '10.0.0.9'}})
+    inputs = [{'target': name} for name in ('db', 'web', 'dns1')]
+
+    def order():
+        assert batches(site, job='maintain', inputs=inputs).status_code == 201
+        return [r['inputs']['target'] for r in site.system()['integration']['requests'][2::-1]]
+    assert order() == ['db', 'web', 'dns1']   # opened at a name nobody knows
+    known['localhost'] = '10.0.0.8'           # the test browser's address
+    assert order() == ['web', 'dns1', 'db']
+
+
 def test_a_batch_runs_in_order_after_one_approval(site, olivia):
     batch = fleet(site, 0, 0)
     assert batches(site, f'/{batch}/approve').status_code == 409   # dns1's preview isn't there yet

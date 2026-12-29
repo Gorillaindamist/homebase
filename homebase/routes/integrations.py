@@ -5,6 +5,7 @@ No response ever holds a tool's key: see features/integrations.py."""
 
 import json
 import sqlite3
+from urllib.parse import urlsplit
 
 from flask import Blueprint, abort, current_app, g, jsonify, request
 
@@ -293,7 +294,9 @@ def ask_batch(integration_id: int):
     row = _or_404(integration_id)
     if not TOOLS[row["tool"]].RUNS:
         raise ValidationError("Only an Ansible server runs jobs.")
-    made = jobs.ask_batch(g.conn, row, g.user["id"], json_object())
+    # Homebase's own server last: while it restarts, nobody can follow the others.
+    own = integrations.hosts_at(g.conn, row, urlsplit("//" + request.host).hostname or "")
+    made = jobs.ask_batch(g.conn, row, g.user["id"], json_object(), own)
     activity.record("integration.batch", name=_name(row), job=made["label"], inputs=made["inputs"], batch=made["batch"])
     return jsonify(batch=made["batch"]), 201
 
