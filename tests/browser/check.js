@@ -162,6 +162,15 @@ const checks = {
     await page.fill('#card-search', '');
     await page.click('#capture-button');
     ok('desktop: Capture offers Task, Idea, Reminder', (await page.$$eval('#capture-menu [data-create]', els => els.map(e => e.dataset.create).join())) === 'card,idea,reminder');
+    const size = page.viewportSize(), off = [];
+    for (const width of [size.width, 1920, 1101, 1100, 760]) {
+      await page.setViewportSize({ width, height: size.height });
+      const [button, menu] = [await page.locator('#capture-button').boundingBox(), await page.locator('#capture-menu').boundingBox()];
+      if (!menu || Math.min(Math.abs(menu.x - button.x), Math.abs(menu.x + menu.width - button.x - button.width)) > 1 || menu.x < 0 || menu.y < button.y + button.height || menu.y > button.y + button.height + 16 || menu.x + menu.width > width) off.push(width + ': ' + JSON.stringify([button, menu]));
+    }
+    await page.setViewportSize(size);
+    ok('desktop: the Capture menu opens under its button, at any width', !off.length, off.join(' | '));
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/capture-menu.png' });
     await page.click('#capture-menu [data-create="card"]'); await page.waitForTimeout(200);
     ok('desktop: Capture → Task opens the task dialog', (await page.$eval('#modal-root', e => e.textContent)).includes('New task'));
     ok('desktop: New task offers Task | Project', await visible(page, '.card-kind'));
@@ -918,7 +927,7 @@ const checks = {
     ok('hall: celebrates once', !(await page.$('.hall-celebrate')));
     await page.click('#user-menu-button'); await page.click('#menu-hall'); await page.waitForTimeout(400);
     ok('hall: avatar → Profile', await shown(page, 'hall') && (await hash(page)) === '#hall');
-    ok('hall: the Profile shows your name and avatar above the Hall', (await page.$eval('#profile-name', e => e.textContent)).includes('Spencer')
+    ok('hall: the Profile shows your name and avatar above the Hall', (await page.$eval('#profile-name', e => e.textContent)).includes('Sam')
       && (await page.$eval('#profile-avatar', e => e.textContent.trim())) !== '');
     await page.click('#profile-edit'); await page.waitForTimeout(200);
     ok('hall: Edit profile opens the profile dialog', !!(await page.$('#modal-root #profile-avatar-text')));
@@ -1036,7 +1045,7 @@ const checks = {
     await page.click('.sys-row'); await page.waitForSelector('.sys-fact');
     ok('systems: clicking on Home opens its own page', await shown(page, 'systems') && (await hash(page)) === '#systems/Pi-hole%2010.0.0.2', await hash(page));
     ok('systems: the page shows the facts', (await page.$$('.sys-fact')).length === 5);
-    ok('systems: the page says no alerts', (await page.textContent('#systems-root')).includes('No alerts.'));
+    ok('systems: the page says no alerts', (await page.textContent('#systems-root')).includes('No alerts'));
     await page.reload(); await page.waitForSelector('.sys-fact');
     ok('systems: the page survives a reload', await shown(page, 'systems'));
     const fromHome = await page.textContent('#systems-root');
@@ -1065,15 +1074,16 @@ const checks = {
     ok('systems: the test reaches the checks process', (await page.textContent('.integration-result')).includes('not answering DNS'));
     await page.click('.integration .btn-primary'); await page.waitForSelector('.sys-window:has-text("127.0.0.1")');
     ok('systems: the new tool waits for its first report', (await page.textContent('.sys-window:has-text("127.0.0.1")')).includes('Waiting'));
-    await page.click('.sys-window:has-text("127.0.0.1")'); await page.waitForSelector('.sys-check .btn');
-    await page.click('.sys-check .btn:has-text("Pause")'); await page.waitForSelector('.sys-check .btn:has-text("Resume")');
+    await page.click('.sys-window:has-text("127.0.0.1")'); await page.waitForSelector('.sys-cog');
+    await page.click('.sys-cog'); await page.click('#modal-root .btn:has-text("Pause")'); await page.waitForSelector('#systems-root:has-text("Paused")');
     ok('systems: it can be paused', (await page.textContent('#systems-root')).includes('Paused'));
-    await page.click('.sys-check .btn:has-text("Change")'); await page.waitForSelector('#integration-secret');
+    await page.click('.sys-cog'); await page.click('#modal-root .btn:has-text("Change")'); await page.waitForSelector('#integration-secret');
     ok('systems: a saved password is never shown', (await page.inputValue('#integration-secret')) === '' && !(await page.$('#integration-address')));
     await page.selectOption('#integration-every', '60'); await page.click('.integration .btn-primary'); await page.waitForTimeout(400);
-    await page.click('.sys-check .btn:has-text("Resume")'); await page.waitForSelector('#systems-root:has-text("every 60 minutes")');
+    await page.click('.sys-cog'); await page.click('#modal-root .btn:has-text("Resume")'); await page.waitForSelector('#systems-root:not(:has-text("Paused"))');
+    await page.click('.sys-cog'); ok('systems: the cog says how often it is checked', (await page.textContent('#modal-root')).includes('every 60 minutes')); await page.keyboard.press('Escape');
     ok('systems: how often it is checked can change', true);
-    await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
+    await page.click('.sys-cog'); await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
     await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 2);   // Homebase and Pi-hole
     ok('systems: deleting it goes back to the windows', (await hash(page)) === '#systems');
     await page.click('#systems-add'); await page.waitForSelector('.integration');
@@ -1084,21 +1094,54 @@ const checks = {
     await page.waitForSelector('.integration-result.is-warn', { timeout: 30000 });
     ok('systems: a port with nothing on it is a problem', (await page.textContent('.integration-result')).includes('[127.0.0.3:8092] Nothing answers on port 8092'));
     await page.click('.integration .btn-primary'); await page.waitForSelector('.sys-window:has-text("Lab box")');
-    await page.click('.sys-window:has-text("Lab box")'); await page.click('.sys-check .btn:has-text("Change")'); await page.waitForSelector('#integration-name');
+    await page.click('.sys-window:has-text("Lab box")'); await page.click('.sys-cog'); await page.click('#modal-root .btn:has-text("Change")'); await page.waitForSelector('#integration-name');
     await page.fill('#integration-name', 'Rack box'); await page.click('.integration .btn-primary'); await page.waitForSelector('.sys-window:has-text("Rack box")');
     ok('systems: a server has its own name, which can change', !(await page.textContent('#systems-root')).includes('Lab box'));
-    await page.click('.sys-window:has-text("Rack box")'); await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
+    await page.click('.sys-window:has-text("Rack box")'); await page.click('.sys-cog'); await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
     await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 2);   // Homebase and Pi-hole
     await page.click('#systems-add'); await page.waitForSelector('.integration');
     await page.selectOption('#integration-tool', 'ansible'); await page.fill('#integration-address', '127.0.0.2');
-    ok('systems: Ansible asks for no password', !(await page.isVisible('#integration-secret')) && (await page.textContent('.integration-terms')).includes('Start or change playbooks'));
+    ok('systems: Ansible asks for no password', !(await page.isVisible('#integration-secret')) && (await page.textContent('.integration-terms')).includes('Homebase is the orchestrator'));
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/systems-ansible-about.png' });
+    await page.click('.integration .btn-primary'); await page.waitForSelector('.integration-jobs');
+    ok('systems: before the key, it asks only whether to set up jobs', !(await page.isVisible('#setup-project')));
+    await page.check('.integration-jobs input');
+    ok('systems: then where things are, and your own playbook only if you have one', await visible(page, '#setup-project') && await page.inputValue('#setup-group') === 'all'
+      && !(await page.isVisible('#setup-path')) && await page.$eval('#setup-run', s => s.selectedOptions[0].textContent) === 'No, previews only');
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/systems-ansible-questions.png' });
+    await page.click('.integration .btn-primary'); await page.waitForSelector('.integration-result strong');
+    ok('systems: a missing answer is said, and no key is made', /project folder must be a full path/.test(await page.textContent('.integration-result')) && !(await page.$('.integration-script')));
+    // Find them for me: a command to paste, then lists to pick from.
+    await page.click('.integration-find .btn'); await page.waitForSelector('.integration-find textarea');
+    const lookKey = /"key": "(hb_[^"]+)"/.exec(await page.inputValue('.integration-find textarea'))[1];
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/systems-ansible-find.png' });
+    await fetch(BASE + '/api/integrations/found', { method: 'POST', headers: { Authorization: 'Bearer ' + lookKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ projects: [
+      { path: '/home/me/first', inventories: [{ path: '', groups: { all: 3, web: 1 } }, { path: 'inventory/test.ini', groups: { all: 1, lab: 1 } }], playbooks: [{ path: 'playbooks/maintain.yml', variable: 'host' }] },
+      { path: '/home/me/second', inventories: [], playbooks: [] }] }) });
+    await page.waitForSelector('select[aria-label="Which servers?"]');
+    const texts = (label) => page.$$eval(`select[aria-label="${label}"] option`, os => os.map(o => o.textContent).join('|'));
+    ok('systems: what the server has becomes lists', await texts('Which servers?') === 'all (3 servers)|web (1 server)|Something else…'
+      && (await texts('Where is your Ansible project?')).startsWith('/home/me/first|/home/me/second') && !(await page.isVisible('#setup-project')));
+    await page.selectOption('select[aria-label="Inventory (optional)"]', 'inventory/test.ini');
+    await page.selectOption('#setup-playbook', 'playbooks/maintain.yml');
+    ok('systems: another inventory has its own groups, and a playbook fills in its variable', (await texts('Which servers?')).includes('lab (1 server)')
+      && await page.inputValue('#setup-variable') === 'host' && !(await page.isVisible('#setup-path')));
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/systems-ansible-lists.png' });
+    await page.selectOption('select[aria-label="Where is your Ansible project?"]', '/home/me/second');
+    ok('systems: a project with nothing found is typed in as before', await visible(page, '#setup-group') && await page.inputValue('#setup-inventory') === '' && await page.inputValue('#setup-group') === 'all');
+    await page.selectOption('select[aria-label="Where is your Ansible project?"]', '?');
+    await page.fill('#setup-project', '/home/me/lab'); await page.selectOption('#setup-playbook', 'own');
+    await page.fill('#setup-path', 'playbooks/mine.yml');
     await page.click('.integration .btn-primary'); await page.waitForSelector('.integration-script');
     const script = await page.inputValue('.integration-script');
+    ok('systems: the script has the answers in it', script.includes('cd /home/me/lab') && script.includes('"playbook": "playbooks/mine.yml"') && !script.includes('"run": {}}'));
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/systems-ansible-setup.png' });
     ok('systems: connecting Ansible gives the script for its server', script.includes('"url": "' + BASE + '"'));
     const runKey = /"key": "(hb_[^"]+)"/.exec(script)[1];
     const sendRun = (hosts) => fetch(BASE + '/api/integrations/runs', { method: 'POST', headers: { Authorization: 'Bearer ' + runKey, 'Content-Type': 'application/json' },
       body: JSON.stringify({ playbook: 'playbooks/daily.yml', check: false, limited: false, seconds: 16, hosts }) });
-    await page.keyboard.press('Escape');
+    // Closing a dialog goes back in the history; a reload before that has happened is aborted.
+    await Promise.all([page.waitForEvent('framenavigated'), page.keyboard.press('Escape')]);
     await sendRun({ web: { result: 'ok', changed: 2, task: '' }, db: { result: 'failed', changed: 0, task: 'Install it' } });
     await page.reload(); await page.waitForSelector('.sys-window:has-text("127.0.0.2")');
     ok('systems: its window counts failing playbooks', (await page.textContent('.sys-window:has-text("127.0.0.2")')).includes('1 of 1 failing'));
@@ -1119,38 +1162,257 @@ const checks = {
     await page.click('#tab-systems'); await page.waitForSelector('.sys-servers tbody tr');
     const glance = await page.$$eval('.sys-servers tbody tr', rows => rows.map(r => [...r.cells].slice(0, 5).map(c => c.textContent).join(' ')));
     ok('systems: Servers lists each one, security first, with health from a system at its address',
-      glance.join(' | ') === 'web 3 2 Needed Not watched | dns1 1 0 – Healthy | db 0 0 – Not watched', glance.join(' | '));
+      glance.join(' | ') === 'web 3 2 Needed – | dns1 1 0 – Healthy | db 0 0 – –', glance.join(' | '));
     await page.click('.sys-servers a:has-text("db")'); await page.waitForSelector('.sys-packages', { state: 'attached' });
     ok('systems: a server in the table opens its Ansible page', (await hash(page)).endsWith('127.0.0.2'), await hash(page));
     const now = Math.floor(Date.now() / 1000);
     const guest = (vmid, name, more) => Object.assign({ vmid, name, node: 'pve', type: 'qemu', status: 'running', snapshots: {}, last_backup: null }, more);
-    await fetch(BASE + '/api/integrations/runs', { method: 'POST', headers: { Authorization: 'Bearer ' + runKey, 'Content-Type': 'application/json' },
+    const sendProxmox = last_backup => fetch(BASE + '/api/integrations/runs', { method: 'POST', headers: { Authorization: 'Bearer ' + runKey, 'Content-Type': 'application/json' },
       body: JSON.stringify({ playbook: 'proxmox/proxmox-report.yml', check: false, limited: false, seconds: 4, hosts: { localhost: { result: 'ok', changed: 0, task: '' } },
         proxmox: { guests: [guest(102, 'web', { snapshots: { 'lab-prepatch-20260101-120000': now - 3 * 86400, keep: now - 9 * 86400 },
-          expires: { 'lab-prepatch-20260101-120000': now + 4 * 86400 - 60 }, last_backup: now - 86400 }), guest(103, 'twin'), guest(104, 'twin')],
+          expires: { 'lab-prepatch-20260101-120000': now + 4 * 86400 - 60 }, last_backup }), guest(103, 'twin'), guest(104, 'twin')],
           storage: [{ node: 'pve', storage: 'local-lvm', total: 100 * 1e9, used: 90 * 1e9, shared: false, active: true }],
           backup_jobs: [{ node: 'pve', ended: now - 3600, ok: false, status: 'job errors' }] } }) });
+    await sendProxmox(now - 86400);
     // db is guest 102 by its proxmox_vmid, so web (same name as 102) gets a line of its own; twin matches two guests, so neither.
     await fetch(BASE + '/api/integrations/runs', { method: 'POST', headers: { Authorization: 'Bearer ' + runKey, 'Content-Type': 'application/json' },
       body: JSON.stringify({ playbook: 'playbooks/more.yml', check: false, limited: false, seconds: 4, hosts: {
         db: { result: 'ok', changed: 0, task: '', vmid: 102, updates: { security: [], other: [], reboot: false } },
-        twin: { result: 'ok', changed: 0, task: '', updates: { security: [], other: ['vim'], reboot: false } } } }) });
+        twin: { result: 'ok', changed: 0, task: '', updates: { security: [], other: ['vim'], reboot: false } },
+        PVE: { result: 'ok', changed: 0, task: '', updates: { security: [], other: [], reboot: false } } } }) });
     await page.click('#tab-systems'); await page.waitForSelector('.sys-servers th:has-text("Snapshots")');
     const merged = await page.$$eval('.sys-servers tbody tr', rows => rows.map(r => [...r.cells].map(c => c.textContent)));
     ok('systems: with Proxmox, a row per guest with its updates, and every host that has no guest of its own',
       merged.map(r => r.slice(0, 8).join(' ')).join(' | ') === '– web – – 3 2 Needed – | – dns1 – – 1 0 – – | – twin – – 1 0 – – | '
-        + '102 web (db) pve running 0 0 – 2 | 103 twin pve running – – – 0 | 104 twin pve running – – – 0'
+        + '102 web (db) pve running 0 0 – 2 | 103 twin pve running – – – 0 | 104 twin pve running – – – 0 | – PVE pve Proxmox host 0 0 – –'
       && merged[1][11] === 'Healthy', merged.map(r => r.join(' ')).join(' | '));
     ok('systems: Next expiry follows the snapshot policy the report sent', merged[3][9] === 'In 4 days' && merged[4][9] === '–', merged[3].join(' '));
     const tables = await page.$$eval('#systems-root .sys-proxmox', all => all.map(t => [...t.querySelectorAll('tbody tr')].map(r => (r.className ? '! ' : '') + [...r.cells].map(c => c.textContent).join(' ')).join(', ')));
-    ok('systems: storage and backup jobs are under it', (await page.textContent('#systems-root .sys-check .auto-section-title')) === 'Proxmox'
-      && tables.join(' | ') === '! local-lvm on pve 10% | ! pve Failed: job errors 1h ago', tables.join(' | '));
+    ok('systems: storage is under it, without a table of backup jobs', (await page.textContent('#systems-root .sys-check .auto-section-title')) === 'Proxmox'
+      && tables.join(' | ') === '! local-lvm on pve 10%', tables.join(' | '));
+    const heads = () => page.$$eval('.sys-servers th', all => all.map(h => h.textContent).join());
+    const withBackups = await heads();
+    await sendProxmox(null);
+    await page.reload(); await page.waitForSelector('.sys-servers th:has-text("Snapshots")');
+    const without = await heads();
+    ok('systems: Last backup only shows once a guest has one', withBackups.includes('Next expiry,Last backup,Health') && without.includes('Next expiry,Health'), without);
     ok('systems: the Ansible window leaves Proxmox to that table', !(await page.textContent('.sys-window:has-text("127.0.0.2")')).includes('guests'));
     await page.click('.sys-window:has-text("127.0.0.2")'); await page.waitForSelector('.sys-back');
     ok('systems: full storage and a failed backup are the Ansible server’s alerts', /almost full/.test(await page.textContent('#systems-root'))
       && /backup job on pve failed/.test(await page.textContent('#systems-root')) && !(await page.$('#systems-root .sys-proxmox')));
-    await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
+    ok('systems: jobs wait for the Ansible server to ask', /hasn’t asked for jobs yet/.test(await page.textContent('#systems-root .sys-jobs')));
+    const catalog = { jobs: [{ name: 'snapshot-preview', label: 'Snapshot preview', runs: true, inputs: [{ name: 'vmid', label: 'Guest', values: ['100', '102'] }] }] };
+    const checker = (path, body) => fetch(BASE + path, { method: 'POST', headers: { Authorization: 'Bearer ' + runKey, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body) }).then(r => r.json());
+    await checker('/api/integrations/requests/take', catalog);
+    await page.reload(); await page.waitForSelector('.sys-job');
+    const offered = await page.$$eval('.sys-job option', all => all.map(o => o.textContent).join());
+    ok('systems: a guest is offered by name, if Proxmox reported one', offered === '100,web (102)', offered);
+    await page.selectOption('.sys-job select', '102'); await page.click('.sys-job .btn:has-text("Ask for a preview")');
+    await page.waitForSelector('.sys-jobs .sys-run');
+    await page.selectOption('.sys-job select', '100'); await page.click('.sys-job .btn:has-text("Ask for a preview")');
+    await page.waitForFunction(() => document.querySelectorAll('.sys-jobs .sys-run').length === 2);
+    await page.click('.sys-jobs .sys-run summary'); await page.click('.sys-jobs .sys-run .btn:has-text("Cancel")');
+    await page.waitForFunction(() => /Cancelled ·/.test(document.querySelector('.sys-jobs').textContent));
+    ok('systems: says when the server\'s scripts are old', /from an older Homebase/.test(await page.textContent('#systems-root')));
+    const taken = (await checker('/api/integrations/requests/take', { ...catalog, version: 1000 })).request;
+    await checker('/api/integrations/runs', { playbook: 'proxmox/proxmox-snapshots.yml', check: true, limited: false, seconds: 4, request: taken.id,
+      hosts: { localhost: { result: 'ok', changed: 0, task: '' } }, messages: [{ task: 'Show target and proposed action', message: '{\n "action": "PREVIEW ONLY"\n}' }] });
+    await checker('/api/integrations/requests/' + taken.id + '/finish', { exit_code: 0 });
+    await page.reload(); await page.waitForSelector('.sys-jobs .sys-run');
+    ok('systems: and stops once they are new', !/from an older Homebase/.test(await page.textContent('#systems-root')));
+    const asked = await page.$$eval('.sys-jobs .sys-run summary', all => all.map(s => s.textContent));
+    await page.click('.sys-jobs .sys-run:has-text("Done") summary');
+    await page.locator('.sys-jobs').screenshot({ path: (process.env.SHOTS || '/tmp') + '/systems-jobs.png' }).catch(() => {});
+    ok('systems: an asked preview shows who asked, how it went and what it said',
+      /^Snapshot preview · 100Cancelled · asked by /.test(asked[0]) && /^Snapshot preview · web \(102\)Done · asked by /.test(asked[1])
+      && (await page.textContent('.sys-jobs .sys-run[open] .sys-message')).includes('PREVIEW ONLY'), asked.join(' | '));
+    await page.click('.sys-jobs .sys-run[open] .btn:has-text("Approve & run")');
+    ok('systems: running for real asks first', /Not a preview/.test(await page.textContent('#confirm-root')));
+    await page.click('#confirm-root .btn:has-text("Approve & run")');
+    await page.waitForFunction(() => /Real run · Waiting/.test(document.querySelector('.sys-jobs').textContent));
+    const real = (await checker('/api/integrations/requests/take', catalog)).request;
+    ok('systems: the approved run is for real, with the same guest', real.run === true && real.inputs.vmid === '102');
+    for (const step of ['Preflight', 'Snapshot']) await checker('/api/integrations/requests/' + real.id + '/progress', { step });
+    await page.waitForFunction(() => /Running: Snapshot/.test(document.querySelector('.sys-jobs').textContent), null, { timeout: 15000 });
+    ok('systems: a running job shows its step by itself, without a reload', true);
+    await checker('/api/integrations/runs', { playbook: 'proxmox/proxmox-snapshots.yml', check: false, limited: false, seconds: 9, request: real.id,
+      hosts: { localhost: { result: 'ok', changed: 1, task: '' } }, messages: [] });
+    await checker('/api/integrations/requests/' + real.id + '/finish', { exit_code: 0 });
+    await page.reload(); await page.waitForSelector('.sys-jobs .sys-run');
+    ok('systems: and which steps it did', (await page.$$eval('.sys-jobs .sys-run:first-of-type .sys-steps li', all => all.map(l => l.textContent).join())) === 'PreflightDone,SnapshotDone');
+    ok('systems: a real run says so, and its preview can\'t be approved twice',
+      /Real run · Done · approved by /.test(await page.textContent('.sys-jobs .sys-run summary'))
+      && await page.locator('.sys-jobs .btn:has-text("Approve & run")').count() === 0);
+    // The Maintain button in the servers table: asks, shows the preview under the table, and runs it once approved.
+    const maintain = { jobs: [...catalog.jobs, { name: 'maintain', label: 'Maintain a server', runs: true, inputs: [
+      { name: 'target', label: 'Server', values: ['web', 'db'] }, { name: 'snapshot_type', label: 'Snapshot', values: ['prepatch'] }] }] };
+    await checker('/api/integrations/requests/take', maintain);
+    await page.click('#tab-systems'); await page.reload(); await page.waitForSelector('.sys-servers th:has-text("Maintenance")');
+    const cells = () => page.$$eval('.sys-servers tbody tr', rows => rows.map(r => r.cells[1].textContent + ':' + r.cells[7].textContent).join());
+    ok('systems: Maintain is offered where something waits and the server allows it', (await cells()).startsWith('web:Maintain,dns1:–,twin:–,web (db):–'), await cells());
+    await page.click('.sys-servers .btn:has-text("Maintain")');
+    await page.waitForSelector('.sys-servers .btn:has-text("Waiting")');
+    const job = (await checker('/api/integrations/requests/take', maintain)).request;
+    ok('systems: it asks for a preview of that server', job.run === false && job.inputs.target === 'web' && job.inputs.snapshot_type === 'prepatch', JSON.stringify(job));
+    const result = (check, id, message) => checker('/api/integrations/runs', { playbook: 'playbooks/maintain-server.yml', check, limited: false, seconds: 4, request: id,
+      hosts: { localhost: { result: 'ok', changed: 0, task: '' } }, messages: message ? [{ task: 'Show the plan', message }] : [] });
+    await result(true, job.id, 'THE PLAN'); await checker('/api/integrations/requests/' + job.id + '/finish', { exit_code: 0 });
+    await page.click('.sys-servers .btn:has-text("Review")', { timeout: 15000 });
+    ok('systems: Review opens the preview under the table', (await page.textContent('#systems-root .sys-run[open] .sys-message')) === 'THE PLAN');
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/systems-maintain.png', fullPage: true });
+    await page.click('#systems-root .sys-run[open] .btn:has-text("Approve & run")'); await page.click('#confirm-root .btn:has-text("Approve & run")');
+    await page.waitForSelector('.sys-servers .btn:has-text("Waiting")');
+    const live = (await checker('/api/integrations/requests/take', maintain)).request;
+    await checker('/api/integrations/requests/' + live.id + '/progress', { step: 'Install updates' });
+    await page.waitForSelector('.sys-servers .btn:has-text("Running: Install updates")', { timeout: 15000 });
+    ok('systems: the approved run shows its step in the table', live.run === true && live.inputs.target === 'web');
+    await result(false, live.id); await checker('/api/integrations/requests/' + live.id + '/finish', { exit_code: 2 });
+    await page.waitForSelector('.sys-servers .btn:has-text("Failed")', { timeout: 15000 });
+    ok('systems: a failed one says so and can be tried again', (await cells()).startsWith('web:Failed (exit 2)Maintain,'), await cells());
+    // Maintain all: dns1 is offered first, but Homebase watches it as a Pi-hole, so it goes last.
+    const fleet = { jobs: [{ ...maintain.jobs.at(-1), inputs: [{ name: 'target', label: 'Server', values: ['dns1', 'web'] }] }] };
+    await checker('/api/integrations/requests/take', fleet);
+    await page.reload(); await page.waitForSelector('.sys-all .btn');
+    const all = () => page.textContent('.sys-all');
+    ok('systems: Maintain all is offered for the servers with something waiting', (await all()) === 'Maintain all (2)', await all());
+    const next = async code => {
+      const r = (await checker('/api/integrations/requests/take', fleet)).request;
+      if (!r) return 'none';
+      await result(!r.run, r.id, 'PLAN ' + r.inputs.target); await checker('/api/integrations/requests/' + r.id + '/finish', { exit_code: code });
+      return r.inputs.target + (r.run ? '!' : '');
+    };
+    await page.click('.sys-all .btn'); await page.waitForSelector('.sys-all:has-text("Previewing 2 servers: 0 ready")');
+    const looked = [await next(0), await next(0)];
+    await page.waitForSelector('.sys-all .btn:has-text("Approve & run all (2)")', { timeout: 15000 });
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/systems-maintain-all.png', fullPage: true });
+    await page.click('.sys-all .btn-primary');
+    const question = await page.textContent('#confirm-root');
+    await page.click('#confirm-root .btn:has-text("Approve & run")'); await page.waitForSelector('.sys-all:has-text("Maintaining 2 servers")');
+    ok('systems: one approval for all, and the Pi-hole goes last', looked.join() === 'web,dns1' && question.includes('in this order: web, dns1.'), looked.join() + question);
+    const ran = [await next(2), await next(0)];
+    await page.waitForSelector('.sys-all:has-text("Stopped")', { timeout: 15000 });
+    ok('systems: it stops at the first failure and offers the rest', ran.join() === 'web!,none'
+      && (await all()).startsWith('Stopped: web failed. Not started: dns1.Approve & run the rest (1)'), ran.join() + await all());
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/systems-maintain-stopped.png', fullPage: true });
+    await page.click('.sys-all .btn-primary'); await page.click('#confirm-root .btn:has-text("Approve & run")');
+    await page.waitForSelector('.sys-all:has-text("Maintaining 1 server,")');
+    await next(0); await page.waitForSelector('.sys-all:has-text("1 of 1 server maintained.")', { timeout: 15000 });
+    // New key asks first: cancelling keeps the key that's there.
+    await page.click('.sys-window:has-text("127.0.0.2")'); await page.click('.sys-cog'); await page.click('#modal-root .btn:has-text("New key")'); await page.waitForSelector('.integration-jobs');
+    const warned = await page.textContent('#modal-root');
+    await page.click('#modal-root .btn:has-text("Cancel")');
+    ok('systems: New key warns and asks first, and cancelling keeps the old key', /stops working when you make a new one/.test(warned) && /takes jobs already/.test(warned)
+      && (await fetch(BASE + '/api/integrations/runs', { method: 'POST', headers: { Authorization: 'Bearer ' + runKey, 'Content-Type': 'application/json' }, body: '{}' })).status === 200);
+    await page.click('.sys-back'); await page.waitForSelector('.sys-servers');
+    // A script that reports by itself: no address, no test, its own choices for how often.
+    await page.click('#systems-add'); await page.selectOption('#integration-tool', 'script');
+    ok('systems: a script needs a name, not an address', !(await visible(page, '#integration-address')) && !(await page.isVisible('.integration .btn:has-text("Test connection")'))
+      && await page.$eval('#integration-every', s => s.selectedOptions[0].textContent) === 'day');
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/systems-script.png' });
+    await page.selectOption('#integration-tool', 'web');
+    ok('systems: a web address does, and is checked every 5 minutes', await visible(page, '#integration-address') && await page.inputValue('#integration-every') === '5'
+      && (await page.getAttribute('#integration-address', 'placeholder')).startsWith('http'));
+    await page.selectOption('#integration-tool', 'script'); await page.fill('#integration-name', 'Nightly backup');
+    await page.click('.integration .btn-primary'); await page.waitForSelector('.integration-script');
+    const scriptKey = (await page.inputValue('.integration-script')).match(/Bearer (hb_[^"]+)/)[1];
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/systems-script-setup.png' });
+    await page.click('#modal-root .btn:has-text("Close")');
+    await fetch(BASE + '/api/integrations/report', { method: 'POST', headers: { Authorization: 'Bearer ' + scriptKey, 'Content-Type': 'application/json' }, body: '{"exit_code": 0}' });
+    await page.reload(); await page.click('.sys-window:has-text("Nightly backup")'); await page.waitForSelector('.sys-back');
+    await page.click('.sys-cog'); const scriptPage = await page.textContent('#systems-root') + await page.textContent('#modal-root'); await page.keyboard.press('Escape');
+    ok('systems: it shows its last run and when it should report', /Last runWorked/.test(scriptPage) && /reports by itself, at least every day/.test(scriptPage)
+      && !scriptPage.includes('Nightly backup nightly-backup'), scriptPage);
+    await page.click('.sys-cog'); await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")'); await page.waitForSelector('.sys-servers');
+    // Watch a server Ansible knows the address of; dns1 already is, as a Pi-hole.
+    await checker('/api/integrations/requests/take', { ...fleet, hosts: { web: '127.0.0.3', dns1: '10.0.0.2', twin: '127.0.0.4' } });
+    await page.reload(); await page.waitForSelector('.sys-all .btn:has-text("Watch all (2)")');
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/systems-watch.png', fullPage: true });
+    await page.click('.sys-servers .btn[aria-label="Watch web"]'); await page.waitForSelector('.sys-window:has-text("127.0.0.3")');
+    ok('systems: Watch adds the server, and only one is left to watch', await page.locator('.sys-servers .btn:has-text("Watch")').count() === 1
+      && await page.locator('.sys-all .btn:has-text("Watch all")').count() === 0);
+    await checker('/api/integrations/requests/take', { ...fleet, hosts: { web: '127.0.0.5' } });
+    await page.reload(); await page.waitForSelector('.sys-window:has-text("127.0.0.5")');
+    ok('systems: and follows it to its new address', await page.locator('.sys-window:has-text("127.0.0.3")').count() === 0);
+    await page.evaluate(async () => {
+      const it = (await Homebase.api.getSystems()).find(s => s.address === '127.0.0.5').integration;
+      await Homebase.api.request('DELETE', '/api/integrations/' + it.id);
+    });
+    await page.reload(); await page.waitForSelector('.sys-window');
+    await checker('/api/integrations/requests/take', catalog);
+    await page.click('.sys-window:has-text("127.0.0.2")'); await page.waitForSelector('.sys-back');
+    const at = (sel) => page.$eval(sel, n => n.getBoundingClientRect().toJSON());
+    const [ups, plays, work] = [await at('.sys-pair > :first-child'), await at('.sys-pair > :last-child'), await at('.sys-jobs')];
+    ok('systems: Ansible has Updates beside Playbooks, and Jobs across the page under them', ups.top === plays.top && ups.right < plays.left && work.top > ups.bottom
+      && work.left === ups.left && Math.abs(work.right - plays.right) < 1);
+    ok('systems: its alerts are a line under the name, opened with a click', /^Alerts \(\d+\)$/.test(await page.textContent('.sys-alerts > summary')) && !(await page.isVisible('.sys-alerts .auto-item'))
+      && (await page.click('.sys-alerts > summary'), await visible(page, '.sys-alerts .auto-item')));
+    await page.click('.sys-alerts > summary');
+    ok('systems: older requests fold away', await page.locator('.sys-jobs > .sys-run').count() === 3 && /^Earlier \(\d+\)$/.test(await page.textContent('.sys-earlier > summary')));
+    if (process.env.SHOTS) {
+      await page.screenshot({ path: process.env.SHOTS + '/systems-ansible-page.png', fullPage: true });
+      for (const palette of ['slate', 'frost-dark']) {
+        await page.evaluate(p => { document.documentElement.dataset.theme = 'dark'; document.documentElement.dataset.palette = p; }, palette);
+        await page.waitForTimeout(300); await page.screenshot({ path: process.env.SHOTS + '/systems-ansible-' + palette + '.png', fullPage: true });
+      }
+      await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; delete document.documentElement.dataset.palette; });
+      await page.click('.sys-cog'); await page.screenshot({ path: process.env.SHOTS + '/systems-cog.png' }); await page.keyboard.press('Escape');
+      await page.setViewportSize({ width: 390, height: 844 }); await page.screenshot({ path: process.env.SHOTS + '/systems-ansible-phone.png', fullPage: true });
+      await page.setViewportSize({ width: 1440, height: 900 });
+    }
+    // A user who also has Automation: the jobs, and nothing else on the Systems tab.
+    await page.evaluate(() => Homebase.users.open());
+    await page.click('#modal-root .btn-primary[type=submit]');
+    await page.fill('#create-user-fields input[aria-label="Username"]', 'olivia');
+    await page.fill('#create-user-fields input[type=password]', 'a-secure-password');
+    await page.check('#create-user-fields .user-automation input');
+    await page.click('#modal-root .btn-primary[type=submit]'); await page.waitForSelector('.user-item:has-text("olivia (user, automation)")');
+    await page.click('.user-kinds [data-kind="automation"]');
+    const people = await page.$$eval('.user-item', all => all.map(r => r.textContent));
+    ok('systems: User Mgmt makes and filters Automation, without API keys', people.length === 1 && people[0].includes('Make AdminRemove Automation'), people.join(' | '));
+    ok('systems: Automation has no API keys button', await page.locator('.user-item button:has-text("API keys")').count() === 0);
+    await page.click('.user-kinds [data-kind="user"]');
+    ok('systems: a user can be given Automation, and one with it is still a user', await page.locator('.user-item:has-text("jamie") button:has-text("Give Automation")').count() === 1
+      && await page.locator('.user-item:has-text("olivia")').count() === 1);
+    await page.keyboard.press('Escape');
+    const opCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const op = await opCtx.newPage();
+    op.on('pageerror', e => page.errors.push(e.message));
+    await op.goto(BASE + '/login');
+    await op.fill('#username', 'olivia'); await op.fill('#password', 'a-secure-password');
+    await Promise.all([op.waitForURL(u => !String(u).includes('/login')), op.press('#password', 'Enter')]);
+    await op.waitForSelector('.home-grid');
+    await op.goto(BASE + '/#systems'); await op.waitForSelector('.sys-window');
+    ok('systems: Automation sees only the Ansible server, and no + or widget', (await op.$$('.sys-window')).length === 1
+      && !(await visible(op, '#systems-add')) && !(await op.$('.home-systems, .sys-servers')));
+    await op.click('.sys-window'); await op.waitForSelector('.sys-job');
+    ok('systems: its page has the jobs and requests, no settings', (await op.$$('.sys-jobs .sys-run')).length === 10
+      && !(await op.$('.sys-cog, #systems-root .sys-check:not(.sys-jobs)')));
+    await op.click('.sys-job .btn:has-text("Ask for a preview")');
+    await op.waitForFunction(() => document.querySelectorAll('.sys-jobs .sys-run').length === 11);
+    ok('systems: Automation asks for a preview', /asked by olivia/.test(await op.textContent('.sys-jobs .sys-run summary')));
+    await opCtx.close();
+    await page.click('.sys-cog'); await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
     await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 2);   // Homebase and Pi-hole
+    // Move the tiles: with the mouse, the keyboard, then back. Home's list follows.
+    const order = () => page.$$eval('.sys-window', all => all.map(w => w.querySelector('strong').textContent).join());
+    const tileOrder = await order();
+    await page.click('#systems-arrange');
+    const [from, to] = [await (await page.$('.sys-window:nth-child(2)')).boundingBox(), await (await page.$('.sys-window')).boundingBox()];
+    await page.mouse.move(from.x + 60, from.y + 40); await page.mouse.down(); await page.mouse.move(from.x + 30, from.y + 45, { steps: 5 });
+    await page.mouse.move(to.x + 40, to.y + 40, { steps: 20 }); await page.waitForTimeout(250); await page.mouse.up(); await page.waitForTimeout(250);
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/systems-arrange.png' });
+    const flipped = tileOrder.split(',').reverse().join();
+    ok('systems: a tile can be dragged, without opening it', (await order()) === flipped && (await hash(page)) === '#systems', await order());
+    await page.click('.home-arrange-bar .btn-primary'); await page.waitForFunction(() => !document.querySelector('.home-arrange-bar'));
+    await page.reload(); await page.waitForSelector('.sys-window');
+    ok('systems: the order is kept after a reload', (await order()) === flipped, await order());
+    await page.click('#systems-arrange'); await page.focus('.sys-window'); await page.keyboard.press('Alt+ArrowRight');
+    ok('systems: Alt+arrow moves a tile too', (await order()) === tileOrder, await order());
+    await page.keyboard.press('Escape');
+    ok('systems: Escape puts it back', (await order()) === flipped && !(await page.$('.is-arranging')), await order());
+    await page.click('#systems-arrange'); await page.click('.home-arrange-bar .btn:has-text("Reset")'); await page.waitForFunction(() => !document.querySelector('.home-arrange-bar'));
+    ok('systems: Reset goes back to the default order', (await order()) === tileOrder, await order());
     const device = (ip, name, dhcp, reserved) => ({ ip, name, dhcp, reserved, vendor: 'Raspberry Pi Trading Ltd', mac: 'b8:27:eb:00:00:' + ip.split('.')[3].padStart(2, '0') });
     await page.route('**/api/systems', async route => {
       const answer = await route.fetch(); const json = await answer.json();
@@ -1171,13 +1433,13 @@ const checks = {
     ok('systems: yellow with an alert', (await light()) === 'warning | Needs attention: Lists are old', await light());
     await page.click('.sys-row'); await page.waitForSelector('#systems-root .auto-item');
     await page.click('#systems-root .auto-actions .btn:has-text("Dismiss")'); await page.click('#confirm-root .btn:has-text("Dismiss")');
-    await page.waitForFunction(() => document.querySelector('#systems-root').textContent.includes('No alerts.'));
+    await page.waitForFunction(() => document.querySelector('#systems-root').textContent.includes('No alerts'));
     ok('systems: dismissing the alert turns it healthy', await page.$('#systems-root .sys-icon.is-ok') !== null);
     await report([{ fingerprint: 'dns', title: 'DNS is down', severity: 'critical' }]);
     ok('systems: red when critical', (await light()) === 'critical | Critical: DNS is down', await light());
     await report([]);
     ok('systems: green again once fixed', (await light()).startsWith('ok'));
-    await page.goto(BASE + '/#systems'); await page.waitForSelector('.sys-window'); await page.click('.sys-window:has-text("Pi-hole")'); await page.click('.sys-delete');
+    await page.goto(BASE + '/#systems'); await page.waitForSelector('.sys-window'); await page.click('.sys-window:has-text("Pi-hole")'); await page.click('.sys-cog'); await page.click('.sys-delete');
     ok('systems: deleting a script’s system says it can come back', (await page.textContent('#confirm-root')).includes('comes back'));
     await page.click('#confirm-root .btn:has-text("Delete")'); await page.waitForSelector('#systems-root:has-text("Nothing else connected yet")');
     ok('systems: a script’s system can be deleted', true);
@@ -1214,7 +1476,7 @@ const checks = {
     await page.click('.user-kinds [data-kind="admin"]');
     ok('dashboard: the Admins filter shows only admins', (await listed()).every(n => n.endsWith('(admin)')));
     await page.click('.user-kinds [data-kind="user"]');
-    ok('dashboard: the Users filter leaves out admins and screens', (await listed()).every(n => n.endsWith('(user)')) && (await listed()).length > 0);
+    ok('dashboard: the Users filter leaves out admins and screens', (await listed()).every(n => /\(user(, automation)?\)$/.test(n)) && (await listed()).length > 0);
     await page.click('.user-kinds [data-kind="all"]');
     await row.locator('select[aria-label="Theme for kitchen"]').selectOption('frost-dark'); await page.waitForTimeout(300);
     ok('dashboard: User Mgmt sets the screen\'s theme', (await page.evaluate(() => Homebase.api.request('GET', '/api/users')))

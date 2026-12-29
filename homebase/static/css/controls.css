@@ -17,7 +17,9 @@
 
 
 /* Account dropdown: user icon button + popup menu (Profile / User Mgmt / Logout). */
-.user-menu { position: relative; }
+.user-menu, .capture { position: relative; }
+/* Under Capture's left edge; on narrow windows the button is near the right one, so there it's like the avatar's. */
+@media (min-width: 1101px) { .user-menu-pop.capture-menu { left: 0; right: auto; } }
 .user-menu-button {
   display: inline-flex;
   align-items: center;

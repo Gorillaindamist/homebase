@@ -356,14 +356,16 @@ def forget_system(conn: sqlite3.Connection, system: str, address: str) -> bool:
 def flag_silent(conn: sqlite3.Connection, since: datetime, now: Optional[datetime] = None) -> int:
     """Add a card for each source that is overdue with its report. Returns how many.
 
-    `since` is when Homebase started: nothing could report while it was off,
-    so every source gets its full time again from then.
+    `since` is when Homebase started: nothing could report while it was off, so every
+    source gets its full time again from then, or a day if that's less: a weekly one would
+    never be late if Homebase restarts every week.
     """
     now = now or datetime.now(timezone.utc)
 
     def overdue() -> list:
         return [row for row in conn.execute("SELECT * FROM automation_sources WHERE flagged_at IS NULL")
-                if now - max(parse_iso(row["reported_at"]), since) > timedelta(minutes=row["expect_within"])]
+                if now - parse_iso(row["reported_at"]) > (within := timedelta(minutes=row["expect_within"]))
+                and now - since > min(within, timedelta(days=1))]
 
     if not overdue():
         return 0   # the usual case: nothing to write, so don't wait for the write lock

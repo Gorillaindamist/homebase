@@ -32,12 +32,12 @@ def validate_email(email):
 
 
 def public_user(row):
-    return {key: row[key] for key in ('id', 'username', 'name', 'email', 'role', 'active', 'created_at')}
+    return {key: row[key] for key in ('id', 'username', 'name', 'email', 'role', 'automation', 'active', 'created_at')}
 
 
 def record_user_change(action, before, after, password_changed=False):
     """Log an account change under whoever made it. Passwords are never logged."""
-    changes = {field: [before.get(field), after[field]] for field in ('name', 'email', 'role', 'active')
+    changes = {field: [before.get(field), after[field]] for field in ('name', 'email', 'role', 'automation', 'active')
                if (before.get(field) or None) != (after[field] or None)}
     details = {'password_changed': True} if password_changed else {}
     if changes or details or action == 'user.create':

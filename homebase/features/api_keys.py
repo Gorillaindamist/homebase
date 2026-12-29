@@ -36,7 +36,8 @@ _CHANGES = {
     'cards': 'cards', 'comments': 'cards', 'watchers': 'cards',
     'archive': 'cards', 'archive.archive_epic': 'epics', 'archive.restore_epic': 'epics',
     'epics': 'epics', 'ideas': 'ideas', 'reminders': 'reminders', 'dashboard.leave_note': 'ideas', 'dashboard.close_note': 'ideas',
-    'integrations.runs': RUNS,
+    'integrations.runs': RUNS, 'integrations.take_request': RUNS, 'integrations.finish_request': RUNS,
+    'integrations.progress_request': RUNS, 'integrations.report': RUNS, 'integrations.found': RUNS,
     'automation.report': 'reports', 'automation.review': 'cards', 'automation.dismiss': 'cards',
 }
 
@@ -88,6 +89,8 @@ def add_key(conn, user_id, name, permissions=None):
     The plaintext token is shown exactly once; only its SHA-256 hash is
     stored, so a leaked database does not leak usable credentials.
     """
+    if conn.execute('SELECT automation FROM users WHERE id = ?', (user_id,)).fetchone()['automation']:
+        raise ValidationError('An account with Automation can’t have API keys: Automation is for people, never an AI.')
     token = 'hb_' + secrets.token_urlsafe(32)
     conn.execute(
         'INSERT INTO api_keys (user_id, name, prefix, token_hash, created_at, permissions) VALUES (?, ?, ?, ?, ?, ?)',

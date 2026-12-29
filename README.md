@@ -74,6 +74,7 @@ step.
   a project, and the **Hall of Accomplishments** on your Profile with your totals
   and 14 hidden achievements. All private to you.
 - **Accounts:** admins, regular users and dashboards, filtered by role in User Mgmt.
+  A user can also have Automation, to use the Ansible server's jobs.
   Give each AI its own regular account.
 - **API keys for AIs and scripts:** several per account, each allowed only what you
   tick; a plain REST API with Bearer keys, in the app's words (`/api/tasks`,
@@ -87,7 +88,9 @@ step.
 - **Systems and integrations** for admins: a green, yellow or red light for each thing
   you run. Connect a **Pi-hole**, an **Ansible** server, or any **server or application
   port** from the Systems tab; problems become tasks that close by themselves
-  ([docs/integrations.md](docs/integrations.md)). Ansible can also send a read-only
+  ([docs/integrations.md](docs/integrations.md)). Homebase is the
+  orchestrator: it asks, your Ansible server does the work, and Homebase shows the result.
+  Ansible can also send a read-only
   **Proxmox** report: one table of every guest with its updates, snapshots and backups,
   plus storage, without Homebase holding a Proxmox token.
 - **Homebase itself in Systems** for admins: the first tile, yellow when something

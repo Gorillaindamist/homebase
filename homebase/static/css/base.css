@@ -185,11 +185,11 @@
   --level-2: color-mix(in oklab, var(--surface) 88%, var(--level-tint));
   --level-3: color-mix(in oklab, var(--surface) 83%, var(--level-tint));
 }
-[data-theme="dark"] :is(.card, .idea-tile, .auto-item, .home-tile, .home-section, .sys-window, .sys-fact, .sys-run,
+[data-theme="dark"] :is(.card, .idea-tile, .auto-item, .home-tile, .home-section, .sys-window, .sys-fact, .sys-run, .sys-panel,
   .settings-item, .hall-counter, .hall-achievement, .cal-bar, .cal-item, .board-strip button) { --surface: var(--level-2); }
 [data-theme="dark"] :is(.modal, .user-menu-pop, .notif-pop, .filter-panel, .search-results, .mobile-menu, .mention-suggest,
   .rem-snooze-menu) { --surface: var(--level-3); }
-[data-theme="dark"] :is(.card, .idea-tile, .auto-item, .home-tile, .home-section, .sys-window, .sys-fact, .sys-run,
+[data-theme="dark"] :is(.card, .idea-tile, .auto-item, .home-tile, .home-section, .sys-window, .sys-fact, .sys-run, .sys-panel,
   .settings-item, .hall-counter, .hall-achievement, .cal-bar, .cal-item, .board-strip button,
   .modal, .user-menu-pop, .notif-pop, .filter-panel, .search-results, .mobile-menu, .mention-suggest, .rem-snooze-menu) {
   --border: color-mix(in oklab, var(--surface) 84%, var(--level-tint));
@@ -203,7 +203,7 @@
    set so text stays readable, and on dark themes shade at the bottom. It's
    see-through, so it works over any background colour. Not on the small ones (calendar
    bars), and Hall's counters have their own. "body" makes it outrank a box's own background. */
-:root body :is(.card, .idea-tile, .auto-item, .home-tile, .home-section, .sys-window, .sys-fact, .sys-run,
+:root body :is(.card, .idea-tile, .auto-item, .home-tile, .home-section, .sys-window, .sys-fact, .sys-run, .sys-panel,
   .settings-item, .hall-achievement:not(.is-hidden), .modal, .user-menu-pop, .notif-pop, .filter-panel, .search-results, .mobile-menu) {
   background-image: linear-gradient(160deg, oklch(from var(--primary) var(--tint-lightness) c h / var(--tint-strength)), transparent 60%, var(--tint-shade));
 }

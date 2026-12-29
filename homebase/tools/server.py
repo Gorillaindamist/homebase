@@ -12,7 +12,8 @@ from urllib.parse import urlsplit
 NAME = "Server"
 SOURCES = ("server",)
 RUNS = None
-TAKES_PORT = True
+REPORTS = None
+ADDRESS = "port"
 WILL = ("Check that the machine answers on your network, by connecting to ports 22, 80, 443, 445 and 3389",
         "With a port: check that an application accepts connections there")
 WONT = ("Sign in to it, or send it anything",

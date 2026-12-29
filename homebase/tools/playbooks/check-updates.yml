@@ -1,0 +1,21 @@
+---
+# Looks for waiting updates and restarts on every Debian or Ubuntu server in your inventory, or in the group
+# given as "servers". Changes nothing.
+# Put here by Homebase, which replaces it when it has a newer one: copy it elsewhere before you change it.
+- name: Check for updates
+  hosts: "{{ servers | default('all') }}"
+  gather_facts: true
+  tasks:
+    - name: Only servers that use apt
+      ansible.builtin.meta: end_host
+      when: ansible_facts['pkg_mgr'] != 'apt'
+
+    # As fresh as the server's own package lists, which Debian and Ubuntu refresh daily.
+    - name: List the waiting updates
+      ansible.builtin.command: apt list --upgradable
+      check_mode: false
+      changed_when: false
+
+    - name: See whether a restart is waiting
+      ansible.builtin.stat:
+        path: /run/reboot-required

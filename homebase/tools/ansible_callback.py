@@ -9,9 +9,12 @@ It sends the playbook's name, each host's result and the name of the task that
 failed, and each host's ansible_host and proxmox_vmid if it has them. If a playbook runs
 "apt list --upgradable", also the names of those packages,
 and whether /run/reboot-required exists if it looks at that. If a playbook sets the fact
-homebase_proxmox, that report. Never other output,
+homebase_proxmox, that report. When Homebase asked for the run (ansible_jobs.py sets
+HOMEBASE_REQUEST), that Homebase alone also gets the messages of its debug tasks, and the
+name of each task called "step: ..." as it starts. Never other output,
 variables or passwords. It can't stop or slow a playbook
-beyond a few seconds: any problem is only a warning.
+beyond a few seconds: any problem is only a warning. For a run Homebase asked for it waits
+up to five minutes at the end, as that run may have restarted Homebase itself.
 """
 
 import glob
@@ -37,9 +40,16 @@ short_description: Sends playbook results to Homebase
 description: Sends each playbook's result per host to Homebase.
 """
 
+# Of this file and ansible_jobs.py together. Raise it when either changes what it does: Homebase then
+# asks for the setup script to be run again, and the script never puts an older version over a newer one.
+VERSION = 3
 SETTINGS = "~/.config/homebase/ansible.d"
 OLD_SETTINGS = "~/.config/homebase/ansible.json"   # from before one file per Homebase; still read
 TIMEOUT = 5
+MESSAGES_MAX = 20
+STEP = "step: "
+WAITS = (5, 10, 15, 30, 60, 60, 60, 60)   # seconds between tries, while Homebase may be restarting
+DEBUG = ("debug", "ansible.builtin.debug", "ansible.legacy.debug")
 # openssl/noble-updates,noble-security 3.0.13 amd64 [upgradable from: 3.0.12]
 PACKAGE = re.compile(r"^([^/\s]+)/(\S+) \S+ \S+ \[upgradable from: ")
 
@@ -57,14 +67,23 @@ def homebases():
     return list(found.values())
 
 
-def send(data):
+def asked_by():
+    """(url, request id) of the Homebase that asked for this run, from HOMEBASE_REQUEST="<url> <id>"."""
+    url, _, request = os.environ.get("HOMEBASE_REQUEST", "").partition(" ")
+    return (url, int(request)) if request.isdigit() else None
+
+
+def send(data, messages=()):
     """To every Homebase. One that fails doesn't stop the others; its problem is raised after."""
-    every, problems, answer = homebases(), [], None
+    every, problems, answer, asker = homebases(), [], None, asked_by()
     if not every:
         raise OSError("no settings in " + SETTINGS)
     for settings in every:
         try:
-            answer = post(settings, data)
+            if asker and asker[0] == settings["url"]:
+                answer = post_patiently(settings, dict(data, request=asker[1], messages=list(messages)))
+            else:
+                answer = post(settings, data)
         except (OSError, ValueError) as error:
             problems.append("%s: %s" % (settings["url"], error))
     if problems:
@@ -72,16 +91,30 @@ def send(data):
     return answer
 
 
-def post(settings, data):
+def post(settings, data, path="/api/integrations/runs"):
     tls = None
     if settings["url"].startswith("https:"):
         tls = ssl.create_default_context()
         if settings["ca"]:
             tls.load_verify_locations(cadata="\n".join(settings["ca"]))
-    request = urllib.request.Request(settings["url"] + "/api/integrations/runs", json.dumps(data).encode(), {
+    request = urllib.request.Request(settings["url"] + path, json.dumps(data).encode(), {
         "Authorization": "Bearer " + settings["key"], "Content-Type": "application/json"})
     with urllib.request.urlopen(request, timeout=TIMEOUT, context=tls) as response:
         return json.load(response)
+
+
+def post_patiently(settings, data, path="/api/integrations/runs"):
+    """post(), again and again while Homebase can't be reached. An answer that refuses is final."""
+    for wait in WAITS:
+        try:
+            return post(settings, data, path)
+        except urllib.error.HTTPError as error:
+            if error.code < 500:
+                raise
+        except OSError:
+            pass
+        time.sleep(wait)
+    return post(settings, data, path)
 
 
 class CallbackModule(CallbackBase):
@@ -99,10 +132,21 @@ class CallbackModule(CallbackBase):
         # The folder too: many projects have a site.yml.
         self.name = os.path.join(os.path.basename(os.path.dirname(path)), os.path.basename(path))
         self.started, self.tasks, self.updates, self.addresses, self.play = time.time(), {}, {}, {}, None
-        self.vmids, self.proxmox = {}, None
+        self.vmids, self.proxmox, self.messages = {}, None, []
 
     def v2_playbook_on_play_start(self, play):
         self.play = play
+
+    def v2_playbook_on_task_start(self, task, is_conditional):
+        asker, name = asked_by(), task.get_name()
+        if not asker or not name.startswith(STEP):
+            return
+        for settings in homebases():
+            if settings["url"] == asker[0]:
+                try:
+                    post(settings, {"step": name[len(STEP):]}, "/api/integrations/requests/%s/progress" % asker[1])
+                except (OSError, ValueError):
+                    pass   # only progress: the result comes at the end
 
     def _remember_address(self, result):
         """Its ansible_host and proxmox_vmid, so Homebase can match the server by those too."""
@@ -137,6 +181,12 @@ class CallbackModule(CallbackBase):
         report = (data.get("ansible_facts") or {}).get("homebase_proxmox")
         if isinstance(report, dict):
             self.proxmox = report
+        task = getattr(result, "task", None) or result._task
+        # Only for a run Homebase asked for: it's how a preview says what it would do. no_log hides msg.
+        if asked_by() and task.action in DEBUG and "msg" in data and len(self.messages) < MESSAGES_MAX:
+            message = data["msg"]
+            self.messages.append({"task": task.get_name() or task.action,
+                                  "message": message if isinstance(message, str) else json.dumps(message, indent=1)})
         try:
             self._look_for_updates(result)
         except Exception as error:
@@ -199,7 +249,7 @@ class CallbackModule(CallbackBase):
                "seconds": int(time.time() - self.started), "hosts": hosts}
         if self.proxmox is not None:
             run["proxmox"] = self.proxmox
-        send(run)
+        send(run, self.messages)
 
 
 if __name__ == "__main__":

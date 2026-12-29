@@ -23,6 +23,14 @@ from homebase.features.users import (
 # dashboard: a shared screen such as the kitchen tablet (see features/dashboard.py), not a person.
 ROLES = ('admin', 'user', 'dashboard')
 
+
+def _validate_automation(automation, role):
+    """On top of the role: this person may use the Ansible server's jobs. Never an AI, so never with API keys."""
+    if not isinstance(automation, bool):
+        raise ValidationError('automation must be a boolean.')
+    if automation and role == 'dashboard':
+        raise ValidationError('A dashboard account can’t have Automation.')
+
 bp = Blueprint('users', __name__)
 
 
@@ -153,11 +161,13 @@ def create_user():
     validate_password(password)
     if role not in ROLES:
         raise ValidationError('Role must be admin, user or dashboard.')
+    automation = data.get('automation', False)
+    _validate_automation(automation, role)
     validate_name(name)
     validate_email(email)
     try:
-        cursor = g.conn.execute('INSERT INTO users (username, password_hash, role, created_at, name, email) VALUES (?, ?, ?, ?, ?, ?)',
-                                (username, generate_password_hash(password), role, utcnow_iso(), name, email))
+        cursor = g.conn.execute('INSERT INTO users (username, password_hash, role, automation, created_at, name, email) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                                (username, generate_password_hash(password), role, int(automation), utcnow_iso(), name, email))
         g.conn.commit()
     except sqlite3.IntegrityError:
         g.conn.rollback()
@@ -171,8 +181,8 @@ def create_user():
 @admin_required
 def update_user(user_id):
     data = json_object()
-    if not data or set(data) - {'role', 'active', 'password', 'name', 'email', 'theme'}:
-        raise ValidationError('Provide role, active, password, name, email or (a dashboard) theme.')
+    if not data or set(data) - {'role', 'automation', 'active', 'password', 'name', 'email', 'theme'}:
+        raise ValidationError('Provide role, automation, active, password, name, email or (a dashboard) theme.')
     if 'role' in data and data['role'] not in ROLES:
         raise ValidationError('Role must be admin, user or dashboard.')
     if 'active' in data and not isinstance(data['active'], bool):
@@ -195,6 +205,11 @@ def update_user(user_id):
                 raise ValidationError('Only a dashboard account has a theme set here; people pick theirs in Themes.')
             old_theme = preferences.get_preferences(g.conn, user_id)['theme']
             preferences.set_theme(g.conn, user_id, data['theme'])
+        automation = data.get('automation', bool(user['automation']))
+        _validate_automation(automation, role)
+        if automation and not user['automation'] and g.conn.execute(
+                'SELECT 1 FROM api_keys WHERE user_id = ?', (user_id,)).fetchone():
+            raise ValidationError('This account has API keys, so it may be an AI’s. Automation is for people: revoke its keys first.')
         if user['role'] == 'admin' and user['active'] and (role != 'admin' or not active):
             count = g.conn.execute("SELECT COUNT(*) FROM users WHERE role = 'admin' AND active = 1").fetchone()[0]
             if count <= 1:
@@ -213,8 +228,8 @@ def update_user(user_id):
         # Signed out everywhere (deactivated, or new password or role): their
         # phones stop getting notifications too, until they turn them on again.
         removed_devices = push.delete_all_for_user(g.conn, user_id) if changed else []
-        g.conn.execute('UPDATE users SET role = ?, active = ?, password_hash = ?, name = ?, email = ?, session_version = session_version + ? WHERE id = ?',
-                       (role, int(active), password_hash or user['password_hash'], name, email, int(changed), user_id))
+        g.conn.execute('UPDATE users SET role = ?, automation = ?, active = ?, password_hash = ?, name = ?, email = ?, session_version = session_version + ? WHERE id = ?',
+                       (role, int(automation), int(active), password_hash or user['password_hash'], name, email, int(changed), user_id))
     updated = public_user(g.conn.execute('SELECT * FROM users WHERE id = ?', (user_id,)).fetchone())
     record_user_change('user.update', dict(user), updated, password_changed=password_hash is not None)
     if 'theme' in data:

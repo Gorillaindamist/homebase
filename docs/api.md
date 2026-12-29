@@ -249,9 +249,10 @@ its default. Unknown settings or bad values answer `400` and change nothing.
 
 | Setting | |
 |---|---|
-| `tab_order` | The main tabs in your order: `home`, `kanban`, `table`, `calendar`, `ideas`, `automation`, `systems` (shown to admins only). The first is where the app opens. Tabs you leave out follow, in the default order. |
+| `tab_order` | The main tabs in your order: `home`, `kanban`, `table`, `calendar`, `ideas`, `automation`, `systems` (shown to admins and users with Automation). The first is where the app opens. Tabs you leave out follow, in the default order. |
 | `home_layout` | Where Home's widgets go, one arrangement per column count (`"1"` to `"4"`), each a list of that many columns of widget names: `{"3": [["attention"], ["cards"], ["epics"]]}`. The widgets: `myday`, `momentum`, `attention`, `systems`, `automation`, `cards`, `epics`, `activity`, `ideas`, `watching`. Only the column counts you send change; `null` for one (`{"3": null}`) puts just that one back to the default. |
 | `home_hidden` | The widgets you removed from Home, on every screen size, by the same names: `["ideas", "momentum"]`. `[]` or `null` shows them all. |
+| `systems_order` | The tiles on the Systems tab, in your order: `homebase`, `integration <id>`, or the name and address of a system a script reports. Ones you leave out come last. `null`: the default order. |
 | `avatar_text` | What the round avatar in the top bar says: 1 to 3 letters or digits (`"S"`, `"SJ"`), saved in capitals. Unset (`null`): the first letter of your name. |
 | `avatar_color` | The avatar's colour, `"#rrggbb"`. Unset (`null`): the theme's colour. |
 | `tour_done` | `true` once the first-run tour was finished or skipped; `false` shows it at the next sign-in. Settings → "Show the tour again" replays it. |
@@ -646,7 +647,9 @@ tool made (Pi-hole, Ansible, Server) needs an administrator signed in with a pas
 so an AI or a lost key can't switch an alert off; anyone may undo it. Home's **Needs your
 decision** (Create task / Dismiss) uses both.
 
-`GET /api/systems` (admins only) lists the systems:
+`GET /api/systems` (admins, signed in with a password) lists the systems. A user with Automation gets only the
+Ansible servers, with empty `checks` and `findings` and an `integration` of just `id`, `tool`, `name`, `jobs`,
+`asked_at` and `requests`; it may also ask for a job and cancel a waiting one:
 `[{"system", "address", "state", "reported_at", "checks": [{"source", "reported_at", "facts"}], "findings": [{"card_id", "title", "severity", "first_seen"}]}]`.
 `state` is the first that fits:
 
@@ -670,7 +673,18 @@ A system connected on the Systems page also has `integration` (else `null`):
 | `DELETE /api/systems?system=&address=` | forget one a script reports, until its next report |
 | `POST /api/integrations/test` | try `tool`, `address` and `secret` once; answers a `token` |
 | `GET /api/integrations/test/<token>` | `{"waiting": true}`, then once `{"error", "problems", "facts"}` |
-| `POST /api/integrations/<id>/key` | Ansible: a new key for sending results, inside the `setup` script (shown once) |
+| `POST /api/integrations/<id>/key` | a new key for sending results, inside the `setup` script (shown once); for Ansible, `{"jobs": {"project", "inventory", "group", "playbook", "variable", "run"}}` makes it set up jobs too (only `project` is needed) |
+| `POST`, `GET /api/integrations/<id>/look` | Ansible only: a `script` to paste on the server, then `waiting` or the `projects` it found |
+| `POST /api/integrations/found` | `{"projects"}`, sent by that script with its one-time key |
+| `POST /api/integrations/<id>/watch` | Ansible: `{"hosts": ["web"]}`, watch these servers of its inventory (`integration.hosts`) at the address they have there, also when that changes |
+| `POST /api/integrations/<id>/requests` | Ansible: ask for `{"job", "inputs": {"<input>": "<value>"}}`, one the server offers, as a preview |
+| `DELETE /api/integrations/<id>/requests/<request id>` | cancel one still `waiting` (409 once the server took it) |
+| `POST /api/integrations/<id>/batches` | the same job for up to 25 servers: `{"job", "inputs": [{"<input>": "<value>"}, ...]}`, as previews in that order; answers `{"batch"}` |
+| `POST /api/integrations/<id>/batches/<batch>/approve` | run each of its previews that worked, one at a time until one fails; answers the runs' own `{"batch"}` (409 while a preview is still to come) |
+| `DELETE /api/integrations/<id>/batches/<batch>` | cancel those still `waiting` |
+
+`POST /api/integrations/report` takes `{"exit_code": 0}` from a script or scheduled job, only with that connection's own key
+(0: it worked, up to 255: it failed; `{}` only tests the key).
 
 `POST /api/integrations/runs` takes one playbook's result, only with that key:
 `{"playbook", "check", "limited", "seconds", "hosts": {"web": {"result": "ok|failed|unreachable", "changed": 0, "task": ""}}}`.
@@ -681,7 +695,20 @@ A host may add `"updates": {"security": ["openssl"], "other": [], "reboot": fals
 "total", "used", "shared", "active"}], "backup_jobs": [{"node", "ended", "ok", "status"}]}`, times in seconds
 since 1970 and sizes in bytes, as Proxmox gives them.
 An Ansible system's `integration` also has `connected`, `runs` (each playbook's latest result, with its
-`proxmox` report or `null`) and `updates` (by server).
+`proxmox` report or `null`), `updates` (by server), `jobs` (what its checker offers:
+`[{"name", "label", "runs", "inputs": [{"name", "label", "values"}]}]`, `runs`: it may run for real), `asked_at` (when it last asked, `""`
+never), `scripts_old` (its scripts are older than this Homebase's), `guests`
+(`{vmid: name}` from its Proxmox report) and `requests`, newest first: `{"id", "job", "label", "inputs", "status":
+"waiting|running|done|failed|cancelled", "asked_by", "asked_at", "taken_at", "finished_at", "exit_code",
+"hosts", "messages": [{"task", "message"}], "preview_id", "batch", "can_approve", "steps": [{"step", "at"}]}`. `preview_id` is `null` for a
+preview, else this is a real run of that one; `batch` is shared by those asked for, or approved, together (`null`: by itself). `POST /api/integrations/<id>/requests/<request id>/approve` (admins
+and Automation, by password) asks for the real run; 409 says why it can't be approved.
+
+The server's checker, with the same key: `POST /api/integrations/requests/take` with `{"jobs": [...], "hosts": {"<name>": "<ansible_host>"}, "version"}`
+answers `{"request": {"id", "job", "inputs", "run"}}` (now `running`; `run`: for real) or `{"request": null}`;
+`POST /api/integrations/requests/<id>/progress` with `{"step"}` as each step starts;
+`POST /api/integrations/requests/<id>/finish` with `{"exit_code"}` (-1: it didn't run). The run it
+started sends `"request": <id>` and `"messages"` with its result.
 
 Apart from that script no answer ever holds a key. See [integrations.md](integrations.md).
 

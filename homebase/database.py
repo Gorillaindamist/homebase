@@ -173,7 +173,26 @@ CREATE TABLE IF NOT EXISTS integrations (
     error       TEXT    NOT NULL DEFAULT '',
     created_at  TEXT    NOT NULL,
     api_key_id  INTEGER REFERENCES api_keys(id) ON DELETE SET NULL,   -- it sends playbook results with this
+    jobs        TEXT    NOT NULL DEFAULT '[]',  -- JSON: the jobs its checker offers (jobs.validate_catalog)
+    asked_at    TEXT    NOT NULL DEFAULT '',    -- when its checker last asked for a job
     UNIQUE (tool, address)
+);
+
+-- Jobs an admin asked a connected Ansible server to run (see jobs.py).
+CREATE TABLE IF NOT EXISTS integration_requests (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    integration_id INTEGER NOT NULL REFERENCES integrations(id) ON DELETE CASCADE,
+    job            TEXT    NOT NULL,
+    label          TEXT    NOT NULL,
+    inputs         TEXT    NOT NULL,                  -- JSON: {input: value}
+    status         TEXT    NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting', 'running', 'done', 'failed', 'cancelled')),
+    asked_by       INTEGER NOT NULL REFERENCES users(id),
+    asked_at       TEXT    NOT NULL,
+    taken_at       TEXT,
+    finished_at    TEXT,
+    exit_code      INTEGER,
+    hosts          TEXT    NOT NULL DEFAULT '{}',     -- JSON: the run's hosts, as in integration_runs
+    messages       TEXT    NOT NULL DEFAULT '[]'      -- JSON: its debug messages, [{"task", "message"}]
 );
 
 -- The latest result of each playbook a connected Ansible server ran (see playbooks.py).
@@ -547,6 +566,9 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE users ADD COLUMN name TEXT")
     if "email" not in user_columns:
         conn.execute("ALTER TABLE users ADD COLUMN email TEXT")
+    if "automation" not in user_columns:
+        # On top of the role: may use the Ansible server's jobs (auth.automation_required).
+        conn.execute("ALTER TABLE users ADD COLUMN automation INTEGER NOT NULL DEFAULT 0 CHECK (automation IN (0, 1))")
 
     notification_columns = {row["name"] for row in conn.execute("PRAGMA table_info(notifications)")}
     if "epic_id" not in notification_columns:
@@ -582,6 +604,35 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE integrations ADD COLUMN devices TEXT NOT NULL DEFAULT '[]'")
     if "name" not in integration_columns:
         conn.execute("ALTER TABLE integrations ADD COLUMN name TEXT NOT NULL DEFAULT ''")
+    if "jobs" not in integration_columns:
+        conn.execute("ALTER TABLE integrations ADD COLUMN jobs TEXT NOT NULL DEFAULT '[]'")
+    if "asked_at" not in integration_columns:
+        conn.execute("ALTER TABLE integrations ADD COLUMN asked_at TEXT NOT NULL DEFAULT ''")
+    if "scripts" not in integration_columns:   # the version of the scripts on the Ansible server; 0: from before versions
+        conn.execute("ALTER TABLE integrations ADD COLUMN scripts INTEGER NOT NULL DEFAULT 0")
+
+    if "hosts" not in integration_columns:   # JSON: {name: address}, the Ansible server's inventory as its checker last sent it
+        conn.execute("ALTER TABLE integrations ADD COLUMN hosts TEXT NOT NULL DEFAULT '{}'")
+    if "follows" not in integration_columns:
+        # A host in that Ansible server's inventory: this integration's address is always the one it has there.
+        conn.execute("ALTER TABLE integrations ADD COLUMN follows TEXT NOT NULL DEFAULT ''")
+        conn.execute("ALTER TABLE integrations ADD COLUMN follows_id INTEGER REFERENCES integrations(id) ON DELETE SET NULL")
+
+    if "found" not in integration_columns:
+        # What a look at the Ansible server found (integrations.look): JSON, '' while waiting. Its one-time key, and when that was made.
+        conn.execute("ALTER TABLE integrations ADD COLUMN found TEXT NOT NULL DEFAULT ''")
+        conn.execute("ALTER TABLE integrations ADD COLUMN look_key_id INTEGER REFERENCES api_keys(id) ON DELETE SET NULL")
+        conn.execute("ALTER TABLE integrations ADD COLUMN look_at TEXT NOT NULL DEFAULT ''")
+
+    request_columns = {row["name"] for row in conn.execute("PRAGMA table_info(integration_requests)")}
+    if "steps" not in request_columns:   # JSON: the steps it has started, [{"step", "at"}]
+        conn.execute("ALTER TABLE integration_requests ADD COLUMN steps TEXT NOT NULL DEFAULT '[]'")
+    if "preview_id" not in request_columns:
+        # NULL: a preview. Otherwise a real run, and the preview someone approved (which may be forgotten by now).
+        conn.execute("ALTER TABLE integration_requests ADD COLUMN preview_id INTEGER")
+    if "batch" not in request_columns:
+        # Asked, or approved, together: the id of the first of them. NULL: by itself.
+        conn.execute("ALTER TABLE integration_requests ADD COLUMN batch INTEGER")
 
     run_columns = {row["name"] for row in conn.execute("PRAGMA table_info(integration_runs)")}
     if "expected" not in run_columns:

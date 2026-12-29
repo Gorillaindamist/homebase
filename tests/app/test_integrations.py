@@ -1,5 +1,7 @@
 """Integrations: connecting a tool, what the web app and the checks container hand each other, and its limits."""
 import json
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import pytest
 
@@ -8,7 +10,7 @@ from homebase import config, database
 from homebase.common import sealed
 from homebase.features import integrations
 from homebase.system import checks, scheduler
-from homebase.tools import TOOLS
+from homebase.tools import TOOLS, web
 
 SECRET = 'correct horse battery'
 GOOD = {'tool': 'pihole', 'address': '10.0.0.2', 'secret': SECRET, 'every': 5, 'owner': 1}
@@ -21,7 +23,7 @@ def found(fingerprint, severity='medium'):
 class FakeTool:
     """Stands in for tools/pihole.py: says what it is told to, and remembers how it was called."""
     NAME, SOURCES, WILL, WONT, SECRET, SECRET_HELP = 'Pi-hole', ('pihole-dns', 'pihole'), (), (), '', ''
-    RUNS, TAKES_PORT = None, False
+    RUNS, REPORTS, ADDRESS = None, None, 'host'
 
     def __init__(self):
         self.calls, self.findings, self.remembered = [], [], 0
@@ -311,6 +313,48 @@ def test_a_server_may_have_a_port(site, address, stored):
     response = site.browser.post('/api/integrations', json={**GOOD, 'tool': 'server', 'address': address})
     assert response.status_code == (201 if stored else 400), response.json
     assert [s['address'] for s in site.systems()] == ([stored] if stored else [])
+
+
+@pytest.mark.parametrize('address, stored', [
+    ('HTTP://NAS.lan:3000/Health', 'http://nas.lan:3000/Health'), ('https://10.0.0.9', 'https://10.0.0.9'),
+    ('http://[fd00:0::2]:80/x', 'http://[fd00::2]:80/x'), ('http://[fd00::2]/', 'http://[fd00::2]/'), ('http://fd00::2', 'http://[fd00::2]'),
+    ('10.0.0.9', None), ('ftp://10.0.0.9', None), ('file:///etc/passwd', None), ('http://', None), ('http://me:pw@10.0.0.9', None),
+    ('http://10.0.0.9/?token=x', None), ('http://10.0.0.9/a b', None), ('http://10.0.0.9:0', None), ('http://[10.0.0.9', None),
+    ('http://10.0.0.9/' + 'x' * 90, None), (7, None)])
+def test_a_web_address(site, address, stored):
+    response = site.browser.post('/api/integrations', json={**GOOD, 'tool': 'web', 'address': address})
+    assert response.status_code == (201 if stored else 400), response.json
+    assert [s['address'] for s in site.systems()] == ([stored] if stored else [])
+
+
+def test_a_web_address_is_looked_at():
+    class Pages(BaseHTTPRequestHandler):
+        def do_GET(self):
+            if self.path == '/junk':
+                self.wfile.write(b'SSH-2.0-nope\r\n')
+                return
+            self.send_response(302 if self.path == '/moved' else int(self.path[1:]))
+            self.send_header('Location', '/500')
+            self.end_headers()
+
+        def log_message(self, *args):
+            pass
+    server = HTTPServer(('127.0.0.1', 0), Pages)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    at = f'http://127.0.0.1:{server.server_port}'
+
+    def look(url):
+        reports, _ = web.run(url, '', None)
+        return reports['web']['facts'][0][1], [f['title'] for f in reports['web']['findings']]
+    try:
+        assert look(at + '/200') == ('Works (200)', []) and look(at + '/401') == ('Works (401)', [])
+        assert look(at + '/404') == ('Error (404)', [f'[{at}/404] It answers with error 404'])
+        assert look(at + '/moved')[0] == 'Error (500)'   # where it leads is what counts
+        assert look(at + '/junk')[0] == 'No answer' and look(at.replace('http', 'https') + '/200')[0] == 'No answer'
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert look(at + '/200') == ('No answer', [f'[{at}/200] There is no answer'])
 
 
 def test_a_name_of_its_own(site, tool):

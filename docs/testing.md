@@ -34,7 +34,7 @@ scanner example (the `*_script.py` files below).
 
 | File | Tests | Covers |
 |---|---|---|
-| `test_access.py` | 8 | Who may call every endpoint, checked for all of them at once: each route must have a hand-written policy (public, signed in, admin, or browser-only), reads need a sign-in, writes need the CSRF token, admin endpoints refuse regular users, browser-only ones refuse API keys |
+| `test_access.py` | 9 | Who may call every endpoint, checked for all of them at once: each route must have a hand-written policy (public, signed in, admin, or browser-only), reads need a sign-in, writes need the CSRF token, admin endpoints refuse regular users and people with Automation, browser-only ones refuse API keys |
 | `test_achievements.py` | 8 | Hidden achievements: nothing about unfound ones sent, found and announced once, kept after the card is reopened, each person's own, the card ones in local time (on time, late, slow burn, early bird, night owl, weekend, beating a week), five in a day without beating an empty week, epics (whoever moved the last card) and started ideas, the Hall's completed counts, which deleting or purging cards, epics and ideas never lowers and reopening a card does, unique keys |
 | `test_activity.py` | 12 | Account changes without passwords, Activity log attribution (browser vs each API key), old → new diffs, the 20 MB cap and rotation, four processes writing at once, write failures not blocking changes, the `/api/activity` endpoint, reading backwards across rotated files |
 | `test_api_key.py` | 15 | Bearer-key auth without CSRF, only the hash stored, revoked and invalid keys rejected, role limits for user keys, `last_used` updated on writes only, at most every 5 minutes, and skipped when the database is busy, the key CLI commands (revoke by prefix, so a repeated name revokes only one key), `kb_` keys from before the rename still working, keys never getting admin rights when their account is promoted (every `admin_required` endpoint is found and tried) |
@@ -208,7 +208,7 @@ node check.js              # everything; or a few groups: node check.js search b
 ```
 
 - `serve.sh` seeds a new throwaway database (`seed.py`: admin `admin` /
-  `password-12345` named Spencer, user `jamie`, categories, epics, 13 cards,
+  `password-12345` named Sam, user `jamie`, categories, epics, 13 cards,
   reminders, ideas, a mention, 3 automation findings, a healthy Pi-hole) in
   `$SANDBOX` (default `/tmp/homebase-browser-checks`). The checks change that
   data as they run, so restart `serve.sh` for a clean slate, and after any

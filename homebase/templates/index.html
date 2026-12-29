@@ -437,7 +437,7 @@
       </div>
     </section>
 
-    <!-- The watched tools (systems.js). Admins only. -->
+    <!-- The watched tools (systems.js). Admins; Automation sees only the jobs. -->
     <section id="view-systems" class="view" role="tabpanel" aria-labelledby="tab-systems" hidden>
       <div class="auto-wrap">
         <header id="systems-intro" class="auto-intro">
@@ -445,6 +445,8 @@
             <h2>Systems</h2>
             <button id="systems-add" class="btn btn-primary btn-small" type="button" title="Add an integration"
                     aria-label="Add an integration" aria-haspopup="dialog" hidden>+</button>
+            <button id="systems-arrange" class="home-arrange" type="button" title="Arrange systems"
+                    aria-label="Arrange the systems" aria-pressed="false" hidden><svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg></button>
           </div>
           <p>The tools Homebase watches: whether they're healthy, what needs a look, and what they last reported.</p>
         </header>

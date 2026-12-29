@@ -48,7 +48,10 @@ def register_cli(app):
                 raise click.ClickException(f"User {username!r} not found.")
             if not user['active']:
                 raise click.ClickException(f"User {username!r} is deactivated.")
-            token, _ = create_api_key(conn, user['id'], name)
+            try:
+                token, _ = create_api_key(conn, user['id'], name)
+            except ValidationError as exc:
+                raise click.ClickException(str(exc)) from None
         finally:
             conn.close()
         click.echo(f"API key {name!r} created for user {username!r}.")

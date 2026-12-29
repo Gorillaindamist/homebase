@@ -29,7 +29,7 @@ def test_the_tabs_match_the_page():
 
 def test_default_order_until_changed(ctx):
     client, _admin, alice = ctx
-    assert prefs(client, alice) == {'tab_order': DEFAULT, 'home_layout': {}, 'home_hidden': [], 'home_tiles': ['tasks', 'ideas'], **UNSET}
+    assert prefs(client, alice) == {'tab_order': DEFAULT, 'home_layout': {}, 'home_hidden': [], 'home_tiles': ['tasks', 'ideas'], 'systems_order': [], **UNSET}
 
 
 def test_each_person_has_their_own_order(ctx):
@@ -76,6 +76,10 @@ def test_null_resets_to_the_default(ctx):
     ({'home_tiles': 'tasks'}, 'list'),
     ({'home_tiles': ['overdue']}, 'unknown tile'),
     ({'home_tiles': ['ideas', 'ideas']}, 'twice'),
+    ({'systems_order': 'homebase'}, 'list'),
+    ({'systems_order': ['']}, 'list'),
+    ({'systems_order': [1]}, 'list'),
+    ({'systems_order': ['a', 'a']}, 'twice'),
     ({'avatar_text': ''}, 'avatar_text'),
     ({'avatar_text': 'ABCD'}, 'avatar_text'),
     ({'avatar_text': 'S J'}, 'avatar_text'),
@@ -90,7 +94,7 @@ def test_bad_settings_change_nothing(ctx, body, message):
     client, _admin, alice = ctx
     response = client.patch('/api/preferences', json=body, headers=bearer(alice))
     assert response.status_code == 400 and message in response.json['error']
-    assert prefs(client, alice) == {'tab_order': DEFAULT, 'home_layout': {}, 'home_hidden': [], 'home_tiles': ['tasks', 'ideas'], **UNSET}
+    assert prefs(client, alice) == {'tab_order': DEFAULT, 'home_layout': {}, 'home_hidden': [], 'home_tiles': ['tasks', 'ideas'], 'systems_order': [], **UNSET}
 
 
 def test_home_layout_follows_the_person(ctx):
@@ -148,6 +152,14 @@ def test_removed_widgets_are_each_persons_own_and_come_back(ctx):
     assert saved.json['home_hidden'] == ['momentum', 'ideas'] and saved.json['home_layout'] == {}
     assert prefs(client, admin)['home_hidden'] == []
     assert client.patch('/api/preferences', json={'home_hidden': None}, headers=bearer(alice)).json['home_hidden'] == []
+
+
+def test_systems_keep_their_order(ctx):
+    client, admin, alice = ctx
+    order = ['integration 2', 'homebase', 'Pi-hole 10.0.0.2']
+    client.patch('/api/preferences', json={'systems_order': order}, headers=bearer(alice))
+    assert prefs(client, alice)['systems_order'] == order and prefs(client, admin)['systems_order'] == []
+    assert client.patch('/api/preferences', json={'systems_order': None}, headers=bearer(alice)).json['systems_order'] == []
 
 
 def test_home_tiles_keep_their_order_and_can_all_go(ctx):
