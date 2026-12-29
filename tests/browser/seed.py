@@ -19,7 +19,7 @@ def ok(resp):
     assert resp.status_code in (200, 201), (resp.status_code, resp.json)
     return resp.json
 jamie = ok(c.post('/api/users', json={'username': 'jamie', 'password': 'a-secure-password', 'role': 'user'}))
-c.patch('/api/users/1', json={'name': 'Spencer'})
+c.patch('/api/users/1', json={'name': 'Sam'})
 today = dt.date.today()
 d = lambda n: (today + dt.timedelta(days=n)).isoformat()
 for name in ['Homelab', 'Development', 'Infrastructure', 'Home projects']:

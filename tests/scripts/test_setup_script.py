@@ -198,7 +198,7 @@ def test_stops_before_changing_anything(machine):
 
 def test_sudo_is_refused(machine):
     machine.command('id', '#!/bin/sh\necho 0\n')
-    assert 'without sudo' in machine.run(ok=False, SUDO_USER='spencer')
+    assert 'without sudo' in machine.run(ok=False, SUDO_USER='sam')
     assert machine.calls() == ''
 
 
@@ -254,7 +254,7 @@ def test_the_other_scripts_refuse_sudo_before_touching_anything(tmp_path, script
     (tmp_path / 'id').chmod(0o755)
     before = sorted(tmp_path.rglob('*'))
     result = subprocess.run(['bash', str(tmp_path / script)], capture_output=True, text=True,
-                            env={**os.environ, 'PATH': f'{tmp_path}:{os.environ["PATH"]}', 'SUDO_USER': 'spencer',
+                            env={**os.environ, 'PATH': f'{tmp_path}:{os.environ["PATH"]}', 'SUDO_USER': 'sam',
                                  'HOME': str(tmp_path / 'home')})
     assert result.returncode == 1 and 'without sudo' in result.stderr
     assert sorted(tmp_path.rglob('*')) == before

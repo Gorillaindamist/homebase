@@ -927,7 +927,7 @@ const checks = {
     ok('hall: celebrates once', !(await page.$('.hall-celebrate')));
     await page.click('#user-menu-button'); await page.click('#menu-hall'); await page.waitForTimeout(400);
     ok('hall: avatar → Profile', await shown(page, 'hall') && (await hash(page)) === '#hall');
-    ok('hall: the Profile shows your name and avatar above the Hall', (await page.$eval('#profile-name', e => e.textContent)).includes('Spencer')
+    ok('hall: the Profile shows your name and avatar above the Hall', (await page.$eval('#profile-name', e => e.textContent)).includes('Sam')
       && (await page.$eval('#profile-avatar', e => e.textContent.trim())) !== '');
     await page.click('#profile-edit'); await page.waitForTimeout(200);
     ok('hall: Edit profile opens the profile dialog', !!(await page.$('#modal-root #profile-avatar-text')));

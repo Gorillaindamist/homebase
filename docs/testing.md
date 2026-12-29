@@ -208,7 +208,7 @@ node check.js              # everything; or a few groups: node check.js search b
 ```
 
 - `serve.sh` seeds a new throwaway database (`seed.py`: admin `admin` /
-  `password-12345` named Spencer, user `jamie`, categories, epics, 13 cards,
+  `password-12345` named Sam, user `jamie`, categories, epics, 13 cards,
   reminders, ideas, a mention, 3 automation findings, a healthy Pi-hole) in
   `$SANDBOX` (default `/tmp/homebase-browser-checks`). The checks change that
   data as they run, so restart `serve.sh` for a clean slate, and after any
