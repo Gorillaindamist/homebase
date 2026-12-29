@@ -113,8 +113,8 @@ same address as its `ansible_host` (say, a Pi-hole at 192.168.1.53 for the host 
 `ansible_host=192.168.1.53`). Without one it says –, or **Watch** when Ansible sent its address: that adds the server here
 with one click, and **Watch all** adds every one that's missing. Such a server is followed: when it gets another address in
 the inventory, Homebase checks it there. If its old address went to another watched server, only that one stays. A
-server that leaves the inventory is still watched at its last address, so you hear about one that is off; press **Delete** on its
-page when it's gone for good. Addresses come with playbook results, or within minutes from the jobs checker
+server that leaves the inventory is still watched at its last address, so you hear about one that is off; press the cog on its
+page, then **Delete**, when it's gone for good. Addresses come with playbook results, or within minutes from the jobs checker
 (below), which sends the names and addresses in the inventory. Click a server to open its Ansible page.
 If the server's `jobs.json` has a job named `maintain` (see **Jobs** below) with an input that lists the server, and no other
 choice to make, each server with updates or a restart waiting gets a **Maintain** button. It asks for the preview; reading it,
@@ -214,7 +214,7 @@ waits up to five minutes for Homebase to come back.
 sent a Proxmox report. The job still gets the ID.
 
 **Updating the scripts.** When Homebase ships a newer version of the scripts on the Ansible server,
-its page says so: press **New key** and run the script there again. With several Homebases, a script
+its page says so: press the cog, then **New key**, and run the script there again. With several Homebases, a script
 from an older one keeps the newer scripts that are already there and only adds its own settings.
 
 **Approve & run.** A job with `"run"` in `jobs.json` can also run for real: open a preview that
@@ -241,7 +241,7 @@ them too (`no_log` hides one). It adds
 address in `~/.config/homebase/ansible.d/` (with the key, readable only by that user), such as
 `homebase.example.com.json`. One Ansible server can report to several Homebases, a test copy and
 the real one for example: each script writes only its own file. Delete a Homebase's file to stop
-reporting to it, or the plugin to stop them all. Run the script from **New key** again if
+reporting to it, or the plugin to stop them all. Run the script from the cog's **New key** again if
 Homebase's address or certificate changes. A `~/.config/homebase/ansible.json` from an older
 Homebase still works.
 
@@ -322,7 +322,7 @@ each tool the most limited key it offers.
 
 A database backup holds the integrations with their keys locked. The key that opens
 them is in the volume `homebase-checks-keys` and is left out of the backup on purpose.
-On another server each integration says *Enter the key again*: open it, **Change**,
+On another server each integration says *Enter the key again*: open it, press the cog, **Change**,
 and type it in.
 
 ## Troubleshooting

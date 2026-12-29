@@ -28,7 +28,7 @@
 [data-palette^="frost"] .sidebar { border-right-color: var(--glass-edge); }
 [data-palette^="frost"] .app-header { border-bottom-color: var(--glass-edge); }
 
-[data-palette^="frost"] :is(.home-section, .home-tile, .column, .sys-window, .sys-fact, .sys-run, .settings-item,
+[data-palette^="frost"] :is(.home-section, .home-tile, .column, .sys-window, .sys-fact, .sys-run, .sys-panel, .settings-item,
   .hall-counter, .hall-achievement, .auto-item) {
   border-color: var(--glass-edge);
   backdrop-filter: blur(8px) saturate(1.25);

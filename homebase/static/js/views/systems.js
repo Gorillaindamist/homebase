@@ -8,6 +8,7 @@ window.Homebase = window.Homebase || {};
 Homebase.systems = (function () {
   const REFRESH_MS = 60 * 1000;
   const WAITING_MS = 5 * 1000;
+  const RECENT = 3;        // requests shown before the rest folds away
   const QUICK_FACTS = 2;   // in a window
   const STATES = { ok: 'Healthy', warning: 'Needs attention', critical: 'Critical', silent: 'Not reporting',
     waiting: 'Waiting for its first report', paused: 'Paused' };
@@ -169,11 +170,11 @@ Homebase.systems = (function () {
 
   function playbooks(system) {
     const it = system.integration;
-    const box = el('section', 'sys-check');
+    const box = el('section', 'sys-check sys-panel');
     box.append(el('h3', 'auto-section-title', 'Playbooks'));
     if (!it.runs.length) {
       box.append(el('p', 'auto-empty', it.connected ? 'Connected. The next playbook it runs shows up here.'
-        : 'The server doesn’t send its results yet. Press “Set up results” below.'));
+        : 'The server doesn’t send its results yet. Press the cog above, then “Set up results”.'));
     }
     it.runs.forEach(function (run) {
       const wrong = bad(run);
@@ -308,7 +309,7 @@ Homebase.systems = (function () {
 
   function jobs(system) {
     const it = system.integration;
-    const box = el('section', 'sys-check sys-jobs');
+    const box = el('section', 'sys-check sys-jobs sys-panel');
     box.append(el('h3', 'auto-section-title', 'Jobs'));
     if (!it.asked_at) {
       box.append(el('p', 'auto-empty', 'The Ansible server hasn’t asked for jobs yet. To offer some, list them in ' +
@@ -320,7 +321,18 @@ Homebase.systems = (function () {
       : 'Previews only: every job runs with --check.') + ' The Ansible server last asked ' + ago(it.asked_at) + '.'));
     if (!it.jobs.length) box.append(el('p', 'auto-empty', 'Its jobs.json lists no jobs.'));
     it.jobs.forEach(function (job) { box.append(askForm(system, job)); });
-    it.requests.forEach(function (request) { box.append(requestRow(system, request)); });
+    const older = el('details', 'sys-earlier');
+    it.requests.forEach(function (request, i) {
+      (i < RECENT || request.status === 'waiting' || request.status === 'running' ? box : older).append(requestRow(system, request));
+    });
+    if (older.childElementCount) {
+      const key = it.id + ' earlier';
+      const head = el('summary', '', 'Earlier (' + older.childElementCount + ')');
+      head.addEventListener('click', function () { opened[key] = !older.open; });
+      older.open = Boolean(opened[key]);
+      older.prepend(head);
+      box.append(older);
+    }
     return box;
   }
 
@@ -334,7 +346,7 @@ Homebase.systems = (function () {
   }
 
   function updates(it) {
-    const box = el('section', 'sys-check');
+    const box = el('section', 'sys-check sys-panel');
     box.append(el('h3', 'auto-section-title', 'Updates'));
     const need = function (host) { const u = it.updates[host]; return u.security.length ? 2 : u.reboot ? 1 : 0; };
     Object.keys(it.updates).sort(function (a, b) { return need(b) - need(a) || a.localeCompare(b); }).forEach(function (host) {
@@ -864,12 +876,13 @@ Homebase.systems = (function () {
     show();
   }
 
-  function deleteButton(system) {
+  function deleteButton(system, close) {
     const it = system.integration;
     const button = el('button', 'btn btn-danger sys-delete', 'Delete');
     button.type = 'button';
     button.setAttribute('aria-label', 'Delete ' + title(system));
     button.addEventListener('click', function () {
+      close();
       Homebase.confirm({
         title: 'Delete ' + title(system) + '?',
         message: (it ? 'Homebase stops watching it and deletes its key and results.'
@@ -887,35 +900,48 @@ Homebase.systems = (function () {
     return button;
   }
 
-  // How Homebase is connected to it, for tools added with the + (not for a script's own reports).
-  function connection(system) {
+  // Behind the cog: how Homebase is connected to it, and Delete. A script's own reports have only that.
+  function settings(system, cog) {
     const it = system.integration;
-    const path = '/api/integrations/' + it.id;
-    const box = el('section', 'sys-check');
-    box.append(el('h3', 'auto-section-title', 'Connection'));
-    if (it.error) box.append(el('p', 'sys-alert', it.error));
-    box.append(el('p', 'auto-empty', (it.paused ? 'Paused: nobody is checking it.' : it.reports ? 'It reports by itself' + (it.every
-      ? ', at least every ' + (Homebase.integration.REPORT_EVERY.find(function (e) { return e[0] === it.every; }) || [0, it.every + ' minutes'])[1] + '.' : ', and may be quiet for as long as it likes.')
-      : 'Checked every ' + (it.every === 1 ? 'minute' : it.every + ' minutes') + '.') + ' Alerts go to ' + it.owner + '.'));
+    const frame = Homebase.openDialog({ labelledBy: 'sys-settings-heading', onClose: function () {
+      const now = document.querySelector('.sys-cog');   // the page may have been redrawn behind it
+      if (!cog.isConnected && now) now.focus();
+    } });
+    const heading = el('h2', '', title(system));
+    heading.id = 'sys-settings-heading';
     const actions = el('div', 'auto-actions');
-    (it.runs || it.reports ? [[it.connected ? 'New key' : 'Set up results', function () {
-      if (!it.connected || it.runs) { Homebase.integration.setup(system); return; }   // Ansible's asks first
-      Homebase.confirm({
-        title: 'Make a new key?',
-        message: 'The one on the server stops working. No results arrive until you run the new script there.',
-        confirmLabel: 'Make a new key',
-        onConfirm: function () { Homebase.integration.setup(system); },
-      });
-    }]] : []).concat([[it.paused ? 'Resume' : 'Pause', function () {
-      change(Homebase.api.request('PATCH', path, { paused: !it.paused }), it.paused ? 'Checking again.' : 'Paused.');
-    }], ['Change', function () { Homebase.integration.open(system); }]]).forEach(function (pair) {
-      const button = el('button', 'btn', pair[0]);
+    const action = function (label, act) {
+      const button = el('button', 'btn', label);
       button.type = 'button';
-      button.addEventListener('click', pair[1]);
+      button.addEventListener('click', act);
       actions.append(button);
-    });
-    box.append(actions);
-    return box;
+    };
+    frame.dialog.append(heading, el('p', 'home-note', !it ? 'A script of yours reports this one.' : (it.paused ? 'Paused: nobody is checking it.'
+      : it.reports ? 'It reports by itself' + (it.every
+        ? ', at least every ' + (Homebase.integration.REPORT_EVERY.find(function (e) { return e[0] === it.every; }) || [0, it.every + ' minutes'])[1] + '.' : ', and may be quiet for as long as it likes.')
+        : 'Checked every ' + (it.every === 1 ? 'minute' : it.every + ' minutes') + '.') + ' Alerts go to ' + it.owner + '.'));
+    if (it) {
+      // Those that open another dialog leave this one to be replaced by it.
+      if (it.runs || it.reports) {
+        action(it.connected ? 'New key' : 'Set up results', function () {
+          if (!it.connected || it.runs) { Homebase.integration.setup(system); return; }   // Ansible's asks first
+          Homebase.confirm({
+            title: 'Make a new key?',
+            message: 'The one on the server stops working. No results arrive until you run the new script there.',
+            confirmLabel: 'Make a new key',
+            onConfirm: function () { return Homebase.integration.setup(system); },
+          });
+        });
+      }
+      action('Change', function () { Homebase.integration.open(system); });
+      action(it.paused ? 'Resume' : 'Pause', function () {
+        frame.close();
+        change(Homebase.api.request('PATCH', '/api/integrations/' + it.id, { paused: !it.paused }), it.paused ? 'Checking again.' : 'Paused.');
+      });
+    }
+    actions.append(deleteButton(system, frame.close));
+    frame.dialog.append(actions);
+    actions.querySelector('button').focus();
   }
 
   function systemWindow(system) {
@@ -939,27 +965,47 @@ Homebase.systems = (function () {
   }
 
   function details(system) {
+    const it = system.integration;
     const box = el('section');
     const head = el('header', 'sys-head');
     const name = el('div', 'home-item-body');
-    name.append(el('h2', '', title(system)), el('span', 'home-note', STATES[system.state] + (system.reported_at ? ' · ' + lastReport(system) : '')));
+    const count = system.findings.length;
+    name.append(el('h2', '', title(system)), el('span', 'home-note', [STATES[system.state],
+      admin() && !count && system.state === 'ok' ? 'No alerts' : '',
+      system.reported_at ? lastReport(system) : ''].filter(Boolean).join(' · ')));
     head.append(light(system), name);
     box.append(head);
     if (!admin()) { box.append(jobs(system)); return box; }
-    head.append(deleteButton(system));
-    if (system.integration && system.integration.scripts_old) {
-      box.append(el('p', 'sys-alert', 'The scripts on this server are from an older Homebase, so jobs may miss newer features. ' +
-        'Press New key under Connection and run the script there. This goes away the next time the server asks for jobs.'));
+    const cog = el('button', 'btn sys-cog');
+    cog.type = 'button';
+    cog.title = 'Connection and Delete';
+    cog.setAttribute('aria-label', 'Settings of ' + title(system));
+    cog.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>';
+    cog.addEventListener('click', function () { settings(system, cog); });
+    head.append(cog);
+    if (count) {   // closed for Ansible, whose page has more to show
+      const key = title(system) + ' alerts';
+      const open = el('details', 'sys-alerts');
+      open.open = key in opened ? opened[key] : !(it && it.runs);
+      const line_ = el('summary', '', 'Alerts (' + count + ')');
+      line_.addEventListener('click', function () { opened[key] = !open.open; });
+      open.append(line_, alerts(system));
+      box.append(open);
     }
-    box.append(el('h3', 'auto-section-title', 'Alerts (' + system.findings.length + ')'));
-    box.append(system.findings.length ? alerts(system) : el('p', 'auto-empty',
-      system.state === 'ok' ? 'No alerts.' : system.state === 'waiting' ? (system.integration && system.integration.reports ? 'It hasn’t reported yet.' : 'The first check hasn’t come in yet.') : 'Nothing open, but it isn’t being checked right now.'));
+    if (it && it.error) box.append(el('p', 'sys-alert', it.error));
+    if (it && it.scripts_old) {
+      box.append(el('p', 'sys-alert', 'The scripts on this server are from an older Homebase, so jobs may miss newer features. ' +
+        'Press the cog, then New key, and run the script there. This goes away the next time the server asks for jobs.'));
+    }
+    if (it && it.runs) {   // Ansible: its only fact, up or down, is in the header already
+      const pair = el('div', 'sys-pair');
+      if (hasUpdates(system)) pair.append(updates(it));
+      pair.append(playbooks(system));
+      box.append(pair, jobs(system));
+      return box;
+    }
     system.checks.filter(function (c) { return c.facts.length; }).forEach(function (c) { box.append(check(c)); });
-    if (hasUpdates(system)) box.append(updates(system.integration));
-    if (system.integration && system.integration.runs) box.append(playbooks(system));
-    if (system.integration && system.integration.runs) box.append(jobs(system));
-    if (system.integration && system.integration.devices.length) box.append(devices(system.integration));
-    if (system.integration) box.append(connection(system));
+    if (it && it.devices.length) box.append(devices(it));
     return box;
   }
 

@@ -125,6 +125,23 @@
 .sys-proxmox tr.is-bad td { color: var(--high); }
 
 .sys-delete { margin-left: auto; }
+.sys-cog { flex: none; margin-left: auto; padding: 8px; }
+.sys-alerts { margin: -8px 0 16px; }
+.sys-alerts > summary { width: fit-content; margin-left: 48px; color: var(--high); font-weight: 600; cursor: pointer; }   /* under the name */
+.sys-alerts > .auto-list { margin-top: 12px; }
+.sys-cog .icon { display: block; width: 20px; height: 20px; }
+
+/* An Ansible server's page: Updates beside Playbooks, Jobs under them. Rows are lines in their box, not boxes in a box. */
+.sys-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: var(--panel-gap); margin-top: 20px; }
+.sys-pair > .sys-check { margin-top: 0; min-width: 0; }
+.sys-pair + .sys-check { margin-top: var(--panel-gap); }
+.sys-panel { padding: 16px; border: 1px solid var(--border); border-radius: 15px; background: var(--surface); box-shadow: var(--shadow-card); }
+.sys-panel .sys-run { margin: 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; background: none !important; backdrop-filter: none !important; }   /* over the shared surface rules in base.css and glass.css */
+.sys-panel .sys-run summary { padding: 12px 0; }
+.sys-panel :is(.sys-hosts, .sys-expected) { padding-left: 0; padding-right: 0; }
+.sys-panel .sys-run > :is(.btn, .sys-steps, .sys-message, .home-note) { margin-left: 0; margin-right: 0; }
+.sys-earlier { border-top: 1px solid var(--border); }
+.sys-earlier > summary { padding: 12px 0; color: var(--text-muted); cursor: pointer; }
 .sys-packages div { justify-content: flex-start; }
 .sys-packages dt { flex: 0 0 64px; }
 .sys-packages dd { text-align: left; }

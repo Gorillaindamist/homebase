@@ -1045,7 +1045,7 @@ const checks = {
     await page.click('.sys-row'); await page.waitForSelector('.sys-fact');
     ok('systems: clicking on Home opens its own page', await shown(page, 'systems') && (await hash(page)) === '#systems/Pi-hole%2010.0.0.2', await hash(page));
     ok('systems: the page shows the facts', (await page.$$('.sys-fact')).length === 5);
-    ok('systems: the page says no alerts', (await page.textContent('#systems-root')).includes('No alerts.'));
+    ok('systems: the page says no alerts', (await page.textContent('#systems-root')).includes('No alerts'));
     await page.reload(); await page.waitForSelector('.sys-fact');
     ok('systems: the page survives a reload', await shown(page, 'systems'));
     const fromHome = await page.textContent('#systems-root');
@@ -1074,15 +1074,16 @@ const checks = {
     ok('systems: the test reaches the checks process', (await page.textContent('.integration-result')).includes('not answering DNS'));
     await page.click('.integration .btn-primary'); await page.waitForSelector('.sys-window:has-text("127.0.0.1")');
     ok('systems: the new tool waits for its first report', (await page.textContent('.sys-window:has-text("127.0.0.1")')).includes('Waiting'));
-    await page.click('.sys-window:has-text("127.0.0.1")'); await page.waitForSelector('.sys-check .btn');
-    await page.click('.sys-check .btn:has-text("Pause")'); await page.waitForSelector('.sys-check .btn:has-text("Resume")');
+    await page.click('.sys-window:has-text("127.0.0.1")'); await page.waitForSelector('.sys-cog');
+    await page.click('.sys-cog'); await page.click('#modal-root .btn:has-text("Pause")'); await page.waitForSelector('#systems-root:has-text("Paused")');
     ok('systems: it can be paused', (await page.textContent('#systems-root')).includes('Paused'));
-    await page.click('.sys-check .btn:has-text("Change")'); await page.waitForSelector('#integration-secret');
+    await page.click('.sys-cog'); await page.click('#modal-root .btn:has-text("Change")'); await page.waitForSelector('#integration-secret');
     ok('systems: a saved password is never shown', (await page.inputValue('#integration-secret')) === '' && !(await page.$('#integration-address')));
     await page.selectOption('#integration-every', '60'); await page.click('.integration .btn-primary'); await page.waitForTimeout(400);
-    await page.click('.sys-check .btn:has-text("Resume")'); await page.waitForSelector('#systems-root:has-text("every 60 minutes")');
+    await page.click('.sys-cog'); await page.click('#modal-root .btn:has-text("Resume")'); await page.waitForSelector('#systems-root:not(:has-text("Paused"))');
+    await page.click('.sys-cog'); ok('systems: the cog says how often it is checked', (await page.textContent('#modal-root')).includes('every 60 minutes')); await page.keyboard.press('Escape');
     ok('systems: how often it is checked can change', true);
-    await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
+    await page.click('.sys-cog'); await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
     await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 2);   // Homebase and Pi-hole
     ok('systems: deleting it goes back to the windows', (await hash(page)) === '#systems');
     await page.click('#systems-add'); await page.waitForSelector('.integration');
@@ -1093,10 +1094,10 @@ const checks = {
     await page.waitForSelector('.integration-result.is-warn', { timeout: 30000 });
     ok('systems: a port with nothing on it is a problem', (await page.textContent('.integration-result')).includes('[127.0.0.3:8092] Nothing answers on port 8092'));
     await page.click('.integration .btn-primary'); await page.waitForSelector('.sys-window:has-text("Lab box")');
-    await page.click('.sys-window:has-text("Lab box")'); await page.click('.sys-check .btn:has-text("Change")'); await page.waitForSelector('#integration-name');
+    await page.click('.sys-window:has-text("Lab box")'); await page.click('.sys-cog'); await page.click('#modal-root .btn:has-text("Change")'); await page.waitForSelector('#integration-name');
     await page.fill('#integration-name', 'Rack box'); await page.click('.integration .btn-primary'); await page.waitForSelector('.sys-window:has-text("Rack box")');
     ok('systems: a server has its own name, which can change', !(await page.textContent('#systems-root')).includes('Lab box'));
-    await page.click('.sys-window:has-text("Rack box")'); await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
+    await page.click('.sys-window:has-text("Rack box")'); await page.click('.sys-cog'); await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
     await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 2);   // Homebase and Pi-hole
     await page.click('#systems-add'); await page.waitForSelector('.integration');
     await page.selectOption('#integration-tool', 'ansible'); await page.fill('#integration-address', '127.0.0.2');
@@ -1298,7 +1299,7 @@ const checks = {
     await page.waitForSelector('.sys-all:has-text("Maintaining 1 server,")');
     await next(0); await page.waitForSelector('.sys-all:has-text("1 of 1 server maintained.")', { timeout: 15000 });
     // New key asks first: cancelling keeps the key that's there.
-    await page.click('.sys-window:has-text("127.0.0.2")'); await page.click('.sys-check .btn:has-text("New key")'); await page.waitForSelector('.integration-jobs');
+    await page.click('.sys-window:has-text("127.0.0.2")'); await page.click('.sys-cog'); await page.click('#modal-root .btn:has-text("New key")'); await page.waitForSelector('.integration-jobs');
     const warned = await page.textContent('#modal-root');
     await page.click('#modal-root .btn:has-text("Cancel")');
     ok('systems: New key warns and asks first, and cancelling keeps the old key', /stops working when you make a new one/.test(warned) && /takes jobs already/.test(warned)
@@ -1319,10 +1320,10 @@ const checks = {
     await page.click('#modal-root .btn:has-text("Close")');
     await fetch(BASE + '/api/integrations/report', { method: 'POST', headers: { Authorization: 'Bearer ' + scriptKey, 'Content-Type': 'application/json' }, body: '{"exit_code": 0}' });
     await page.reload(); await page.click('.sys-window:has-text("Nightly backup")'); await page.waitForSelector('.sys-back');
-    const scriptPage = await page.textContent('#systems-root');
+    await page.click('.sys-cog'); const scriptPage = await page.textContent('#systems-root') + await page.textContent('#modal-root'); await page.keyboard.press('Escape');
     ok('systems: it shows its last run and when it should report', /Last runWorked/.test(scriptPage) && /reports by itself, at least every day/.test(scriptPage)
       && !scriptPage.includes('Nightly backup nightly-backup'), scriptPage);
-    await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")'); await page.waitForSelector('.sys-servers');
+    await page.click('.sys-cog'); await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")'); await page.waitForSelector('.sys-servers');
     // Watch a server Ansible knows the address of; dns1 already is, as a Pi-hole.
     await checker('/api/integrations/requests/take', { ...fleet, hosts: { web: '127.0.0.3', dns1: '10.0.0.2', twin: '127.0.0.4' } });
     await page.reload(); await page.waitForSelector('.sys-all .btn:has-text("Watch all (2)")');
@@ -1340,6 +1341,25 @@ const checks = {
     await page.reload(); await page.waitForSelector('.sys-window');
     await checker('/api/integrations/requests/take', catalog);
     await page.click('.sys-window:has-text("127.0.0.2")'); await page.waitForSelector('.sys-back');
+    const at = (sel) => page.$eval(sel, n => n.getBoundingClientRect().toJSON());
+    const [ups, plays, work] = [await at('.sys-pair > :first-child'), await at('.sys-pair > :last-child'), await at('.sys-jobs')];
+    ok('systems: Ansible has Updates beside Playbooks, and Jobs across the page under them', ups.top === plays.top && ups.right < plays.left && work.top > ups.bottom
+      && work.left === ups.left && Math.abs(work.right - plays.right) < 1);
+    ok('systems: its alerts are a line under the name, opened with a click', /^Alerts \(\d+\)$/.test(await page.textContent('.sys-alerts > summary')) && !(await page.isVisible('.sys-alerts .auto-item'))
+      && (await page.click('.sys-alerts > summary'), await visible(page, '.sys-alerts .auto-item')));
+    await page.click('.sys-alerts > summary');
+    ok('systems: older requests fold away', await page.locator('.sys-jobs > .sys-run').count() === 3 && /^Earlier \(\d+\)$/.test(await page.textContent('.sys-earlier > summary')));
+    if (process.env.SHOTS) {
+      await page.screenshot({ path: process.env.SHOTS + '/systems-ansible-page.png', fullPage: true });
+      for (const palette of ['slate', 'frost-dark']) {
+        await page.evaluate(p => { document.documentElement.dataset.theme = 'dark'; document.documentElement.dataset.palette = p; }, palette);
+        await page.waitForTimeout(300); await page.screenshot({ path: process.env.SHOTS + '/systems-ansible-' + palette + '.png', fullPage: true });
+      }
+      await page.evaluate(() => { document.documentElement.dataset.theme = 'light'; delete document.documentElement.dataset.palette; });
+      await page.click('.sys-cog'); await page.screenshot({ path: process.env.SHOTS + '/systems-cog.png' }); await page.keyboard.press('Escape');
+      await page.setViewportSize({ width: 390, height: 844 }); await page.screenshot({ path: process.env.SHOTS + '/systems-ansible-phone.png', fullPage: true });
+      await page.setViewportSize({ width: 1440, height: 900 });
+    }
     // A user who also has Automation: the jobs, and nothing else on the Systems tab.
     await page.evaluate(() => Homebase.users.open());
     await page.click('#modal-root .btn-primary[type=submit]');
@@ -1367,12 +1387,12 @@ const checks = {
       && !(await visible(op, '#systems-add')) && !(await op.$('.home-systems, .sys-servers')));
     await op.click('.sys-window'); await op.waitForSelector('.sys-job');
     ok('systems: its page has the jobs and requests, no settings', (await op.$$('.sys-jobs .sys-run')).length === 10
-      && !(await op.$('.sys-delete, #systems-root .sys-check:not(.sys-jobs)')));
+      && !(await op.$('.sys-cog, #systems-root .sys-check:not(.sys-jobs)')));
     await op.click('.sys-job .btn:has-text("Ask for a preview")');
     await op.waitForFunction(() => document.querySelectorAll('.sys-jobs .sys-run').length === 11);
     ok('systems: Automation asks for a preview', /asked by olivia/.test(await op.textContent('.sys-jobs .sys-run summary')));
     await opCtx.close();
-    await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
+    await page.click('.sys-cog'); await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
     await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 2);   // Homebase and Pi-hole
     const device = (ip, name, dhcp, reserved) => ({ ip, name, dhcp, reserved, vendor: 'Raspberry Pi Trading Ltd', mac: 'b8:27:eb:00:00:' + ip.split('.')[3].padStart(2, '0') });
     await page.route('**/api/systems', async route => {
@@ -1394,13 +1414,13 @@ const checks = {
     ok('systems: yellow with an alert', (await light()) === 'warning | Needs attention: Lists are old', await light());
     await page.click('.sys-row'); await page.waitForSelector('#systems-root .auto-item');
     await page.click('#systems-root .auto-actions .btn:has-text("Dismiss")'); await page.click('#confirm-root .btn:has-text("Dismiss")');
-    await page.waitForFunction(() => document.querySelector('#systems-root').textContent.includes('No alerts.'));
+    await page.waitForFunction(() => document.querySelector('#systems-root').textContent.includes('No alerts'));
     ok('systems: dismissing the alert turns it healthy', await page.$('#systems-root .sys-icon.is-ok') !== null);
     await report([{ fingerprint: 'dns', title: 'DNS is down', severity: 'critical' }]);
     ok('systems: red when critical', (await light()) === 'critical | Critical: DNS is down', await light());
     await report([]);
     ok('systems: green again once fixed', (await light()).startsWith('ok'));
-    await page.goto(BASE + '/#systems'); await page.waitForSelector('.sys-window'); await page.click('.sys-window:has-text("Pi-hole")'); await page.click('.sys-delete');
+    await page.goto(BASE + '/#systems'); await page.waitForSelector('.sys-window'); await page.click('.sys-window:has-text("Pi-hole")'); await page.click('.sys-cog'); await page.click('.sys-delete');
     ok('systems: deleting a script’s system says it can come back', (await page.textContent('#confirm-root')).includes('comes back'));
     await page.click('#confirm-root .btn:has-text("Delete")'); await page.waitForSelector('#systems-root:has-text("Nothing else connected yet")');
     ok('systems: a script’s system can be deleted', true);

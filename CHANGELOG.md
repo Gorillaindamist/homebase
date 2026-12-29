@@ -31,6 +31,7 @@ Newest first. Dates are when the work was done.
 | Automation | **Something that reports weekly or less often is now missed in time** when Homebase itself restarts in between. |
 | Systems | **Watch a web address:** not only whether a port opens, but whether the page behind it gives a good answer. Works for most applications, without a special integration. |
 | Systems | **Watch the servers Ansible knows:** one click per server, or all at once, from the servers table. Homebase follows a server that gets a new address. Needs the newest scripts on the Ansible server (**New key**) to follow within minutes. |
+| Systems | **A tidier page per system:** a cog holds New key, Pause, Change and Delete, and an Ansible server shows Updates beside Playbooks, with Jobs under them and older requests folded away. |
 | Systems | **Maintain all:** one button above the servers table previews every server with something waiting, and one approval runs them one at a time. It stops at the first that fails, and does a Pi-hole last. |
 | Systems | **Clearer Proxmox table:** the Proxmox host itself is named as one, and Last backup only shows once a guest has a backup. |
 | Systems | **Job values can come from the inventory:** `"values": {"group": "web"}` in `jobs.json`, so new servers are offered without editing it. |
