@@ -1100,7 +1100,8 @@ const checks = {
     await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 2);   // Homebase and Pi-hole
     await page.click('#systems-add'); await page.waitForSelector('.integration');
     await page.selectOption('#integration-tool', 'ansible'); await page.fill('#integration-address', '127.0.0.2');
-    ok('systems: Ansible asks for no password', !(await page.isVisible('#integration-secret')) && (await page.textContent('.integration-terms')).includes('Start or change playbooks'));
+    ok('systems: Ansible asks for no password', !(await page.isVisible('#integration-secret')) && (await page.textContent('.integration-terms')).includes('Homebase is the orchestrator'));
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/systems-ansible-about.png' });
     await page.click('.integration .btn-primary'); await page.waitForSelector('.integration-jobs');
     ok('systems: before the key, it asks only whether to set up jobs', !(await page.isVisible('#setup-project')));
     await page.check('.integration-jobs input');

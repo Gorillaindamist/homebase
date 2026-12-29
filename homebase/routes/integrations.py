@@ -50,7 +50,7 @@ def forget_system():
 def tools():
     """What can be connected, and whether the checks container runs."""
     return jsonify(running=integrations.running(), tools=[
-        {"key": key, "name": tool.NAME, "will": tool.WILL, "wont": tool.WONT,
+        {"key": key, "name": tool.NAME, "about": getattr(tool, "ABOUT", ""), "will": tool.WILL, "wont": tool.WONT,
          "secret": tool.SECRET, "secret_help": tool.SECRET_HELP, "sets_up": bool(tool.RUNS or tool.REPORTS), "reports": bool(tool.REPORTS), "address": tool.ADDRESS} for key, tool in TOOLS.items()])
 
 

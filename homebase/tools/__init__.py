@@ -6,6 +6,7 @@ app, which only reads the descriptions. A module has:
 - NAME: the tool's name, shown for an integration that has none of its own.
 - SOURCES: the kinds of report it makes. The first one is in every run, so it is
   the one whose silence raises a card.
+- ABOUT: optional, what the connection is, shown above WILL.
 - WILL, WONT: what the connection can and can't do, shown before saving.
 - ADDRESS: what its address is: "host", "port" (a host that may end in ":port"), "url", or "none": its name stands in.
 - SECRET, SECRET_HELP: what its key is called, and how to make one. Empty without a key.

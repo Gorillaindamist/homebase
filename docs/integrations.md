@@ -64,7 +64,17 @@ itself is down, nothing here can alert you.
 
 ## Connect an Ansible server
 
-Shows whether the server is up and how its playbooks went.
+**Homebase is the orchestrator: it doesn't do the work.** It asks your Ansible server for a job, Ansible does it with
+your playbooks, and Homebase shows you the result:
+
+| Homebase | Your Ansible server |
+|---|---|
+| Shows whether the server is up and how its playbooks went | Runs the playbooks, on its own schedule or when asked |
+| Lets people ask for a job, read its preview and approve it | Collects the request, and only runs jobs allowed in its own `jobs.json` |
+| Holds no SSH key and never signs in | Holds the keys, the inventory and the playbooks |
+
+So you need **Ansible already set up**: installed, with an inventory, and able to reach your servers. Homebase doesn't install
+or configure that. The other integrations (Pi-hole, servers, web addresses, scripts) don't need Ansible.
 
 1. In Homebase: **Systems > +**, choose **Ansible**, enter the server's address, **Connect**.
    Homebase checks that it answers, the same way as [any other server](#watch-any-server-or-application).

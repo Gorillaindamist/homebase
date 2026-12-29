@@ -18,13 +18,16 @@ SOURCES = ("ansible",)
 RUNS = "ansible-runs"
 REPORTS = None
 ADDRESS = "host"
+ABOUT = ("Homebase is the orchestrator: it doesn't do the work. It asks your Ansible server for a job, "
+         "Ansible does it with your playbooks, and Homebase shows you the result. You need Ansible already set up and able to reach your servers.")
 WILL = ("Check that the server answers on your network, without signing in",
         "Receive the result of each playbook it runs: the playbook's name, its hosts with their addresses, and the task that failed",
         "Receive which updates a server waits for, from playbooks that run “apt list --upgradable”",
         "Receive the names and addresses in its inventory, if you let it take jobs, so you can watch those servers too",
         "Receive a Proxmox report (guests, snapshots, storage, backups) from a playbook that makes one")
 WONT = ("Sign in to the server or to the machines it manages",
-        "Start or change playbooks",
+        "Run anything itself: your Ansible server collects what you ask for, and only runs jobs you allowed there",
+        "Change your playbooks or inventory",
         "Receive other task output, variables or passwords")
 SECRET = SECRET_HELP = ""
 PLAYBOOKS = ("check-updates.yml", "maintain.yml")

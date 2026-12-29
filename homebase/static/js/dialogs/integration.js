@@ -369,7 +369,7 @@ Homebase.integration = (function () {
       help.textContent = t.secret_help;
       terms.innerHTML = '';
       terms.append(el('p', 'integration-title', t.reports ? 'This lets something of yours report to Homebase' : 'This connects Homebase to ' + t.name + (where ? ' at ' + where : '')),
-        list('Homebase will', 'is-will', t.will), list('Homebase won’t', 'is-wont', t.wont),
+        ...(t.about ? [el('p', '', t.about)] : []), list('Homebase will', 'is-will', t.will), list('Homebase won’t', 'is-wont', t.wont),
         el('p', 'home-note', t.secret ? 'The password is locked so that only the checks container on this server can open it. '
           + 'Nobody can see it here again, and a backup can’t open it. Deleting the integration deletes it too.'
           : 'Homebase stores no password for it.' + (t.sets_up ? ' After connecting you get something to paste where it runs, so it can report.' : '')));

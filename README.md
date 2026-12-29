@@ -88,7 +88,9 @@ step.
 - **Systems and integrations** for admins: a green, yellow or red light for each thing
   you run. Connect a **Pi-hole**, an **Ansible** server, or any **server or application
   port** from the Systems tab; problems become tasks that close by themselves
-  ([docs/integrations.md](docs/integrations.md)). Ansible can also send a read-only
+  ([docs/integrations.md](docs/integrations.md)). Homebase is the
+  orchestrator: it asks, your Ansible server does the work, and Homebase shows the result.
+  Ansible can also send a read-only
   **Proxmox** report: one table of every guest with its updates, snapshots and backups,
   plus storage, without Homebase holding a Proxmox token.
 - **Homebase itself in Systems** for admins: the first tile, yellow when something
