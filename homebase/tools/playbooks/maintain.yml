@@ -39,6 +39,17 @@
         that: ansible_facts['os_family'] == 'Debian'
         fail_msg: "{{ inventory_hostname }} isn't Debian or Ubuntu. No change made."
 
+    # A restart would take its guests down too, and Proxmox needs its own way of updating.
+    - name: Look for Proxmox
+      ansible.builtin.stat:
+        path: /usr/bin/pveversion
+      register: proxmox
+
+    - name: It must not be a Proxmox host
+      ansible.builtin.assert:
+        that: not proxmox.stat.exists
+        fail_msg: "{{ inventory_hostname }} is a Proxmox host: maintain it by hand. No change made."
+
     - name: Require 2 GiB free on the system disk
       ansible.builtin.command: df --output=avail --block-size=1M /
       register: free

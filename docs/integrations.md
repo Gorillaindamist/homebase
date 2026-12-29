@@ -156,7 +156,7 @@ The setup script adds, for the same user and without admin rights:
 
 - two playbooks in `~/.config/homebase/playbooks/`: `check-updates.yml` looks for updates on every Debian or Ubuntu server
   and changes nothing; `maintain.yml` updates one server, restarts it if needed and checks its services. **It makes no
-  backup or snapshot.** It refuses the Ansible server itself. Homebase replaces these two with newer ones, so copy one elsewhere to change it;
+  backup or snapshot.** It refuses the Ansible server itself and Proxmox hosts. Homebase replaces these two with newer ones, so copy one elsewhere to change it;
 - a first `jobs.json` with your answers. Unless you said it may make changes it only allows **previews**: to let Homebase maintain a
   server for real once you approve, add `"run": {}` to that job in the file. Other variables your own playbook needs go there too;
 - lines in that user's crontab: the jobs checker every 2 minutes (not when a systemd timer named `homebase-jobs` does that) and

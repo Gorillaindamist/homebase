@@ -70,7 +70,7 @@ def test_the_real_command_in_a_real_folder(site, tmp_path):
     files = {
         'ansible.cfg': '[defaults]\ninventory = inventory/hosts.ini\n', 'inventory/hosts.ini': '[web]\nx password=SECRET\n',
         'playbooks/maintain.yml': '---\n- name: a\n  hosts: localhost\n- name: b\n  hosts: "{{ target | default(\'none\') }}"\n  vars: {a: SECRET}\n',
-        'playbooks/all.yaml': '- hosts: all\n', 'site.yml': '- import_playbook: playbooks/all.yaml\n', 'my book.yml': '- hosts: all\n',
+        'playbooks/all.yaml': '- hosts: all\n', 'inventory/more.yml': 'all:\n  hosts:\n    x:\n', 'site.yml': '- import_playbook: playbooks/all.yaml\n', 'my book.yml': '- hosts: all\n',
         'playbooks/tasks/one.yml': '- name: x\n  hosts: no\n', 'requirements.yml': 'collections: []\n', '.git/x.yml': '- hosts: all\n',
         'roles/r/tests/test.yml': '- hosts: all\n'}
     for name, text in files.items():
@@ -80,6 +80,7 @@ def test_the_real_command_in_a_real_folder(site, tmp_path):
         (home / name).mkdir()
         (home / name / 'ansible.cfg').write_text('')
     (home / 'open').chmod(0o777)   # anyone could have put a program there for Ansible to run
+    (home / 'ansible.cfg').write_text('')   # a project around the project
     (tmp_path / 'bin').mkdir()
     inventory = {'_meta': {'hostvars': {'x': {'password': 'SECRET'}}}, 'all': {'children': ['ungrouped', 'web', 'odd name']},
                  'web': {'hosts': ['x', 'y']}, 'odd name': {'hosts': ['z']}, 'empty': {}, 'ungrouped': {'hosts': ['w']}}
@@ -99,9 +100,10 @@ def test_the_real_command_in_a_real_folder(site, tmp_path):
     finally:
         web.shutdown()
     assert 'Sent that list' in done.stdout, done.stdout + done.stderr
-    [project] = [p for p in answer(site)['projects'] if p['path'].startswith(os.path.realpath(home))]
-    assert project['path'] == os.path.realpath(lab)
-    assert project['inventories'] == [{'path': '', 'groups': {'all': 4, 'web': 2}}, {'path': 'inventory/hosts.ini', 'groups': {'all': 4, 'web': 2}}]
+    project, around = [p for p in answer(site)['projects'] if p['path'].startswith(os.path.realpath(home))]
+    assert (project['path'], around['path']) == (os.path.realpath(lab), os.path.realpath(home))   # the inner one first
+    assert project['inventories'] == [{'path': '', 'groups': {'all': 4, 'web': 2}}, {'path': 'inventory/hosts.ini', 'groups': {'all': 4, 'web': 2}},
+                                      {'path': 'inventory/more.yml', 'groups': {'all': 4, 'web': 2}}]
     assert project['playbooks'] == [{'path': 'site.yml', 'variable': ''}, {'path': 'playbooks/all.yaml', 'variable': ''},
                                     {'path': 'playbooks/maintain.yml', 'variable': 'target'}]
     assert 'other users can change it' in done.stdout and 'has a space' in done.stdout

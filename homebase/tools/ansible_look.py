@@ -21,6 +21,7 @@ SKIP = {"node_modules", "venv", "site-packages", "collections", "roles", "group_
 # Anything else can't be used in the setup: as in homebase/tools/ansible.py, _ANSWERS.
 PLAIN = re.compile(r"[A-Za-z0-9_./][A-Za-z0-9_./-]{0,199}")
 GROUP = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,199}")
+LIST = re.compile(r"^- ", re.M)   # a playbook is a list; an inventory in YAML has hosts: too
 PLAY = re.compile(r"^(?:- |  )(?:hosts|(?:ansible\.builtin\.)?import_playbook):", re.M)
 VARIABLE = re.compile(r"^(?:- |  )hosts:.*\{\{\s*([a-z][a-z0-9_]{0,49})\b", re.M)
 
@@ -56,7 +57,8 @@ def projects():
             print("Left out, other users can change it: " + path)
         else:
             usable.append(path)
-    return usable[:PROJECTS_MAX]
+    # A folder with another project in it, such as the home folder, is rarely the one meant: last.
+    return sorted(usable, key=lambda path: any(other.startswith(path.rstrip("/") + "/") for other in usable))[:PROJECTS_MAX]
 
 
 def groups(project, inventory):
@@ -101,7 +103,7 @@ def playbooks(project):
                     text = file.read(200000)
             except (OSError, ValueError):
                 continue
-            if PLAY.search(text):
+            if LIST.search(text) and PLAY.search(text):
                 variable = VARIABLE.search(text)
                 found.append({"path": path, "variable": variable[1] if variable else ""})
     return found[:PLAYBOOKS_MAX]
