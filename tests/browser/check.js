@@ -1394,6 +1394,25 @@ const checks = {
     await opCtx.close();
     await page.click('.sys-cog'); await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")');
     await page.waitForFunction(() => document.querySelectorAll('.sys-window').length === 2);   // Homebase and Pi-hole
+    // Move the tiles: with the mouse, the keyboard, then back. Home's list follows.
+    const order = () => page.$$eval('.sys-window', all => all.map(w => w.querySelector('strong').textContent).join());
+    const tileOrder = await order();
+    await page.click('#systems-arrange');
+    const [from, to] = [await (await page.$('.sys-window:nth-child(2)')).boundingBox(), await (await page.$('.sys-window')).boundingBox()];
+    await page.mouse.move(from.x + 60, from.y + 40); await page.mouse.down(); await page.mouse.move(from.x + 30, from.y + 45, { steps: 5 });
+    await page.mouse.move(to.x + 40, to.y + 40, { steps: 20 }); await page.waitForTimeout(250); await page.mouse.up(); await page.waitForTimeout(250);
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/systems-arrange.png' });
+    const flipped = tileOrder.split(',').reverse().join();
+    ok('systems: a tile can be dragged, without opening it', (await order()) === flipped && (await hash(page)) === '#systems', await order());
+    await page.click('.home-arrange-bar .btn-primary'); await page.waitForFunction(() => !document.querySelector('.home-arrange-bar'));
+    await page.reload(); await page.waitForSelector('.sys-window');
+    ok('systems: the order is kept after a reload', (await order()) === flipped, await order());
+    await page.click('#systems-arrange'); await page.focus('.sys-window'); await page.keyboard.press('Alt+ArrowRight');
+    ok('systems: Alt+arrow moves a tile too', (await order()) === tileOrder, await order());
+    await page.keyboard.press('Escape');
+    ok('systems: Escape puts it back', (await order()) === flipped && !(await page.$('.is-arranging')), await order());
+    await page.click('#systems-arrange'); await page.click('.home-arrange-bar .btn:has-text("Reset")'); await page.waitForFunction(() => !document.querySelector('.home-arrange-bar'));
+    ok('systems: Reset goes back to the default order', (await order()) === tileOrder, await order());
     const device = (ip, name, dhcp, reserved) => ({ ip, name, dhcp, reserved, vendor: 'Raspberry Pi Trading Ltd', mac: 'b8:27:eb:00:00:' + ip.split('.')[3].padStart(2, '0') });
     await page.route('**/api/systems', async route => {
       const answer = await route.fetch(); const json = await answer.json();

@@ -320,6 +320,7 @@ every device (`homebase/features/preferences.py`, one validator per key):
 * **Home layout** (`home_layout`): Home's cog, one arrangement per column count.
 * **Removed widgets** (`home_hidden`): × on a widget while arranging; the bar at
   the top adds it back. One list for every screen size.
+* **Systems order** (`systems_order`): the cog on Systems; Home's list follows it.
 * **Avatar** (`avatar_text`, `avatar_color`): **Settings → Profile**. One to
   three letters (empty: the first letter of your name) and any colour (unset:
   the theme's). Only you see it; it isn't shown to anyone else.

@@ -15,6 +15,8 @@ setting needs a validator here, not a database change.
 - home_hidden: the widgets that person removed from Home, on every screen.
 - home_tiles: the number tiles across the top of Home, in order; the ones left
   out are off (the cog adds them back). Same on every screen.
+- systems_order: the tiles on the Systems tab, in order, by the names systems.js gives them.
+  One that isn't listed (new since) comes after the rest; one that's gone is ignored.
 - avatar_text: what the round avatar in the top bar says, 1 to 3 letters or
   digits (a letter or initials). Unset: the first letter of the person's name.
 - avatar_color: the avatar's colour, "#rrggbb". Unset: the theme's colour.
@@ -106,6 +108,15 @@ def _home_tiles(value: Any) -> list[str]:
     return value
 
 
+def _systems_order(value: Any) -> list[str]:
+    if (not isinstance(value, list) or len(value) > 500
+            or not all(isinstance(name, str) and 0 < len(name) <= 300 for name in value)):
+        raise ValidationError("systems_order must be a list of system names.")
+    if len(set(value)) != len(value):
+        raise ValidationError("systems_order lists a system twice.")
+    return value
+
+
 def _avatar_text(value: Any) -> str:
     if not isinstance(value, str) or not re.fullmatch(r"\w{1,3}", value.strip()) or "_" in value:
         raise ValidationError("avatar_text must be 1 to 3 letters or digits, like \"S\" or \"SJ\".")
@@ -145,6 +156,7 @@ SETTINGS = {
     "home_layout": (_home_layout, {}),
     "home_hidden": (_home_hidden, []),
     "home_tiles": (_home_tiles, DEFAULT_TILES),
+    "systems_order": (_systems_order, []),
     "avatar_text": (_avatar_text, None),
     "avatar_color": (_avatar_color, None),
     "tour_done": (_tour_done, False),

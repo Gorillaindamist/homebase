@@ -59,11 +59,113 @@ Homebase.systems = (function () {
     return STATES[system.state] + ': ' + system.findings[0].title + (more ? ' and ' + more + ' more' : '');
   }
 
+  // ---- The order of the tiles, for each person (preferences.systems_order) ----
+
+  // An integration's own id: its name and address can change.
+  function nameOf(system) { return system.integration ? 'integration ' + system.integration.id : system.system + ' ' + system.address; }
+  const OWN = 'homebase';   // Homebase's own tile, first until moved
+
+  function place(name) {
+    const at = ((Homebase.state.preferences && Homebase.state.preferences.systems_order) || []).indexOf(name);
+    return at >= 0 ? at : name === OWN ? -1 : Infinity;   // a new one goes last
+  }
+  // The rest keep the order they came in. Not a subtraction: Infinity - Infinity is NaN.
+  function inOrder(list, name) {
+    return list.slice().sort(function (a, b) {
+      const x = place(name(a)), y = place(name(b));
+      return x === y ? 0 : x < y ? -1 : 1;
+    });
+  }
+
+  let arranging = null;   // { grid, sortable } while the tiles are being moved
+
+  function tiles() { return Array.from(arranging.grid.querySelectorAll('.sys-window')); }
+
+  // While arranging, a tile is something to move, not a link.
+  function hold(event) {
+    event.preventDefault();
+    event.stopPropagation();
+  }
+
+  function onKey(event) {
+    if (event.key === 'Escape') { stopArranging(); return; }
+    const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key];
+    const tile = event.target.closest('.sys-window');
+    if (!event.altKey || !step || !tile) return;
+    event.preventDefault();   // Alt+← is the browser's Back
+    const other = tiles()[tiles().indexOf(tile) + step];
+    if (!other) return;
+    if (step < 0) other.before(tile);
+    else other.after(tile);
+    tile.focus();
+  }
+
+  function startArranging() {
+    const root = document.getElementById('systems-root');
+    const grid = root.querySelector('.sys-windows');
+    if (arranging || !grid) return;
+    root.classList.add('is-arranging');
+    document.getElementById('systems-arrange').setAttribute('aria-pressed', 'true');
+    const bar = el('div', 'home-arrange-bar');
+    bar.setAttribute('role', 'region');
+    bar.setAttribute('aria-label', 'Arranging systems');
+    const actions = el('div', 'home-arrange-actions');
+    const button = function (label, act, kind) {
+      const b = el('button', 'btn' + (kind || ''), label);
+      b.type = 'button';
+      b.addEventListener('click', act);
+      actions.append(b);
+      return b;
+    };
+    button('Reset', function () { saveOrder(null); }).title = 'Go back to the default order';
+    button('Cancel', stopArranging);
+    const done = button('Done', function () { saveOrder(tiles().map(function (tile) { return tile.dataset.name; })); }, ' btn-primary');
+    bar.append(el('p', '', 'Drag the systems into the order you want (or Alt+arrow keys). It’s kept for your account, also for the list on Home.'), actions);
+    root.prepend(bar);
+    grid.addEventListener('click', hold, true);
+    document.addEventListener('keydown', onKey);
+    arranging = { grid: grid, sortable: Sortable.create(grid, {
+      draggable: '.sys-window',
+      forceFallback: true,      // Firefox can't drag a button by itself
+      animation: 150,
+      ghostClass: 'sortable-ghost',
+      chosenClass: 'sortable-chosen',
+      delay: 200,               // touch: hold briefly first, so a swipe still scrolls
+      delayOnTouchOnly: true,
+      touchStartThreshold: 8,
+    }) };
+    done.focus();
+  }
+
+  function endArranging() {
+    if (!arranging) return;
+    arranging.sortable.destroy();
+    arranging = null;
+    document.removeEventListener('keydown', onKey);
+    document.getElementById('systems-root').classList.remove('is-arranging');
+    document.getElementById('systems-arrange').setAttribute('aria-pressed', 'false');
+  }
+
+  function stopArranging() {
+    endArranging();
+    drawPage();
+    document.getElementById('systems-arrange').focus();
+  }
+
+  async function saveOrder(order) {
+    try {
+      Homebase.state.preferences = await Homebase.api.updatePreferences({ systems_order: order });
+      stopArranging();
+    } catch (error) {
+      Homebase.toast(error.message, 'error');   // still arranging: nothing is lost
+    }
+  }
+
   // ---- Home's widget ----
 
   function fill(box) {
     if (failed) box.append(el('p', 'home-empty', 'Could not check your systems: ' + failed));
-    for (const system of failed ? [] : systems || []) {
+    for (const system of failed ? [] : inOrder(systems || [], nameOf)) {
       const row = el('button', 'sys-row');
       row.type = 'button';
       const body = el('span', 'home-item-body');
@@ -1012,6 +1114,9 @@ Homebase.systems = (function () {
   function drawPage() {
     const wanted = location.hash.replace(/^#\/?/, '');
     const one = wanted.indexOf('systems/') === 0;
+    if (arranging && !one && allowed()) return;   // don't pull the tiles out from under a drag; Done draws again
+    endArranging();
+    document.getElementById('systems-arrange').hidden = true;   // shown below, with something to arrange
     document.getElementById('systems-intro').hidden = one;
     document.getElementById('systems-add').hidden = !admin();
     const root = document.getElementById('systems-root');
@@ -1034,14 +1139,16 @@ Homebase.systems = (function () {
         return;
       }
       const grid = el('div', 'sys-windows');
-      if (server) grid.append(homebaseWindow());
       root.append(grid);
+      const all = systems.map(function (system) { return [nameOf(system), systemWindow(system)]; });
+      if (server) all.unshift([OWN, homebaseWindow()]);
+      inOrder(all, function (tile) { return tile[0]; }).forEach(function (tile) { tile[1].dataset.name = tile[0]; grid.append(tile[1]); });
+      document.getElementById('systems-arrange').hidden = all.length < 2;
       if (!systems.length) {
         root.append(el('p', 'auto-empty', admin() ? 'Nothing else connected yet. Add your first tool with the + above.'
           : 'No Ansible server is connected yet. An admin can add one.'));
         return;
       }
-      systems.forEach(function (system) { grid.append(systemWindow(system)); });
       const table = servers();
       if (table) root.append(table);
     }, drawn === wanted);
@@ -1088,6 +1195,7 @@ Homebase.systems = (function () {
 
   function wire() {
     document.getElementById('systems-add').addEventListener('click', function () { Homebase.integration.open(); });
+    document.getElementById('systems-arrange').addEventListener('click', startArranging);
     setInterval(tick, WAITING_MS);
     document.addEventListener('visibilitychange', tick);
   }
