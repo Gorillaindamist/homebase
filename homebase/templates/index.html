@@ -217,10 +217,13 @@
     </section>
 
     <!-- Tasks has four views: List (#tasks), Board (#kanban), Table (#table), and the Attic (#attic) for put-away tasks.
-         app.js moves this one switch into whichever is shown. -->
-    <nav id="tasks-switch" class="cal-modes tasks-switch" aria-label="Show tasks as">
-      <a class="cal-mode" href="#tasks" data-mode="tasks">List</a><a class="cal-mode" href="#kanban" data-mode="kanban">Board</a><a class="cal-mode" href="#table" data-mode="table">Table</a><a class="cal-mode" href="#attic" data-mode="attic">Attic</a>
-    </nav>
+         app.js moves this one row into whichever is shown. -->
+    <div id="tasks-tools" class="tasks-tools">
+      <nav id="tasks-switch" class="cal-modes tasks-switch" aria-label="Show tasks as">
+        <a class="cal-mode" href="#tasks" data-mode="tasks">List</a><a class="cal-mode" href="#kanban" data-mode="kanban">Board</a><a class="cal-mode" href="#table" data-mode="table">Table</a><a class="cal-mode" href="#attic" data-mode="attic">Attic</a>
+      </nav>
+      <button id="select-start" class="btn btn-small" type="button">Select</button>
+    </div>
     <section id="view-tasks" class="view" role="tabpanel" aria-labelledby="tab-tasks" hidden>
       <div id="tasks-root" class="tasks-wrap"></div>
     </section>
@@ -478,6 +481,15 @@
         </div>
       </div>
     </section>
+
+    <!-- Several tasks at once (views/select.js); stays at the bottom of the window while selecting. -->
+    <div id="select-bar" class="select-bar" role="group" aria-label="Selected tasks" hidden>
+      <span id="select-count" aria-live="polite"></span>
+      <button id="select-done" class="btn btn-small" type="button"></button>
+      <button id="select-archive" class="btn btn-small btn-primary" type="button"></button>
+      <button id="select-delete" class="btn btn-small btn-danger" type="button"></button>
+      <button id="select-cancel" class="btn btn-small" type="button">Cancel</button>
+    </div>
   </main>
   </div>
   </div>
@@ -537,6 +549,7 @@
   <script src="{{ url_for('static', filename='js/views/ideas.js') }}"></script>
   <script src="{{ url_for('static', filename='js/views/collections.js') }}"></script>
   <script src="{{ url_for('static', filename='js/views/tasks.js') }}"></script>
+  <script src="{{ url_for('static', filename='js/views/select.js') }}"></script>
   <script src="{{ url_for('static', filename='js/views/home.js') }}"></script>
   <script src="{{ url_for('static', filename='js/core/shell.js') }}"></script>
   <script src="{{ url_for('static', filename='js/core/search.js') }}"></script>

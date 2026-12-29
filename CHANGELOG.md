@@ -2,6 +2,12 @@
 
 Newest first. Dates are when the work was done.
 
+## Unreleased
+
+| Area | Change |
+|---|---|
+| Tasks | **Select several tasks at once:** *Select*, beside List / Board / Table, then tap tasks or use **Select all Done**, and archive or delete them together. Archive takes Done tasks only; deleted ones go to the trash. |
+
 ## 3.0.0 (2026-12-28)
 
 | Area | Change |

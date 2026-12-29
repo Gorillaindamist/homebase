@@ -35,7 +35,8 @@ step.
 - **Tasks** with a tap-to-advance circle (Not yet ○, On it ◐, Done ●), priority,
   start and due dates, owner, category and project. Shown as a list grouped by
   project, a **Board** with drag and drop, a **Table** you can sort by any column,
-  and the **Attic** (archived tasks, and the trash for admins).
+  and the **Attic** (archived tasks, and the trash for admins). **Select** several to
+  archive or delete them together.
 - **Projects** group tasks toward a bigger goal ("Redo the shed"), with progress
   bars; add tasks straight from the project.
 - **Search** in the top bar finds tasks (by title, description, category, project

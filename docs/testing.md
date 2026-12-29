@@ -189,7 +189,7 @@ writes, at most every 5 minutes per key.
 
 ### Browser checks (`tests/browser/`)
 
-`check.js` drives a real Chromium through the app: about 475 checks in groups
+`check.js` drives a real Chromium through the app: about 545 checks in groups
 `desktop`, `phone`, `sheets`, `home`, `calendar`, `kanban`, `arrange`, `search`,
 `bar`, `stale`, `motion`, `surfaces`, `hall`, `achievements`, `keys`, `avatar`, `systems`, `dashboard`,
 `screensaver`, `collections` and `tour` (the sidebar and top bar, the avatar menu and

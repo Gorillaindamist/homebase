@@ -517,6 +517,55 @@ const checks = {
     await desk.context().close();
   },
 
+  async select(browser) {
+    const page = await login(browser, { width: 1440, height: 900 });
+    const text = sel => page.$eval(sel, e => e.textContent);
+    const status = () => page.evaluate(() => Homebase.state.cards.reduce((n, c) => { n[c.status] = (n[c.status] || 0) + 1; return n; }, {}));
+    await board(page);
+    const before = await status();
+    await page.click('#select-start');
+    await page.click('#board .column:nth-child(1) .card'); await page.waitForTimeout(300);
+    ok('select: a click picks the task, no dialog', !(await page.$('#modal-root .modal')) && await text('#select-count') === '1 task selected');
+    ok('select: a task that isn\u2019t Done can\u2019t be archived', await page.$eval('#select-archive', e => e.disabled));
+    await page.focus('#board .column:nth-child(1) .card'); await page.keyboard.press('Enter');
+    ok('select: Enter unpicks it', await text('#select-count') === '0 tasks selected' && !(await page.$('#modal-root .modal')));
+    await page.click('#select-done');
+    ok('select: all Done picked', await text('#select-archive') === 'Archive ' + before.done, await text('#select-archive'));
+    await page.fill('#card-search', 'Ship 1.0'); await page.waitForTimeout(400);
+    ok('select: tasks hidden by a filter are left out', await text('#select-archive') === 'Archive 1', await text('#select-archive'));
+    await page.click('#select-archive'); await page.waitForTimeout(800);
+    const after = await status();
+    ok('select: only the shown one was archived', after.done === before.done - 1 && after.todo === before.todo, JSON.stringify(after));
+    ok('select: selecting ends', !(await visible(page, '#select-bar')) && await visible(page, '#select-start'));
+    await page.fill('#card-search', ''); await page.waitForTimeout(400);
+    await page.click('#tasks-switch [data-mode="table"]'); await page.click('#select-start');
+    await page.click('#card-table-body tr:nth-child(1)'); await page.click('#card-table-body tr:nth-child(2)');
+    await page.click('#tasks-switch [data-mode="tasks"]'); await page.waitForTimeout(300);
+    ok('select: the choice follows to the list', await page.$$eval('#tasks-root .is-picked', els => els.length) === 2);
+    await page.click('#tasks-root .is-picked .task-circle'); await page.waitForTimeout(300);
+    ok('select: a circle picks instead of advancing', await text('#select-count') === '1 task selected' && (await status()).todo === after.todo);
+    await page.click('#select-delete'); await page.waitForTimeout(200);
+    ok('select: delete asks first', (await status()).todo === after.todo && await visible(page, '#confirm-root .btn-danger'));
+    await page.click('#confirm-root .btn-danger'); await page.waitForTimeout(800);
+    ok('select: deleted after confirming', (await status()).todo === after.todo - 1);
+    await page.click('#select-start'); await page.click('#tab-home'); await page.waitForTimeout(300);
+    ok('select: leaving Tasks ends it', !(await visible(page, '#select-bar')));
+    ok('select: no page errors', page.errors.length === 0, page.errors.join('; '));
+    await page.context().close();
+    const phone = await login(browser, { width: 390, height: 844 }, { hasTouch: true, isMobile: true });
+    await phone.goto(BASE + '/#kanban'); await phone.waitForTimeout(300);
+    await phone.click('#select-start'); await phone.waitForTimeout(200);
+    ok('select phone: the bar can be tapped', await phone.$eval('#select-cancel', e => { const r = e.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === e; }));
+    ok('select phone: nothing wider than the screen', await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    if (process.env.SHOTS) await phone.screenshot({ path: process.env.SHOTS + '/phone.png' });
+    await phone.context().close();
+    if (process.env.SHOTS) {
+      const d = await login(browser, { width: 1440, height: 900 });
+      await board(d); await d.click('#select-start'); await d.click('#select-done'); await d.waitForTimeout(300);
+      await d.screenshot({ path: process.env.SHOTS + '/desktop.png' }); await d.context().close();
+    }
+  },
+
   async arrange(browser) {
     const widgets = (page) => page.$$eval('.home-col', cols => cols.map(c =>
       Array.from(c.querySelectorAll(':scope > .home-section')).map(e => e.dataset.widget)));
