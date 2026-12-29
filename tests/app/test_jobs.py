@@ -246,7 +246,7 @@ def test_a_changed_script_gets_a_new_version():
     from homebase.tools import ansible_callback
     tools = Path(ansible_callback.__file__).parent
     found = hashlib.sha256(b''.join((tools / name).read_bytes() for name in ('ansible_callback.py', 'ansible_jobs.py'))).hexdigest()
-    assert (ansible_callback.VERSION, found[:16]) == (2, '5497051a843bcc5e')
+    assert (ansible_callback.VERSION, found[:16]) == (3, '5b956f8a8f72a030')
 
 
 def test_the_setup_script_never_puts_older_scripts_over_newer_ones(site, tmp_path):
@@ -262,7 +262,8 @@ def test_the_setup_script_never_puts_older_scripts_over_newer_ones(site, tmp_pat
     plugin.write_text('# before versions\n')
     install()
     assert plugin.read_text() == shipped
-    newer = shipped.replace('\nVERSION = 2\n', '\nVERSION = 99\n')
+    from homebase.tools.ansible_callback import VERSION
+    newer = shipped.replace(f'\nVERSION = {VERSION}\n', '\nVERSION = 99\n')
     assert newer != shipped
     plugin.write_text(newer)
     checker.write_text('# newer\n')
@@ -452,7 +453,7 @@ def test_job_values_can_come_from_the_inventory(monkeypatch, tmp_path):
     import json
     from types import SimpleNamespace
     from homebase.tools import ansible_jobs as checker
-    inventory = {'_meta': {'hostvars': {'web-1': {'proxmox_vmid': 101, 'secret': 'x'}, 'web-2': {}}},
+    inventory = {'_meta': {'hostvars': {'web-1': {'proxmox_vmid': 101, 'secret': 'x', 'ansible_host': '10.0.0.7'}, 'web-2': {'ansible_host': '{{ ip }}'}}},
                  'all': {'children': ['ungrouped', 'servers']}, 'servers': {'children': ['web', 'also']},
                  'web': {'hosts': ['web-1', 'web-2']}, 'also': {'hosts': ['web-1']}}
     asked = []
@@ -463,15 +464,24 @@ def test_job_values_can_come_from_the_inventory(monkeypatch, tmp_path):
         jobs = [{'name': f'job{n}', 'label': 'Job', 'playbook': 'p.yml', 'inputs': [{'name': 'v', 'label': 'V', 'values': v}]} for n, v in enumerate(values)]
         (tmp_path / 'jobs.json').write_text(json.dumps({'project': '/lab', 'jobs': jobs, **settings}))
         return {job['name']: job['inputs'][0]['values'] for job in checker.catalog(checker.allowed()[1])}
-    assert offered(['a', 1]) == {'job0': ['a', '1']} and asked == []   # a plain list needs no inventory
+    assert offered(['a', 1]) == {'job0': ['a', '1']}
+    assert checker.allowed()[2] == {'web-1': '10.0.0.7'}   # only plain addresses, and nothing else about a host
+    asked.clear()
     assert offered({'group': 'servers'}, {'group': 'servers', 'var': 'proxmox_vmid'}, {'group': 'none'}) == {'job0': ['web-1', 'web-2'], 'job1': ['101']}
     assert asked == [(['ansible-inventory', '--list'], '/lab')]   # once, by the project's ansible.cfg
     offered({'group': 'web'}, inventory='hosts.ini')
     assert asked[-1][0][2:] == ['-i', '/lab/hosts.ini']
-    project, jobs = checker.allowed()
+    project, jobs, _ = checker.allowed()
     assert '--extra-vars' in checker.command(project, jobs['job0'], {'v': 'web-2'})
     with pytest.raises(ValueError):
         checker.command(project, jobs['job0'], {'v': 'db-1'})
+
+    def broken(*args, **more):
+        raise FileNotFoundError('ansible-inventory')
+    monkeypatch.setattr(checker.subprocess, 'run', broken)
+    assert offered(['a']) == {'job0': ['a']} and checker.allowed()[2] == {}   # a plain list works without an inventory
+    with pytest.raises(FileNotFoundError):
+        offered({'group': 'web'})
 
 
 def test_the_checker_runs_only_what_its_file_allows(site, tmp_path):

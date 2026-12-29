@@ -673,6 +673,7 @@ A system connected on the Systems page also has `integration` (else `null`):
 | `POST /api/integrations/test` | try `tool`, `address` and `secret` once; answers a `token` |
 | `GET /api/integrations/test/<token>` | `{"waiting": true}`, then once `{"error", "problems", "facts"}` |
 | `POST /api/integrations/<id>/key` | Ansible: a new key for sending results, inside the `setup` script (shown once) |
+| `POST /api/integrations/<id>/watch` | Ansible: `{"hosts": ["web"]}`, watch these servers of its inventory (`integration.hosts`) at the address they have there, also when that changes |
 | `POST /api/integrations/<id>/requests` | Ansible: ask for `{"job", "inputs": {"<input>": "<value>"}}`, one the server offers, as a preview |
 | `DELETE /api/integrations/<id>/requests/<request id>` | cancel one still `waiting` (409 once the server took it) |
 | `POST /api/integrations/<id>/batches` | the same job for up to 25 servers: `{"job", "inputs": [{"<input>": "<value>"}, ...]}`, as previews in that order; answers `{"batch"}` |
@@ -697,7 +698,7 @@ never), `scripts_old` (its scripts are older than this Homebase's), `guests`
 preview, else this is a real run of that one; `batch` is shared by those asked for, or approved, together (`null`: by itself). `POST /api/integrations/<id>/requests/<request id>/approve` (admins
 and Automation, by password) asks for the real run; 409 says why it can't be approved.
 
-The server's checker, with the same key: `POST /api/integrations/requests/take` with `{"jobs": [...], "version"}`
+The server's checker, with the same key: `POST /api/integrations/requests/take` with `{"jobs": [...], "hosts": {"<name>": "<ansible_host>"}, "version"}`
 answers `{"request": {"id", "job", "inputs", "run"}}` (now `running`; `run`: for real) or `{"request": null}`;
 `POST /api/integrations/requests/<id>/progress` with `{"step"}` as each step starts;
 `POST /api/integrations/requests/<id>/finish` with `{"exit_code"}` (-1: it didn't run). The run it

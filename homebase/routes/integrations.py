@@ -3,11 +3,13 @@ except the Ansible server's jobs, which people with Automation may use too.
 
 No response ever holds a tool's key: see features/integrations.py."""
 
+import sqlite3
+
 from flask import Blueprint, abort, current_app, g, jsonify, request
 
 from homebase.common.requests import json_object
 from homebase.features import activity, automation, integrations, jobs
-from homebase.common.errors import ValidationError
+from homebase.common.errors import ConflictError, ValidationError
 from homebase.features.auth import admin_required, automation_required
 from homebase.tools import TOOLS
 
@@ -85,6 +87,29 @@ def delete(integration_id: int):
     return "", 204
 
 
+@bp.post("/integrations/<int:integration_id>/watch")
+@admin_required
+def watch(integration_id: int):
+    """{"hosts": [...]}: check these servers of the Ansible server's inventory too, at the address they have there."""
+    row = _or_404(integration_id)
+    if not TOOLS[row["tool"]].RUNS:
+        raise ValidationError("Only an Ansible server knows other servers.")
+    made = integrations.watch(g.conn, row, json_object().get("hosts"), g.user["id"])
+    for new in made:
+        activity.record("integration.create", name=_name(new))
+    return jsonify(ids=[new["id"] for new in made]), 201
+
+
+def _follow(row: dict) -> None:
+    """Servers watched for this Ansible server may have moved. No problem here may cost it its answer: a job it
+    just took would be lost."""
+    try:
+        for name, was, now in integrations.follow(g.conn, row):
+            activity.record("integration.update", name=f"{name} {now}", changes={"address": [was, now]})
+    except (ConflictError, ValidationError, sqlite3.Error) as problem:   # no checks container, say; its next message tries again
+        current_app.logger.warning("Couldn't follow the servers of %s: %s", _name(row), problem)
+
+
 @bp.post("/integrations/<int:integration_id>/key")
 @admin_required
 def new_key(integration_id: int):
@@ -123,6 +148,7 @@ def runs():
     applied = integrations.take_run(g.conn, row, data) if data else None
     if applied:
         automation.log_report(g.conn, *applied)
+    _follow(row)
     return jsonify(name=_name(row))
 
 
@@ -133,11 +159,12 @@ def _of_key() -> dict:
 
 @bp.post("/integrations/requests/take")
 def take_request():
-    """The Ansible server's checker: {"jobs": its catalog}. Answers the oldest waiting request, or null."""
+    """The Ansible server's checker: {"jobs": its catalog, "hosts": its inventory's addresses}. Answers the oldest waiting request, or null."""
     row = _of_key()
     if not TOOLS[row["tool"]].RUNS:
         abort(403, description="Only an Ansible server runs jobs.")
     taken = jobs.take(g.conn, row, json_object())
+    _follow(row)
     if taken:
         activity.record("integration.request.take", name=_name(row), request=taken["id"])
     return jsonify(request=taken)

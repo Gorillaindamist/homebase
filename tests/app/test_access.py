@@ -113,6 +113,7 @@ POLICY = {
     ('POST', '/api/integrations/requests/take'): SIGNED_IN,   # and only an Ansible server's own key: test_jobs.py
     ('POST', '/api/integrations/requests/<int:request_id>/progress'): SIGNED_IN,   # likewise
     ('POST', '/api/integrations/requests/<int:request_id>/finish'): SIGNED_IN,   # likewise
+    ('POST', '/api/integrations/<int:integration_id>/watch'): ADMIN,
     ('POST', '/api/integrations/<int:integration_id>/requests'): AUTOMATION,
     ('DELETE', '/api/integrations/<int:integration_id>/requests/<int:request_id>'): AUTOMATION,
     ('POST', '/api/integrations/<int:integration_id>/requests/<int:request_id>/approve'): AUTOMATION,

@@ -243,9 +243,13 @@ def take(conn: sqlite3.Connection, row: dict, data: dict) -> dict | None:
     catalog, version = validate_catalog(data.get("jobs")), data.get("version", 0)
     if isinstance(version, bool) or not isinstance(version, int) or not 0 <= version <= 1_000_000:
         raise ValidationError("version must be a whole number.")
+    hosts = data.get("hosts", {})   # only from scripts of version 3 and later
+    if not isinstance(hosts, dict) or len(hosts) > VALUES_MAX or not all(isinstance(v, str) for v in hosts.values()):
+        raise ValidationError(f"hosts must be at most {VALUES_MAX} names with their addresses.")
+    hosts = {name[:LABEL_MAX_LENGTH]: address[:LABEL_MAX_LENGTH] for name, address in hosts.items()}
     with database.transaction(conn):   # IMMEDIATE: two checkers at once can't take the same request
-        conn.execute("UPDATE integrations SET jobs = ?, asked_at = ?, scripts = ? WHERE id = ?",
-                     (json.dumps(catalog), utcnow_iso(), version, row["id"]))
+        conn.execute("UPDATE integrations SET jobs = ?, asked_at = ?, scripts = ?, hosts = ? WHERE id = ?",
+                     (json.dumps(catalog), utcnow_iso(), version, json.dumps(hosts), row["id"]))
         conn.execute("UPDATE integration_requests SET status = 'failed', exit_code = -1, finished_at = ? "
                      "WHERE integration_id = ? AND status = 'running' AND taken_at < ?",
                      (utcnow_iso(), row["id"], iso(datetime.now(timezone.utc) - STUCK)))

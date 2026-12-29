@@ -1265,6 +1265,21 @@ const checks = {
     await page.click('.sys-all .btn-primary'); await page.click('#confirm-root .btn:has-text("Approve & run")');
     await page.waitForSelector('.sys-all:has-text("Maintaining 1 server,")');
     await next(0); await page.waitForSelector('.sys-all:has-text("1 of 1 server maintained.")', { timeout: 15000 });
+    // Watch a server Ansible knows the address of; dns1 already is, as a Pi-hole.
+    await checker('/api/integrations/requests/take', { ...fleet, hosts: { web: '127.0.0.3', dns1: '10.0.0.2', twin: '127.0.0.4' } });
+    await page.reload(); await page.waitForSelector('.sys-all .btn:has-text("Watch all (2)")');
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/systems-watch.png', fullPage: true });
+    await page.click('.sys-servers .btn[aria-label="Watch web"]'); await page.waitForSelector('.sys-window:has-text("127.0.0.3")');
+    ok('systems: Watch adds the server, and only one is left to watch', await page.locator('.sys-servers .btn:has-text("Watch")').count() === 1
+      && await page.locator('.sys-all .btn:has-text("Watch all")').count() === 0);
+    await checker('/api/integrations/requests/take', { ...fleet, hosts: { web: '127.0.0.5' } });
+    await page.reload(); await page.waitForSelector('.sys-window:has-text("127.0.0.5")');
+    ok('systems: and follows it to its new address', await page.locator('.sys-window:has-text("127.0.0.3")').count() === 0);
+    await page.evaluate(async () => {
+      const it = (await Homebase.api.getSystems()).find(s => s.address === '127.0.0.5').integration;
+      await Homebase.api.request('DELETE', '/api/integrations/' + it.id);
+    });
+    await page.reload(); await page.waitForSelector('.sys-window');
     await checker('/api/integrations/requests/take', catalog);
     await page.click('.sys-window:has-text("127.0.0.2")'); await page.waitForSelector('.sys-back');
     // A user who also has Automation: the jobs, and nothing else on the Systems tab.

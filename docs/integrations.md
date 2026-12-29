@@ -100,8 +100,12 @@ package lists: after installing updates, run it again to close the cards.
 many are waiting, how many are security updates, whether it needs a restart, and its health.
 Health comes from a system in Systems with the same name as the server in Ansible, or the
 same address as its `ansible_host` (say, a Pi-hole at 192.168.1.53 for the host `dns1` with
-`ansible_host=192.168.1.53`); without one it says –. The address needs this version of
-the plugin: press **New key** and run the script again on the Ansible server. Click a server to open its Ansible page.
+`ansible_host=192.168.1.53`). Without one it says –, or **Watch** when Ansible sent its address: that adds the server here
+with one click, and **Watch all** adds every one that's missing. Such a server is followed: when it gets another address in
+the inventory, Homebase checks it there. If its old address went to another watched server, only that one stays. A
+server that leaves the inventory is still watched at its last address, so you hear about one that is off; press **Delete** on its
+page when it's gone for good. Addresses come with playbook results, or within minutes from the jobs checker
+(below), which sends the names and addresses in the inventory. Click a server to open its Ansible page.
 If the server's `jobs.json` has a job named `maintain` (see **Jobs** below) with an input that lists the server, and no other
 choice to make, each server with updates or a restart waiting gets a **Maintain** button. It asks for the preview; reading it,
 approving it and following the run all happen under the table.

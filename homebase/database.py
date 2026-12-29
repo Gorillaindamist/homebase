@@ -611,6 +611,13 @@ def _migrate(conn: sqlite3.Connection) -> None:
     if "scripts" not in integration_columns:   # the version of the scripts on the Ansible server; 0: from before versions
         conn.execute("ALTER TABLE integrations ADD COLUMN scripts INTEGER NOT NULL DEFAULT 0")
 
+    if "hosts" not in integration_columns:   # JSON: {name: address}, the Ansible server's inventory as its checker last sent it
+        conn.execute("ALTER TABLE integrations ADD COLUMN hosts TEXT NOT NULL DEFAULT '{}'")
+    if "follows" not in integration_columns:
+        # A host in that Ansible server's inventory: this integration's address is always the one it has there.
+        conn.execute("ALTER TABLE integrations ADD COLUMN follows TEXT NOT NULL DEFAULT ''")
+        conn.execute("ALTER TABLE integrations ADD COLUMN follows_id INTEGER REFERENCES integrations(id) ON DELETE SET NULL")
+
     request_columns = {row["name"] for row in conn.execute("PRAGMA table_info(integration_requests)")}
     if "steps" not in request_columns:   # JSON: the steps it has started, [{"step", "at"}]
         conn.execute("ALTER TABLE integration_requests ADD COLUMN steps TEXT NOT NULL DEFAULT '[]'")

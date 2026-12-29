@@ -208,6 +208,80 @@ def update(conn: sqlite3.Connection, row: dict, data: dict) -> tuple[dict, tuple
     return get(conn, row["id"]), applied
 
 
+# ------------------------------------------- servers an Ansible server knows about
+
+def _hosts(conn: sqlite3.Connection, ansible: dict) -> dict[str, str]:
+    """{host: address} in its inventory: what its checker sent, else what its playbooks' results said (newest first)."""
+    found = json.loads(ansible["hosts"])
+    if not found:
+        for run in sorted(playbooks.latest(conn, ansible["id"]), key=lambda run: run["ran_at"], reverse=True):
+            for host, entry in run["hosts"].items():
+                if entry.get("address"):
+                    found.setdefault(host, entry["address"])
+    clean = {}
+    for host, address in found.items():
+        try:
+            clean[host] = _address(address, "server")
+        except ValidationError:
+            pass   # nothing Homebase could connect to
+    return clean
+
+
+def watch(conn: sqlite3.Connection, ansible: dict, names, owner: int) -> list[dict]:
+    """Check these hosts of its inventory as servers, wherever they move. Returns the new rows."""
+    hosts = _hosts(conn, ansible)
+    if not isinstance(names, list) or not names or not all(isinstance(name, str) and name in hosts for name in names):
+        raise ValidationError("hosts must list servers this Ansible server sent an address of.")
+    made = []
+    for name in dict.fromkeys(names):
+        if conn.execute("SELECT 1 FROM integrations WHERE tool = 'server' AND address = ?", (hosts[name],)).fetchone():
+            continue   # one machine under two names
+        row = create(conn, {"tool": "server", "address": hosts[name], "name": name[:NAME_MAX_LENGTH], "owner": owner})
+        conn.execute("UPDATE integrations SET follows = ?, follows_id = ? WHERE id = ?", (name, ansible["id"], row["id"]))
+        conn.commit()
+        made.append(row)
+    return made
+
+
+def follow(conn: sqlite3.Connection, ansible: dict) -> list[tuple[str, str, str]]:
+    """Give each server watched for this Ansible server the address it has there now. An address that went to
+    another host leaves the old one unwatched: nothing is known about where that is. Returns (name, was, now)."""
+    ansible = get(conn, ansible["id"])
+    watched = conn.execute("SELECT * FROM integrations WHERE follows_id = ? AND follows != ''", (ansible["id"],)).fetchall()
+    if not watched:
+        return []
+    hosts = _hosts(conn, ansible)
+    # Not to an address that is taken: by a connection of your own, or by a host that really is there.
+    stale = {row["address"] for row in watched if hosts.get(row["follows"]) != row["address"]}
+    taken = {row["address"] for row in conn.execute("SELECT address FROM integrations WHERE tool = 'server'")} - stale
+    moved = []
+    for row in watched:
+        address = hosts.get(row["follows"], row["address"])
+        if address != row["address"] and address not in taken:
+            taken.add(address)
+            moved.append(dict(row))
+    if not moved:
+        return []
+    sealed_ = {row["id"]: _seal("server", hosts[row["follows"]], "") for row in moved}
+    with database.transaction(conn):
+        for row in moved:   # first out of each other's way
+            report = automation.validate_report(conn, {"source": _sources(row)[0], "findings": [], "complete": True,
+                                                       "close_fixed": True, "owner": _told(conn, row)})
+            automation.apply_report(conn, report, _account(conn))   # what was wrong at the old address says nothing now
+            for table in ("automation_sources", "automation_systems"):
+                conn.execute(f"DELETE FROM {table} WHERE source = ?", (_sources(row)[0],))
+            conn.execute("UPDATE integrations SET address = ? WHERE id = ?", (f"moving {row['id']}", row["id"]))
+        for row in moved:
+            address = hosts[row["follows"]]
+            gone = conn.execute("SELECT * FROM integrations WHERE tool = 'server' AND address = ?", (address,)).fetchone()
+            if gone:
+                _forget(conn, dict(gone))
+            conn.execute("UPDATE integrations SET address = ?, sealed = ?, error = '' WHERE id = ?", (address, sealed_[row["id"]], row["id"]))
+            (config.CHECKS_DIR / "reports" / f"{row['id']}.json").unlink(missing_ok=True)   # about the old address
+    hand_out(conn)
+    return [(label(row), row["address"], hosts[row["follows"]]) for row in moved]
+
+
 def _catch_up(conn: sqlite3.Connection, row: dict) -> tuple[dict, dict] | None:
     """Resumed: results kept coming while it was paused, and no card followed them. The caller's transaction."""
     if not TOOLS[row["tool"]].RUNS or not playbooks.latest(conn, row["id"]):
@@ -220,11 +294,15 @@ def _catch_up(conn: sqlite3.Connection, row: dict) -> tuple[dict, dict] | None:
 def remove(conn: sqlite3.Connection, row: dict) -> None:
     """Forget the integration and its key. Cards it made stay."""
     with database.transaction(conn):
-        conn.execute("DELETE FROM integrations WHERE id = ?", (row["id"],))
-        conn.execute("DELETE FROM api_keys WHERE id = ?", (row["api_key_id"],))
-        for table in ("automation_sources", "automation_systems"):
-            conn.executemany(f"DELETE FROM {table} WHERE source = ?", [(s,) for s in _sources(row)])
+        _forget(conn, row)
     hand_out(conn)
+
+
+def _forget(conn: sqlite3.Connection, row: dict) -> None:
+    conn.execute("DELETE FROM integrations WHERE id = ?", (row["id"],))
+    conn.execute("DELETE FROM api_keys WHERE id = ?", (row["api_key_id"],))
+    for table in ("automation_sources", "automation_systems"):
+        conn.executemany(f"DELETE FROM {table} WHERE source = ?", [(s,) for s in _sources(row)])
 
 
 def _sources(row: dict) -> list[str]:
@@ -429,11 +507,11 @@ def with_systems(conn: sqlite3.Connection, systems: list[dict]) -> list[dict]:
                                         "checks": [], "findings": []})
         system["integration"] = {"id": row["id"], "tool": row["tool"], "name": row["name"], "every": row["every"], "owner_id": row["owner_id"],
                                  "owner": row["owner"], "paused": bool(row["paused"]), "error": row["error"],
-                                 "devices": json.loads(row["devices"])}
+                                 "devices": json.loads(row["devices"]), "follows": row["follows"]}
         if TOOLS[row["tool"]].RUNS:   # connected: its key was used at least once
             runs = playbooks.latest(conn, row["id"])
             system["integration"].update(connected=bool(row["last_used_at"]), runs=runs, updates=playbooks.updates(runs),
-                                         guests=playbooks.guest_names(runs),
+                                         guests=playbooks.guest_names(runs), hosts=_hosts(conn, dict(row)),
                                          jobs=json.loads(row["jobs"]), asked_at=row["asked_at"], requests=jobs.recent(conn, row),
                                          scripts_old=bool(row["asked_at"]) and row["scripts"] < TOOLS[row["tool"]].VERSION)
         if row["paused"]:

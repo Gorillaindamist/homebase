@@ -5,8 +5,8 @@ user that runs Ansible. Homebase never connects to this server: this asks it.
 
 Only the jobs in ~/.config/homebase/jobs.json can run, and only with the values listed
 there. Homebase never writes that file: you do. Each visit sends it to every Homebase
-(so it can offer those jobs) and takes at most one request, which it checks against the
-file again. Every job runs as a preview, with --check, unless its entry has "run" and someone in
+(so it can offer those jobs), with the names and addresses (ansible_host) in the inventory,
+and takes at most one request, which it checks against the file again. Every job runs as a preview, with --check, unless its entry has "run" and someone in
 Homebase approved that preview: then the same job runs for real, with the extra variables "run"
 lists ({} for none). Leave "run" out and the job can never do more than preview:
 
@@ -45,15 +45,22 @@ def plugin():
     return module
 
 
-def from_inventory(settings):
-    """Replace each {"group", "var"} by the values the inventory has for it now."""
-    wanted = [i for job in settings["jobs"] for i in job["inputs"] if isinstance(i["values"], dict)]
-    if not wanted:
-        return
+def inventory(settings):
     args = ["ansible-inventory", "--list"]
     if settings.get("inventory"):
         args += ["-i", os.path.join(settings["project"], settings["inventory"])]
-    found = json.loads(subprocess.run(args, cwd=settings["project"], stdout=subprocess.PIPE, check=True, timeout=60).stdout)
+    return json.loads(subprocess.run(args, cwd=settings["project"], stdout=subprocess.PIPE, check=True, timeout=60).stdout)
+
+
+def addresses(found):
+    """{host: its ansible_host}, so Homebase can keep an eye on a server that gets another address."""
+    every = {host: known.get("ansible_host") for host, known in found["_meta"]["hostvars"].items()}
+    return {host: value for host, value in every.items() if isinstance(value, str) and "{{" not in value}
+
+
+def from_inventory(settings, found):
+    """Replace each {"group", "var"} by the values the inventory has for it now."""
+    wanted = [i for job in settings["jobs"] for i in job["inputs"] if isinstance(i["values"], dict)]
 
     def hosts(group):
         entry = found.get(group, {})
@@ -67,12 +74,18 @@ def from_inventory(settings):
 def allowed():
     with open(JOBS) as file:
         settings = json.load(file)
-    from_inventory(settings)
+    try:
+        found = inventory(settings)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        if any(isinstance(i["values"], dict) for job in settings["jobs"] for i in job["inputs"]):
+            raise
+        found = {"_meta": {"hostvars": {}}}   # plain lists work without it
+    from_inventory(settings, found)
     settings["jobs"] = [job for job in settings["jobs"] if all(i["values"] for i in job["inputs"])]
     jobs = {job["name"]: job for job in settings["jobs"]}
     for job in jobs.values():
         job["inventory"] = settings.get("inventory", "")
-    return settings["project"], jobs
+    return settings["project"], jobs, addresses(found)
 
 
 def catalog(jobs):
@@ -106,9 +119,9 @@ def command(project, job, inputs, run=False):
     return args
 
 
-def visit(hb, settings, project, jobs):
+def visit(hb, settings, project, jobs, hosts):
     try:
-        taken = hb.post(settings, {"jobs": catalog(jobs), "version": hb.VERSION}, "/api/integrations/requests/take")["request"]
+        taken = hb.post(settings, {"jobs": catalog(jobs), "hosts": hosts, "version": hb.VERSION}, "/api/integrations/requests/take")["request"]
     except urllib.error.HTTPError as error:
         if error.code == 404:
             return   # a Homebase from before jobs: nothing to ask it
@@ -130,9 +143,9 @@ def visit(hb, settings, project, jobs):
 
 
 def main():
-    project, jobs = allowed()
+    project, jobs, hosts = allowed()
     if "--dry-run" in sys.argv:
-        print(json.dumps(catalog(jobs), indent=1))
+        print(json.dumps({"jobs": catalog(jobs), "hosts": hosts}, indent=1))
         return
     with open(LOCK, "w") as lock:
         try:
@@ -142,7 +155,7 @@ def main():
         hb, problems = plugin(), []
         for settings in hb.homebases():
             try:
-                visit(hb, settings, project, jobs)
+                visit(hb, settings, project, jobs, hosts)
             except (OSError, ValueError, KeyError) as error:
                 problems.append("%s: %s" % (settings["url"], error))
         if problems:

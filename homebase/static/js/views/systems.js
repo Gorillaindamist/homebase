@@ -441,8 +441,27 @@ Homebase.systems = (function () {
   // shortcut: health comes from a system with the host's name or address; add a chosen link if neither matches.
   function watching(host, address) {
     const names = [host.toLowerCase(), address.toLowerCase()].filter(Boolean);
-    return systems.find(function (s) { return !(s.integration && s.integration.runs)
+    const following = systems.find(function (s) { return s.integration && s.integration.follows === host; });
+    // One that follows another host says nothing about this one, even at an address that was this one's.
+    return following || systems.find(function (s) { return !(s.integration && (s.integration.runs || s.integration.follows))
       && (names.indexOf(s.system.toLowerCase()) >= 0 || names.indexOf((s.address || '').toLowerCase()) >= 0); });
+  }
+
+  // Whether to offer to watch it: Ansible knows its address, and nothing here watches it.
+  function canWatch(system, host) {
+    const address = system.integration.hosts[host];
+    return Boolean(address) && !watching(host, address);
+  }
+
+  function watchButton(text, system, hosts) {
+    const button = el('button', 'btn', text);
+    button.type = 'button';
+    button.addEventListener('click', function () {
+      button.disabled = true;
+      change(Homebase.api.request('POST', '/api/integrations/' + system.integration.id + '/watch', { hosts: hosts }),
+        hosts.length === 1 ? 'Watching ' + hosts[0] + '.' : 'Watching ' + hosts.length + ' more servers.');
+    });
+    return button;
   }
 
   // The guest a server is: by its proxmox_vmid, else the one guest with its name (two with that name: neither).
@@ -541,7 +560,7 @@ Homebase.systems = (function () {
     }
     // In the Ansible server's own order, but a Pi-hole last: the others may need its DNS.
     const isPihole = function (host) {
-      const seen = watching(host, hostSays(it, host, 'address'));
+      const seen = watching(host, it.hosts[host] || '');
       return Boolean(seen && seen.integration && seen.integration.tool === 'pihole') || /pi-?hole/i.test(host + ' ' + (seen ? seen.system : ''));
     };
     const order = it.jobs.filter(function (j) { return j.name === 'maintain'; })
@@ -628,6 +647,12 @@ Homebase.systems = (function () {
     new Set(hosts.map(function (h) { return found[h].from; })).forEach(function (system) {
       const all = maintainAll(system, found);
       if (all) box.append(all);
+      const unwatched = hosts.filter(function (h) { return found[h].from === system && canWatch(system, h); });
+      if (unwatched.length > 1) {
+        const bar = all || el('div', 'sys-all');
+        bar.append(watchButton('Watch all (' + unwatched.length + ')', system, unwatched));
+        box.append(bar);
+      }
     });
     const titles = (report ? ['VM', 'Name', 'Node', 'Status'] : ['Server']).concat(['Updates', 'Security', 'Restart'], maintained ? ['Maintenance'] : [],
       report ? ['Snapshots', 'Newest snapshot', 'Next expiry'].concat(backups ? ['Last backup'] : []) : [], ['Health', 'Checked']);
@@ -639,13 +664,19 @@ Homebase.systems = (function () {
         name = el('a', '', name);
         name.href = '#' + link(found[host].from);
       }
-      const watched = watching(host || (g && g.name) || '', host ? hostSays(found[host].from.integration, host, 'address') : '');
+      const watched = watching(host || (g && g.name) || '', host ? found[host].from.integration.hosts[host] || '' : '');
+      let health = watched ? STATES[watched.state] : '–';
+      if (host && canWatch(found[host].from, host)) {
+        health = el('span', 'sys-maintain');
+        health.append(watchButton('Watch', found[host].from, [host]));
+        health.firstChild.setAttribute('aria-label', 'Watch ' + host);
+      }
       const node = g ? '' : nodeOf(host);
       const row = (report ? [g ? String(g.vmid) : '–', name, g ? g.node : node || '–', g ? g.status : node ? 'Proxmox host' : '–'] : [name]).concat(
         u ? [String(total(host)), security(host) ? el('strong', 'sys-bad', String(security(host))) : '0', u.reboot ? 'Needed' : '–'] : ['–', '–', '–'],
         maintained ? [u ? maintainCell(found[host].from, host, u) : '–'] : [],
         report ? (g ? [String(Object.keys(g.snapshots).length), since(newest(g.snapshots)), nextExpiry(g)] : ['–', '–', '–']).concat(backups ? [g ? since(g.last_backup) : '–'] : []) : [],
-        [watched ? STATES[watched.state] : '–', u ? ago(u.seen_at) : '–']);
+        [health, u ? ago(u.seen_at) : '–']);
       if (security(host)) row.className = 'is-bad';
       return row;
     }), 'sys-servers sys-run'));
@@ -656,7 +687,7 @@ Homebase.systems = (function () {
     if (report) box.append(storage(report));
     box.append(el('p', 'auto-empty', 'Updates come from Ansible, matched to a guest by the host\u2019s proxmox_vmid or else the same name '
       + '(two guests with one name: set proxmox_vmid). Next expiry follows the snapshot policy on the Ansible server. '
-      + 'Health comes from a system here with the same name, or the host\u2019s address (ansible_host).'));
+      + 'Health comes from a system here with the same name, or the host\u2019s address (ansible_host); Watch adds one that follows the server when its address changes.'));
     return box;
   }
 
