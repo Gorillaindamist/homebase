@@ -1103,6 +1103,11 @@ const checks = {
     ok('systems: Ansible asks for no password', !(await page.isVisible('#integration-secret')) && (await page.textContent('.integration-terms')).includes('Start or change playbooks'));
     await page.click('.integration .btn-primary'); await page.waitForSelector('.integration-script');
     const script = await page.inputValue('.integration-script');
+    await page.check('.integration-jobs input');
+    const withJobs = await page.inputValue('.integration-script');
+    ok('systems: jobs are only set up when you tick the box', !script.includes('crontab') && withJobs.startsWith(script) && withJobs.includes('crontab -l'));
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/systems-ansible-setup.png' });
+    await page.uncheck('.integration-jobs input');
     ok('systems: connecting Ansible gives the script for its server', script.includes('"url": "' + BASE + '"'));
     const runKey = /"key": "(hb_[^"]+)"/.exec(script)[1];
     const sendRun = (hosts) => fetch(BASE + '/api/integrations/runs', { method: 'POST', headers: { Authorization: 'Bearer ' + runKey, 'Content-Type': 'application/json' },

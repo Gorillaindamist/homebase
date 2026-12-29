@@ -141,6 +141,21 @@ report, the last report stays. Run it on a timer, and set **Alert if it doesn't 
   carries on. If you expect that playbook (above), a missing result becomes a card, also when it
   ran while Homebase was off.
 
+**Set up jobs in one go.** Go to the folder with your `ansible.cfg` or inventory on the Ansible server, and tick **Also set up
+jobs** in the dialog with the script before you copy it. That adds, for the same user and without admin rights:
+
+- two playbooks in `~/.config/homebase/playbooks/`: `check-updates.yml` looks for updates on every Debian or Ubuntu server
+  and changes nothing; `maintain.yml` updates one server, restarts it if needed and checks its services. **It makes no
+  backup or snapshot.** It refuses the Ansible server itself. Homebase replaces these two with newer ones, so copy one elsewhere to change it;
+- a first `jobs.json` with both, for every server in the inventory. **Previews only:** to let Homebase maintain a server for real once
+  you approve, add `"run": {}` to that job in the file;
+- lines in that user's crontab: the jobs checker every 2 minutes (not when a systemd timer named `homebase-jobs` does that) and
+  `check-updates.yml` every morning. Their output is in the system log: `journalctl -t homebase-jobs`.
+
+Your servers then show up under the windows with a **Maintain** button. A `jobs.json` that is there already stays as it is, and then
+only the missing checker line is added. Ansible must be able to `sudo` without asking for a password. To undo it, remove the
+lines with `crontab -e` and delete `jobs.json`.
+
 **Jobs.** An admin, or a user an admin gave **Automation** in User Mgmt (on top
 of their role), can ask the Ansible server for a job on its page, under **Jobs**: pick one and its values, press **Ask for a preview**, and read what the playbook says it
 would do (its `debug` messages) and how each host went. Homebase still never connects to the

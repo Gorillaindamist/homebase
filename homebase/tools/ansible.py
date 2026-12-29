@@ -25,6 +25,7 @@ WONT = ("Sign in to the server or to the machines it manages",
         "Start or change playbooks",
         "Receive other task output, variables or passwords")
 SECRET = SECRET_HELP = ""
+PLAYBOOKS = ("check-updates.yml", "maintain.yml")
 
 
 def run(address: str, secret: str, folder: Path) -> tuple:
@@ -62,5 +63,54 @@ cat > ~/.config/homebase/homebase-jobs.py <<'END_OF_HOMEBASE'
 {checker}END_OF_HOMEBASE
 fi
 python3 ~/.ansible/plugins/callback/homebase.py "$settings"
+)
+"""
+
+
+def setup_jobs() -> str:
+    """Pasted after setup(), if wanted: everything the jobs checker needs, for a project it finds in the folder
+    this is pasted in. Allows only previews, and never changes a jobs.json that is there. Without admin rights, so cron."""
+    folder = Path(__file__).with_name("playbooks")
+    playbooks = "".join(f"cat > ~/.config/homebase/playbooks/{name} <<'END_OF_HOMEBASE'\n{(folder / name).read_text()}END_OF_HOMEBASE\n"
+                        for name in PLAYBOOKS)
+    return f""" (
+umask 077
+project=$PWD here=~/.config/homebase
+installed=$(sed -n 's/^VERSION = \\([0-9][0-9]*\\)$/\\1/p' ~/.ansible/plugins/callback/homebase.py 2>/dev/null)
+if [ "${{installed:-0}}" -le {VERSION} ]; then
+mkdir -p ~/.config/homebase/playbooks
+{playbooks}fi
+command -v ansible-playbook >/dev/null || {{ echo "Jobs not set up: ansible-playbook isn't on this user's PATH."; exit 1; }}
+new=
+if [ -e "$here/jobs.json" ]; then
+echo "Kept your jobs.json."
+else
+case "$project$here" in *[!A-Za-z0-9_./-]*) echo "Jobs not set up: this folder's name has a space or an unusual character."; exit 1;; esac
+ansible all --list-hosts 2>/dev/null | grep -q '^  *hosts ([1-9]' || {{ echo "Jobs not set up: no servers found from this folder. Go to the folder with your ansible.cfg and inventory (cd ...), and paste this again."; exit 1; }}
+cat > "$here/jobs.json" <<END_OF_HOMEBASE
+{{"project": "$project",
+ "jobs": [
+  {{"name": "maintain", "label": "Maintain a server", "playbook": "$here/playbooks/maintain.yml",
+   "inputs": [{{"name": "target", "label": "Server", "values": {{"group": "all"}}}}]}},
+  {{"name": "check-updates", "label": "Check for updates", "playbook": "$here/playbooks/check-updates.yml", "inputs": []}}
+ ]}}
+END_OF_HOMEBASE
+new=yes
+fi
+add= readable=yes
+# Never write over a crontab that's there but can't be read just now.
+old=$(LC_ALL=C crontab -l 2>&1) || case "$old" in *"no crontab for"*) old=;; *) readable=;; esac
+path="PATH=$(dirname "$(command -v ansible-playbook)"):/usr/local/bin:/usr/bin:/bin"
+case "$old" in *homebase-jobs.py*) ;; *)
+systemctl cat homebase-jobs.timer >/dev/null 2>&1 || add="*/2 * * * * $path python3 $here/homebase-jobs.py 2>&1 | logger -t homebase-jobs";; esac
+[ -z "$new" ] || case "$old" in *playbooks/check-updates.yml*) ;; *)
+add="${{add:+$add
+}}15 6 * * * cd $project && $path ansible-playbook $here/playbooks/check-updates.yml 2>&1 | logger -t homebase-updates";; esac
+if [ -n "$add" ]; then
+[ -n "$readable" ] && printf '%s\\n' ${{old:+"$old"}} "$add" | crontab - && echo "Added to this user's crontab (crontab -e to change):$(printf '\\n%s' "$add")" || echo "No crontab here: run python3 $here/homebase-jobs.py every 2 minutes yourself."
+fi
+[ -z "$new" ] || {{ echo "Looking for updates on your servers, so Homebase can show them..."; ansible-playbook "$here/playbooks/check-updates.yml"; }}
+python3 "$here/homebase-jobs.py" && echo "Jobs are set up. Allowed: $here/jobs.json"
+[ -z "$new" ] || echo "Homebase can only preview them. To let it maintain a server for real after you approve, add \\"run\\": {{}} to that job there."
 )
 """

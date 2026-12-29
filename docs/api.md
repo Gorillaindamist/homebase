@@ -672,7 +672,7 @@ A system connected on the Systems page also has `integration` (else `null`):
 | `DELETE /api/systems?system=&address=` | forget one a script reports, until its next report |
 | `POST /api/integrations/test` | try `tool`, `address` and `secret` once; answers a `token` |
 | `GET /api/integrations/test/<token>` | `{"waiting": true}`, then once `{"error", "problems", "facts"}` |
-| `POST /api/integrations/<id>/key` | Ansible: a new key for sending results, inside the `setup` script (shown once) |
+| `POST /api/integrations/<id>/key` | a new key for sending results, inside the `setup` script (shown once); for Ansible also `jobs`, the optional script that sets up jobs |
 | `POST /api/integrations/<id>/watch` | Ansible: `{"hosts": ["web"]}`, watch these servers of its inventory (`integration.hosts`) at the address they have there, also when that changes |
 | `POST /api/integrations/<id>/requests` | Ansible: ask for `{"job", "inputs": {"<input>": "<value>"}}`, one the server offers, as a preview |
 | `DELETE /api/integrations/<id>/requests/<request id>` | cancel one still `waiting` (409 once the server took it) |

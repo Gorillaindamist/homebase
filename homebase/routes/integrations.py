@@ -119,7 +119,8 @@ def new_key(integration_id: int):
     token = integrations.new_key(g.conn, row)
     activity.record("integration.update", name=_name(row), changes={"key": ["", "replaced"]})
     certificate = current_app.config["HTTPS_CERTIFICATE"]
-    return jsonify(setup=TOOLS[row["tool"]].setup({
+    tool = TOOLS[row["tool"]]
+    return jsonify(jobs=tool.setup_jobs() if tool.RUNS else "", setup=tool.setup({
         "url": "HOMEBASE_URL", "key": token, "name": row["address"], "ca": (certificate or {}).get("trust", "").splitlines()})), 201
 
 

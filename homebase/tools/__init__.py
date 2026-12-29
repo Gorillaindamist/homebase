@@ -10,7 +10,7 @@ app, which only reads the descriptions. A module has:
 - ADDRESS: what its address is: "host", "port" (a host that may end in ":port"), "url", or "none": its name stands in.
 - SECRET, SECRET_HELP: what its key is called, and how to make one. Empty without a key.
 - RUNS: the kind of report made from the playbook results it sends itself, or None.
-  With it, setup(settings) is the script that makes it send them.
+  With it, setup(settings) is the script that makes it send them, and setup_jobs() what makes it take jobs.
 - REPORTS: the kind of report made from the plain "it worked" or "it failed" it sends itself, or None. Also with setup().
   Nothing looks at such a tool, so run() is never called and `every` is how often it should report.
 - run(address, secret, folder): one round of checks. Returns ({kind: {"findings",

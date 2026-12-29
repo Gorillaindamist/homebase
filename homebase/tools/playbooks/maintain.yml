@@ -1,0 +1,147 @@
+---
+# Maintains one Debian or Ubuntu server: updates, restart if needed, health check, new look for updates.
+# Put here by Homebase, which replaces it when it has a newer one: copy it elsewhere before you change it.
+#
+# IT MAKES NO BACKUP OR SNAPSHOT, and undoes nothing by itself. Preview by hand, from your project's folder:
+#   ansible-playbook ~/.config/homebase/playbooks/maintain.yml -e target=web --check
+# Tasks named "step: ..." show as progress in Homebase.
+- name: Check the request
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  any_errors_fatal: true
+  tasks:
+    - name: "step: Check the request"
+      ansible.builtin.assert:
+        that: target | default('') in groups['all']   # one server, never a group or pattern
+        fail_msg: "Give one server as target, spelled as in the inventory. No change made."
+
+- name: Maintain the server
+  hosts: "{{ target | default('none') }}"
+  become: true
+  gather_facts: true
+  any_errors_fatal: true
+  tasks:
+    - name: "step: Preflight"
+      ansible.builtin.command: cat /proc/sys/kernel/random/boot_id
+      register: boot
+      check_mode: false
+      changed_when: false
+
+    # Restarting it would stop this playbook halfway. Not by machine ID: a cloned machine may have a copy.
+    - name: It must not be the Ansible server itself
+      ansible.builtin.assert:
+        that: boot.stdout | trim != lookup('ansible.builtin.file', '/proc/sys/kernel/random/boot_id') | trim
+        fail_msg: "{{ inventory_hostname }} is the Ansible server itself: maintain it by hand. No change made."
+
+    - name: It must be Debian or Ubuntu
+      ansible.builtin.assert:
+        that: ansible_facts['os_family'] == 'Debian'
+        fail_msg: "{{ inventory_hostname }} isn't Debian or Ubuntu. No change made."
+
+    - name: Require 2 GiB free on the system disk
+      ansible.builtin.command: df --output=avail --block-size=1M /
+      register: free
+      check_mode: false
+      changed_when: false
+      failed_when: free.rc != 0 or free.stdout_lines | last | int < 2048
+
+    - name: Look for half-installed packages
+      ansible.builtin.command: dpkg --audit
+      register: dpkg_audit
+      check_mode: false
+      changed_when: false
+      failed_when: dpkg_audit.rc != 0 or dpkg_audit.stdout | length > 0
+
+    - name: Read the services that already fail
+      ansible.builtin.command: systemctl list-units --state=failed --plain --no-legend
+      register: failed_before
+      check_mode: false
+      changed_when: false
+
+    - name: List the waiting updates
+      ansible.builtin.command: apt list --upgradable
+      register: waiting
+      check_mode: false
+      changed_when: false
+
+    - name: See whether a restart is already waiting
+      ansible.builtin.stat:
+        path: /run/reboot-required
+      register: restart_before
+
+    - name: Show the plan
+      vars:
+        packages: "{{ waiting.stdout_lines | select('search', 'upgradable from') | list }}"
+      ansible.builtin.debug:
+        msg:
+          server: "{{ inventory_hostname }}"
+          backup: "None: make one first if you need a way back"
+          updates: "{{ packages | length }}"
+          packages: "{{ packages | map('regex_replace', '/.*$', '') | list }}"
+          restart: "{{ 'Yes, one is already waiting' if restart_before.stat.exists else 'Only if the updates need one' }}"
+          services_already_failing: "{{ failed_before.stdout_lines | map('split') | map('first') | list }}"
+          note: "The run refreshes the package list first, so it may find newer updates than these."
+
+    - name: "step: Install updates"
+      ansible.builtin.apt:
+        update_cache: true
+        upgrade: safe
+        lock_timeout: 120
+      register: update_result
+
+    - name: Stop here in a preview
+      ansible.builtin.meta: end_play
+      when: ansible_check_mode
+
+    - name: See whether a restart is needed
+      ansible.builtin.stat:
+        path: /run/reboot-required
+      register: restart_needed
+
+    - name: "step: Restart if needed"
+      ansible.builtin.reboot:
+        msg: "Restarted by Ansible after updates"
+        reboot_timeout: 600
+        post_reboot_delay: 10
+      when: restart_needed.stat.exists
+
+    # Right after a restart nothing has failed yet, only because it hasn't started. "degraded" means
+    # some service failed: the next task decides whether that's new.
+    - name: "step: Health check"
+      ansible.builtin.command: timeout 300 systemctl is-system-running --wait
+      register: started
+      changed_when: false
+      failed_when: started.stdout | trim not in ['running', 'degraded']
+
+    - name: No service may fail that worked before
+      ansible.builtin.command: systemctl list-units --state=failed --plain --no-legend
+      register: failed_after
+      changed_when: false
+      retries: 6
+      delay: 10
+      until: new_failures | length == 0
+      failed_when: new_failures | length > 0
+      vars:
+        new_failures: >-
+          {{ failed_after.stdout_lines | default([]) | map('split') | map('first') | list
+             | difference(failed_before.stdout_lines | map('split') | map('first') | list) }}
+
+    - name: "step: Look for updates again"
+      ansible.builtin.command: apt list --upgradable
+      register: left
+      changed_when: false
+
+    - name: See whether a restart is still waiting
+      ansible.builtin.stat:
+        path: /run/reboot-required
+      register: restart_after
+
+    - name: Show the result
+      ansible.builtin.debug:
+        msg:
+          server: "{{ inventory_hostname }}"
+          updated: "{{ update_result.changed }}"
+          restarted: "{{ restart_needed.stat.exists }}"
+          updates_left: "{{ left.stdout_lines | select('search', 'upgradable from') | map('regex_replace', '/.*$', '') | list }}"
+          restart_still_waiting: "{{ restart_after.stat.exists }}"

@@ -58,9 +58,11 @@ Homebase.integration = (function () {
   async function setup(system, reports) {
     const id = system.integration ? system.integration.id : system.id;
     const reporting = reports || Boolean(system.integration && system.integration.reports);
-    let script;
+    let script, jobs;
     try {
-      script = (await Homebase.api.request('POST', '/api/integrations/' + id + '/key')).setup;
+      const made = await Homebase.api.request('POST', '/api/integrations/' + id + '/key');
+      script = made.setup;
+      jobs = made.jobs;
     } catch (error) {
       Homebase.toast(error.message, 'error');
       return;
@@ -79,7 +81,20 @@ Homebase.integration = (function () {
     const text = el('textarea', 'integration-script');
     text.readOnly = true;
     text.rows = 8;
-    text.value = script.split('HOMEBASE_URL').join(location.origin);
+    // Jobs too: the checker's schedule, two playbooks and a first jobs.json, which allows previews only.
+    const withJobs = el('input');
+    withJobs.type = 'checkbox';
+    withJobs.checked = Boolean(system.integration && system.integration.asked_at);   // it takes jobs already
+    const jobsField = el('label', 'integration-jobs');
+    jobsField.hidden = !jobs;
+    jobsField.append(withJobs, el('span', '', 'Also set up jobs, so you can check and update your servers from here. First go to the folder with your '
+      + 'ansible.cfg or inventory. It adds two playbooks and a line or two to that user’s crontab. Homebase can only preview until you allow more '
+      + 'there, and a jobs.json you already have stays as it is.'));
+    function write() {
+      text.value = script.split('HOMEBASE_URL').join(location.origin) + (withJobs.checked ? jobs : '');
+      copy.textContent = 'Copy';
+    }
+    withJobs.addEventListener('change', write);
     text.setAttribute('aria-label', 'Setup script');
     const copy = el('button', 'btn btn-primary', 'Copy');
     copy.type = 'button';
@@ -95,12 +110,13 @@ Homebase.integration = (function () {
       }
       copy.textContent = copied ? 'Copied' : 'Select and copy manually';
     });
+    write();
     const close = el('button', 'btn', 'Close');
     close.type = 'button';
     close.addEventListener('click', frame.close);
     const actions = el('div', 'form-actions');
     actions.append(close, copy);
-    frame.dialog.append(heading, steps, text,
+    frame.dialog.append(heading, steps, jobsField, text,
       el('p', 'home-note', 'It sends to ' + location.origin + '. The key inside can only send these results. It’s shown '
         + 'once: opening this again makes a new one, and the old one stops working.'), actions);
     copy.focus();
@@ -190,7 +206,7 @@ Homebase.integration = (function () {
       secretField.querySelector('label').textContent = t.secret;
       help.textContent = t.secret_help;
       terms.innerHTML = '';
-      terms.append(el('p', 'integration-title', 'This connects Homebase to ' + t.name + (where ? ' at ' + where : '')),
+      terms.append(el('p', 'integration-title', t.reports ? 'This lets something of yours report to Homebase' : 'This connects Homebase to ' + t.name + (where ? ' at ' + where : '')),
         list('Homebase will', 'is-will', t.will), list('Homebase won’t', 'is-wont', t.wont),
         el('p', 'home-note', t.secret ? 'The password is locked so that only the checks container on this server can open it. '
           + 'Nobody can see it here again, and a backup can’t open it. Deleting the integration deletes it too.'

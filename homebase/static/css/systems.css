@@ -92,6 +92,8 @@
 .integration-result:empty { display: none; }
 .integration [hidden] { display: none; }
 .integration-steps { margin: 12px 0; padding-left: 20px; display: grid; gap: 4px; }
+.integration-jobs { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 12px; font-size: 0.88rem; }
+.integration-jobs[hidden] { display: none; }
 .integration-script { width: 100%; font-family: ui-monospace, monospace; font-size: 0.78rem; white-space: pre; resize: vertical; }
 
 /* Playbook results: one line each, its hosts when opened. */
