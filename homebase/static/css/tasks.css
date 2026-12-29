@@ -1,8 +1,8 @@
 /* Tasks (views/tasks.js): the List / Board / Table switch, and the list of tasks grouped by project. */
 
 /* app.js moves the switch into the Tasks view on screen; parked between views it stays out of sight. */
-.views > .tasks-switch { display: none; }
-.tasks-switch { width: fit-content; margin: var(--page-pad) var(--page-pad) 0; }
+.views > .tasks-tools { display: none; }
+.tasks-tools { display: flex; gap: 12px; margin: var(--page-pad) var(--page-pad) 0; }
 .tasks-switch .cal-mode { text-decoration: none; }
 .tasks-switch .cal-mode[aria-current="page"] { background: var(--primary); color: var(--on-primary); }
 
@@ -84,3 +84,18 @@
 .day-list .task-words { flex: 1 1 55%; }
 .day-list .task-title { white-space: normal; }
 .day-list .task-meta { margin-left: auto; }
+
+/* Selecting several tasks (views/select.js). */
+.is-picked { outline: 2px solid var(--accent); outline-offset: -2px; }
+.task-row.is-picked, tr.is-picked { background: var(--hover-bg); }
+.select-bar {
+  position: sticky; bottom: 16px; z-index: 20;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px;
+  width: fit-content; max-width: calc(100% - 32px);
+  margin: 0 auto 16px; padding: 8px 12px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  box-shadow: var(--shadow-pop);
+}
+@media (max-width: 860px) {
+  .select-bar { bottom: calc(80px + env(safe-area-inset-bottom)); }   /* above the phone's bottom bar */
+}

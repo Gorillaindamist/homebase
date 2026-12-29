@@ -599,7 +599,7 @@ function switchView(name) {
       if (key === active) revealTab(tab);
     }
   }
-  const modes = document.getElementById('tasks-switch');
+  const modes = document.getElementById('tasks-tools');
   if (TASK_MODES.indexOf(name) !== -1) {
     document.getElementById('view-' + name).prepend(modes);
     modes.querySelectorAll('a').forEach(function (a) {
@@ -607,6 +607,7 @@ function switchView(name) {
       else a.removeAttribute('aria-current');
     });
   }
+  Homebase.select.viewChanged(name);
   Homebase.shell.markActive(active);
   moved();
   if (name === 'attic' && Homebase.attic) Homebase.attic.show();
