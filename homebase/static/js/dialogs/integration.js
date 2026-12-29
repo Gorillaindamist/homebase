@@ -6,6 +6,7 @@ window.Homebase = window.Homebase || {};
 Homebase.integration = (function () {
   const EVERY = [[5, '5 minutes'], [15, '15 minutes'], [60, 'hour'], [1440, 'day']];
   const REPORT_EVERY = [[60, 'hour'], [1440, 'day'], [10080, 'week'], [44640, 'month'], [0, 'Never alert']];   // a script reports by itself
+  const LOOK_MINUTES = 15;   // as integrations.LOOK_WITHIN
   const TEST_SECONDS = 90;   // a tool that doesn't answer takes a while to give up on
 
   function el(tag, className, text) {
@@ -54,6 +55,30 @@ Homebase.integration = (function () {
     throw new Error('No answer from the checks container.');
   }
 
+  // A box with something to paste in a terminal, and the button that copies it.
+  function toPaste(script, kind) {
+    const text = el('textarea', 'integration-script');
+    text.readOnly = true;
+    text.rows = 8;
+    text.value = script.split('HOMEBASE_URL').join(location.origin);
+    text.setAttribute('aria-label', 'Command to paste');
+    const copy = el('button', 'btn ' + kind, 'Copy');
+    copy.type = 'button';
+    copy.addEventListener('click', async function () {
+      let copied = false;
+      try {
+        await navigator.clipboard.writeText(text.value);
+        copied = true;
+      } catch (_err) {   // plain-HTTP pages can't use the clipboard API; this older call still works
+        text.focus();
+        text.select();
+        copied = document.execCommand('copy');
+      }
+      copy.textContent = copied ? 'Copied' : 'Select and copy manually';
+    });
+    return { text: text, copy: copy };
+  }
+
   // Before an Ansible server's key is made: what should its script set up? Nothing changes until the last button.
   function askSetup(system, id) {
     const it = system.integration || {};
@@ -83,6 +108,44 @@ Homebase.integration = (function () {
     const variable = text('', 'target');
     const run = select([['', 'No, previews only'], ['yes', 'Yes, once someone approved the preview']], '');
     const noted = function (box, note) { box.append(el('p', 'home-note', note)); return box; };
+    // A list of what the server said it has, in front of a field; its last choice shows the field to type in.
+    function offer(input, options, picked) {
+      const old = input.parentNode.querySelector('select');
+      if (old) old.remove();
+      input.hidden = options.length > 0;
+      if (!options.length) { picked('?'); return; }   // so what depends on it is emptied too
+      const list_ = select(options.concat([['?', 'Something else…']]), options[0][0]);
+      list_.setAttribute('aria-label', input.parentNode.querySelector('label').textContent);
+      const pick = function () {
+        input.hidden = list_.value !== '?';
+        if (list_.value !== '?') input.value = list_.value;
+        else input.focus();
+        picked(list_.value);
+      };
+      list_.addEventListener('change', pick);
+      input.before(list_);
+      if (options.some(function (o) { return o[0] === input.value; })) list_.value = input.value;
+      pick();
+    }
+    let playbooks = [];   // found in the chosen project
+    function offerProject(projects) {
+      offer(project, projects.map(function (p) { return [p.path, p.path]; }), function (chosen) {
+        const it = projects.find(function (p) { return p.path === chosen; }) || { inventories: [], playbooks: [] };
+        inventory.value = '';
+        offer(inventory, it.inventories.map(function (i) { return [i.path, i.path || 'The one in ansible.cfg']; }), function (path_) {
+          const groups = (it.inventories.find(function (i) { return i.path === path_; }) || { groups: {} }).groups;
+          group.value = 'all';
+          offer(group, Object.keys(groups).map(function (name) {
+            return [name, name + ' (' + groups[name] + (groups[name] === 1 ? ' server)' : ' servers)')];
+          }), function () {});
+        });
+        playbooks = it.playbooks;
+        playbook.innerHTML = '';
+        [['', 'Homebase’s own']].concat(playbooks.map(function (p) { return [p.path, p.path]; }), [['own', playbooks.length ? 'Another one of mine' : 'One of mine']])
+          .forEach(function (option) { playbook.add(new Option(option[1], option[0])); });
+        describe();
+      });
+    }
     const pathField = field('setup-path', 'Its path in the project', path);
     const variableField = noted(field('setup-variable', 'Its variable for the server', variable),
       'The playbook gets one server’s name in it. If yours needs more variables, add them to jobs.json afterwards.');
@@ -90,7 +153,42 @@ Homebase.integration = (function () {
     const playbookField = field('setup-playbook', 'Which playbook maintains a server?', playbook);
     playbookField.append(playbookNote);
     const questions = el('div', 'integration');
-    questions.append(noted(field('setup-project', 'Where is your Ansible project?', project), 'The folder with your ansible.cfg or inventory, on that server.'),
+    const finder = el('div', 'integration-find');
+    const find = el('button', 'btn', 'Find them for me');
+    find.type = 'button';
+    find.addEventListener('click', async function () {
+      find.disabled = true;
+      problem.textContent = '';
+      const url = '/api/integrations/' + id + '/look';
+      try {
+        const paste = toPaste((await Homebase.api.request('POST', url)).script, '');
+        const waiting = el('p', 'home-note', 'Waiting for your server…');
+        waiting.setAttribute('role', 'status');
+        paste.text.rows = 4;
+        finder.replaceChildren(el('p', 'home-note', 'Paste this in a terminal on that server, as the user that runs Ansible. It looks for projects, prints what it '
+          + 'found and sends only that: paths of projects, inventories and playbooks, names of groups, and which variable a playbook takes. It changes nothing.'),
+        paste.text, paste.copy, waiting);
+        paste.copy.focus();
+        const until = Date.now() + LOOK_MINUTES * 60 * 1000;
+        while (form.isConnected && Date.now() < until) {
+          const answer = await Homebase.api.request('GET', url);
+          if (answer.projects) {
+            finder.replaceChildren(el('p', 'home-note', 'Found ' + answer.projects.length + (answer.projects.length === 1 ? ' project' : ' projects')
+              + '. Pick from the lists below.'));
+            offerProject(answer.projects);
+            return;
+          }
+          await new Promise(function (resolve) { setTimeout(resolve, 2000); });
+        }
+        if (!form.isConnected) return;
+        finder.replaceChildren(el('p', 'home-note', 'No answer came. Fill it in yourself, or try again.'), find);
+      } catch (error) {
+        finder.replaceChildren(el('p', 'home-note', error.message), find);
+      }
+      find.disabled = false;
+    });
+    finder.append(find, el('p', 'home-note', 'With one command on that server. Or fill it in yourself:'));
+    questions.append(finder, noted(field('setup-project', 'Where is your Ansible project?', project), 'The folder with your ansible.cfg or inventory, on that server.'),
       noted(field('setup-inventory', 'Inventory (optional)', inventory), 'Its path in the project. Empty: ansible.cfg decides.'),
       noted(field('setup-group', 'Which servers?', group), 'A group in your inventory, or all.'),
       playbookField, pathField, variableField,
@@ -99,7 +197,13 @@ Homebase.integration = (function () {
         + 'two playbooks in ~/.config/homebase and a line or two in that user’s crontab. Your project isn’t changed, and neither is a jobs.json you already have.'));
     function describe() {
       questions.hidden = !withJobs.checked;
-      pathField.hidden = variableField.hidden = !playbook.value;
+      const known = playbooks.find(function (p) { return p.path === playbook.value; });
+      if (known) {
+        path.value = known.path;
+        variable.value = known.variable || 'target';
+      }
+      pathField.hidden = playbook.value !== 'own';
+      variableField.hidden = !playbook.value;
       playbookNote.textContent = playbook.value ? 'It must work with --check, and change nothing then.'
         : 'Updates, a restart if needed, and a health check. It makes no backup or snapshot.';
     }
@@ -118,7 +222,7 @@ Homebase.integration = (function () {
       event.preventDefault();
       make.disabled = true;
       problem.textContent = '';
-      const own = playbook.value === 'own';
+      const own = Boolean(playbook.value);
       try {
         if (withJobs.checked && own && !path.value.trim()) throw new Error('Give the path of your playbook.');
         const made = await Homebase.api.request('POST', '/api/integrations/' + id + '/key', withJobs.checked ? { jobs: {
@@ -168,34 +272,16 @@ Homebase.integration = (function () {
       'Paste this in its terminal and press Enter. It only adds Homebase’s own files to that user’s home folder, and needs no admin rights.',
       'It should answer “Connected to Homebase”. From then on every playbook shows up here by itself.',
     ]).forEach(function (step) { steps.append(el('li', '', step)); });
-    const text = el('textarea', 'integration-script');
-    text.readOnly = true;
-    text.rows = 8;
-    text.value = script.split('HOMEBASE_URL').join(location.origin);
-    text.setAttribute('aria-label', 'Setup script');
-    const copy = el('button', 'btn btn-primary', 'Copy');
-    copy.type = 'button';
-    copy.addEventListener('click', async function () {
-      let copied = false;
-      try {
-        await navigator.clipboard.writeText(text.value);
-        copied = true;
-      } catch (_err) {   // plain-HTTP pages can't use the clipboard API; this older call still works
-        text.focus();
-        text.select();
-        copied = document.execCommand('copy');
-      }
-      copy.textContent = copied ? 'Copied' : 'Select and copy manually';
-    });
+    const paste = toPaste(script, 'btn-primary');
     const close = el('button', 'btn', 'Close');
     close.type = 'button';
     close.addEventListener('click', frame.close);
     const actions = el('div', 'form-actions');
-    actions.append(close, copy);
-    frame.dialog.append(steps, text,
+    actions.append(close, paste.copy);
+    frame.dialog.append(steps, paste.text,
       el('p', 'home-note', 'It sends to ' + location.origin + '. The key inside can only send these results. It’s shown '
         + 'once: opening this again makes a new one, and the old one stops working.'), actions);
-    copy.focus();
+    paste.copy.focus();
   }
 
   // system: the one to change (from GET /api/systems), or nothing to add one.

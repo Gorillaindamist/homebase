@@ -11,7 +11,7 @@ app, which only reads the descriptions. A module has:
 - SECRET, SECRET_HELP: what its key is called, and how to make one. Empty without a key.
 - RUNS: the kind of report made from the playbook results it sends itself, or None.
   With it, setup(settings) is the script that makes it send them, and
-  setup_jobs(validate_jobs(answers)) what makes it take jobs.
+  setup_jobs(validate_jobs(answers)) what makes it take jobs; look(settings) finds what the answers could be.
 - REPORTS: the kind of report made from the plain "it worked" or "it failed" it sends itself, or None. Also with setup().
   Nothing looks at such a tool, so run() is never called and `every` is how often it should report.
 - run(address, secret, folder): one round of checks. Returns ({kind: {"findings",

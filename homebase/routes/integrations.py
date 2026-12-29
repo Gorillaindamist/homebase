@@ -3,6 +3,7 @@ except the Ansible server's jobs, which people with Automation may use too.
 
 No response ever holds a tool's key: see features/integrations.py."""
 
+import json
 import sqlite3
 
 from flask import Blueprint, abort, current_app, g, jsonify, request
@@ -124,10 +125,44 @@ def new_key(integration_id: int):
         answers = tool.validate_jobs(sent["jobs"])
     token = integrations.new_key(g.conn, row)
     activity.record("integration.update", name=_name(row), changes={"key": ["", "replaced"]})
-    certificate = current_app.config["HTTPS_CERTIFICATE"]
-    script = tool.setup({"url": "HOMEBASE_URL", "key": token, "name": row["address"],
-                         "ca": (certificate or {}).get("trust", "").splitlines()})
+    script = tool.setup({**_settings(token), "name": row["address"]})
     return jsonify(setup=script + (tool.setup_jobs(answers) if answers else "")), 201
+
+
+def _settings(token: str) -> dict:
+    """What a script needs to reach this Homebase. The page puts its own address in for HOMEBASE_URL."""
+    certificate = current_app.config["HTTPS_CERTIFICATE"]
+    return {"url": "HOMEBASE_URL", "key": token, "ca": (certificate or {}).get("trust", "").splitlines()}
+
+
+@bp.post("/integrations/<int:integration_id>/look")
+@admin_required
+def look(integration_id: int):
+    """A command that has the Ansible server say, once, which projects, groups and playbooks it has."""
+    row = _or_404(integration_id)
+    token = integrations.look(g.conn, row)   # refuses any other tool
+    script = TOOLS[row["tool"]].look(_settings(token))
+    activity.record("integration.look", name=_name(row))
+    return jsonify(script=script), 201
+
+
+@bp.get("/integrations/<int:integration_id>/look")
+@admin_required
+def looked(integration_id: int):
+    """{"waiting": true}, then {"projects": [...]}."""
+    found = _or_404(integration_id)["found"]
+    return jsonify(projects=json.loads(found)) if found else jsonify(waiting=True)
+
+
+@bp.post("/integrations/found")
+def found():
+    """{"projects"}, from that command with its one-time key."""
+    request.max_content_length = RUN_MAX_BYTES
+    try:
+        integrations.take_found(g.conn, g.user["api_key_id"] if "api_key_id" in g.user.keys() else 0, json_object())
+    except LookupError:
+        abort(403, description="This command works once, for 15 minutes. Make a new one in Homebase.")
+    return "", 204
 
 
 @bp.patch("/integrations/<int:integration_id>/playbooks")

@@ -115,6 +115,9 @@ POLICY = {
     ('POST', '/api/integrations/requests/<int:request_id>/progress'): SIGNED_IN,   # likewise
     ('POST', '/api/integrations/requests/<int:request_id>/finish'): SIGNED_IN,   # likewise
     ('POST', '/api/integrations/<int:integration_id>/watch'): ADMIN,
+    ('POST', '/api/integrations/<int:integration_id>/look'): ADMIN,
+    ('GET', '/api/integrations/<int:integration_id>/look'): ADMIN,
+    ('POST', '/api/integrations/found'): SIGNED_IN,   # and only a look's one-time key: test_look.py
     ('POST', '/api/integrations/<int:integration_id>/requests'): AUTOMATION,
     ('DELETE', '/api/integrations/<int:integration_id>/requests/<int:request_id>'): AUTOMATION,
     ('POST', '/api/integrations/<int:integration_id>/requests/<int:request_id>/approve'): AUTOMATION,
@@ -190,6 +193,7 @@ POLICY = {
 KEY_PERMISSION = {
     ('POST', '/api/integrations/runs'): None,
     ('POST', '/api/integrations/report'): None,
+    ('POST', '/api/integrations/found'): None,
     ('POST', '/api/integrations/requests/take'): None,
     ('POST', '/api/integrations/requests/<int:request_id>/progress'): None,
     ('POST', '/api/integrations/requests/<int:request_id>/finish'): None,

@@ -673,6 +673,8 @@ A system connected on the Systems page also has `integration` (else `null`):
 | `POST /api/integrations/test` | try `tool`, `address` and `secret` once; answers a `token` |
 | `GET /api/integrations/test/<token>` | `{"waiting": true}`, then once `{"error", "problems", "facts"}` |
 | `POST /api/integrations/<id>/key` | a new key for sending results, inside the `setup` script (shown once); for Ansible, `{"jobs": {"project", "inventory", "group", "playbook", "variable", "run"}}` makes it set up jobs too (only `project` is needed) |
+| `POST`, `GET /api/integrations/<id>/look` | Ansible only: a `script` to paste on the server, then `waiting` or the `projects` it found |
+| `POST /api/integrations/found` | `{"projects"}`, sent by that script with its one-time key |
 | `POST /api/integrations/<id>/watch` | Ansible: `{"hosts": ["web"]}`, watch these servers of its inventory (`integration.hosts`) at the address they have there, also when that changes |
 | `POST /api/integrations/<id>/requests` | Ansible: ask for `{"job", "inputs": {"<input>": "<value>"}}`, one the server offers, as a preview |
 | `DELETE /api/integrations/<id>/requests/<request id>` | cancel one still `waiting` (409 once the server took it) |

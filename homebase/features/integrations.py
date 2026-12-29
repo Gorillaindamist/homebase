@@ -16,14 +16,14 @@ import re
 import secrets
 import sqlite3
 import time
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from werkzeug.security import generate_password_hash
 
 from homebase import config, database
 from homebase.common import sealed
-from homebase.common.clock import utcnow_iso
+from homebase.common.clock import iso, utcnow_iso
 from homebase.common.errors import ConflictError, ValidationError
 from homebase.common.exchange import read_json, write
 from homebase.features import api_keys, automation, jobs, playbooks
@@ -38,6 +38,7 @@ DEVICES_MAX = 1000
 EVERY_MAX = 24 * 60         # minutes
 REPORT_EVERY_MAX = 31 * 24 * 60   # for a tool that reports by itself; 0: no matter
 ALIVE_SECONDS = 120
+LOOK_WITHIN = timedelta(minutes=15)
 HOSTNAME = re.compile(r"[a-z0-9]([a-z0-9.-]{0,61}[a-z0-9])?")
 WITH_PORT = re.compile(r"(?:\[([0-9a-f:.]+)\]|([^:\[\]]+)):([0-9]{1,5})")
 URL_MAX_LENGTH = 90         # "web <address>" is a source (automation.SOURCE_MAX_LENGTH)
@@ -327,7 +328,7 @@ def remove(conn: sqlite3.Connection, row: dict) -> None:
 
 def _forget(conn: sqlite3.Connection, row: dict) -> None:
     conn.execute("DELETE FROM integrations WHERE id = ?", (row["id"],))
-    conn.execute("DELETE FROM api_keys WHERE id = ?", (row["api_key_id"],))
+    conn.execute("DELETE FROM api_keys WHERE id IN (?, ?)", (row["api_key_id"], row["look_key_id"]))
     for table in ("automation_sources", "automation_systems"):
         conn.executemany(f"DELETE FROM {table} WHERE source = ?", [(s,) for s in _sources(row)])
 
@@ -456,6 +457,35 @@ def new_key(conn: sqlite3.Connection, row: dict) -> str:
         conn.execute("UPDATE integrations SET api_key_id = (SELECT id FROM api_keys WHERE token_hash = ?) WHERE id = ?",
                      (api_keys.hash_token(token), row["id"]))
     return token
+
+
+def look(conn: sqlite3.Connection, row: dict) -> str:
+    """A key with which the Ansible server may say once, within LOOK_WITHIN, what projects it has. Its own key stays."""
+    if not TOOLS[row["tool"]].RUNS:
+        raise ValidationError("Only an Ansible server has projects.")
+    with database.transaction(conn):
+        _end_look(conn, row["id"])
+        token = api_keys.add_key(conn, _account(conn), f"Look at {row['address']}"[:50], api_keys.RUNS)
+        conn.execute("UPDATE integrations SET found = '', look_at = ?, look_key_id = (SELECT id FROM api_keys WHERE token_hash = ?) WHERE id = ?",
+                     (utcnow_iso(), api_keys.hash_token(token), row["id"]))
+    return token
+
+
+def _end_look(conn: sqlite3.Connection, integration_id: int) -> None:
+    conn.execute("DELETE FROM api_keys WHERE id = (SELECT look_key_id FROM integrations WHERE id = ?)", (integration_id,))
+
+
+def take_found(conn: sqlite3.Connection, key_id: int, data: dict) -> dict:
+    """{"projects"}: what it found (tools/ansible_look.py). LookupError unless this key is for that, and in time."""
+    with database.transaction(conn):   # IMMEDIATE: the key works once
+        row = conn.execute("SELECT * FROM integrations WHERE look_key_id = ? AND look_at > ?",
+                           (key_id, iso(datetime.now(timezone.utc) - LOOK_WITHIN))).fetchone()
+        if row is None:
+            raise LookupError
+        projects = TOOLS[row["tool"]].validate_found(data.get("projects"))
+        conn.execute("UPDATE integrations SET found = ? WHERE id = ?", (json.dumps(projects), row["id"]))
+        _end_look(conn, row["id"])
+    return dict(row)
 
 
 def of_key(conn: sqlite3.Connection, key_id: int) -> dict | None:

@@ -144,7 +144,15 @@ report, the last report stays. Run it on a timer, and set **Alert if it doesn't 
 **Set up jobs in one go.** Before Homebase makes the key it asks whether to **also set up jobs**. If you tick that, it asks where
 your project is on the Ansible server, which inventory and group to use, which playbook maintains a server (Homebase's own, or one of
 yours and the variable it takes the server's name in) and whether it may make changes. The script it then makes checks those answers on
-the server first; when one is wrong it says so and sets up no jobs. It adds, for the same user and without admin rights:
+the server first; when one is wrong it says so and sets up no jobs.
+
+Rather not type those? **Find them for me** gives a command to paste on the Ansible server, and the questions become lists to pick
+from. It looks for folders with an `ansible.cfg` in the home folder, `/etc/ansible`, `/opt` and `/srv`, and in the folder you paste it
+in. It prints what it found and sends only that: the paths of projects, inventories and playbooks, the names of groups with how many
+servers they have, and the variable a playbook takes its servers from. No file contents, no server names, no passwords. It changes nothing on the server, and
+its key works once, for 15 minutes. Homebase never signs in there.
+
+The setup script adds, for the same user and without admin rights:
 
 - two playbooks in `~/.config/homebase/playbooks/`: `check-updates.yml` looks for updates on every Debian or Ubuntu server
   and changes nothing; `maintain.yml` updates one server, restarts it if needed and checks its services. **It makes no

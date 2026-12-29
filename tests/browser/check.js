@@ -1109,6 +1109,25 @@ const checks = {
     if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/systems-ansible-questions.png' });
     await page.click('.integration .btn-primary'); await page.waitForSelector('.integration-result strong');
     ok('systems: a missing answer is said, and no key is made', /project folder must be a full path/.test(await page.textContent('.integration-result')) && !(await page.$('.integration-script')));
+    // Find them for me: a command to paste, then lists to pick from.
+    await page.click('.integration-find .btn'); await page.waitForSelector('.integration-find textarea');
+    const lookKey = /"key": "(hb_[^"]+)"/.exec(await page.inputValue('.integration-find textarea'))[1];
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/systems-ansible-find.png' });
+    await fetch(BASE + '/api/integrations/found', { method: 'POST', headers: { Authorization: 'Bearer ' + lookKey, 'Content-Type': 'application/json' }, body: JSON.stringify({ projects: [
+      { path: '/home/me/first', inventories: [{ path: '', groups: { all: 3, web: 1 } }, { path: 'inventory/test.ini', groups: { all: 1, lab: 1 } }], playbooks: [{ path: 'playbooks/maintain.yml', variable: 'host' }] },
+      { path: '/home/me/second', inventories: [], playbooks: [] }] }) });
+    await page.waitForSelector('select[aria-label="Which servers?"]');
+    const texts = (label) => page.$$eval(`select[aria-label="${label}"] option`, os => os.map(o => o.textContent).join('|'));
+    ok('systems: what the server has becomes lists', await texts('Which servers?') === 'all (3 servers)|web (1 server)|Something else…'
+      && (await texts('Where is your Ansible project?')).startsWith('/home/me/first|/home/me/second') && !(await page.isVisible('#setup-project')));
+    await page.selectOption('select[aria-label="Inventory (optional)"]', 'inventory/test.ini');
+    await page.selectOption('#setup-playbook', 'playbooks/maintain.yml');
+    ok('systems: another inventory has its own groups, and a playbook fills in its variable', (await texts('Which servers?')).includes('lab (1 server)')
+      && await page.inputValue('#setup-variable') === 'host' && !(await page.isVisible('#setup-path')));
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/systems-ansible-lists.png' });
+    await page.selectOption('select[aria-label="Where is your Ansible project?"]', '/home/me/second');
+    ok('systems: a project with nothing found is typed in as before', await visible(page, '#setup-group') && await page.inputValue('#setup-inventory') === '' && await page.inputValue('#setup-group') === 'all');
+    await page.selectOption('select[aria-label="Where is your Ansible project?"]', '?');
     await page.fill('#setup-project', '/home/me/lab'); await page.selectOption('#setup-playbook', 'own');
     await page.fill('#setup-path', 'playbooks/mine.yml');
     await page.click('.integration .btn-primary'); await page.waitForSelector('.integration-script');

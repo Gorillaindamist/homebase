@@ -618,6 +618,12 @@ def _migrate(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE integrations ADD COLUMN follows TEXT NOT NULL DEFAULT ''")
         conn.execute("ALTER TABLE integrations ADD COLUMN follows_id INTEGER REFERENCES integrations(id) ON DELETE SET NULL")
 
+    if "found" not in integration_columns:
+        # What a look at the Ansible server found (integrations.look): JSON, '' while waiting. Its one-time key, and when that was made.
+        conn.execute("ALTER TABLE integrations ADD COLUMN found TEXT NOT NULL DEFAULT ''")
+        conn.execute("ALTER TABLE integrations ADD COLUMN look_key_id INTEGER REFERENCES api_keys(id) ON DELETE SET NULL")
+        conn.execute("ALTER TABLE integrations ADD COLUMN look_at TEXT NOT NULL DEFAULT ''")
+
     request_columns = {row["name"] for row in conn.execute("PRAGMA table_info(integration_requests)")}
     if "steps" not in request_columns:   # JSON: the steps it has started, [{"step", "at"}]
         conn.execute("ALTER TABLE integration_requests ADD COLUMN steps TEXT NOT NULL DEFAULT '[]'")

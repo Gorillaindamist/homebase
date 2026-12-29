@@ -69,6 +69,38 @@ python3 ~/.ansible/plugins/callback/homebase.py "$settings"
 """
 
 
+def look(settings: dict) -> str:
+    """What to paste to have the server say which projects, groups and playbooks it has. Leaves nothing behind."""
+    return f""" HOMEBASE_LOOK='{json.dumps(settings)}' python3 - <<'END_OF_HOMEBASE'
+{Path(__file__).with_name("ansible_look.py").read_text()}END_OF_HOMEBASE
+"""
+
+
+def validate_found(sent) -> list[dict]:
+    """The projects ansible_look.py found. What couldn't be an answer to setup_jobs() is refused."""
+    def items(value, most: int) -> list:
+        if not isinstance(value, list) or len(value) > most or not all(isinstance(item, dict) for item in value):
+            raise ValidationError("This isn't a list of Ansible projects.")
+        return value
+
+    def answer(field: str, value) -> str:
+        if not isinstance(value, str) or len(value) > 200 or not _ANSWERS[field][0].fullmatch(value):
+            raise ValidationError(f"{field}: {_ANSWERS[field][2]}")
+        return value
+
+    def groups(value) -> dict:
+        if not isinstance(value, dict) or len(value) > 100 or not all(type(count) is int and 0 < count < 100_000 for count in value.values()):
+            raise ValidationError("groups must be names with how many servers they have.")
+        return {answer("group", name): count for name, count in value.items()}
+    return [{"path": answer("project", project.get("path")),
+             "inventories": [{"path": answer("inventory", entry.get("path")), "groups": groups(entry.get("groups"))}
+                             for entry in items(project.get("inventories"), 6)],
+             "playbooks": [{"path": answer("playbook", entry.get("path")),
+                            "variable": answer("variable", entry["variable"]) if entry.get("variable") else ""}
+                           for entry in items(project.get("playbooks"), 100)]}
+            for project in items(sent, 5)]
+
+
 def validate_jobs(sent) -> dict:
     """The answers setup_jobs() needs. They end up in a command someone pastes in a terminal, so only
     plain names and paths pass. Whether they're right, only the script can tell: it looks on the server."""
