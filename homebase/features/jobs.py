@@ -127,14 +127,15 @@ def ask(conn: sqlite3.Connection, row: dict, user_id: int, data: dict) -> dict:
     return {"id": made, "label": job["label"], "inputs": data["inputs"]}
 
 
-def ask_batch(conn: sqlite3.Connection, row: dict, user_id: int, data: dict) -> dict:
-    """{"job", "inputs": [{name: value}, ...]}: a preview for each, in that order."""
+def ask_batch(conn: sqlite3.Connection, row: dict, user_id: int, data: dict, last: set[str]) -> dict:
+    """{"job", "inputs": [{name: value}, ...]}: a preview for each, in that order, but those for a host in `last` at the end."""
     every = data.get("inputs")
     if not isinstance(every, list) or not 1 <= len(every) <= BATCH_MAX:
         raise ValidationError(f"inputs must list 1 to {BATCH_MAX} servers.")
     job = _checked(row, data.get("job"), every)
     if any(given in every[:i] for i, given in enumerate(every)):
         raise ValidationError("inputs must not list the same twice.")
+    every = sorted(every, key=lambda given: not last.isdisjoint(given.values()))   # stable: the rest keep their order
     with database.transaction(conn):
         batch = _batch(conn, [_ask(conn, row, job, given, user_id) for given in every])
         _forget_old(conn, row["id"])

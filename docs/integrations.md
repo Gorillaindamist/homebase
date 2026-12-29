@@ -123,7 +123,8 @@ approving it and following the run all happen under the table.
 With two or more such servers, **Maintain all** above the table does them together: it asks for every preview, you approve them
 once, and the server runs them one at a time. If one fails, those after it don't start; you can approve the rest again
 within the hour. A server whose preview fails is left out. The order is the one the Ansible server lists them in
-(for a group, the inventory's), with a Pi-hole (watched here, or named like one) last, so the others keep their DNS. At most 25 at once.
+(for a group, the inventory's), with a Pi-hole (watched here, or named like one) last, so the others keep their DNS, and after
+that the server Homebase itself is on (if the address you open Homebase at is that server's in the inventory), so you can follow the others. At most 25 at once.
 
 **Proxmox.** A playbook can also send a report on your Proxmox cluster by setting the fact
 `homebase_proxmox` (the shape is in [api.md](api.md), under `proxmox`): for example a read-only
@@ -202,7 +203,8 @@ Instead of a list, `values` can be `{"group": "web"}` (the names of that invento
 editing this file; a job left without any value isn't offered. An input is an extra variable (`-e`, passed as JSON so a value can't add a variable of its own),
 or with `"limit": true` the hosts to run on. Run the checker on a timer as the user that runs
 Ansible, every 2 minutes for example (`OnUnitActiveSec=2min`, with `HOME` set). It runs one job at
-a time and stops one after 30 minutes; `homebase-jobs.py --dry-run` prints what it offers. A
+a time, takes the next one right after it, and stops one after 30 minutes. It takes no new job once it has run for 4 minutes (the
+timer then starts it again), so if you give its service a time limit, make it 40 minutes or more; `homebase-jobs.py --dry-run` prints what it offers. A
 request waits until the server takes it and can be cancelled until then; one that never finishes
 shows as failed after an hour. Homebase keeps each server's newest 50.
 
