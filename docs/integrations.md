@@ -141,19 +141,22 @@ report, the last report stays. Run it on a timer, and set **Alert if it doesn't 
   carries on. If you expect that playbook (above), a missing result becomes a card, also when it
   ran while Homebase was off.
 
-**Set up jobs in one go.** Go to the folder with your `ansible.cfg` or inventory on the Ansible server, and tick **Also set up
-jobs** in the dialog with the script before you copy it. That adds, for the same user and without admin rights:
+**Set up jobs in one go.** Before Homebase makes the key it asks whether to **also set up jobs**. If you tick that, it asks where
+your project is on the Ansible server, which inventory and group to use, which playbook maintains a server (Homebase's own, or one of
+yours and the variable it takes the server's name in) and whether it may make changes. The script it then makes checks those answers on
+the server first; when one is wrong it says so and sets up no jobs. It adds, for the same user and without admin rights:
 
 - two playbooks in `~/.config/homebase/playbooks/`: `check-updates.yml` looks for updates on every Debian or Ubuntu server
   and changes nothing; `maintain.yml` updates one server, restarts it if needed and checks its services. **It makes no
   backup or snapshot.** It refuses the Ansible server itself. Homebase replaces these two with newer ones, so copy one elsewhere to change it;
-- a first `jobs.json` with both, for every server in the inventory. **Previews only:** to let Homebase maintain a server for real once
-  you approve, add `"run": {}` to that job in the file;
+- a first `jobs.json` with your answers. Unless you said it may make changes it only allows **previews**: to let Homebase maintain a
+  server for real once you approve, add `"run": {}` to that job in the file. Other variables your own playbook needs go there too;
 - lines in that user's crontab: the jobs checker every 2 minutes (not when a systemd timer named `homebase-jobs` does that) and
   `check-updates.yml` every morning. Their output is in the system log: `journalctl -t homebase-jobs`.
 
-Your servers then show up under the windows with a **Maintain** button. A `jobs.json` that is there already stays as it is, and then
-only the missing checker line is added. Ansible must be able to `sudo` without asking for a password. To undo it, remove the
+Your servers then show up under the windows with a **Maintain** button. Your project isn't changed. A `jobs.json` that is there already stays as it is (the script shows what your
+answers would have made), and then only the missing checker line is added. Ansible reads `group_vars` beside the inventory or the
+playbook: if yours are only beside your own playbooks, Homebase's two don't see them. Ansible must be able to `sudo` without asking for a password. To undo it, remove the
 lines with `crontab -e` and delete `jobs.json`.
 
 **Jobs.** An admin, or a user an admin gave **Automation** in User Mgmt (on top

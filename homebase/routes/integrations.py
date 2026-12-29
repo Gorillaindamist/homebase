@@ -114,14 +114,20 @@ def _follow(row: dict) -> None:
 @admin_required
 def new_key(integration_id: int):
     """The script that makes the tool send its results, with a new key in it. The one
-    before stops working. HOMEBASE_URL in it stands for the address the tool should use."""
-    row = _or_404(integration_id)
+    before stops working. HOMEBASE_URL in it stands for the address the tool should use.
+    For Ansible, {"jobs": {...}} also sets up jobs (tools/ansible.py, validate_jobs)."""
+    row, sent = _or_404(integration_id), request.get_json(silent=True) or {}
+    tool, answers = TOOLS[row["tool"]], None
+    if isinstance(sent, dict) and sent.get("jobs") is not None:   # before the old key stops working
+        if not tool.RUNS:
+            raise ValidationError("Only an Ansible server runs jobs.")
+        answers = tool.validate_jobs(sent["jobs"])
     token = integrations.new_key(g.conn, row)
     activity.record("integration.update", name=_name(row), changes={"key": ["", "replaced"]})
     certificate = current_app.config["HTTPS_CERTIFICATE"]
-    tool = TOOLS[row["tool"]]
-    return jsonify(jobs=tool.setup_jobs() if tool.RUNS else "", setup=tool.setup({
-        "url": "HOMEBASE_URL", "key": token, "name": row["address"], "ca": (certificate or {}).get("trust", "").splitlines()})), 201
+    script = tool.setup({"url": "HOMEBASE_URL", "key": token, "name": row["address"],
+                         "ca": (certificate or {}).get("trust", "").splitlines()})
+    return jsonify(setup=script + (tool.setup_jobs(answers) if answers else "")), 201
 
 
 @bp.patch("/integrations/<int:integration_id>/playbooks")

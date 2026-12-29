@@ -26,7 +26,7 @@ Newest first. Dates are when the work was done.
 | Systems | **Approve & run:** a preview that worked can be approved, once and within an hour, and the Ansible server then runs the same job with the same values for real. Only jobs with `run` in the server's own `jobs.json`; the rest stay previews. A running job shows its steps live, from tasks named `step: ...`. |
 | Everywhere | **The + Capture menu opens under its button** instead of at the right edge of the screen. |
 | Systems | **Maintain button per server:** in the servers table, for servers with updates or a restart waiting. The preview, the approval and the live steps open right under the table. For a job named `maintain`. |
-| Systems | **Set up Ansible jobs in one go:** tick a box and the setup script also brings a playbook that looks for updates, one that maintains a server, a schedule and a first `jobs.json`, which only allows previews until you change it. |
+| Systems | **Set up Ansible jobs in one go:** Homebase asks where your project, inventory and playbook are before it makes the key, and the script then sets up everything: a schedule, a first `jobs.json`, and two playbooks if you have none. It checks your answers on the server first and only allows previews unless you say otherwise. |
 | Systems | **Scripts and scheduled jobs can report:** put one command in front of a backup script or cron job, and Homebase alerts when it fails or stops running. |
 | Automation | **Something that reports weekly or less often is now missed in time** when Homebase itself restarts in between. |
 | Systems | **Watch a web address:** not only whether a port opens, but whether the page behind it gives a good answer. Works for most applications, without a special integration. |

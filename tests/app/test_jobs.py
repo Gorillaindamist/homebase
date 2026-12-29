@@ -246,7 +246,7 @@ def test_a_changed_script_gets_a_new_version():
     from homebase.tools import ansible_callback
     tools = Path(ansible_callback.__file__).parent
     found = hashlib.sha256(b''.join((tools / name).read_bytes() for name in ('ansible_callback.py', 'ansible_jobs.py', 'playbooks/check-updates.yml', 'playbooks/maintain.yml'))).hexdigest()
-    assert (ansible_callback.VERSION, found[:16]) == (3, '187671a890bffaeb')
+    assert (ansible_callback.VERSION, found[:16]) == (3, '28d46fd4e36a5474')
 
 
 def test_the_setup_script_never_puts_older_scripts_over_newer_ones(site, tmp_path):

@@ -1,8 +1,9 @@
 ---
-# Looks for waiting updates and restarts on every Debian or Ubuntu server in your inventory. Changes nothing.
+# Looks for waiting updates and restarts on every Debian or Ubuntu server in your inventory, or in the group
+# given as "servers". Changes nothing.
 # Put here by Homebase, which replaces it when it has a newer one: copy it elsewhere before you change it.
 - name: Check for updates
-  hosts: all
+  hosts: "{{ servers | default('all') }}"
   gather_facts: true
   tasks:
     - name: Only servers that use apt

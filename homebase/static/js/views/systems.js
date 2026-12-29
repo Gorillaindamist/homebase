@@ -899,7 +899,7 @@ Homebase.systems = (function () {
       : 'Checked every ' + (it.every === 1 ? 'minute' : it.every + ' minutes') + '.') + ' Alerts go to ' + it.owner + '.'));
     const actions = el('div', 'auto-actions');
     (it.runs || it.reports ? [[it.connected ? 'New key' : 'Set up results', function () {
-      if (!it.connected) { Homebase.integration.setup(system); return; }
+      if (!it.connected || it.runs) { Homebase.integration.setup(system); return; }   // Ansible's asks first
       Homebase.confirm({
         title: 'Make a new key?',
         message: 'The one on the server stops working. No results arrive until you run the new script there.',

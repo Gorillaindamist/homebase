@@ -1101,13 +1101,20 @@ const checks = {
     await page.click('#systems-add'); await page.waitForSelector('.integration');
     await page.selectOption('#integration-tool', 'ansible'); await page.fill('#integration-address', '127.0.0.2');
     ok('systems: Ansible asks for no password', !(await page.isVisible('#integration-secret')) && (await page.textContent('.integration-terms')).includes('Start or change playbooks'));
+    await page.click('.integration .btn-primary'); await page.waitForSelector('.integration-jobs');
+    ok('systems: before the key, it asks only whether to set up jobs', !(await page.isVisible('#setup-project')));
+    await page.check('.integration-jobs input');
+    ok('systems: then where things are, and your own playbook only if you have one', await visible(page, '#setup-project') && await page.inputValue('#setup-group') === 'all'
+      && !(await page.isVisible('#setup-path')) && await page.$eval('#setup-run', s => s.selectedOptions[0].textContent) === 'No, previews only');
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/systems-ansible-questions.png' });
+    await page.click('.integration .btn-primary'); await page.waitForSelector('.integration-result strong');
+    ok('systems: a missing answer is said, and no key is made', /project folder must be a full path/.test(await page.textContent('.integration-result')) && !(await page.$('.integration-script')));
+    await page.fill('#setup-project', '/home/me/lab'); await page.selectOption('#setup-playbook', 'own');
+    await page.fill('#setup-path', 'playbooks/mine.yml');
     await page.click('.integration .btn-primary'); await page.waitForSelector('.integration-script');
     const script = await page.inputValue('.integration-script');
-    await page.check('.integration-jobs input');
-    const withJobs = await page.inputValue('.integration-script');
-    ok('systems: jobs are only set up when you tick the box', !script.includes('crontab') && withJobs.startsWith(script) && withJobs.includes('crontab -l'));
+    ok('systems: the script has the answers in it', script.includes('cd /home/me/lab') && script.includes('"playbook": "playbooks/mine.yml"') && !script.includes('"run": {}}'));
     if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/systems-ansible-setup.png' });
-    await page.uncheck('.integration-jobs input');
     ok('systems: connecting Ansible gives the script for its server', script.includes('"url": "' + BASE + '"'));
     const runKey = /"key": "(hb_[^"]+)"/.exec(script)[1];
     const sendRun = (hosts) => fetch(BASE + '/api/integrations/runs', { method: 'POST', headers: { Authorization: 'Bearer ' + runKey, 'Content-Type': 'application/json' },
@@ -1270,6 +1277,13 @@ const checks = {
     await page.click('.sys-all .btn-primary'); await page.click('#confirm-root .btn:has-text("Approve & run")');
     await page.waitForSelector('.sys-all:has-text("Maintaining 1 server,")');
     await next(0); await page.waitForSelector('.sys-all:has-text("1 of 1 server maintained.")', { timeout: 15000 });
+    // New key asks first: cancelling keeps the key that's there.
+    await page.click('.sys-window:has-text("127.0.0.2")'); await page.click('.sys-check .btn:has-text("New key")'); await page.waitForSelector('.integration-jobs');
+    const warned = await page.textContent('#modal-root');
+    await page.click('#modal-root .btn:has-text("Cancel")');
+    ok('systems: New key warns and asks first, and cancelling keeps the old key', /stops working when you make a new one/.test(warned) && /takes jobs already/.test(warned)
+      && (await fetch(BASE + '/api/integrations/runs', { method: 'POST', headers: { Authorization: 'Bearer ' + runKey, 'Content-Type': 'application/json' }, body: '{}' })).status === 200);
+    await page.click('.sys-back'); await page.waitForSelector('.sys-servers');
     // A script that reports by itself: no address, no test, its own choices for how often.
     await page.click('#systems-add'); await page.selectOption('#integration-tool', 'script');
     ok('systems: a script needs a name, not an address', !(await visible(page, '#integration-address')) && !(await page.isVisible('.integration .btn:has-text("Test connection")'))

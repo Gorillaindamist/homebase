@@ -54,47 +54,124 @@ Homebase.integration = (function () {
     throw new Error('No answer from the checks container.');
   }
 
-  // The script that makes a tool send its own results. Opening this makes a new key.
+  // Before an Ansible server's key is made: what should its script set up? Nothing changes until the last button.
+  function askSetup(system, id) {
+    const it = system.integration || {};
+    const frame = Homebase.openDialog({ labelledBy: 'setup-heading' });
+    const heading = el('h2', '', 'Set up your Ansible server');
+    heading.id = 'setup-heading';
+    const form = el('form', 'integration');
+    form.noValidate = true;
+    const withJobs = el('input');
+    withJobs.type = 'checkbox';
+    const jobsField = el('label', 'integration-jobs');
+    jobsField.append(withJobs, el('span', '', 'Also set up jobs, so you can check and update your servers from here'));
+    const text = function (placeholder, value) {
+      const input = el('input');
+      input.placeholder = placeholder;
+      input.value = value || '';
+      input.maxLength = 200;
+      input.autocomplete = 'off';
+      input.spellcheck = false;
+      return input;
+    };
+    const project = text('/home/ansible/my-project');
+    const inventory = text('inventory/hosts.ini');
+    const group = text('', 'all');
+    const playbook = select([['', 'Homebase’s own'], ['own', 'One of mine']], '');
+    const path = text('playbooks/maintain.yml');
+    const variable = text('', 'target');
+    const run = select([['', 'No, previews only'], ['yes', 'Yes, once someone approved the preview']], '');
+    const noted = function (box, note) { box.append(el('p', 'home-note', note)); return box; };
+    const pathField = field('setup-path', 'Its path in the project', path);
+    const variableField = noted(field('setup-variable', 'Its variable for the server', variable),
+      'The playbook gets one server’s name in it. If yours needs more variables, add them to jobs.json afterwards.');
+    const playbookNote = el('p', 'home-note');
+    const playbookField = field('setup-playbook', 'Which playbook maintains a server?', playbook);
+    playbookField.append(playbookNote);
+    const questions = el('div', 'integration');
+    questions.append(noted(field('setup-project', 'Where is your Ansible project?', project), 'The folder with your ansible.cfg or inventory, on that server.'),
+      noted(field('setup-inventory', 'Inventory (optional)', inventory), 'Its path in the project. Empty: ansible.cfg decides.'),
+      noted(field('setup-group', 'Which servers?', group), 'A group in your inventory, or all.'),
+      playbookField, pathField, variableField,
+      field('setup-run', 'May it make changes?', run),
+      el('p', 'home-note', 'Homebase can’t look on that server, so the script checks your answers there first and says what’s wrong. It adds a jobs.json, '
+        + 'two playbooks in ~/.config/homebase and a line or two in that user’s crontab. Your project isn’t changed, and neither is a jobs.json you already have.'));
+    function describe() {
+      questions.hidden = !withJobs.checked;
+      pathField.hidden = variableField.hidden = !playbook.value;
+      playbookNote.textContent = playbook.value ? 'It must work with --check, and change nothing then.'
+        : 'Updates, a restart if needed, and a health check. It makes no backup or snapshot.';
+    }
+    withJobs.addEventListener('change', describe);
+    playbook.addEventListener('change', describe);
+    const problem = el('div', 'integration-result is-bad');
+    problem.setAttribute('aria-live', 'polite');
+    const cancel = el('button', 'btn', 'Cancel');
+    cancel.type = 'button';
+    cancel.addEventListener('click', frame.close);
+    const make = el('button', 'btn btn-primary', it.connected ? 'Make a new key' : 'Make the script');
+    make.type = 'submit';
+    const actions = el('div', 'form-actions');
+    actions.append(cancel, make);
+    form.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      make.disabled = true;
+      problem.textContent = '';
+      const own = playbook.value === 'own';
+      try {
+        if (withJobs.checked && own && !path.value.trim()) throw new Error('Give the path of your playbook.');
+        const made = await Homebase.api.request('POST', '/api/integrations/' + id + '/key', withJobs.checked ? { jobs: {
+          project: project.value, inventory: inventory.value, group: group.value,
+          playbook: own ? path.value : '', variable: own ? variable.value : '', run: run.value === 'yes' } } : {});
+        form.remove();
+        showScript(frame, heading, made.setup, false);
+      } catch (error) {
+        problem.append(el('strong', '', error.message));
+        make.disabled = false;
+      }
+    });
+    if (it.connected) form.append(el('p', '', 'The key on the server stops working when you make a new one. No results arrive until you run the new script there.'));
+    form.append(jobsField);
+    if (it.asked_at) form.append(el('p', 'home-note', 'This server takes jobs already. Leave it unticked to keep them as they are.'));
+    form.append(questions, problem, actions);
+    frame.dialog.append(heading, form);
+    describe();
+    withJobs.focus();
+  }
+
+  // What to paste to make a tool send its own results. Making it makes a new key.
   async function setup(system, reports) {
     const id = system.integration ? system.integration.id : system.id;
-    const reporting = reports || Boolean(system.integration && system.integration.reports);
-    let script, jobs;
+    if (!(reports || (system.integration && system.integration.reports))) { askSetup(system, id); return; }
+    let script;
     try {
-      const made = await Homebase.api.request('POST', '/api/integrations/' + id + '/key');
-      script = made.setup;
-      jobs = made.jobs;
+      script = (await Homebase.api.request('POST', '/api/integrations/' + id + '/key')).setup;
     } catch (error) {
       Homebase.toast(error.message, 'error');
       return;
     }
     const frame = Homebase.openDialog({ labelledBy: 'setup-heading' });
-    const heading = el('h2', '', reporting ? 'Let your script report' : 'Send playbook results');
+    const heading = el('h2');
     heading.id = 'setup-heading';
+    frame.dialog.append(heading);
+    showScript(frame, heading, script, true);
+  }
+
+  function showScript(frame, heading, script, reporting) {
+    heading.textContent = reporting ? 'Let your script report' : 'Run this on your Ansible server';
     const steps = el('ol', 'integration-steps');
     (reporting ? ['Sign in to the machine it runs on, as the user that runs it (for a job in root’s crontab, that is root).',
       'Paste this in its terminal and press Enter. It needs curl, and adds a few small files to that user’s home folder.',
       'It answers “Connected to Homebase” and shows a command. Put that in front of your own, in the script, crontab or timer: /home/me/.config/homebase/scripts/backup /usr/local/bin/backup.sh',
     ] : ['Sign in to the Ansible server as the user that runs your playbooks.',
-      'Paste this in its terminal and press Enter. It adds two files to that user’s home folder and needs no admin rights.',
+      'Paste this in its terminal and press Enter. It only adds Homebase’s own files to that user’s home folder, and needs no admin rights.',
       'It should answer “Connected to Homebase”. From then on every playbook shows up here by itself.',
     ]).forEach(function (step) { steps.append(el('li', '', step)); });
     const text = el('textarea', 'integration-script');
     text.readOnly = true;
     text.rows = 8;
-    // Jobs too: the checker's schedule, two playbooks and a first jobs.json, which allows previews only.
-    const withJobs = el('input');
-    withJobs.type = 'checkbox';
-    withJobs.checked = Boolean(system.integration && system.integration.asked_at);   // it takes jobs already
-    const jobsField = el('label', 'integration-jobs');
-    jobsField.hidden = !jobs;
-    jobsField.append(withJobs, el('span', '', 'Also set up jobs, so you can check and update your servers from here. First go to the folder with your '
-      + 'ansible.cfg or inventory. It adds two playbooks and a line or two to that user’s crontab. Homebase can only preview until you allow more '
-      + 'there, and a jobs.json you already have stays as it is.'));
-    function write() {
-      text.value = script.split('HOMEBASE_URL').join(location.origin) + (withJobs.checked ? jobs : '');
-      copy.textContent = 'Copy';
-    }
-    withJobs.addEventListener('change', write);
+    text.value = script.split('HOMEBASE_URL').join(location.origin);
     text.setAttribute('aria-label', 'Setup script');
     const copy = el('button', 'btn btn-primary', 'Copy');
     copy.type = 'button';
@@ -110,13 +187,12 @@ Homebase.integration = (function () {
       }
       copy.textContent = copied ? 'Copied' : 'Select and copy manually';
     });
-    write();
     const close = el('button', 'btn', 'Close');
     close.type = 'button';
     close.addEventListener('click', frame.close);
     const actions = el('div', 'form-actions');
     actions.append(close, copy);
-    frame.dialog.append(heading, steps, jobsField, text,
+    frame.dialog.append(steps, text,
       el('p', 'home-note', 'It sends to ' + location.origin + '. The key inside can only send these results. It’s shown '
         + 'once: opening this again makes a new one, and the old one stops working.'), actions);
     copy.focus();
