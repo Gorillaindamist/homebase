@@ -2,7 +2,7 @@
 
 Newest first. Dates are when the work was done.
 
-## Unreleased
+## 3.0.0 (2026-12-28)
 
 | Area | Change |
 |---|---|
@@ -34,7 +34,7 @@ Newest first. Dates are when the work was done.
 | Systems | **Put the systems in your own order:** click the cog on the Systems tab and drag them. Kept for your account; Home's list follows. |
 | Systems | **A tidier page per system:** a cog holds New key, Pause, Change and Delete, and an Ansible server shows Updates beside Playbooks, with Jobs under them and older requests folded away. |
 | Systems | **Less waiting between jobs:** the Ansible server takes the next job right after one ends, still one at a time. Needs the setup script again (cog, **New key**). |
-| Systems | **Maintain all:** one button above the servers table previews every server with something waiting, and one approval runs them one at a time. It stops at the first that fails, and does a Pi-hole last. |
+| Systems | **Maintain all:** one button above the servers table previews every server with something waiting, and one approval runs them one at a time. It stops at the first that fails, does a Pi-hole after the others, and the server Homebase itself is on last. |
 | Systems | **Clearer Proxmox table:** the Proxmox host itself is named as one, and Last backup only shows once a guest has a backup. |
 | Systems | **Job values can come from the inventory:** `"values": {"group": "web"}` in `jobs.json`, so new servers are offered without editing it. |
 | Systems | **Jobs show guest names:** `web (102)` instead of only the ID, from the Proxmox report. |
