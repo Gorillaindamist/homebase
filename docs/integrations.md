@@ -202,7 +202,8 @@ Instead of a list, `values` can be `{"group": "web"}` (the names of that invento
 editing this file; a job left without any value isn't offered. An input is an extra variable (`-e`, passed as JSON so a value can't add a variable of its own),
 or with `"limit": true` the hosts to run on. Run the checker on a timer as the user that runs
 Ansible, every 2 minutes for example (`OnUnitActiveSec=2min`, with `HOME` set). It runs one job at
-a time and stops one after 30 minutes; `homebase-jobs.py --dry-run` prints what it offers. A
+a time, takes the next one right after it, and stops one after 30 minutes. It takes no new job once it has run for 4 minutes (the
+timer then starts it again), so if you give its service a time limit, make it 40 minutes or more; `homebase-jobs.py --dry-run` prints what it offers. A
 request waits until the server takes it and can be cancelled until then; one that never finishes
 shows as failed after an hour. Homebase keeps each server's newest 50.
 

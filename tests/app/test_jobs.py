@@ -246,7 +246,7 @@ def test_a_changed_script_gets_a_new_version():
     from homebase.tools import ansible_callback
     tools = Path(ansible_callback.__file__).parent
     found = hashlib.sha256(b''.join((tools / name).read_bytes() for name in ('ansible_callback.py', 'ansible_jobs.py', 'playbooks/check-updates.yml', 'playbooks/maintain.yml'))).hexdigest()
-    assert (ansible_callback.VERSION, found[:16]) == (3, '176c8f9b649b5db0')
+    assert (ansible_callback.VERSION, found[:16]) == (4, 'd2d605e0fc55a1bf')
 
 
 def test_the_setup_script_never_puts_older_scripts_over_newer_ones(site, tmp_path):
@@ -540,6 +540,11 @@ def test_the_checker_runs_only_what_its_file_allows(site, tmp_path):
         assert (tmp_path / 'ran').read_text().splitlines()[1:] == ['--check', str(tmp_path / 'up.yml'), '-i', str(tmp_path / 'hosts.ini'), '--limit=web']
         assert [status for _, _, status in requests(site)] == ['done', 'done', 'done']
 
+        # Two waiting: one start of the checker runs both, one after the other.
+        both = [ask(site, 'patch-preview', limit='web').json['id'], ask(site, vmid='100').json['id']]
+        assert [line.split(':')[0] for line in visit().stdout.splitlines() if line.startswith('Request ')] == [f'Request {i}' for i in both]
+        assert [status for _, _, status in requests(site)] == ['done'] * 5
+
         # Homebase offers a job the file no longer has: the checker refuses it and says so.
         ask(site, 'patch-preview', limit='web')
         jobs['jobs'].pop()
@@ -590,3 +595,31 @@ def test_the_plugin_sends_messages_only_to_the_homebase_that_asked(monkeypatch):
     by_url = dict(posted)
     assert 'request' not in by_url['http://a'] and by_url['http://b']['request'] == 7
     assert by_url['http://b']['messages'] == [{'task': 'Show plan', 'message': '{\n "action": "PREVIEW ONLY"\n}'}]
+
+
+def test_the_checker_takes_no_more_jobs_when_it_ran_long(monkeypatch, tmp_path):
+    from homebase.tools import ansible_jobs as checker
+    clock, asked, broken = [0], [], []
+
+    class Plugin:
+        homebases = staticmethod(lambda: [{'url': 'a'}, {'url': 'b'}])
+
+    def visit(_hb, settings, *_):
+        asked.append(settings['url'])
+        if settings['url'] in broken:
+            raise OSError('down')
+        clock[0] += 100   # each job takes this long, and there's always another
+        return True
+    monkeypatch.setattr(checker, 'LOCK', str(tmp_path / 'lock'))
+    monkeypatch.setattr(checker, 'plugin', Plugin)
+    monkeypatch.setattr(checker, 'allowed', lambda: ('/p', {}, {}))
+    monkeypatch.setattr(checker, 'visit', visit)
+    monkeypatch.setattr(checker.time, 'monotonic', lambda: clock[0])
+    monkeypatch.setattr(checker.sys, 'argv', ['homebase-jobs.py'])
+    checker.main()
+    assert asked == ['a', 'b', 'a']   # taking turns, and none after 4 minutes
+    asked.clear()
+    broken.append('a')
+    with pytest.raises(SystemExit, match='a: down'):
+        checker.main()
+    assert asked == ['a', 'b', 'b', 'b']   # one that fails is asked once

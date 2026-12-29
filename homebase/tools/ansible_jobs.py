@@ -6,7 +6,7 @@ user that runs Ansible. Homebase never connects to this server: this asks it.
 Only the jobs in ~/.config/homebase/jobs.json can run, and only with the values listed
 there. Homebase never writes that file: you do. Each visit sends it to every Homebase
 (so it can offer those jobs), with the names and addresses (ansible_host) in the inventory,
-and takes at most one request, which it checks against the file again. Every job runs as a preview, with --check, unless its entry has "run" and someone in
+and takes at most one request, which it checks against the file again. After a job it asks again right away. Every job runs as a preview, with --check, unless its entry has "run" and someone in
 Homebase approved that preview: then the same job runs for real, with the extra variables "run"
 lists ({} for none). Leave "run" out and the job can never do more than preview:
 
@@ -30,12 +30,14 @@ import json
 import os
 import subprocess
 import sys
+import time
 import urllib.error
 
 JOBS = os.path.expanduser("~/.config/homebase/jobs.json")
 PLUGIN = os.path.expanduser("~/.ansible/plugins/callback/homebase.py")
 LOCK = os.path.expanduser("~/.config/homebase/jobs.lock")
 TIMEOUT = 30 * 60   # a job that runs longer than this is stopped
+MORE_WITHIN = 4 * 60   # take another job only this soon after starting: a service with a time limit must fit a whole one after it
 
 
 def plugin():
@@ -120,14 +122,15 @@ def command(project, job, inputs, run=False):
 
 
 def visit(hb, settings, project, jobs, hosts):
+    """Whether there was a request, so there may be another."""
     try:
         taken = hb.post(settings, {"jobs": catalog(jobs), "hosts": hosts, "version": hb.VERSION}, "/api/integrations/requests/take")["request"]
     except urllib.error.HTTPError as error:
         if error.code == 404:
-            return   # a Homebase from before jobs: nothing to ask it
+            return False   # a Homebase from before jobs: nothing to ask it
         raise
     if not taken:
-        return
+        return False
     code = -1
     try:
         job = jobs.get(taken["job"])
@@ -140,6 +143,7 @@ def visit(hb, settings, project, jobs, hosts):
     except (ValueError, OSError, subprocess.TimeoutExpired) as error:
         print("Request %s not run: %s" % (taken["id"], error), file=sys.stderr)
     hb.post_patiently(settings, {"exit_code": code}, "/api/integrations/requests/%s/finish" % taken["id"])
+    return True
 
 
 def main():
@@ -152,12 +156,22 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return   # the last visit is still running a job
-        hb, problems = plugin(), []
-        for settings in hb.homebases():
-            try:
-                visit(hb, settings, project, jobs, hosts)
-            except (OSError, ValueError, KeyError) as error:
-                problems.append("%s: %s" % (settings["url"], error))
+        hb, problems, started = plugin(), [], time.monotonic()
+        asking = hb.homebases()
+        while asking:
+            for settings in list(asking):
+                try:
+                    more = visit(hb, settings, project, jobs, hosts)
+                except (OSError, ValueError, KeyError) as error:
+                    problems.append("%s: %s" % (settings["url"], error))
+                    more = False
+                if not more:
+                    asking.remove(settings)
+                elif time.monotonic() - started > MORE_WITHIN:
+                    asking = []
+                    break
+                else:
+                    project, jobs, hosts = allowed()   # either file may have changed during the job
         if problems:
             raise SystemExit("; ".join(problems))
 
