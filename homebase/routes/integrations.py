@@ -50,7 +50,7 @@ def tools():
     """What can be connected, and whether the checks container runs."""
     return jsonify(running=integrations.running(), tools=[
         {"key": key, "name": tool.NAME, "will": tool.WILL, "wont": tool.WONT,
-         "secret": tool.SECRET, "secret_help": tool.SECRET_HELP, "sets_up": bool(tool.RUNS), "address": tool.ADDRESS} for key, tool in TOOLS.items()])
+         "secret": tool.SECRET, "secret_help": tool.SECRET_HELP, "sets_up": bool(tool.RUNS or tool.REPORTS), "reports": bool(tool.REPORTS), "address": tool.ADDRESS} for key, tool in TOOLS.items()])
 
 
 @bp.post("/integrations")
@@ -120,7 +120,7 @@ def new_key(integration_id: int):
     activity.record("integration.update", name=_name(row), changes={"key": ["", "replaced"]})
     certificate = current_app.config["HTTPS_CERTIFICATE"]
     return jsonify(setup=TOOLS[row["tool"]].setup({
-        "url": "HOMEBASE_URL", "key": token, "ca": (certificate or {}).get("trust", "").splitlines()})), 201
+        "url": "HOMEBASE_URL", "key": token, "name": row["address"], "ca": (certificate or {}).get("trust", "").splitlines()})), 201
 
 
 @bp.patch("/integrations/<int:integration_id>/playbooks")
@@ -142,13 +142,26 @@ def runs():
     """One playbook's result, from a connected tool with its own key; {} only tests the key."""
     request.max_content_length = RUN_MAX_BYTES
     row = integrations.of_key(g.conn, g.user["api_key_id"]) if "api_key_id" in g.user.keys() else None
-    if row is None:
+    if row is None or not TOOLS[row["tool"]].RUNS:
         abort(403, description="Only a connected tool can send results, with the key Homebase made for it.")
     data = json_object()
     applied = integrations.take_run(g.conn, row, data) if data else None
     if applied:
         automation.log_report(g.conn, *applied)
     _follow(row)
+    return jsonify(name=_name(row))
+
+
+@bp.post("/integrations/report")
+def report():
+    """{"exit_code"}, from a script or scheduled job with its own key; {} only tests the key."""
+    row = _of_key()
+    if not TOOLS[row["tool"]].REPORTS:
+        abort(403, description="Only a connected script can report, with the key Homebase made for it.")
+    data = json_object()
+    applied = integrations.take_report(g.conn, row, data) if data else None
+    if applied:
+        automation.log_report(g.conn, *applied)
     return jsonify(name=_name(row))
 
 

@@ -680,6 +680,9 @@ A system connected on the Systems page also has `integration` (else `null`):
 | `POST /api/integrations/<id>/batches/<batch>/approve` | run each of its previews that worked, one at a time until one fails; answers the runs' own `{"batch"}` (409 while a preview is still to come) |
 | `DELETE /api/integrations/<id>/batches/<batch>` | cancel those still `waiting` |
 
+`POST /api/integrations/report` takes `{"exit_code": 0}` from a script or scheduled job, only with that connection's own key
+(0: it worked, up to 255: it failed; `{}` only tests the key).
+
 `POST /api/integrations/runs` takes one playbook's result, only with that key:
 `{"playbook", "check", "limited", "seconds", "hosts": {"web": {"result": "ok|failed|unreachable", "changed": 0, "task": ""}}}`.
 A host may add `"updates": {"security": ["openssl"], "other": [], "reboot": false}`, its

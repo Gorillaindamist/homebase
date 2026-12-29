@@ -29,7 +29,9 @@ Homebase.systems = (function () {
   function shown(name) { return !document.getElementById('view-' + name).hidden; }
   function ago(ts) { return Homebase.notifications.relative(ts); }
 
-  function title(system) { return system.address ? system.system + ' ' + system.address : system.system; }
+  // A script has no address: Homebase only keeps its first name there.
+  function address(system) { return system.integration && system.integration.reports ? '' : system.address; }
+  function title(system) { return address(system) ? system.system + ' ' + address(system) : system.system; }
   function link(system) { return 'systems/' + encodeURIComponent(title(system)); }
 
   // Redraw without losing the keyboard's place: the same button or select, by position.
@@ -872,7 +874,8 @@ Homebase.systems = (function () {
         title: 'Delete ' + title(system) + '?',
         message: (it ? 'Homebase stops watching it and deletes its key and results.'
           : 'A script of yours reports this one. It comes back with the next report, so turn that script off too.')
-          + ' Tasks it made stay.' + (it && it.runs && it.connected ? ' Its server keeps two small files: see docs/integrations.md.' : ''),
+          + ' Tasks it made stay.' + (it && it.runs && it.connected ? ' Its server keeps two small files: see docs/integrations.md.' : '')
+          + (it && it.reports && it.connected ? ' Take Homebase’s command out from in front of yours too.' : ''),
         confirmLabel: 'Delete',
         onConfirm: function () {
           location.hash = 'systems';
@@ -891,10 +894,11 @@ Homebase.systems = (function () {
     const box = el('section', 'sys-check');
     box.append(el('h3', 'auto-section-title', 'Connection'));
     if (it.error) box.append(el('p', 'sys-alert', it.error));
-    box.append(el('p', 'auto-empty', (it.paused ? 'Paused: nobody is checking it.' : 'Checked every '
-      + (it.every === 1 ? 'minute' : it.every + ' minutes') + '.') + ' Alerts go to ' + it.owner + '.'));
+    box.append(el('p', 'auto-empty', (it.paused ? 'Paused: nobody is checking it.' : it.reports ? 'It reports by itself' + (it.every
+      ? ', at least every ' + (Homebase.integration.REPORT_EVERY.find(function (e) { return e[0] === it.every; }) || [0, it.every + ' minutes'])[1] + '.' : ', and may be quiet for as long as it likes.')
+      : 'Checked every ' + (it.every === 1 ? 'minute' : it.every + ' minutes') + '.') + ' Alerts go to ' + it.owner + '.'));
     const actions = el('div', 'auto-actions');
-    (it.runs ? [[it.connected ? 'New key' : 'Set up results', function () {
+    (it.runs || it.reports ? [[it.connected ? 'New key' : 'Set up results', function () {
       if (!it.connected) { Homebase.integration.setup(system); return; }
       Homebase.confirm({
         title: 'Make a new key?',
@@ -922,7 +926,7 @@ Homebase.systems = (function () {
     name.append(el('strong', '', system.system), el('span', 'home-note', STATES[system.state]));
     head.append(light(system), name);
     box.append(head);
-    if (system.address) box.append(line('Address', system.address));
+    if (address(system)) box.append(line('Address', address(system)));
     quickFacts(system).forEach(function (fact) { box.append(line(fact[0], fact[1])); });
     if (system.integration && system.integration.runs) box.append(line('Playbooks', playbookSummary(system.integration)));
     if (hasUpdates(system)) box.append(line('Updates', updatesSummary(system.integration)));
@@ -949,7 +953,7 @@ Homebase.systems = (function () {
     }
     box.append(el('h3', 'auto-section-title', 'Alerts (' + system.findings.length + ')'));
     box.append(system.findings.length ? alerts(system) : el('p', 'auto-empty',
-      system.state === 'ok' ? 'No alerts.' : system.state === 'waiting' ? 'The first check hasn’t come in yet.' : 'Nothing open, but it isn’t being checked right now.'));
+      system.state === 'ok' ? 'No alerts.' : system.state === 'waiting' ? (system.integration && system.integration.reports ? 'It hasn’t reported yet.' : 'The first check hasn’t come in yet.') : 'Nothing open, but it isn’t being checked right now.'));
     system.checks.filter(function (c) { return c.facts.length; }).forEach(function (c) { box.append(check(c)); });
     if (hasUpdates(system)) box.append(updates(system.integration));
     if (system.integration && system.integration.runs) box.append(playbooks(system));

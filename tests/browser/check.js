@@ -1265,6 +1265,25 @@ const checks = {
     await page.click('.sys-all .btn-primary'); await page.click('#confirm-root .btn:has-text("Approve & run")');
     await page.waitForSelector('.sys-all:has-text("Maintaining 1 server,")');
     await next(0); await page.waitForSelector('.sys-all:has-text("1 of 1 server maintained.")', { timeout: 15000 });
+    // A script that reports by itself: no address, no test, its own choices for how often.
+    await page.click('#systems-add'); await page.selectOption('#integration-tool', 'script');
+    ok('systems: a script needs a name, not an address', !(await visible(page, '#integration-address')) && !(await page.isVisible('.integration .btn:has-text("Test connection")'))
+      && await page.$eval('#integration-every', s => s.selectedOptions[0].textContent) === 'day');
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/systems-script.png' });
+    await page.selectOption('#integration-tool', 'web');
+    ok('systems: a web address does, and is checked every 5 minutes', await visible(page, '#integration-address') && await page.inputValue('#integration-every') === '5'
+      && (await page.getAttribute('#integration-address', 'placeholder')).startsWith('http'));
+    await page.selectOption('#integration-tool', 'script'); await page.fill('#integration-name', 'Nightly backup');
+    await page.click('.integration .btn-primary'); await page.waitForSelector('.integration-script');
+    const scriptKey = (await page.inputValue('.integration-script')).match(/Bearer (hb_[^"]+)/)[1];
+    if (process.env.SHOTS) await page.screenshot({ path: process.env.SHOTS + '/systems-script-setup.png' });
+    await page.click('#modal-root .btn:has-text("Close")');
+    await fetch(BASE + '/api/integrations/report', { method: 'POST', headers: { Authorization: 'Bearer ' + scriptKey, 'Content-Type': 'application/json' }, body: '{"exit_code": 0}' });
+    await page.reload(); await page.click('.sys-window:has-text("Nightly backup")'); await page.waitForSelector('.sys-back');
+    const scriptPage = await page.textContent('#systems-root');
+    ok('systems: it shows its last run and when it should report', /Last runWorked/.test(scriptPage) && /reports by itself, at least every day/.test(scriptPage)
+      && !scriptPage.includes('Nightly backup nightly-backup'), scriptPage);
+    await page.click('.sys-delete'); await page.click('#confirm-root .btn:has-text("Delete")'); await page.waitForSelector('.sys-servers');
     // Watch a server Ansible knows the address of; dns1 already is, as a Pi-hole.
     await checker('/api/integrations/requests/take', { ...fleet, hosts: { web: '127.0.0.3', dns1: '10.0.0.2', twin: '127.0.0.4' } });
     await page.reload(); await page.waitForSelector('.sys-all .btn:has-text("Watch all (2)")');

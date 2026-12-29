@@ -237,6 +237,25 @@ this. Homebase opens it, follows redirects and looks at the answer's status only
 It sends nothing and signs in nowhere, and doesn't check certificates, so one a machine made itself is fine. The address
 can't hold a password, `?` or `#`. A name in it needs DNS: with an IP address you also hear about it when DNS is down.
 
+## Let a script or scheduled job report
+
+For anything Homebase can't look at: a backup script, a cron job, a systemd timer.
+
+1. **Systems > +**, choose **Script or scheduled job**, give it a name and say how often it should run.
+2. Paste what Homebase then shows in a terminal on the machine it runs on, as the user that runs it. It needs `curl`.
+3. Put the command it answers with in front of your own, for example in a crontab:
+
+```
+30 2 * * * /home/me/.config/homebase/scripts/nightly-backup /usr/local/bin/backup.sh
+```
+
+Your command runs as before and keeps its exit code. Homebase hears that code: 0 is **healthy**, anything else is a
+high alert that closes by itself the next time it works. If it doesn't report in time (a tenth more than you chose, and at least
+15 minutes), that's an alert too. Homebase never hears what the script prints.
+
+Without a shell, send the same yourself: `POST /api/integrations/report` with `{"exit_code": 0}` and the key from
+the script as `Authorization: Bearer <key>`. That key can do nothing else.
+
 ## Delete one
 
 Open it on the Systems tab and press **Delete**. Homebase forgets it with its key; cards it

@@ -5,6 +5,7 @@ window.Homebase = window.Homebase || {};
 
 Homebase.integration = (function () {
   const EVERY = [[5, '5 minutes'], [15, '15 minutes'], [60, 'hour'], [1440, 'day']];
+  const REPORT_EVERY = [[60, 'hour'], [1440, 'day'], [10080, 'week'], [44640, 'month'], [0, 'Never alert']];   // a script reports by itself
   const TEST_SECONDS = 90;   // a tool that doesn't answer takes a while to give up on
 
   function el(tag, className, text) {
@@ -54,8 +55,9 @@ Homebase.integration = (function () {
   }
 
   // The script that makes a tool send its own results. Opening this makes a new key.
-  async function setup(system) {
+  async function setup(system, reports) {
     const id = system.integration ? system.integration.id : system.id;
+    const reporting = reports || Boolean(system.integration && system.integration.reports);
     let script;
     try {
       script = (await Homebase.api.request('POST', '/api/integrations/' + id + '/key')).setup;
@@ -64,13 +66,16 @@ Homebase.integration = (function () {
       return;
     }
     const frame = Homebase.openDialog({ labelledBy: 'setup-heading' });
-    const heading = el('h2', '', 'Send playbook results');
+    const heading = el('h2', '', reporting ? 'Let your script report' : 'Send playbook results');
     heading.id = 'setup-heading';
     const steps = el('ol', 'integration-steps');
-    ['Sign in to the Ansible server as the user that runs your playbooks.',
+    (reporting ? ['Sign in to the machine it runs on, as the user that runs it (for a job in root’s crontab, that is root).',
+      'Paste this in its terminal and press Enter. It needs curl, and adds a few small files to that user’s home folder.',
+      'It answers “Connected to Homebase” and shows a command. Put that in front of your own, in the script, crontab or timer: /home/me/.config/homebase/scripts/backup /usr/local/bin/backup.sh',
+    ] : ['Sign in to the Ansible server as the user that runs your playbooks.',
       'Paste this in its terminal and press Enter. It adds two files to that user’s home folder and needs no admin rights.',
       'It should answer “Connected to Homebase”. From then on every playbook shows up here by itself.',
-    ].forEach(function (step) { steps.append(el('li', '', step)); });
+    ]).forEach(function (step) { steps.append(el('li', '', step)); });
     const text = el('textarea', 'integration-script');
     text.readOnly = true;
     text.rows = 8;
@@ -112,7 +117,7 @@ Homebase.integration = (function () {
       return;
     }
     const frame = Homebase.openDialog({ labelledBy: 'integration-heading' });
-    const heading = el('h2', '', existing ? 'Change ' + system.system + ' ' + system.address : 'Add an integration');
+    const heading = el('h2', '', existing ? 'Change ' + system.system + (existing.reports ? '' : ' ' + system.address) : 'Add an integration');
     heading.id = 'integration-heading';
     const form = el('form', 'integration');
     form.noValidate = true;
@@ -140,27 +145,45 @@ Homebase.integration = (function () {
     secret.maxLength = 1000;
     if (existing) secret.placeholder = 'Leave empty to keep the one saved';
     const help = el('p', 'home-note');
-    const every = select(EVERY, existing ? existing.every : 5);
-    if (every.selectedIndex === -1) {   // set through the API to something else
-      every.prepend(new Option(existing.every + ' minutes', existing.every, true, true));
+    const every = el('select');
+    let choices = null;
+    function offerEvery(reports) {   // how often to check it, or how often it should report
+      const wanted = reports ? REPORT_EVERY : EVERY;
+      if (choices === wanted) return;
+      choices = wanted;
+      every.innerHTML = '';
+      wanted.forEach(function (option) { every.add(new Option(option[1], option[0])); });
+      every.value = existing ? existing.every : reports ? 1440 : 5;
+      if (every.selectedIndex === -1) {   // set through the API to something else
+        every.prepend(new Option(existing.every + ' minutes', existing.every, true, true));
+      }
+      everyField.querySelector('label').textContent = reports ? 'Alert if it doesn’t run every' : 'Check every';
     }
+    const everyField = field('integration-every', 'Check every', every);
     const owner = select((Homebase.state.users || []).filter(function (u) { return u.username !== 'integrations'; })
       .map(function (u) { return [u.id, Homebase.displayName(u)]; }), existing ? existing.owner_id : Homebase.state.user.id);
     const terms = el('div', 'integration-terms');
     const secretField = field('integration-secret', '', secret);
     secretField.append(help);
+    const addressField = field('integration-address', 'Address', address);
+    const nameField = field('integration-name', 'Name (optional)', name);
 
     function tool() { return info.tools.find(function (t) { return t.key === kind.value; }); }
     // "host" or "host:port"; an IPv6 address gets brackets then.
     function target() {
+      if (tool().address === 'none') return '';
       const host = address.value.trim();
       if (tool().address !== 'port' || !port.value) return host;
       return (host.indexOf(':') >= 0 ? '[' + host + ']' : host) + ':' + port.value;
     }
     function describe() {
       const t = tool();
-      const where = existing ? system.address : target();
-      name.placeholder = t.name;
+      const where = existing && t.address !== 'none' ? system.address : target();
+      name.placeholder = t.address === 'none' ? 'Nightly backup' : t.name;
+      nameField.querySelector('label').textContent = t.address === 'none' ? 'Name' : 'Name (optional)';
+      addressField.hidden = t.address === 'none';
+      tryIt.hidden = t.reports;
+      offerEvery(t.reports);
       portField.hidden = t.address !== 'port';
       address.placeholder = t.address === 'url' ? 'http://192.168.1.2:3000/health' : '192.168.1.2';
       secretField.hidden = !t.secret;
@@ -171,7 +194,7 @@ Homebase.integration = (function () {
         list('Homebase will', 'is-will', t.will), list('Homebase won’t', 'is-wont', t.wont),
         el('p', 'home-note', t.secret ? 'The password is locked so that only the checks container on this server can open it. '
           + 'Nobody can see it here again, and a backup can’t open it. Deleting the integration deletes it too.'
-          : 'Homebase stores no password for it.' + (t.sets_up ? ' After connecting you get a script that makes it send its results.' : '')));
+          : 'Homebase stores no password for it.' + (t.sets_up ? ' After connecting you get something to paste where it runs, so it can report.' : '')));
     }
     kind.addEventListener('change', describe);
     address.addEventListener('input', describe);
@@ -224,23 +247,23 @@ Homebase.integration = (function () {
       try {
         const saved = await Homebase.api.request(existing ? 'PATCH' : 'POST', '/api/integrations' + (existing ? '/' + existing.id : ''), body);
         frame.close();
-        Homebase.toast(existing ? 'Saved.' : 'Connected. The first check runs in a few seconds.');
+        Homebase.toast(existing ? 'Saved.' : tool().reports ? 'Added. It shows up as healthy once it has reported.' : 'Connected. The first check runs in a few seconds.');
         if (existing && name.value.trim() !== existing.name) location.hash = 'systems';   // its page is named after it
         Homebase.systems.show();
-        if (!existing && tool().sets_up) setup(saved);
+        if (!existing && tool().sets_up) setup(saved, tool().reports);
       } catch (error) {
         say(error.message, 'bad');
         save.disabled = false;
       }
     });
 
-    if (!existing) form.append(field('integration-tool', 'Tool', kind), field('integration-address', 'Address', address), portField);
-    form.append(field('integration-name', 'Name (optional)', name), secretField, field('integration-every', 'Check every', every),
+    if (!existing) form.append(field('integration-tool', 'Tool', kind), addressField, portField);
+    form.append(nameField, secretField, everyField,
       field('integration-owner', 'Who gets the alerts', owner), terms, result, actions);
     frame.dialog.append(heading, form);
     describe();
     Homebase.focusField(frame.dialog, !existing ? address : tool().secret ? secret : every);
   }
 
-  return { open: open, setup: setup };
+  return { open: open, setup: setup, REPORT_EVERY: REPORT_EVERY };
 })();

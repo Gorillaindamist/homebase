@@ -14,6 +14,7 @@ from homebase.tools.ansible_callback import VERSION
 NAME = "Ansible"
 SOURCES = ("ansible",)
 RUNS = "ansible-runs"
+REPORTS = None
 ADDRESS = "host"
 WILL = ("Check that the server answers on your network, without signing in",
         "Receive the result of each playbook it runs: the playbook's name, its hosts with their addresses, and the task that failed",

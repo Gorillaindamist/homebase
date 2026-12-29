@@ -110,6 +110,7 @@ POLICY = {
     ('POST', '/api/integrations/<int:integration_id>/key'): ADMIN,
     ('PATCH', '/api/integrations/<int:integration_id>/playbooks'): ADMIN,
     ('POST', '/api/integrations/runs'): SIGNED_IN,   # and only an integration's own key: test_playbooks.py
+    ('POST', '/api/integrations/report'): SIGNED_IN,   # and only a script's own key: test_script.py
     ('POST', '/api/integrations/requests/take'): SIGNED_IN,   # and only an Ansible server's own key: test_jobs.py
     ('POST', '/api/integrations/requests/<int:request_id>/progress'): SIGNED_IN,   # likewise
     ('POST', '/api/integrations/requests/<int:request_id>/finish'): SIGNED_IN,   # likewise
@@ -188,6 +189,7 @@ POLICY = {
 # Every read needs 'read'.
 KEY_PERMISSION = {
     ('POST', '/api/integrations/runs'): None,
+    ('POST', '/api/integrations/report'): None,
     ('POST', '/api/integrations/requests/take'): None,
     ('POST', '/api/integrations/requests/<int:request_id>/progress'): None,
     ('POST', '/api/integrations/requests/<int:request_id>/finish'): None,

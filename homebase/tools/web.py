@@ -15,6 +15,7 @@ from pathlib import Path
 NAME = "Web address"
 SOURCES = ("web",)
 RUNS = None
+REPORTS = None
 ADDRESS = "url"
 WILL = ("Open the address and look at the answer's status, following redirects",
         "Say when it doesn't answer, or answers with an error such as 404 or 500")
