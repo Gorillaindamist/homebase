@@ -126,7 +126,7 @@ Homebase.integration = (function () {
     const address = el('input');
     address.placeholder = '192.168.1.2';
     address.autocomplete = 'off';
-    address.maxLength = 63;
+    address.maxLength = 90;
     const port = el('input');
     port.type = 'number';
     port.min = 1;
@@ -154,14 +154,15 @@ Homebase.integration = (function () {
     // "host" or "host:port"; an IPv6 address gets brackets then.
     function target() {
       const host = address.value.trim();
-      if (!tool().takes_port || !port.value) return host;
+      if (tool().address !== 'port' || !port.value) return host;
       return (host.indexOf(':') >= 0 ? '[' + host + ']' : host) + ':' + port.value;
     }
     function describe() {
       const t = tool();
       const where = existing ? system.address : target();
       name.placeholder = t.name;
-      portField.hidden = !t.takes_port;
+      portField.hidden = t.address !== 'port';
+      address.placeholder = t.address === 'url' ? 'http://192.168.1.2:3000/health' : '192.168.1.2';
       secretField.hidden = !t.secret;
       secretField.querySelector('label').textContent = t.secret;
       help.textContent = t.secret_help;

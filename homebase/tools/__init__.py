@@ -7,7 +7,7 @@ app, which only reads the descriptions. A module has:
 - SOURCES: the kinds of report it makes. The first one is in every run, so it is
   the one whose silence raises a card.
 - WILL, WONT: what the connection can and can't do, shown before saving.
-- TAKES_PORT: whether its address may end in ":port".
+- ADDRESS: what its address is: "host", "port" (a host that may end in ":port") or "url".
 - SECRET, SECRET_HELP: what its key is called, and how to make one. Empty without a key.
 - RUNS: the kind of report made from the playbook results it sends itself, or None.
   With it, setup(settings) is the script that makes it send them.
@@ -17,6 +17,6 @@ app, which only reads the descriptions. A module has:
   handed over. `folder` is the integration's own, for what must outlast a run.
 """
 
-from homebase.tools import ansible, pihole, server
+from homebase.tools import ansible, pihole, server, web
 
-TOOLS = {"pihole": pihole, "ansible": ansible, "server": server}
+TOOLS = {"pihole": pihole, "ansible": ansible, "server": server, "web": web}

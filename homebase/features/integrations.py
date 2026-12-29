@@ -39,6 +39,8 @@ EVERY_MAX = 24 * 60         # minutes
 ALIVE_SECONDS = 120
 HOSTNAME = re.compile(r"[a-z0-9]([a-z0-9.-]{0,61}[a-z0-9])?")
 WITH_PORT = re.compile(r"(?:\[([0-9a-f:.]+)\]|([^:\[\]]+)):([0-9]{1,5})")
+URL_MAX_LENGTH = 90         # "web <address>" is a source (automation.SOURCE_MAX_LENGTH)
+URL_PATH = re.compile(r"[A-Za-z0-9/._~!$&'()*+,;=:@%-]*")
 TOKEN = re.compile(r"[0-9a-f]{32}")
 
 
@@ -73,8 +75,10 @@ def hand_out(conn: sqlite3.Connection) -> None:
 # --------------------------------------------------------------------- validation
 
 def _address(value, tool: str) -> str:
+    if TOOLS[tool].ADDRESS == "url":
+        return _url(value)
     text = value.strip().lower() if isinstance(value, str) else ""
-    with_port = WITH_PORT.fullmatch(text) if TOOLS[tool].TAKES_PORT else None
+    with_port = WITH_PORT.fullmatch(text) if TOOLS[tool].ADDRESS == "port" else None
     if with_port:
         host, port = _address(with_port[1] or with_port[2], tool), int(with_port[3])
         if not 1 <= port <= 65535:
@@ -87,6 +91,22 @@ def _address(value, tool: str) -> str:
     if not HOSTNAME.fullmatch(text):
         raise ValidationError("address must be an IP address or a host name, without http:// or a port.")
     return text
+
+
+def _url(value) -> str:
+    """http(s)://host[:port][/path]. Nothing that could hold a password: everyone who sees Systems sees it."""
+    text = value.strip() if isinstance(value, str) else ""
+    kind, _, rest = text.partition("://")
+    host, slash, path = rest.partition("/")
+    if kind.lower() not in ("http", "https") or not URL_PATH.fullmatch(path):
+        raise ValidationError("address must look like http://192.168.1.2:8080/health, without ?, # or a password.")
+    host = _address(host[1:-1] if host.startswith("[") and host.endswith("]") else host, "server")
+    if host.count(":") > 1 and not host.startswith("["):   # an IPv6 address
+        host = f"[{host}]"
+    url = f"{kind.lower()}://{host}{slash}{path}"
+    if len(url) > URL_MAX_LENGTH:
+        raise ValidationError(f"address must be at most {URL_MAX_LENGTH} characters.")
+    return url
 
 
 def _name(conn, value, address: str, row_id: int | None, tool: str) -> str:

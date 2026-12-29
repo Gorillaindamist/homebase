@@ -26,6 +26,7 @@ Newest first. Dates are when the work was done.
 | Systems | **Approve & run:** a preview that worked can be approved, once and within an hour, and the Ansible server then runs the same job with the same values for real. Only jobs with `run` in the server's own `jobs.json`; the rest stay previews. A running job shows its steps live, from tasks named `step: ...`. |
 | Everywhere | **The + Capture menu opens under its button** instead of at the right edge of the screen. |
 | Systems | **Maintain button per server:** in the servers table, for servers with updates or a restart waiting. The preview, the approval and the live steps open right under the table. For a job named `maintain`. |
+| Systems | **Watch a web address:** not only whether a port opens, but whether the page behind it gives a good answer. Works for most applications, without a special integration. |
 | Systems | **Maintain all:** one button above the servers table previews every server with something waiting, and one approval runs them one at a time. It stops at the first that fails, and does a Pi-hole last. |
 | Systems | **Clearer Proxmox table:** the Proxmox host itself is named as one, and Last backup only shows once a guest has a backup. |
 | Systems | **Job values can come from the inventory:** `"values": {"group": "web"}` in `jobs.json`, so new servers are offered without editing it. |

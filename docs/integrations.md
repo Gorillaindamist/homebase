@@ -221,6 +221,18 @@ After three tries without any answer the machine is **down**, a critical alert t
 itself. So a machine whose firewall silently drops all five looks down: allow one of them for
 Homebase's server. A restart that takes longer than a minute or so can still alert.
 
+## Watch a web address
+
+A port that opens says little about the application behind it. **Systems > +**, choose **Web address** and enter the
+address you'd open in a browser, such as `http://192.168.1.20:3000/health`. Many applications have such a page just for
+this. Homebase opens it, follows redirects and looks at the answer's status only:
+
+- a normal page, or one that asks to sign in (401, 403), is **healthy**;
+- no answer after three tries, or an error such as 404 or 500, is a critical alert that closes by itself.
+
+It sends nothing and signs in nowhere, and doesn't check certificates, so one a machine made itself is fine. The address
+can't hold a password, `?` or `#`. A name in it needs DNS: with an IP address you also hear about it when DNS is down.
+
 ## Delete one
 
 Open it on the Systems tab and press **Delete**. Homebase forgets it with its key; cards it

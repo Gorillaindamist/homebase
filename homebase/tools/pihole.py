@@ -22,7 +22,7 @@ from pathlib import Path
 NAME = "Pi-hole"
 SOURCES = ("pihole-dns", "pihole", "pihole-devices")
 RUNS = None
-TAKES_PORT = False
+ADDRESS = "host"
 WILL = ("Test whether it answers DNS and reaches the internet",
         "Read its status, blocklists, query counts, warnings and version",
         "Read its DHCP setup and the devices on your network, with their addresses")

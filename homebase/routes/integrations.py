@@ -48,7 +48,7 @@ def tools():
     """What can be connected, and whether the checks container runs."""
     return jsonify(running=integrations.running(), tools=[
         {"key": key, "name": tool.NAME, "will": tool.WILL, "wont": tool.WONT,
-         "secret": tool.SECRET, "secret_help": tool.SECRET_HELP, "sets_up": bool(tool.RUNS), "takes_port": tool.TAKES_PORT} for key, tool in TOOLS.items()])
+         "secret": tool.SECRET, "secret_help": tool.SECRET_HELP, "sets_up": bool(tool.RUNS), "address": tool.ADDRESS} for key, tool in TOOLS.items()])
 
 
 @bp.post("/integrations")
