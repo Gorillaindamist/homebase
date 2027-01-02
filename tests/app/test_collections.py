@@ -71,6 +71,31 @@ def test_upload_keeps_the_original_and_makes_copies_without_location(app, house)
     assert activity_log(app, 'photo.upload')
 
 
+def test_a_big_sideways_photo_keeps_its_real_size_and_its_copies_stand_up():
+    image = Image.new('RGB', (6000, 5400), 'red')
+    image.paste('blue', (0, 0, 3000, 5400))   # left half blue; turned clockwise, the top half
+    exif = Image.Exif()
+    exif[0x0112] = 6
+    out = io.BytesIO()
+    image.save(out, 'JPEG', exif=exif.tobytes())
+    got = collections.read_photo(out.getvalue())
+    assert (got['width'], got['height']) == (5400, 6000)
+    for kind, size in (('view', (2304, 2560)), ('thumb', (432, 480))):
+        copy = Image.open(io.BytesIO(got[kind]))
+        assert copy.size == size and not copy.getexif()
+        assert copy.getpixel((size[0] // 2, 10))[2] > 200 and copy.getpixel((size[0] // 2, size[1] - 10))[0] > 200
+
+
+def test_a_small_file_that_unpacks_huge_is_refused(app, house):
+    out = io.BytesIO()
+    Image.new('1', (9000, 9000)).save(out, 'PNG')
+    box = folder(app, house['jamie'])
+    for refused in (upload(app, house['jamie'], box['id'], out.getvalue(), 'x.png'),
+                    call(app, house['jamie'], 'PUT', '/api/auth/me/photo', data={'photo': (io.BytesIO(out.getvalue()), 'x.png')},
+                         content_type='multipart/form-data')):
+        assert refused.status_code == 400 and 'megapixels' in refused.json['error'], refused.json
+
+
 def test_heic_gets_a_jpeg_copy(app, house):
     box = folder(app, house['jamie'])
     made = upload(app, house['jamie'], box['id'], photo('HEIF', (800, 600)), 'IMG_0002.HEIC')

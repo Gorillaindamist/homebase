@@ -46,6 +46,7 @@ FORMATS = {
     "GIF": ("gif", "image/gif"),
 }
 MAX_UPLOAD_BYTES = 100 * 1024 ** 2   # one photo; iPhone ProRAW is about 75 MB
+MAX_PIXELS = 80_000_000              # decoded; above a 48 MP photo or an iPhone panorama
 VIEW_PX = 2560
 THUMB_PX = 480
 JPEG_QUALITY = 85
@@ -54,7 +55,7 @@ DEFAULT_SHARE = 0.4
 WARN_AT = 0.9                        # admins get a bell when photos pass this much of the limit
 LIMIT_KEY = "photo_limit_gb"
 NAME_MAX = 120
-EXIF_IFD, DATE_TAKEN = 0x8769, 36867
+EXIF_IFD, DATE_TAKEN, ORIENTATION = 0x8769, 36867, 0x0112
 
 
 # ---- storage ----
@@ -245,11 +246,21 @@ def original_path(photo: dict, folder: Path) -> Path:
     return folder / f"{photo['id']}.{photo['extension']}"
 
 
+def _rgb(image: Image.Image, px: int) -> Image.Image:
+    """Decoded, upright and RGB, with both sides at least `px` if they were. Memory is the concern:
+    a JPEG is decoded at a fraction of its size, and a small file that unpacks huge is refused."""
+    image.draft("RGB", (px, px))
+    if image.width * image.height > MAX_PIXELS:
+        raise ValidationError(f"That photo is too large: at most {MAX_PIXELS // 1_000_000} megapixels.")
+    ImageOps.exif_transpose(image, in_place=True)
+    return image if image.mode == "RGB" else image.convert("RGB")
+
+
 def _jpeg(image: Image.Image, px: int) -> bytes:
-    copy = image.copy()
-    copy.thumbnail((px, px), Image.Resampling.LANCZOS)
+    """Shrinks `image` itself to fit `px`."""
+    image.thumbnail((px, px), Image.Resampling.LANCZOS)
     out = io.BytesIO()
-    copy.save(out, "JPEG", quality=JPEG_QUALITY, optimize=True)   # no exif=..., so no metadata at all
+    image.save(out, "JPEG", quality=JPEG_QUALITY, optimize=True)   # no exif=..., so no metadata at all
     return out.getvalue()
 
 
@@ -277,15 +288,18 @@ def read_photo(data: bytes) -> dict:
         if fmt not in FORMATS:
             raise ValidationError("Only photos can go in Collections (JPEG, HEIC, PNG, WebP or GIF).")
         taken = _taken_at(image)
-        upright = ImageOps.exif_transpose(image)
-        rgb = upright.convert("RGB")
-        view, thumb = _jpeg(rgb, VIEW_PX), _jpeg(rgb, THUMB_PX)
+        width, height = image.size
+        if image.getexif().get(ORIENTATION) in (5, 6, 7, 8):   # on its side
+            width, height = height, width
+        image = _rgb(image, VIEW_PX)
+        view = _jpeg(image, VIEW_PX)
+        thumb = _jpeg(image, THUMB_PX)   # from the view: no second full-size copy
     except ValidationError:
         raise
     except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
         raise ValidationError("That file isn’t a photo Homebase can read.") from None
     extension, mime = FORMATS[fmt]
-    return {"extension": extension, "mime": mime, "width": upright.width, "height": upright.height,
+    return {"extension": extension, "mime": mime, "width": width, "height": height,
             "taken_at": taken, "view": view, "thumb": thumb}
 
 
@@ -413,7 +427,7 @@ def set_avatar(conn: sqlite3.Connection, user_id: int, data: Optional[bytes], fo
             image = Image.open(io.BytesIO(data))
             if image.format not in FORMATS:   # before turning it upright: the turned copy has no format
                 raise ValueError
-            image = ImageOps.fit(ImageOps.exif_transpose(image).convert("RGB"), (AVATAR_PX, AVATAR_PX), Image.Resampling.LANCZOS)
+            image = ImageOps.fit(_rgb(image, AVATAR_PX), (AVATAR_PX, AVATAR_PX), Image.Resampling.LANCZOS)
         except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
             raise ValidationError("That file isn’t a photo Homebase can read.") from None
         version = (old or 0) + 1
