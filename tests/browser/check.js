@@ -1807,6 +1807,85 @@ const checks = {
     ok('collections: no page errors', page.errors.length === 0, page.errors.join('; '));
     await page.context().close();
   },
+  // The AI's answers are made up here (test_assistant.py has the real server side).
+  async assistant(browser) {
+    const shots = process.env.SHOTS;
+    for (const [where, viewport] of [['wide', { width: 1440, height: 900 }], ['tablet', { width: 900, height: 1000 }], ['phone', { width: 390, height: 844 }]]) {
+      const page = await login(browser, viewport);
+      const check = (what, cond, detail) => ok(`assistant (${where}): ${what}`, cond, detail);
+      const sent = [];
+      let fail = false;
+      if (where === 'wide') {
+        check('no button before an AI is set up', !(await visible(page, '#assistant-button')));
+        await page.evaluate(() => { location.hash = 'settings'; });
+        await page.click('#menu-ai');
+        await page.fill('#ai-address', 'http://127.0.0.1:1/v1');
+        await page.fill('#ai-model', 'test-model');
+        await page.click('.modal button:has-text("Save")');
+        await page.waitForSelector('.modal .category-item');
+        check('an AI that is off is saved, and said to be off', /can’t be used yet/.test(await page.textContent('.modal')));
+        if (shots) await page.screenshot({ path: shots + '/ai-settings.png' });
+        await page.click('.modal button:has-text("Close")');
+      }
+      await page.route('**/api/assistant/ask', async route => {
+        sent.push(route.request().postDataJSON());
+        if (fail) { await route.fulfill({ status: 502, json: { error: 'The AI isn’t answering. Is it running?' } }); return; }
+        const card = (await page.evaluate(() => Homebase.state.cards.find(c => c.title === 'Replace server boot drives'))).id;
+        await route.fulfill({ json: { answer: 'One task is due soon:\n- Replace server boot drives <b>',
+          looked_up: [{ label: 'Your day', at: null }], links: [{ kind: 'card', id: card, title: 'Replace server boot drives' }] } });
+      });
+      await page.evaluate(() => { location.hash = 'home'; });
+      await page.click('#assistant-button');
+      await page.waitForTimeout(250);
+      const box = await page.$eval('#assistant', e => { const r = e.getBoundingClientRect(); return { left: r.left, right: r.right, width: r.width }; });
+      check('fits the screen', box.right <= viewport.width && (where !== 'phone' || box.width === viewport.width), JSON.stringify(box));
+      const views = await page.$eval('.main-col', e => e.getBoundingClientRect().right);
+      if (where === 'wide') check('the page moves over instead of hiding under it', views <= box.left + 1, views + ' > ' + box.left);
+      await page.click('.ask-examples button >> nth=0');
+      await page.waitForSelector('.ask-link');
+      check('the answer is shown as plain text', (await page.textContent('.ask-assistant p')).includes('<b>') && !(await page.$('.ask-assistant b')));
+      if (shots) await page.screenshot({ path: `${shots}/assistant-${where}.png` });
+      await page.fill('.ask-input', 'And tomorrow?');
+      await page.press('.ask-input', 'Enter');
+      await page.waitForFunction(() => document.querySelectorAll('.ask-assistant').length === 2);
+      check('a follow-up sends the conversation along', sent[1].history.length === 2, JSON.stringify(sent[1]));
+      fail = true;
+      await page.fill('.ask-input', 'Once more');
+      await page.press('.ask-input', 'Enter');
+      await page.waitForSelector('.ask-failed');
+      check('a failed question can be tried again', (await page.inputValue('.ask-input')) === 'Once more');
+      fail = false;
+      await page.click('.ask-link >> nth=0');
+      await page.waitForSelector('.modal form');
+      check('a link opens the task', (await page.inputValue('#field-title')) === 'Replace server boot drives');
+      await page.fill('#field-title', 'Edited');
+      await page.click('.modal button:has-text("Ask AI")');
+      check('Ask AI never drops unsaved edits', (await page.inputValue('#field-title')) === 'Edited');
+      await page.fill('#field-title', 'Replace server boot drives');
+      await page.click('.modal button:has-text("Ask AI")');
+      await page.waitForTimeout(400);
+      check('Ask AI on a task names it', (await visible(page, '.ask-chip')) && (await page.textContent('.ask-chip span')) === 'Replace server boot drives');
+      if (shots) await page.screenshot({ path: `${shots}/assistant-${where}-task.png` });
+      await page.fill('.ask-input', 'Sum this up');
+      await page.press('.ask-input', 'Enter');
+      await page.waitForFunction(() => document.querySelectorAll('.ask-about').length === 1);
+      check('and sends it along', sent[3].about && sent[3].about.kind === 'card' && !sent[3].history.some(m => m.content === 'Once more'), JSON.stringify(sent[3]));
+      await page.waitForFunction(() => !document.querySelector('.ask-waiting'));
+      await page.click('.ask-head button:has-text("New chat")');
+      check('New chat clears it', !(await page.$('.ask-message')) && !(await visible(page, '.ask-chip')));
+      if (where === 'phone') {
+        await page.goBack();
+        await page.waitForTimeout(200);
+        check('Back closes it and stays in the app', !(await visible(page, '#assistant')) && await visible(page, '.mobile-bar'));
+      } else {
+        await page.press('.ask-input', 'Escape');
+        check('Escape closes it', !(await visible(page, '#assistant')));
+      }
+      check('no page errors', page.errors.length === 0, page.errors.join('; '));
+      await page.context().close();
+    }
+  },
+
   async tour(browser) {
     const box = '.tour-box';
     const expect = {

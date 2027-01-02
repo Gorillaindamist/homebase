@@ -6,6 +6,8 @@ Newest first. Dates are when the work was done.
 
 | Area | Change |
 |---|---|
+| Ask AI | **Ask Homebase a question:** a chat button in the top bar opens a panel beside any page. It answers from your tasks, notes, reminders and finished work, and for admins from Systems, and names what it looked up, with links. **Ask AI** on a task, project or system asks about that one. It can't change anything, and the chat isn't saved. Off until an admin adds an AI in **Settings → AI** (LM Studio, or any server with the same API). |
+| Server | Without HTTPS, each worker now has 16 threads, as it already had with HTTPS, so a slow request doesn't hold up others. |
 | Tasks | **Select several tasks at once:** *Select*, beside List / Board / Table, then tap tasks or use **Select all Done**, and archive or delete them together. Archive takes Done tasks only; deleted ones go to the trash. |
 | Collections | **Photos load faster:** browsers keep them for a day instead of fetching them again each time. Large photos take far less of the server's memory to upload, and anything over 80 megapixels (after a JPEG is scaled down) is refused. |
 | Trash | Deleting for good saves the task to the activity log first, and keeps the task if that can't be done. |

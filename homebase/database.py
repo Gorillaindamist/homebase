@@ -360,6 +360,16 @@ CREATE TABLE IF NOT EXISTS idea_nudges (
     month    TEXT    NOT NULL
 );
 
+-- The AIs the assistant can use (see ai_servers.py). api_key is readable, unlike integrations.sealed.
+CREATE TABLE IF NOT EXISTS ai_servers (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    name        TEXT    NOT NULL COLLATE NOCASE UNIQUE,
+    address     TEXT    NOT NULL,
+    model       TEXT    NOT NULL,
+    api_key     TEXT    NOT NULL DEFAULT '',
+    is_default  INTEGER NOT NULL DEFAULT 0
+);
+
 -- Settings for the whole house, one JSON value per key (weather.py: the weather's place).
 CREATE TABLE IF NOT EXISTS app_settings (
     key    TEXT PRIMARY KEY,

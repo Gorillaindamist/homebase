@@ -176,6 +176,14 @@ POLICY = {
     ('POST', '/api/status/certificate/request'): ADMIN,
     ('POST', '/api/status/certificate/ca'): ADMIN,
     ('DELETE', '/api/status/certificate/ca'): ADMIN,
+    # The assistant: people in a browser ask, admins set up the AI
+    ('GET', '/api/assistant'): BROWSER,
+    ('POST', '/api/assistant/ask'): BROWSER,
+    ('GET', '/api/assistant/servers'): ADMIN,
+    ('POST', '/api/assistant/servers'): ADMIN,
+    ('PUT', '/api/assistant/servers/<int:server_id>'): ADMIN,
+    ('DELETE', '/api/assistant/servers/<int:server_id>'): ADMIN,
+    ('POST', '/api/assistant/servers/<int:server_id>/default'): ADMIN,
     # Phone notifications
     ('GET', '/api/push/config'): BROWSER,
     ('GET', '/api/push/devices'): BROWSER,

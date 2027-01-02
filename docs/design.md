@@ -1181,6 +1181,27 @@ or activated; key prefixes only),
 - **Reading the raw file:**
   `docker exec homebase tail -n 50 /app/data/activity.log`
 
+## Assistant (Ask AI)
+
+- **Where:** `features/assistant.py` holds the conversation with the AI, `assistant_lookups.py` what it can look
+  up, `ai_servers.py` the AIs from Settings → AI. The panel is `core/assistant.js`.
+- **It acts as the person asking.** Every lookup takes the signed-in user, never one the AI names, and returns only
+  what they could open themselves. The two about systems are offered to admins only, and refused if an AI calls them anyway.
+- **It can only look things up.** There is no lookup that changes anything, so text hidden in a finding or a comment
+  can't make it do something.
+- **Homebase counts, the AI words it.** Dates, ages, order, "put off" (overdue, or unchanged for 30 days) and what
+  stands in the way of patching are worked out in code. What isn't known is listed too, and the AI is told never to
+  say all is clear while that list has something in it. Its words can still be wrong: that is why each answer names its
+  sources and links to them. Links are made by Homebase, from titles the answer contains.
+- **Nothing is kept.** The page holds the conversation and sends the last 10 messages along with a question. The
+  activity log records changes to the AIs, not questions.
+- **Browser only.** API keys are refused: through an admin's session an AI could otherwise read what its key may not.
+- **The AI's key is readable** by the web app, and so in the database and its backups, unlike the tools' keys: someone is
+  waiting for the answer, so the web app calls the AI itself. It is never sent to a browser, and is dropped when the
+  address changes. Redirects aren't followed.
+- **Limits:** 180 seconds and 5 rounds of lookups per question, 4 questions at once per worker (of its 16 threads), 60
+  per person in 10 minutes.
+
 ## Server status
 
 `GET /api/status` (`homebase/system/status.py`) feeds the **Homebase** tile, first on the

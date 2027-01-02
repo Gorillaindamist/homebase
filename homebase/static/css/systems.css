@@ -131,6 +131,8 @@
 
 .sys-delete { margin-left: auto; }
 .sys-cog { flex: none; margin-left: auto; padding: 8px; }
+.sys-ask { flex: none; margin-left: auto; }
+.sys-ask + .sys-cog { margin-left: 0; }
 .sys-alerts { margin: -8px 0 16px; }
 .sys-alerts > summary { width: fit-content; margin-left: 48px; color: var(--high); font-weight: 600; cursor: pointer; }   /* under the name */
 .sys-alerts > .auto-list { margin-top: 12px; }

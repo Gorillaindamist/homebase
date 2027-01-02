@@ -39,7 +39,7 @@
 
 /* Popups: nearly solid, so text over a busy board stays readable. */
 [data-palette^="frost"] :is(.modal, .user-menu-pop, .notif-pop, .filter-panel, .search-results, .mobile-menu,
-  .mention-suggest, .rem-snooze-menu, .tour-box) {
+  .mention-suggest, .rem-snooze-menu, .tour-box, .assistant) {
   --surface: var(--glass-pop);
   background-color: var(--glass-pop);
   border-color: var(--glass-edge);

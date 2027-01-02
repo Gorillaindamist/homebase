@@ -1,0 +1,64 @@
+/* The assistant's panel (core/assistant.js): beside the page on a wide screen, over
+   it on a tablet, the whole screen on a phone. Under dialogs (z-index 50). */
+.assistant {
+  --ask-width: 380px;
+  position: fixed;
+  top: 0; right: 0; bottom: 0;
+  z-index: 35;
+  display: flex;
+  flex-direction: column;
+  width: var(--ask-width);
+  background: var(--surface);
+  border-left: 1px solid var(--border);
+}
+@media (min-width: 1101px) { html.assistant-open .app-shell { width: calc(100% - 380px); } }
+@media (max-width: 1100px) { .assistant { box-shadow: var(--shadow-pop); } }
+
+.ask-head { display: flex; align-items: center; gap: 8px; min-height: var(--header-h); padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.ask-head h2 { flex: 1; margin: 0; font-size: 1.05rem; white-space: nowrap; }
+.ask-head select { min-width: 0; }
+.ask-close, .ask-chip button {
+  display: grid; place-items: center; flex: none;
+  width: 32px; height: 32px; padding: 0;
+  border: 0; border-radius: 8px; background: none; color: var(--text-muted);
+  font: inherit; font-size: 1.3rem; line-height: 1; cursor: pointer;
+}
+.ask-close:hover, .ask-chip button:hover { background: var(--hover-bg); color: var(--text); }
+
+.ask-log { flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 16px; overflow-y: auto; overscroll-behavior: contain; }
+.ask-examples { display: flex; flex-direction: column; gap: 8px; margin-top: auto; }
+.ask-examples .btn { text-align: left; }
+.ask-message { max-width: 92%; padding: 8px 12px; border-radius: 12px; background: var(--panel2); overflow-wrap: anywhere; }
+.ask-message p { margin: 0; line-height: 1.5; white-space: pre-wrap; }
+.ask-user { align-self: flex-end; background: var(--primary); color: var(--on-primary); }
+.ask-failed { border: 1px solid var(--danger); }
+.ask-about { display: block; margin-bottom: 2px; font-size: 0.78rem; font-weight: 600; }
+.ask-links { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.ask-link {
+  max-width: 100%; padding: 6px 12px;
+  border: 1px solid var(--border-hover); border-radius: 999px;
+  background: var(--surface); color: var(--accent);
+  font: inherit; font-size: 0.83rem; font-weight: 600; text-align: left; cursor: pointer;
+}
+.ask-link:hover { border-color: var(--accent); }
+.ask-message .ask-source { margin-top: 8px; font-size: 0.78rem; color: var(--text-muted); }
+.ask-waiting { margin: 0; color: var(--text-muted); }
+
+.ask-form { display: grid; grid-template-columns: 1fr auto; align-items: end; gap: 8px; padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
+.ask-chip { grid-column: 1 / -1; justify-self: start; display: flex; align-items: center; gap: 4px; max-width: 100%; padding-left: 12px; border-radius: 999px; background: var(--badge-cat-bg); color: var(--badge-cat-text); font-size: 0.83rem; font-weight: 600; }
+.ask-chip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ask-input { font: inherit; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--input-bg); color: var(--text); resize: none; }
+.assistant :is(button, textarea, select):focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .ask-waiting { animation: ask-wait 1.2s ease-in-out infinite alternate; }
+}
+@keyframes ask-wait { from { opacity: 0.5; } to { opacity: 1; } }
+
+@media (max-width: 700px) {
+  .assistant { --ask-width: 100%; border-left: 0; padding-top: env(safe-area-inset-top); }
+  html.assistant-open { overflow: hidden; }
+  .ask-close, .ask-chip button { width: 44px; height: 44px; }
+  .ask-link { min-height: 44px; }
+  .ask-input { font-size: 16px; }   /* iOS zooms into anything smaller */
+}

@@ -18,6 +18,7 @@ from homebase.common.errors import ConflictError, ValidationError
 from homebase.features import auth
 from homebase.routes.activity import bp as activity_bp
 from homebase.routes.archive import bp as archive_bp
+from homebase.routes.assistant import bp as assistant_bp
 from homebase.routes.auth import bp as auth_bp
 from homebase.routes.automation import bp as automation_bp
 from homebase.routes.cards import bp as cards_bp
@@ -140,6 +141,7 @@ def create_app(database_path: Path | None = None, scheduler: bool = False) -> Fl
     app.register_blueprint(integrations_bp, url_prefix="/api")
     app.register_blueprint(weather_bp, url_prefix="/api")
     app.register_blueprint(dashboard_bp, url_prefix="/api")
+    app.register_blueprint(assistant_bp, url_prefix="/api")
     cli.register_cli(app)
 
     @app.get("/")

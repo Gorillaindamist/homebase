@@ -365,6 +365,13 @@ Homebase.modal.openEdit = function (card) {
   const workflows = Homebase.state.workflows || [];
   const doneStatus = workflows.length ? workflows[workflows.length - 1].status : 'done';
   const extraActions = [];
+  if (Homebase.assistant.ready()) {
+    extraActions.push({
+      label: 'Ask AI',
+      keepsEdits: true,
+      onClick: function () { Homebase.assistant.open({ kind: 'card', id: card.id, title: card.title }); },
+    });
+  }
   if (card.archived_at) {
     extraActions.push({
       label: 'Restore to Tasks',
@@ -682,6 +689,7 @@ async function boot() {
     document.getElementById('menu-updates').hidden = !admin;
     document.getElementById('menu-https').hidden = !admin;
     document.getElementById('menu-storage').hidden = !admin;
+    document.getElementById('menu-ai').hidden = !admin;
     Homebase.users.wire();
     Homebase.activity.wire();
     Homebase.attic.wire();
@@ -694,6 +702,8 @@ async function boot() {
     Homebase.profile.wire();
     Homebase.archive.wire();
     Homebase.tour.wire();
+    Homebase.assistant.wire();
+    Homebase.aiServers.wire();
     const [workflows, cards, categories, users, epics] = await Promise.all([
       Homebase.api.getWorkflow(),
       Homebase.api.getCards(),

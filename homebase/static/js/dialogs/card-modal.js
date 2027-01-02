@@ -55,6 +55,7 @@ Homebase.modal = (function () {
     actions.className = 'form-actions';
 
     // Extra buttons (e.g. Archive / Restore): [{label, onClick}]; each closes the dialog first.
+    // With keepsEdits, not while there are unsaved changes.
     for (const extra of options.extraActions || []) {
       const extraButton = document.createElement('button');
       extraButton.type = 'button';
@@ -62,6 +63,10 @@ Homebase.modal = (function () {
       extraButton.textContent = extra.label;
       if (extra.title) extraButton.title = extra.title;
       extraButton.addEventListener('click', function () {
+        if (extra.keepsEdits && JSON.stringify(readForm()) !== JSON.stringify(opened)) {
+          Homebase.toast('Save or cancel your changes first.', 'error');
+          return;
+        }
         close();
         Promise.resolve(extra.onClick()).catch(function (error) {
           Homebase.toast(error.message, 'error');

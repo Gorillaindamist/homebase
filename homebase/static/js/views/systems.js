@@ -1084,6 +1084,12 @@ Homebase.systems = (function () {
     cog.setAttribute('aria-label', 'Settings of ' + title(system));
     cog.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-settings"></use></svg>';
     cog.addEventListener('click', function () { settings(system, cog); });
+    if (Homebase.assistant.ready()) {
+      const ask = el('button', 'btn sys-ask', 'Ask AI');
+      ask.type = 'button';
+      ask.addEventListener('click', function () { Homebase.assistant.open({ kind: 'system', id: title(system), title: title(system) }); });
+      head.append(ask);
+    }
     head.append(cog);
     if (count) {   // closed for Ansible, whose page has more to show
       const key = title(system) + ' alerts';

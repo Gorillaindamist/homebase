@@ -527,6 +527,26 @@ An upload is refused (400) when photos would pass the limit, or when the disk wo
 be left with less than 1 GB free. Admins get a `photos` notification when photos pass
 90% of the limit.
 
+## Assistant
+
+For people signed in with a browser. API keys get 403: an AI with a key can use the rest of this API itself.
+
+```
+GET    /api/assistant                       {"servers": [{"id", "name"}]}, the default first; empty until one is set up
+POST   /api/assistant/ask                   {"question", "history"?, "about"?, "server"?}
+GET    /api/assistant/servers               the AIs, without their keys                              admin
+POST   /api/assistant/servers               {"address", "model"?, "name"?, "api_key"?}; tries it     admin
+PUT    /api/assistant/servers/<id>          the same; no api_key keeps the saved one                 admin
+POST   /api/assistant/servers/<id>/default                                                           admin
+DELETE /api/assistant/servers/<id>                                                                   admin
+```
+
+- `history`: earlier messages, `[{"role": "user" | "assistant", "content"}]`; the last 10 are used.
+- `about`: `{"kind": "card" | "epic", "id": number}` or, for admins, `{"kind": "system", "id": its title on Systems}`.
+- The answer: `{"answer", "looked_up": [{"label", "at"}], "links": [{"kind", "id", "title"}]}`. `at` is when the oldest
+  report used was made, or null for what Homebase knows right now.
+- 502 when the AI is off, busy or answers nonsense; `error` says which.
+
 ## Phone notifications
 
 Browsers only: these need a password sign-in and the CSRF token, like the web

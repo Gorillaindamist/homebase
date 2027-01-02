@@ -208,6 +208,12 @@ Homebase.epics = (function () {
         });
       })
     );
+    if (Homebase.assistant.ready()) {
+      actions.append(button('Ask AI', '', function () {
+        closeDialog();
+        Homebase.assistant.open({ kind: 'epic', id: epic.id, title: epic.title });
+      }));
+    }
     if (isAdmin()) {
       actions.append(button('Delete', 'btn-danger', function () {
         Homebase.confirm({
