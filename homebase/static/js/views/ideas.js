@@ -402,7 +402,7 @@ Homebase.ideas = (function () {
       t.idea.pos_x = width ? spot.x / width : 0;
       t.idea.pos_y = spot.y;
       put(t.li, t.idea);
-      save(t.idea, false);
+      save(t.idea);
     }
   }
 
@@ -414,12 +414,17 @@ Homebase.ideas = (function () {
     canvas.style.height = Math.max(bottom + 40, toBottom, 320) + 'px';
   }
 
-  async function save(idea, onTop) {
+  // `was`: a dragged note's spot before, where it goes back if this fails.
+  async function save(idea, was) {
     try {
       const saved = await Homebase.api.moveIdea(idea.id, idea.pos_x, idea.pos_y);
       idea.pos_z = saved.pos_z;
-      if (onTop) render();
+      if (was) render();
     } catch (error) {
+      if (was) {
+        Object.assign(idea, was);
+        render();
+      }
       Homebase.toast(error.message, 'error');
     }
   }
@@ -465,11 +470,12 @@ Homebase.ideas = (function () {
         li.dataset.dragged = 'true';                  // swallow the click that follows
         setTimeout(function () { delete li.dataset.dragged; }, 0);
         const width = room(canvas);
+        const was = { pos_x: idea.pos_x, pos_y: idea.pos_y, pos_z: idea.pos_z };
         idea.pos_x = width ? Math.min(li.offsetLeft / width, 1) : 0;
         idea.pos_y = li.offsetTop;
         idea.pos_z = Number.MAX_SAFE_INTEGER;          // on top until the server says where
         put(li, idea);
-        save(idea, true);
+        save(idea, was);
       }
       li.addEventListener('pointermove', move);
       li.addEventListener('pointerup', up);

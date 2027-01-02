@@ -319,6 +319,7 @@ Homebase.board = (function () {
     const card = (Homebase.state.cards || []).find(
       (c) => String(c.id) === String(cardEl.dataset.id)
     );
+    const was = card && { status: card.status, position: card.position };
     if (card) {
       card.status = status;
       card.position = position;
@@ -331,11 +332,12 @@ Homebase.board = (function () {
         if (card) Homebase.toast('Moved \u201C' + card.title + '\u201D');
         // The move renumbers every card in both columns server-side; re-sync
         // so the table and calendar views (and local positions) follow it.
-        Homebase.refresh();
+        Homebase.refresh().catch(function () {});   // the move is saved; the next refresh catches up
       })
       .catch(function (error) {
         Homebase.toast(error.message, 'error');
-        Homebase.refresh(); // roll back to the server state
+        if (card) Object.assign(card, was);
+        Homebase.refresh().catch(Homebase.redraw);   // the server's state or, offline, where it was
       });
   }
 

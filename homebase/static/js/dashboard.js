@@ -204,9 +204,14 @@
     return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   }
 
+  function askedMonth() { return calMonth || todayKey().slice(0, 7); }
+
   async function refreshCalendar() {
+    const month = askedMonth();
     try {
-      calData = await Homebase.api.request('GET', '/api/dashboard/calendar?month=' + (calMonth || todayKey().slice(0, 7)));
+      const data = await Homebase.api.request('GET', '/api/dashboard/calendar?month=' + month);
+      if (month !== askedMonth()) return;   // another month was tapped meanwhile
+      calData = data;
       calData.today = todayKey();
       drawCalendar();
     } catch (_e) { /* keep what's shown */ }
@@ -275,8 +280,8 @@
     }
   }
   window.addEventListener('resize', function () { if (showing === 'calendar' && calData) fitCalendar(); });
-  document.getElementById('dash-cal-prev').addEventListener('click', function () { calMonth = shiftMonth(calData.month, -1); refreshCalendar(); });
-  document.getElementById('dash-cal-next').addEventListener('click', function () { calMonth = shiftMonth(calData.month, 1); refreshCalendar(); });
+  document.getElementById('dash-cal-prev').addEventListener('click', function () { calMonth = shiftMonth(askedMonth(), -1); refreshCalendar(); });
+  document.getElementById('dash-cal-next').addEventListener('click', function () { calMonth = shiftMonth(askedMonth(), 1); refreshCalendar(); });
   document.getElementById('dash-cal-today').addEventListener('click', function () { calMonth = null; refreshCalendar(); });
 
   // A note's tilt, the same every time for the same note.

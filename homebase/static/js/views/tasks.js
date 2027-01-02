@@ -51,11 +51,13 @@ Homebase.tasks = (function () {
     button.dataset.fill = String(fill(next));   // show it at once; refresh confirms
     try {
       await Homebase.api.moveCard(card.id, { status: next, position: 0 });
+      card.status = next;
       Homebase.toast('\u201C' + card.title + '\u201D: ' + label(next) + '.');
     } catch (error) {
       Homebase.toast(error.message, 'error');
     }
-    await Homebase.refresh();
+    // Offline, the refresh fails too: draw what we know, so the circle is right and works again.
+    await Homebase.refresh().catch(Homebase.redraw);
   }
 
   function ownerName(card) {

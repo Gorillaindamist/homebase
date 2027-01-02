@@ -315,6 +315,13 @@ Homebase.refresh = async function () {
   Homebase.filters.populateEpics();
   Homebase.filterPanel.updateCount();      // a deleted category or epic clears its filter
   if (Homebase.epics) Homebase.epics.rerender();
+  Homebase.redraw();
+  return cards;
+};
+
+// Every view from the cards in Homebase.state, without asking the server.
+Homebase.redraw = function () {
+  const cards = Homebase.state.cards;
   // Findings waiting in the Automation tab stay off the board, table and calendar.
   Homebase.automation.render(cards);
   const shown = Homebase.automation.onBoard(cards);
@@ -334,7 +341,6 @@ Homebase.refresh = async function () {
   Homebase.tasks.render(shown);
   Homebase.home.render();
   if (viewFromHash() === 'systems') Homebase.systems.show();
-  return cards;
 };
 
 function currentFilters() {

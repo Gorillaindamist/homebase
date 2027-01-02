@@ -517,6 +517,65 @@ const checks = {
     await desk.context().close();
   },
 
+  // The server stops answering: what was tried is undone on screen, and works again once it's back.
+  async offline(browser) {
+    const page = await login(browser, { width: 1440, height: 900 });
+    const cut = () => page.route('**/api/**', r => r.abort());
+    const back = () => page.unroute('**/api/**');
+    const drag = async (from, x, y) => {
+      await page.mouse.move(from.x + 40, from.y + 20); await page.mouse.down();
+      await page.mouse.move(from.x + 60, from.y + 40, { steps: 5 });
+      await page.mouse.move(x, y, { steps: 20 }); await page.mouse.up(); await page.waitForTimeout(1000);
+    };
+    await page.click('#tab-tasks'); await page.click('#tasks-switch [data-mode="tasks"]'); await page.waitForTimeout(200);
+    const id = await page.$eval('#tasks-root .task-circle[data-fill="0"]', e => e.closest('.task-row').dataset.id);
+    const circle = `#tasks-root .task-row[data-id="${id}"] .task-circle`;
+    await cut(); await page.click(circle); await page.waitForTimeout(600);
+    ok('offline: a circle goes back and can be tapped', await page.$eval(circle, e => e.dataset.fill === '0' && !e.disabled));
+    await back(); await page.click(circle); await page.waitForTimeout(600);
+    ok('offline: and works once the server is back', await page.$eval(circle, e => e.dataset.fill === '1'));
+
+    await board(page);
+    const column = cid => page.$eval(`#board .card[data-id="${cid}"]`, e => [...document.querySelectorAll('#board .column')].indexOf(e.closest('.column')));
+    const card = await page.$('#board .column:nth-child(1) .card');
+    const cid = await card.evaluate(e => e.dataset.id);
+    const to = await (await page.$('#board .column:nth-child(2) .card-list')).boundingBox();
+    await cut(); await drag(await card.boundingBox(), to.x + 60, to.y + 30);
+    ok('offline: a dragged card goes back to its column', await column(cid) === 0, 'column ' + await column(cid));
+    await back();
+
+    await page.click('#tab-ideas'); await page.waitForTimeout(600);
+    const note = '#ideas-open > li';
+    const nid = await page.$eval(note, e => e.dataset.id);
+    const spot = () => page.$eval(`#ideas-open > li[data-id="${nid}"]`, e => [e.offsetLeft, e.offsetTop].join());
+    const before = await spot(), box = await (await page.$(note)).boundingBox();
+    await cut(); await drag(box, box.x + 300, box.y + 200);
+    ok('offline: a dragged note goes back to its spot', await spot() === before, before + ' → ' + await spot());
+    await back(); await drag(await (await page.$(note)).boundingBox(), box.x + 300, box.y + 200);
+    ok('offline: and can be moved once the server is back', await spot() !== before);
+    await page.evaluate(() => Homebase.api.request('POST', '/api/users', { username: 'den', password: 'den-screen-password', role: 'dashboard' }));
+    ok('offline: no page errors', page.errors.length === 0, page.errors.join('; '));
+    await page.context().close();
+
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const tab = await ctx.newPage();
+    tab.errors = []; tab.on('pageerror', e => tab.errors.push(e.message));
+    await tab.goto(BASE + '/login');
+    await tab.fill('#username', 'den'); await tab.fill('#password', 'den-screen-password');
+    await Promise.all([tab.waitForURL(u => !String(u).includes('/login')), tab.press('#password', 'Enter')]);
+    await tab.waitForSelector('.dash-person, .dash-empty');
+    await tab.route('**/api/dashboard/calendar*', r => r.abort());
+    await tab.click('[data-show="calendar"]'); await tab.waitForTimeout(200);
+    await tab.click('#dash-cal-next'); await tab.waitForTimeout(200);
+    await tab.unroute('**/api/dashboard/calendar*');
+    await tab.click('#dash-cal-next'); await tab.waitForTimeout(400);
+    const now = new Date();
+    const wanted = new Date(now.getFullYear(), now.getMonth() + 2, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+    ok('offline: the screen\u2019s calendar buttons work after a failed load', await tab.textContent('#dash-cal-month') === wanted, await tab.textContent('#dash-cal-month'));
+    ok('offline: no page errors on the screen', tab.errors.length === 0, tab.errors.join('; '));
+    await ctx.close();
+  },
+
   async select(browser) {
     const page = await login(browser, { width: 1440, height: 900 });
     const text = sel => page.$eval(sel, e => e.textContent);
