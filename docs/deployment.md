@@ -473,10 +473,11 @@ To change that, set `BACKUP_KEEP=30` in `.env`, or answer the question in `./set
 It counts backups, not days: updates and `setup.sh` make one too. Lowering it deletes
 the extra ones at the next backup. Other files in `backups/` are never pruned.
 
-`backup.sh` saves the database only. Purge exports (the record of archived
-cards deleted from the Attic) are in `archive-exports/` on the same
-volume; copy them off the server too if you want to keep them long term:
-`docker cp homebase:/app/data/archive-exports backups/`.
+`backup.sh` also saves the photos, the phone notification key and Homebase's own
+CA with its private key, if there is one, so keep `backups/` private. Purge exports
+(the record of archived cards deleted from the Attic) aren't in it: they are in
+`archive-exports/` on the same volume; copy them off the server too if you want to
+keep them long term: `docker cp homebase:/app/data/archive-exports backups/`.
 The activity log is on the same volume
 and survives redeploys, but isn't in these backups. To keep a copy:
 `docker cp homebase:/app/data/activity.log backups/activity-$(date +%Y%m%d).log`.

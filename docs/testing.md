@@ -18,7 +18,7 @@ There are three layers:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt   # once
-.venv/bin/python -m pytest -q                          # everything (857 tests, about a minute)
+.venv/bin/python -m pytest -q                          # everything (1029 tests, under two minutes)
 .venv/bin/python -m pytest -q tests/app/test_activity.py   # one file
 .venv/bin/python -m pytest -q -k reset                 # tests whose name matches
 ```
@@ -46,7 +46,7 @@ scanner example (the `*_script.py` files below).
 | `test_backup_script.py` | 17 | `backup.sh` with a fake docker: how many backups are kept, a typo deleting nothing, and the phone notification key and Homebase's own CA copied and pruned with their database |
 | `test_category_colors.py` | 8 | Palette validation, automatic least-used colors, recolor and rename, cards keeping their `updated_at` through category and epic changes, admin-only, color changes logged, upgrading a database from before colors |
 | `test_clock.py` | 3 | The one stored timestamp format: round trip in UTC, other time zones turned into UTC, naive times taken as UTC, other text refused |
-| `test_collections.py` | 17 | Photos: the original kept and copies made without location, HEIC to JPEG, photos only, private folders, who may change and delete, deleting a folder deletes its files, which folders a dashboard rotates, the storage limit and the 90% bell, zips (whole folder, chosen photos, unique names), a photo as your background or a dashboard's, the profile photo |
+| `test_collections.py` | 19 | Photos: the original kept and copies made without location, HEIC to JPEG, photos only, private folders, who may change and delete, deleting a folder deletes its files, which folders a dashboard rotates, the storage limit and the 90% bell, zips (whole folder, chosen photos, unique names), a photo as your background or a dashboard's, the profile photo, browsers keeping photos for a day, a big sideways photo, refusing a small file that unpacks huge |
 | `test_comments.py` | 10 | Comments, @mention parsing (trailing punctuation, emails, inactive users), who gets notified and never yourself, notification privacy and read status, delete permissions, trash hiding, pruning, logging |
 | `test_dashboard.py` | 12 | Dashboard accounts: the role on an older database, seeing only the dashboard, no API keys, not offered as a person, Today for everyone, notes left on the screen (everyone's, or someone's), opening a task, shared notes only, Done/Remove telling the writer, the screen's calendar, an admin setting the screen's theme |
 | `test_edit_conflicts.py` | 10 | Two people editing one card or epic: other fields kept, the same field refused with nothing saved, bad `expected` values |
@@ -73,13 +73,13 @@ scanner example (the `*_script.py` files below).
 | `test_start_date.py` | 6 | An empty start date filled with today on drag, edit or create into In Progress; set dates kept; other moves, reorders and a cleared date left alone; the configured time zone and its UTC fallback |
 | `test_status.py` | 10 | Admin-only, card counts through archive, trash and purge, where the installed commit is read from, the update check with a stubbed GitHub (current, behind, unpublished, errors, turned off) |
 | `test_tool_pihole.py` | 20 | `homebase/tools/pihole.py`: the DNS test against a small fake server, one alert for a dead Pi-hole, a wrong password never hiding DNS, what counts as a problem in the API's answers, the facts for the Systems page, new devices reported once and not lost |
-| `test_trash_and_revert.py` | 8 | Creator-only delete, trashed cards vanishing from every view and count, restore with comments, delete forever and empty trash (logged first), Revert including skipped fields, status, owner and epic |
+| `test_trash_and_revert.py` | 9 | Creator-only delete, trashed cards vanishing from every view and count, restore with comments, delete forever and empty trash (logged first, and nothing deleted if the log can't be written), Revert including skipped fields, status, owner and epic |
 | `test_uninstall_script.py` | 25 | `uninstall.sh` with fake commands: data kept by default, deleted only on request and after a last backup, unclear answers and failed backups changing nothing, other installs left alone, leftovers cleaned up, system settings changed only on a clear yes; the folder deleted only on a clear yes, after its backups and `.env` are moved out, and changes not in git named first; `install-backups.sh` |
 | `test_update_script.py` | 15 | `update.sh` against throwaway git repos and a fake `docker`: a normal update, up to date, finishing a cut-off update, refusals (branch, uncommitted changes, local commits), unreachable remote, failed backup and build, rollback, failed rollback, one at a time |
 | `test_updates.py` | 10 | Update now: signed-in admins only (API keys and missing CSRF refused), off or no helper, one request at a time, running and stalled updates, a silent helper, an old result never mistaken for a new one, outcome logged once under the requester |
 | `test_version.py` | 6 | Reloading after an update: a version that is the same in every worker and changes with each commit or edit, on every answer and in every page, changes from an old page refused (409) and nothing saved, reading and signing in and out still working, API keys never affected |
 | `test_watchers.py` | 8 | Creators watching new cards, watching yourself and adding others (who are notified), who may remove a watcher, watchers hearing about comments, moves, owner and due date changes but not their own or twice, mentions winning over watch notices, deactivated watchers skipped, watched cards in the Home activity feed, the one-time upgrade making creators watch their live cards |
-| `test_weather.py` | 13 | Weather: nothing until an admin sets a place, the place rounded and handed to the checks container, bad readings ignored, turning it off, bad places refused, town search (and when the service is down), the container's schedule and last reading offline, reading Open-Meteo |
+| `test_weather.py` | 14 | Weather: nothing until an admin sets a place, the place rounded and handed to the checks container, bad readings ignored, turning it off, bad places refused, town search (and when the service is down), the container's schedule and last reading offline, a damaged reading fetched again, reading Open-Meteo |
 
 ### How the tests are written
 
@@ -189,8 +189,8 @@ writes, at most every 5 minutes per key.
 
 ### Browser checks (`tests/browser/`)
 
-`check.js` drives a real Chromium through the app: about 545 checks in groups
-`desktop`, `phone`, `sheets`, `home`, `calendar`, `kanban`, `arrange`, `search`,
+`check.js` drives a real Chromium through the app: about 550 checks in groups
+`desktop`, `phone`, `sheets`, `home`, `calendar`, `kanban`, `offline`, `arrange`, `search`,
 `bar`, `stale`, `motion`, `surfaces`, `hall`, `achievements`, `keys`, `avatar`, `systems`, `dashboard`,
 `screensaver`, `collections` and `tour` (the sidebar and top bar, the avatar menu and
 Themes, Momentum, the epic celebration, the Hall and achievements, phone sheets and Back, Home's Reset, the card morph, page edges up to a 1440p screen, the card dialog's unsaved-edits

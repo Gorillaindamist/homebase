@@ -7,6 +7,10 @@ Newest first. Dates are when the work was done.
 | Area | Change |
 |---|---|
 | Tasks | **Select several tasks at once:** *Select*, beside List / Board / Table, then tap tasks or use **Select all Done**, and archive or delete them together. Archive takes Done tasks only; deleted ones go to the trash. |
+| Collections | **Photos load faster:** browsers keep them for a day instead of fetching them again each time. Large photos take far less of the server's memory to upload, and anything over 80 megapixels (after a JPEG is scaled down) is refused. |
+| Trash | Deleting for good saves the task to the activity log first, and keeps the task if that can't be done. |
+| Offline | When the server can't be reached, a tapped circle, a dragged task and a dragged note go back to how they were, and a shared screen's calendar buttons keep working. |
+| Checks | A damaged weather file no longer stops every check. |
 
 ## 3.0.0 (2026-12-28)
 
