@@ -40,7 +40,7 @@ Homebase.home = (function () {
   let pickingPlace = false;   // an admin is choosing the house's place
   let picker = null;          // that form, kept across redraws so a refresh doesn't wipe what's typed
   let myDay = null;      // GET /api/home/my-day
-  let briefing = null;   // GET /api/assistant/briefing: {lines, alert, note}
+  let briefing = null;   // GET /api/assistant/briefing: {note}
   let briefingLoading = null;
   let briefingWriting = false;   // the AI is at work on its remark
   let briefingTried = false;     // once per page: an AI that is off isn't asked again and again
@@ -530,7 +530,7 @@ Homebase.home = (function () {
     return box;
   }
 
-  // ---- Briefing: what waits for you today, and what the AI makes of it ----
+  // ---- Briefing: the AI's overview, and a few things to look at (the cog removes it, like any widget) ----
 
   function briefingOn() { return Homebase.assistant.ready() && hiddenNow().indexOf('briefing') < 0; }
 
@@ -539,64 +539,28 @@ Homebase.home = (function () {
     return (hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening') + ', ' + Homebase.displayName(Homebase.state.user);
   }
 
-  function small(text, onClick) {
-    const button = el('button', 'btn btn-small', text);
-    button.type = 'button';
-    button.addEventListener('click', onClick);
-    return button;
-  }
-
   function briefingSection() {
-    const box = section('briefing', 'Briefing', 0);
-    if (!briefing) {
-      box.append(el('p', 'home-empty', briefingError || 'Loading…'));
-      return box;
-    }
-    const list = el('ul', 'brief-lines');
-    briefing.lines.forEach(function (line) {
-      const item = el('li');
-      if (line.view) {
-        const link = el('button', 'home-link', line.text);
-        link.type = 'button';
-        link.addEventListener('click', function () {
-          const parts = line.view.split('systems/');
-          if (line.view === 'tasks') Homebase.filters.showMine();
-          go(parts.length > 1 ? 'systems/' + encodeURIComponent(parts[1]) : line.view);
-        });
-        item.append(link);
-      } else item.textContent = line.text;
-      list.append(item);
-    });
-    box.append(list);
-    const note = briefing.note;
-    if (briefingWriting) box.append(el('p', 'home-note', 'The AI is looking at it…'));
-    else if (briefingError) box.append(el('p', 'home-note', briefingError));
-    else if (note && note.text) {
-      const remark = el('div', 'brief-note');
-      remark.append(el('strong', '', 'AI'), el('p', '', note.text));
+    const box = section('briefing', 'Briefing', 0, ['Ask again', writeBriefing]);
+    box.querySelector('.home-head-link').disabled = briefingWriting;
+    const note = briefing && briefing.note;
+    if (briefingWriting || !(note || briefingError)) box.append(el('p', 'home-empty', 'Taking a look…'));
+    else if (briefingError) box.append(el('p', 'home-empty', briefingError));
+    else {
+      const text = el('p', 'brief-text', note.text);
+      text.title = 'Written by AI ' + Homebase.notifications.relative(note.made_at);
+      box.append(text);
       if (note.links.length) {
-        const links = el('div', 'ask-links');
-        note.links.forEach(function (link) { const b = el('button', 'ask-link', link.title); b.type = 'button'; b.addEventListener('click', function () { Homebase.assistant.openLink(link); }); links.append(b); });
-        remark.append(links);
-      }
-      box.append(remark);
-    }
-    const actions = el('div', 'brief-actions');
-    if (briefing.lines.some(function (line) { return line.view === 'automation'; })) actions.append(small('Review findings', function () { go('automation'); }));
-    if (briefing.alert) {
-      actions.append(small('Create investigation task', function () {
-        Homebase.newCard({
-          title: ('Look into: ' + briefing.alert).slice(0, 200),
-          description: briefing.lines.filter(function (line) { return line.view.indexOf('systems/') === 0; }).map(function (line) { return '- ' + line.text; }).join('\n')
-            + (note && note.text ? '\n\nThe AI’s remark (check it): ' + note.text : ''),
+        const peeks = el('div', 'ask-links');
+        peeks.append(el('span', 'home-note', 'Take a peek'));
+        note.links.forEach(function (link) {
+          const peek = el('button', 'ask-link', link.title);
+          peek.type = 'button';
+          peek.addEventListener('click', function () { Homebase.assistant.openLink(link); });
+          peeks.append(peek);
         });
-      }));
+        box.append(peeks);
+      }
     }
-    const refresh = small('Ask AI again', function () { writeBriefing(); });
-    refresh.disabled = briefingWriting;
-    actions.append(refresh, small('Turn off', hideBriefing));
-    box.append(actions);
-    if (note && !briefingWriting) box.append(el('p', 'home-note', 'AI checked ' + Homebase.notifications.relative(note.made_at)));
     return box;
   }
 
@@ -611,7 +575,7 @@ Homebase.home = (function () {
     if (focused) Array.from(fresh.querySelectorAll('button')).filter(function (b) { return b.textContent === focused; }).slice(0, 1).forEach(function (b) { b.focus(); });
   }
 
-  // The facts now; then the AI's remark, if it hasn't made today's yet.
+  // Today's, or have the AI write it.
   function loadBriefing() {
     if (!briefingOn()) return Promise.resolve();
     if (briefingLoading) return briefingLoading;
@@ -634,14 +598,6 @@ Homebase.home = (function () {
     try { briefing = await Homebase.api.request('POST', '/api/assistant/briefing'); } catch (error) { briefingError = error.message; }
     briefingWriting = false;
     redrawBriefing();
-  }
-
-  async function hideBriefing() {
-    try {
-      Homebase.state.preferences = await Homebase.api.updatePreferences({ home_hidden: hiddenNow().concat('briefing') });
-      draw();
-      Homebase.toast('Briefing turned off. Home’s cog brings it back.');
-    } catch (error) { Homebase.toast(error.message, 'error'); }
   }
 
   // ---- Systems: the health of what your scanners watch (systems.js) ----

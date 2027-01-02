@@ -487,10 +487,7 @@
 .weather-pick-row input { flex: 1 1 auto; min-width: 0; }
 .weather-results { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 
-/* Briefing: the facts, then the AI's remark set apart from them. */
-.brief-lines { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
-.brief-lines li { overflow-wrap: anywhere; }
-.brief-note { margin-top: 12px; padding: 8px 12px; border-left: 3px solid var(--secondary); background: var(--panel2); border-radius: 8px; }
-.brief-note p { margin: 2px 0 0; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
-.brief-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
-.home-briefing > .home-note { margin: 8px 0 0; }
+/* Briefing: the AI's overview. */
+.home-section.home-briefing { background: var(--panel2); }
+.brief-text { margin: 0; font-size: 1.05rem; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.home-briefing .ask-links { align-items: center; margin-top: 12px; }

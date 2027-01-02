@@ -1828,43 +1828,40 @@ const checks = {
         if (shots) await page.screenshot({ path: shots + '/ai-settings.png' });
         await page.click('.modal button:has-text("Close")');
       }
+      const card = (await page.evaluate(() => Homebase.state.cards.find(c => c.title === 'Replace server boot drives'))).id;
       let written = 0;
       await page.route('**/api/assistant/briefing', async route => {
         const real = await (await route.fetch({ method: 'GET' })).json();
         if (route.request().method() === 'POST') written += 1;
-        await route.fulfill({ json: { ...real, alert: 'DNS did not answer',
-          note: written ? { text: 'These may be related <b>', made_at: new Date().toISOString(), links: [] } : null } });
+        await route.fulfill({ json: { ...real, note: written ? { text: 'Mostly quiet <b>today.', made_at: new Date().toISOString(),
+          links: [{ kind: 'card', id: card, title: 'Replace server boot drives' }] } : null } });
       });
       await page.evaluate(() => { location.hash = 'home'; });
       await page.reload();
-      await page.waitForSelector('.brief-note');
-      check('the briefing comes first, with facts and the AI’s remark as plain text',
-        await page.$eval('.home-col', c => c.firstElementChild.dataset.widget === 'briefing') && !!(await page.$('.brief-lines li'))
-        && (await page.textContent('.brief-note')).includes('<b>'));
+      await page.waitForSelector('.brief-text');
+      check('the briefing comes first, as plain text', await page.$eval('.home-col', c => c.firstElementChild.dataset.widget === 'briefing')
+        && (await page.textContent('.brief-text')).includes('<b>'));
       check('the AI is asked once', written === 1, String(written));
       if (shots) await page.screenshot({ path: `${shots}/briefing-${where}.png` });
-      await page.click('.brief-actions button:has-text("Ask AI again")');
-      await page.waitForFunction(() => document.querySelector('.brief-note'));
-      check('Ask AI again does', written === 2, String(written));
-      await page.click('.brief-actions button:has-text("Create investigation task")');
+      await page.click('.home-briefing .ask-link');
       await page.waitForSelector('.modal form');
-      check('an investigation task is filled in, not made', (await page.inputValue('#field-title')) === 'Look into: DNS did not answer'
-        && (await page.inputValue('#field-description')).includes('These may be related'));
+      check('a peek opens the task', (await page.inputValue('#field-title')) === 'Replace server boot drives');
       await page.click('.modal button:has-text("Cancel")');
-      await page.waitForSelector('.modal', { state: 'detached' }).catch(() => {});
-      await page.click('.brief-actions button:has-text("Turn off")');
-      await page.waitForFunction(() => !document.querySelector('[data-widget="briefing"]'));
+      await page.waitForSelector('.modal', { state: 'hidden' });
+      await page.click('.home-briefing button:has-text("Ask again")');
+      await page.waitForSelector('.brief-text');
+      check('Ask again does', written === 2, String(written));
+      await page.evaluate(() => Homebase.api.updatePreferences({ home_hidden: ['briefing'] }));
       await page.reload();
       await page.waitForSelector('[data-widget="myday"]');
       await page.waitForTimeout(500);
-      check('turned off, it stays off and the AI isn’t asked', !(await page.$('[data-widget="briefing"]')) && written === 2);
+      check('removed from Home, it stays away and the AI isn’t asked', !(await page.$('[data-widget="briefing"]')) && written === 2);
       await page.evaluate(() => Homebase.api.updatePreferences({ home_hidden: null }));
       await page.reload();
       await page.waitForSelector('[data-widget="briefing"]');
       await page.route('**/api/assistant/ask', async route => {
         sent.push(route.request().postDataJSON());
         if (fail) { await route.fulfill({ status: 502, json: { error: 'The AI isn’t answering. Is it running?' } }); return; }
-        const card = (await page.evaluate(() => Homebase.state.cards.find(c => c.title === 'Replace server boot drives'))).id;
         await route.fulfill({ json: { answer: 'One task is due soon:\n- Replace server boot drives <b>',
           looked_up: [{ label: 'Your day', at: null }], links: [{ kind: 'card', id: card, title: 'Replace server boot drives' }] } });
       });
@@ -1876,7 +1873,7 @@ const checks = {
       const views = await page.$eval('.main-col', e => e.getBoundingClientRect().right);
       if (where === 'wide') check('the page moves over instead of hiding under it', views <= box.left + 1, views + ' > ' + box.left);
       await page.click('.ask-examples button >> nth=0');
-      await page.waitForSelector('.ask-link');
+      await page.waitForSelector('#assistant .ask-link');
       check('the answer is shown as plain text', (await page.textContent('.ask-assistant p')).includes('<b>') && !(await page.$('.ask-assistant b')));
       if (shots) await page.screenshot({ path: `${shots}/assistant-${where}.png` });
       await page.fill('.ask-input', 'And tomorrow?');
@@ -1889,7 +1886,7 @@ const checks = {
       await page.waitForSelector('.ask-failed');
       check('a failed question can be tried again', (await page.inputValue('.ask-input')) === 'Once more');
       fail = false;
-      await page.click('.ask-link >> nth=0');
+      await page.click('#assistant .ask-link >> nth=0');
       await page.waitForSelector('.modal form');
       check('a link opens the task', (await page.inputValue('#field-title')) === 'Replace server boot drives');
       await page.fill('#field-title', 'Edited');

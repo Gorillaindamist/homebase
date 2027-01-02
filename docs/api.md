@@ -534,7 +534,7 @@ For people signed in with a browser. API keys get 403: an AI with a key can use 
 ```
 GET    /api/assistant                       {"servers": [{"id", "name"}]}, the default first; empty until one is set up
 POST   /api/assistant/ask                   {"question", "history"?, "about"?, "server"?}
-GET    /api/assistant/briefing              {"lines": [{"text", "view"}], "alert", "note"}; note is null until today's is written
+GET    /api/assistant/briefing              {"note": {"text", "made_at", "links"}}, or null until today's is written
 POST   /api/assistant/briefing              has the AI write today's note (again); answers the same
 GET    /api/assistant/servers               the AIs, without their keys                              admin
 POST   /api/assistant/servers               {"address", "model"?, "name"?, "api_key"?}; tries it     admin
@@ -547,8 +547,6 @@ DELETE /api/assistant/servers/<id>                                              
 - `about`: `{"kind": "card" | "epic", "id": number}` or, for admins, `{"kind": "system", "id": its title on Systems}`.
 - The answer: `{"answer", "looked_up": [{"label", "at"}], "links": [{"kind", "id", "title"}]}`. `at` is when the oldest
   report used was made, or null for what Homebase knows right now.
-- The briefing's `note`: `{"text", "made_at", "links"}`; an empty `text` means the AI had nothing to add. `alert` is the
-  title of the first system alert, for admins.
 - 502 when the AI is off, busy or answers nonsense; `error` says which.
 
 ## Phone notifications

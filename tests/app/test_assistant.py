@@ -409,48 +409,35 @@ def alert(admin, *titles):
         {'fingerprint': title, 'severity': 'high', 'title': title, 'description': 'Seen at 02:00'} for title in titles]})
 
 
-def texts(who):
-    return [line['text'] for line in who.get('/api/assistant/briefing').json['lines']]
-
-
-def test_the_facts_are_there_without_the_ai(site, ai):
-    _, admin, alice = site
-    assert texts(alice) == ['Nothing is waiting for you today.']
-    for title, due in (('Late', -3), ('Now', 0)):
-        admin.post('/api/cards', json={'title': title, 'due_date': days_ahead(due)})
-    admin.post('/api/reminders', json={'title': 'Bins', 'remind_on': days_ahead(0)})
-    alert(admin, 'Blocking is off', 'Lists are old')
-    assert texts(admin) == ['You have 2 tasks due (1 overdue) and 1 reminder today.', '2 alerts are waiting for your decision.',
-                            'Pi-hole 192.168.1.53: Blocking is off, and 1 more.']
-    assert texts(alice) == ['2 alerts are waiting for your decision.']   # the inbox is everyone's, Systems isn't
-    assert alice.get('/api/assistant/briefing').json['alert'] is None
-    assert ai.asked == []
-
-
-@pytest.mark.parametrize('days, told', [(40, None), (14, 'expires in 14 days.'), (1, 'expires in 1 day.'), (0, 'expires today.'), (-1, 'has expired.')])
-def test_the_certificate_is_mentioned_to_admins_when_it_runs_out(site, days, told):
-    app, admin, alice = site
-    app.config['HTTPS_CERTIFICATE'] = {'expires': days_ahead(days)}
-    assert texts(admin) == ['The HTTPS certificate ' + told if told else 'Nothing is waiting for you today.']
-    assert texts(alice) == ['Nothing is waiting for you today.']
-
-
-def test_the_ais_remark_is_kept_for_the_day_and_for_one_person(site, ai):
+def test_the_briefing_is_kept_for_the_day_and_for_one_person(site, ai):
     app, admin, alice = site
     alert(admin, 'Blocking is off')
-    ai.script = [says('Look at Blocking is off first.')]
+    ai.script = [says('Blocking is off, the rest is fine.\nPEEK: none')]
     written = admin.post('/api/assistant/briefing').json
-    assert written['note']['text'] == 'Look at Blocking is off first.' and [link['title'] for link in written['note']['links']] == ['Blocking is off']
+    assert written['note']['text'] == 'Blocking is off, the rest is fine.' and written['note']['links'] == []
     assert 'Seen at 02:00' in ai.asked[-1]['messages'][1]['content'] and 'tools' not in ai.asked[-1]
-    assert admin.get('/api/assistant/briefing').json['note'] == written['note']
-    assert alice.get('/api/assistant/briefing').json['note'] is None
-    ai.script = [says('NOTHING.')]
-    assert alice.post('/api/assistant/briefing').json['note']['text'] == ''   # asked, and nothing to add
-    assert 'Blocking is off' in ai.asked[-1]['messages'][1]['content'] and 'playbook_failures' not in ai.asked[-1]['messages'][1]['content']
+    assert admin.get('/api/assistant/briefing').json == written
+    assert alice.get('/api/assistant/briefing').json == {'note': None}
+    alice.post('/api/assistant/briefing')
+    assert 'playbook_failures' not in ai.asked[-1]['messages'][1]['content']   # systems are for admins
     sql(app, "UPDATE briefing_notes SET role = 'user'")   # no longer what they may see
     assert admin.get('/api/assistant/briefing').json['note'] is None
     sql(app, "UPDATE briefing_notes SET role = 'admin', day = '2020-01-01'")
     assert admin.get('/api/assistant/briefing').json['note'] is None
+
+
+def test_a_peek_is_something_homes_other_boxes_dont_show(site, ai):
+    app, admin, _ = site
+    alert(admin, 'Blocking is off')
+    for title, due in (('Overdue', -3), ('Soon', 5), ('Dusty', None)):
+        admin.post('/api/cards', json={'title': title, 'due_date': due and days_ahead(due)})
+    sql(app, "UPDATE cards SET updated_at = '2020-01-01T00:00:00Z' WHERE title = 'Dusty'")
+    ai.script = [says('Quiet.\nPEEK: 2, 1, 2, 9, 0')]
+    note = admin.post('/api/assistant/briefing').json['note']
+    assert note['text'] == 'Quiet.' and [link['title'] for link in note['links']] == ['Soon', 'Dusty']
+    assert 'Worth a look?\n1. task: Dusty\n2. task: Soon\n\n' in ai.asked[-1]['messages'][1]['content']
+    ai.script = [says('PEEK: 1')]
+    assert admin.post('/api/assistant/briefing').status_code == 502   # no overview
 
 
 def test_an_update_that_changes_the_prompt_gets_a_new_remark(site, ai, monkeypatch):

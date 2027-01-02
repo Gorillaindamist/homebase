@@ -4,7 +4,7 @@ Only for people signed in with a password: a key has the API itself, and through
 an admin's session an AI could read what its own key may not.
 """
 
-from flask import Blueprint, abort, current_app, g, jsonify
+from flask import Blueprint, abort, g, jsonify
 
 from homebase.common.requests import json_object
 from homebase.features import activity, ai_servers, assistant, briefing
@@ -49,13 +49,13 @@ def ask():
 
 @bp.get("/assistant/briefing")
 def show_briefing():
-    """Home's briefing: what Homebase knows now, and what the AI added today, if it has."""
-    return jsonify(briefing.show(g.conn, g.user, current_app.config["HTTPS_CERTIFICATE"]))
+    """Home's briefing: today's overview by the AI, if it has written it."""
+    return jsonify(briefing.show(g.conn, g.user))
 
 
 @bp.post("/assistant/briefing")
 def write_briefing():
-    """Have the AI add to it (again). Home asks once a day, and when someone presses Ask AI again."""
+    """Have the AI write it (again). Home asks once a day, and when someone presses Ask again."""
     _limit()
     briefing.write(g.conn, g.user)
     return show_briefing()
