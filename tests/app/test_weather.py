@@ -112,6 +112,14 @@ def test_the_container_fetches_on_a_schedule_and_keeps_the_last_reading_offline(
     assert len(calls) == 4                               # a new place: at once
 
 
+def test_a_damaged_reading_is_fetched_again(tmp_path):
+    shared = tmp_path / 'checks'
+    write(shared / 'weather-place.json', PLACE)
+    write(shared / 'weather.json', {'place': PLACE, 'forecast': None})
+    weather.Fetcher(shared, lambda place: FORECAST).tick(now=0)
+    assert json.loads((shared / 'weather.json').read_text())['forecast'] == FORECAST
+
+
 def test_the_checks_container_runs_it_each_round(tmp_path, monkeypatch):
     monkeypatch.setattr(weather, 'forecast', lambda place: FORECAST)
     runner = checks.Runner(tmp_path / 'checks', tmp_path / 'keys')

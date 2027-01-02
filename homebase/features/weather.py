@@ -141,7 +141,8 @@ class Fetcher:
         if not place:
             return
         saved = read_json(self.shared / "weather.json")
-        fresh = saved and saved.get("place") == place and now - saved["forecast"]["fetched_at"] < FETCH_MINUTES * 60
+        reading = _clean(saved.get("forecast")) if saved and saved.get("place") == place else None
+        fresh = reading and now - reading["fetched_at"] < FETCH_MINUTES * 60
         if fresh or (self.tried[0] == place and now - self.tried[1] < RETRY_MINUTES * 60):
             return
         self.tried = (place, now)
