@@ -99,3 +99,7 @@
 @media (max-width: 860px) {
   .select-bar { bottom: calc(80px + env(safe-area-inset-bottom)); }   /* above the phone's bottom bar */
 }
+
+/* Beside a due date, in every view (core/sky.js). */
+.rain-flag { display: inline-block; padding: 2px 8px; border-radius: 999px; background: var(--badge-cat-bg); color: var(--badge-cat-text); font-size: 0.78rem; font-weight: 600; white-space: nowrap; }
+.cell-due .rain-flag, td > .rain-flag { margin-left: 8px; }

@@ -21,15 +21,17 @@ import logging
 import os
 import sqlite3
 import threading
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 from homebase import config, database
 from homebase.common.errors import ValidationError
-from homebase.features import automation, ideas, integrations, push, push_keys
+from homebase.features import ai_servers, automation, ideas, integrations, outdoor, push, push_keys
 from homebase.features import reminders as reminder_repo
 
 TICK_SECONDS = 10
+AI_RETRY_SECONDS = 15 * 60   # after the AI didn't answer
 LOCK_NAME = "scheduler.lock"
 logger = logging.getLogger("homebase")
 
@@ -49,6 +51,8 @@ class Scheduler:
         self.thread = None
         self._lock_file = None
         self._conn = None
+        self.sorting = None      # the thread asking the AI which tasks are outdoors
+        self._ask_after = 0.0
 
     # The lock -------------------------------------------------------------
 
@@ -123,6 +127,10 @@ class Scheduler:
         except (sqlite3.Error, ValidationError):
             logger.exception("Background worker: could not check for playbooks that didn't run")
         try:
+            self._sort_outdoor(conn)
+        except (OSError, sqlite3.Error):
+            logger.exception("Background worker: could not look for outdoor tasks")
+        try:
             result["queued"] = push.queue(conn)
             push.housekeeping(conn)
         except sqlite3.Error:
@@ -132,6 +140,25 @@ class Scheduler:
         except Exception:
             logger.exception("Background worker: could not send notifications")
         return result
+
+    def _sort_outdoor(self, conn: sqlite3.Connection) -> None:
+        """In a thread of its own: an AI can take a minute, and reminders shouldn't wait for it."""
+        if (self.sorting and self.sorting.is_alive()) or time.monotonic() < self._ask_after:
+            return
+        cards = outdoor.unsorted(conn, config.CHECKS_DIR)
+        if cards:
+            self.sorting = threading.Thread(target=self._ask_outdoor, args=(cards,), name="homebase-outdoor", daemon=True)
+            self.sorting.start()
+
+    def _ask_outdoor(self, cards: list[dict]) -> None:
+        conn = database.connect(self.database_path)
+        try:
+            outdoor.sort(conn, cards)
+        except Exception as error:
+            self._ask_after = time.monotonic() + AI_RETRY_SECONDS
+            logger.warning("Could not ask the AI about outdoor tasks: %s", error if isinstance(error, ai_servers.AiError) else type(error).__name__)
+        finally:
+            conn.close()
 
     def run(self) -> None:
         if push_keys.disabled_reason() is None:

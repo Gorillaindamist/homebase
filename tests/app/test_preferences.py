@@ -7,7 +7,7 @@ import pytest
 from helpers import add_user, admin_session, bearer
 from homebase.features import preferences
 
-UNSET = {'avatar_text': None, 'avatar_color': None, 'background': None, 'avatar_photo': None, 'tour_done': False, 'account_tour_done': False, 'theme': None}
+UNSET = {'weather_days': 3, 'avatar_text': None, 'avatar_color': None, 'background': None, 'avatar_photo': None, 'tour_done': False, 'account_tour_done': False, 'theme': None}
 DEFAULT = ['home', 'ideas', 'tasks', 'collections', 'calendar', 'systems']
 WIDGETS = ['briefing', 'myday', 'momentum', 'attention', 'systems', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching', 'weather']
 
@@ -74,6 +74,9 @@ def test_null_resets_to_the_default(ctx):
     ({'home_hidden': 'cards'}, 'list'),
     ({'home_hidden': ['kanban']}, 'unknown widget'),
     ({'home_tiles': 'tasks'}, 'list'),
+    ({'weather_days': 6}, '1 to 5'),
+    ({'weather_days': 0}, '1 to 5'),
+    ({'weather_days': True}, '1 to 5'),
     ({'home_tiles': ['overdue']}, 'unknown tile'),
     ({'home_tiles': ['ideas', 'ideas']}, 'twice'),
     ({'systems_order': 'homebase'}, 'list'),

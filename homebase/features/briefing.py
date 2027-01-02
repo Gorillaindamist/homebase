@@ -10,10 +10,10 @@ import re
 import sqlite3
 import zlib
 
-from homebase import database
+from homebase import config, database
 from homebase.common.clock import now_local, utcnow_iso
 from homebase.common.errors import ConflictError
-from homebase.features import ai_servers, assistant, assistant_lookups as lookups
+from homebase.features import ai_servers, assistant, assistant_lookups as lookups, outdoor
 
 SECONDS = 90
 NOTE_MAX_LENGTH = 600
@@ -27,6 +27,9 @@ sentences, 30 words at most. Use short names: "web-1", not the address, the brac
 alert's full title. Sum up instead of listing; other boxes on the page have the lists. For
 example: "Mostly quiet. web-1 and nas are down, so start there; only one task is due today."
 Never say that an alert can wait.
+
+If an outdoor task is due in the rain, say so in a few words, and name one of its dry days if it
+has any, by weekday.
 
 Say that alerts may be related only when their contents point to one cause, such as several
 servers failing at the same step, or a name lookup failing while DNS is down. Being reported
@@ -51,7 +54,8 @@ def _today() -> str:
 def _evidence(conn: sqlite3.Connection, user) -> tuple[dict, list[dict]]:
     """What the AI gets, and what it may pick from: put off or coming up, and not already in My day or Needs your decision."""
     day, ahead, put_off = lookups.day(conn, user), lookups.coming_up(conn, user, "next_7_days"), lookups.put_off(conn, user)
-    data = {"today": day["data"], "next_7_days": ahead["data"], "put_off": put_off["data"]}
+    data = {"today": day["data"], "next_7_days": ahead["data"], "put_off": put_off["data"],
+            "outdoor_tasks_due_in_the_rain": outdoor.rained_out(conn, user, config.CHECKS_DIR)}
     if user["role"] == "admin":
         data.update(systems=lookups.systems(conn)["data"]["systems"], alerts=lookups.alert_details(conn))
     shown = [(item["kind"], item["id"]) for item in day["items"]]

@@ -1204,6 +1204,11 @@ or activated; key prefixes only),
   show, so a peek is always a real thing, and one you wouldn't have seen. Kept per person for that day only, or until an
   update changes its prompt. It is written when Home is first opened that day, so nobody's is written for nothing.
   Someone whose role changed doesn't see the one from before.
+- **Rain flag** (`features/outdoor.py`): the AI only answers which tasks are outdoor work. Homebase compares the due date with
+  the forecast each time tasks are listed, so the AI can't make up rain and a flag goes when the forecast clears up. The background
+  worker asks, in a thread of its own so reminders don't wait, and sends only the title, category and project of open tasks
+  due on a rainy day (50% or more, within the 5 days). The answer is kept per task until one of those three changes. After a
+  failure it waits 15 minutes. A forecast older than a day flags nothing.
 - **Limits:** 180 seconds and 5 rounds of lookups per question, 4 questions at once per worker (of its 16 threads), 60
   per person in 10 minutes.
 

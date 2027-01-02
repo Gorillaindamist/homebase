@@ -62,7 +62,7 @@ Homebase.board = (function () {
       if (card.due_date < Homebase.todayKey()) {
         due.classList.add('overdue');
       }
-      meta.appendChild(due);
+      meta.append(due, Homebase.rainFlag(card));
     }
 
     if (card.comment_count > 0) {

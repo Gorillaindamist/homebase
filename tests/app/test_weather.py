@@ -10,7 +10,7 @@ from homebase.system import checks
 
 PLACE = {'name': 'Springfield, Illinois, US', 'latitude': 39.78, 'longitude': -89.65, 'units': 'fahrenheit'}
 FORECAST = {'fetched_at': 1000, 'temperature': 42, 'code': 3,
-            'days': [{'date': '2026-12-18', 'code': 3, 'high': 51, 'low': 38}]}
+            'days': [{'date': '2026-12-18', 'code': 3, 'high': 51, 'low': 38, 'rain': 20}]}
 
 
 @pytest.fixture
@@ -129,11 +129,18 @@ def test_the_checks_container_runs_it_each_round(tmp_path, monkeypatch):
     assert json.loads((tmp_path / 'checks' / 'weather.json').read_text()) == {'place': PLACE, 'forecast': FORECAST}
 
 
-def test_forecast_reads_open_meteo(monkeypatch):
-    def answer(url, params):
-        assert params['temperature_unit'] == 'fahrenheit' and params['latitude'] == 39.78
-        return {'current': {'temperature_2m': 41.6, 'weather_code': 3},
-                'daily': {'time': ['2026-12-18'], 'weather_code': [61], 'temperature_2m_max': [50.7], 'temperature_2m_min': [37.9]}}
+def test_the_forecast_is_five_days_with_the_chance_of_rain(monkeypatch):
+    asked = {}
+
+    def answer(_url, params):
+        asked.update(params)
+        days = [f'2026-12-{18 + n}' for n in range(5)]
+        return {'current': {'temperature_2m': 41.6, 'weather_code': 3}, 'daily': {
+            'time': days, 'weather_code': [61] * 5, 'temperature_2m_max': [50.4] * 5, 'temperature_2m_min': [38.2] * 5,
+            'precipitation_probability_max': [70, 0, 10, 20, None]}}
     monkeypatch.setattr(weather, '_get', answer)
-    got = weather.forecast(PLACE)
-    assert got['temperature'] == 42 and got['code'] == 3 and got['days'] == [{'date': '2026-12-18', 'code': 61, 'high': 51, 'low': 38}]
+    found = weather.forecast(PLACE)
+    assert (asked['forecast_days'], asked['temperature_unit'], asked['latitude']) == (5, 'fahrenheit', 39.78)
+    assert found['temperature'] == 42 and found['days'][0] == {'date': '2026-12-18', 'code': 61, 'high': 50, 'low': 38, 'rain': 70}
+    assert [day['rain'] for day in found['days']] == [70, 0, 10, 20, None]
+    assert weather._clean(found) == found

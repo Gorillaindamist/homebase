@@ -165,7 +165,7 @@ Homebase.table = (function () {
       due.className = 'due';
       due.textContent = card.due_date;
       if (card.due_date < Homebase.todayKey()) due.classList.add('overdue');
-      dueCell.appendChild(due);
+      dueCell.append(due, Homebase.rainFlag(card));
     } else {
       dueCell.className = 'cell-muted';
       dueCell.textContent = '\u2014';

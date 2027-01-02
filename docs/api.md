@@ -251,6 +251,7 @@ its default. Unknown settings or bad values answer `400` and change nothing.
 |---|---|
 | `tab_order` | The main tabs in your order: `home`, `kanban`, `table`, `calendar`, `ideas`, `automation`, `systems` (shown to admins and users with Automation). The first is where the app opens. Tabs you leave out follow, in the default order. |
 | `home_layout` | Where Home's widgets go, one arrangement per column count (`"1"` to `"4"`), each a list of that many columns of widget names: `{"3": [["attention"], ["cards"], ["epics"]]}`. The widgets: `briefing` (shown once an AI is set up), `myday`, `momentum`, `attention`, `systems`, `automation`, `cards`, `epics`, `activity`, `ideas`, `watching`. Only the column counts you send change; `null` for one (`{"3": null}`) puts just that one back to the default. |
+| `weather_days` | How many days of the forecast Home's Weather shows, 1 to 5 (3 unless set). |
 | `home_hidden` | The widgets you removed from Home, on every screen size, by the same names: `["ideas", "momentum"]`. `[]` or `null` shows them all. |
 | `systems_order` | The tiles on the Systems tab, in your order: `homebase`, `integration <id>`, or the name and address of a system a script reports. Ones you leave out come last. `null`: the default order. |
 | `avatar_text` | What the round avatar in the top bar says: 1 to 3 letters or digits (`"S"`, `"SJ"`), saved in capitals. Unset (`null`): the first letter of your name. |
@@ -494,8 +495,10 @@ reading and says how old it is.
 | PUT | `/api/weather/place` | admins: `{"name", "latitude", "longitude", "units": "fahrenheit" or "celsius"}` |
 | DELETE | `/api/weather/place` | admins: turn weather off |
 
-`reading` is `{"fetched_at": <unix time>, "temperature", "code", "days": [{"date", "code", "high", "low"}]}`;
-`code` is a WMO weather code.
+`reading` is `{"fetched_at": <unix time>, "temperature", "code", "days": [{"date", "code", "high", "low", "rain"}]}`;
+`code` is a WMO weather code. `days` holds up to 5; `rain` is the chance of it in percent, or null.
+In `GET /api/tasks` and `GET /api/tasks/<id>`, `rain` is `{"chance", "code"}` for an outdoor task due on a rainy day, else null.
+Elsewhere a task's `rain` is always null.
 
 ## Collections (photos)
 

@@ -43,6 +43,7 @@ def _card(row) -> dict:
     card = dict(row)
     ids = card.get("watcher_ids")
     card["watcher_ids"] = sorted(int(i) for i in str(ids).split(",")) if ids else []
+    card["rain"] = None   # outdoor.flag fills it in
     return card
 
 

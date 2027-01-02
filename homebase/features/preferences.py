@@ -17,6 +17,7 @@ setting needs a validator here, not a database change.
   out are off (the cog adds them back). Same on every screen.
 - systems_order: the tiles on the Systems tab, in order, by the names systems.js gives them.
   One that isn't listed (new since) comes after the rest; one that's gone is ignored.
+- weather_days: how many days of the forecast Home's Weather shows, 1 to 5.
 - avatar_text: what the round avatar in the top bar says, 1 to 3 letters or
   digits (a letter or initials). Unset: the first letter of the person's name.
 - avatar_color: the avatar's colour, "#rrggbb". Unset: the theme's colour.
@@ -32,6 +33,7 @@ import sqlite3
 from typing import Any
 
 from homebase.common.errors import ValidationError
+from homebase.features import weather
 
 # The main tabs, in the default order. Must match the tab-<name> buttons in
 # templates/index.html (test_preferences.py checks). The page shows systems to admins only.
@@ -117,6 +119,12 @@ def _systems_order(value: Any) -> list[str]:
     return value
 
 
+def _weather_days(value: Any) -> int:
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= weather.DAYS:
+        raise ValidationError(f"weather_days must be 1 to {weather.DAYS}.")
+    return value
+
+
 def _avatar_text(value: Any) -> str:
     if not isinstance(value, str) or not re.fullmatch(r"\w{1,3}", value.strip()) or "_" in value:
         raise ValidationError("avatar_text must be 1 to 3 letters or digits, like \"S\" or \"SJ\".")
@@ -157,6 +165,7 @@ SETTINGS = {
     "home_hidden": (_home_hidden, []),
     "home_tiles": (_home_tiles, DEFAULT_TILES),
     "systems_order": (_systems_order, []),
+    "weather_days": (_weather_days, 3),
     "avatar_text": (_avatar_text, None),
     "avatar_color": (_avatar_color, None),
     "tour_done": (_tour_done, False),

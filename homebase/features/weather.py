@@ -23,6 +23,7 @@ from homebase.common.exchange import read_json, write
 
 FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 GEOCODE_URL = "https://geocoding-api.open-meteo.com/v1/search"
+DAYS = 5                   # further ahead is mostly a guess; each person picks how many Home shows
 FETCH_MINUTES = 30
 RETRY_MINUTES = 5
 TIMEOUT = 10
@@ -100,8 +101,9 @@ def _clean(forecast: Any) -> Optional[dict]:
     def number(value):
         return value if isinstance(value, (int, float)) and not isinstance(value, bool) else None
     try:
-        days = [{"date": str(d["date"])[:10], "code": int(d["code"]), "high": number(d["high"]), "low": number(d["low"])}
-                for d in forecast["days"][:7]]
+        days = [{"date": str(d["date"])[:10], "code": int(d["code"]), "high": number(d["high"]), "low": number(d["low"]),
+                 "rain": number(d.get("rain"))}
+                for d in forecast["days"][:DAYS]]
         clean = {"fetched_at": int(forecast["fetched_at"]), "temperature": number(forecast["temperature"]),
                  "code": int(forecast["code"]), "days": days}
     except (KeyError, TypeError, ValueError):
@@ -112,20 +114,21 @@ def _clean(forecast: Any) -> Optional[dict]:
 # ---- fetching (the checks container) ----
 
 def forecast(place: dict) -> dict:
-    """Now, and the next 3 days, in the place's units."""
+    """Now, and DAYS days from today, in the place's units. rain: the chance of it, in percent."""
     answer = _get(FORECAST_URL, {
-        "latitude": place["latitude"], "longitude": place["longitude"], "timezone": "auto", "forecast_days": 3,
+        "latitude": place["latitude"], "longitude": place["longitude"], "timezone": "auto", "forecast_days": DAYS,
         "temperature_unit": place["units"], "current": "temperature_2m,weather_code",
-        "daily": "weather_code,temperature_2m_max,temperature_2m_min",
+        "daily": "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
     })
     now, daily = answer["current"], answer["daily"]
     return {
         "fetched_at": int(time.time()),
         "temperature": round(now["temperature_2m"]),
         "code": now["weather_code"],
-        "days": [{"date": date, "code": code, "high": round(high), "low": round(low)}
-                 for date, code, high, low in zip(daily["time"], daily["weather_code"],
-                                                  daily["temperature_2m_max"], daily["temperature_2m_min"])],
+        "days": [{"date": date, "code": code, "high": round(high), "low": round(low), "rain": rain}
+                 for date, code, high, low, rain in zip(daily["time"], daily["weather_code"],
+                                                  daily["temperature_2m_max"], daily["temperature_2m_min"],
+                                                        daily["precipitation_probability_max"])],
     }
 
 

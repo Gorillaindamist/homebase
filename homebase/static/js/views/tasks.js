@@ -88,7 +88,7 @@ Homebase.tasks = (function () {
     if (card.due_date) {
       const due = el('span', 'task-due', Homebase.dates.label(card.due_date));
       if (card.due_date < Homebase.todayKey() && fill(card.status) !== 2) due.classList.add('overdue');
-      meta.append(due);
+      meta.append(Homebase.rainFlag(card), due);
     }
     const epic = options && options.project && card.epic_id && Homebase.epicFor(card.epic_id);
     if (epic) {

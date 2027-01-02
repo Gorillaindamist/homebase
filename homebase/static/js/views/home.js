@@ -228,7 +228,7 @@ Homebase.home = (function () {
     const body = el('div', 'home-item-body');
     body.append(cardButton(card));
     body.append(el('span', 'home-note', card.due_date < today ? 'Task overdue' : 'Task due'));
-    row.append(el('span', 'home-icon', '▦'), body, el('span', 'home-date', prettyDate(card.due_date)));
+    row.append(el('span', 'home-icon', '▦'), body, Homebase.rainFlag(card), el('span', 'home-date', prettyDate(card.due_date)));
     return row;
   }
 
@@ -426,7 +426,7 @@ Homebase.home = (function () {
         if (card.priority) meta.append(el('span', 'badge badge-' + card.priority, card.priority));
         if (card.due_date) {
           meta.append(el('span', 'home-due' + (card.due_date < today ? ' is-overdue' : ''),
-            'Due ' + prettyDate(card.due_date)));
+            'Due ' + prettyDate(card.due_date)), Homebase.rainFlag(card));
         }
         body.append(meta);
         row.append(body);
@@ -474,7 +474,7 @@ Homebase.home = (function () {
       meta.append(el('span', '', statusLabel(card.status)), el('span', '', card.owner_id ? ownerName(card) : 'Unassigned'));
       if (card.due_date) {
         meta.append(el('span', 'home-due' + (card.due_date < today ? ' is-overdue' : ''),
-          'Due ' + prettyDate(card.due_date)));
+          'Due ' + prettyDate(card.due_date)), Homebase.rainFlag(card));
       }
       body.append(meta);
       row.append(body);
@@ -641,12 +641,14 @@ Homebase.home = (function () {
     head.append(el('span', 'weather-icon', now[1]), el('b', 'weather-temp', reading.temperature + degree),
       el('span', 'weather-words', now[2] + ' · ' + place.name));
     head.querySelector('.weather-icon').setAttribute('aria-hidden', 'true');
+    const shown = Homebase.state.preferences.weather_days;
+    box.querySelector('.home-section-title').append(daysPicker(shown));
     const days = el('ul', 'weather-days');
-    reading.days.forEach(function (d, i) {
+    reading.days.slice(0, shown).forEach(function (d, i) {
       const s = sky(d.code);
       const day = el('li', 'weather-day');
       const name = i === 0 ? 'Today' : new Date(d.date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' });
-      day.title = s[2];
+      day.title = s[2] + (d.rain === null ? '' : ', ' + d.rain + '% chance of rain');
       day.append(el('span', 'weather-day-name', name), el('span', 'weather-icon', s[1]),
         el('span', 'weather-range', Math.round(d.high) + '° / ' + Math.round(d.low) + '°'));
       days.append(day);
@@ -657,6 +659,21 @@ Homebase.home = (function () {
       box.append(el('p', 'home-note', 'Last updated ' + (minutes < 120 ? 'over an hour' : Math.floor(minutes / 60) + ' hours') + ' ago.'));
     }
     return box;
+  }
+
+  function daysPicker(shown) {
+    const pick = el('select', 'weather-count');
+    pick.setAttribute('aria-label', 'Days to show');
+    for (let n = 1; n <= 5; n += 1) pick.append(new Option(n + (n === 1 ? ' day' : ' days'), n, false, n === shown));
+    pick.addEventListener('change', async function () {
+      try {
+        Homebase.state.preferences = await Homebase.api.updatePreferences({ weather_days: Number(pick.value) });
+      } catch (error) { Homebase.toast(error.message, 'error'); }
+      draw();
+      const again = root().querySelector('.weather-count');
+      if (again) again.focus();
+    });
+    return pick;
   }
 
   // For admins: find the town, pick one, choose °F or °C. Only the town (rounded to ~10 km) leaves the house.

@@ -10,3 +10,15 @@ Homebase.sky = (function () {
     return found;
   };
 })();
+
+// Beside the due date of an outdoor task due on a rainy day (features/outdoor.py), else nothing.
+Homebase.rainFlag = function (card) {
+  if (!card.rain) return '';
+  const sky = Homebase.sky(card.rain.code);
+  const wet = sky[0] >= 51;
+  const flag = document.createElement('span');
+  flag.className = 'rain-flag';
+  flag.textContent = (wet ? sky[1] : '🌧️') + ' ' + (wet ? sky[2] : 'Rain') + ' ' + card.rain.chance + '%';
+  flag.title = 'Outdoor task, and rain is likely that day';
+  return flag;
+};

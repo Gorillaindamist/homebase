@@ -4,10 +4,10 @@ import logging
 
 from flask import Blueprint, abort, g, jsonify
 
-from homebase import database
+from homebase import config, database
 from homebase.common.errors import ValidationError
 from homebase.common.requests import json_object
-from homebase.features import activity, workflow
+from homebase.features import activity, outdoor, workflow
 from homebase.features import cards as card_repo
 from homebase.features import comments as comment_repo
 from homebase.features.auth import admin_required
@@ -68,7 +68,7 @@ def get_workflow():
 def list_cards():
     """Cards on the board (archived and trashed cards are left out)."""
     run_auto_archive()
-    return jsonify(card_repo.list_cards(g.conn))
+    return jsonify(outdoor.flag(g.conn, card_repo.list_cards(g.conn), config.CHECKS_DIR))
 
 
 @bp.post("/cards")
@@ -105,7 +105,7 @@ def get_card(card_id: int):
     card = card_repo.get_card(g.conn, card_id)
     if card is None:
         abort(404, description="Task not found.")
-    return jsonify(card)
+    return jsonify(outdoor.flag(g.conn, [card], config.CHECKS_DIR)[0])
 
 
 @bp.put("/cards/<int:card_id>")

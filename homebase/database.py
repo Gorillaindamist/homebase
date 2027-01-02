@@ -381,6 +381,13 @@ CREATE TABLE IF NOT EXISTS briefing_notes (
     links    TEXT    NOT NULL
 );
 
+-- Which tasks the AI called outdoor work, for the rain flag (see outdoor.py). about: what it was asked.
+CREATE TABLE IF NOT EXISTS outdoor_tasks (
+    card_id  INTEGER PRIMARY KEY REFERENCES cards(id) ON DELETE CASCADE,
+    about    TEXT    NOT NULL,
+    outdoor  INTEGER NOT NULL
+);
+
 -- Settings for the whole house, one JSON value per key (weather.py: the weather's place).
 CREATE TABLE IF NOT EXISTS app_settings (
     key    TEXT PRIMARY KEY,

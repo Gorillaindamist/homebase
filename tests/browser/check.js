@@ -1917,6 +1917,52 @@ const checks = {
     }
   },
 
+  // The forecast and the flag are made up here (test_outdoor.py has the real server side).
+  async weather(browser) {
+    for (const [where, viewport] of [['wide', { width: 1440, height: 900 }], ['phone', { width: 390, height: 844 }]]) {
+      const page = await login(browser, viewport);
+      const check = (what, cond, detail) => ok(`weather (${where}): ${what}`, cond, detail);
+      const day = n => page.evaluate(n => Homebase.dates.addDays(Homebase.todayKey(), n), n);
+      const days = [];
+      for (let n = 0; n < 5; n += 1) days.push({ date: await day(n), code: n === 2 ? 61 : 1, high: 101, low: 88, rain: n === 2 ? 80 : 5 });
+      await page.route('**/api/weather', route => route.fulfill({ json: { place: { name: 'Springfield', units: 'fahrenheit' },
+        reading: { fetched_at: Date.now() / 1000, temperature: 95, code: 1, days } } }));
+      await page.route('**/api/cards', async route => {
+        if (route.request().method() !== 'GET') { await route.continue(); return; }
+        const cards = await (await route.fetch()).json();
+        const card = cards.find(c => c.title === 'Replace server boot drives');
+        Object.assign(card, { due_date: days[2].date, rain: { chance: 80, code: 61 } });
+        await route.fulfill({ json: cards });
+      });
+      await page.reload();
+      await page.waitForSelector('.weather-day');
+      const count = () => page.$$eval('.weather-day', d => d.length);
+      check('three days by default', (await count()) === 3);
+      for (const n of [1, 5]) {
+        await page.selectOption('.weather-count', String(n));
+        await page.waitForFunction(n => document.querySelectorAll('.weather-day').length === n, n);
+      }
+      await page.reload();
+      await page.waitForSelector('.weather-day');
+      check('five days stay after a reload', (await count()) === 5);
+      check('and fit the tile', await page.$$eval('.weather-day', d => d.every(e => e.scrollWidth <= e.clientWidth)
+        && d[4].getBoundingClientRect().right <= d[4].closest('.home-section').getBoundingClientRect().right));
+      check('Home flags the task', await page.waitForSelector('#view-home .rain-flag', { timeout: 5000 }).then(() => true, () => false));
+      if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/weather-${where}.png`, fullPage: true });
+      for (const mode of ['tasks', 'kanban', 'table']) {
+        await page.evaluate(mode => { location.hash = mode; }, mode);
+        await page.waitForTimeout(300);
+        const flags = await page.$$eval(`#view-${mode} .rain-flag`, f => f.map(e => e.textContent));
+        check(`${mode}: only that task, in words`, flags.length === 1 && flags[0].endsWith('Rain 80%'), JSON.stringify(flags));
+        if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/rain-${mode}-${where}.png` });
+      }
+      check('the page isn’t wider than the screen', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.evaluate(() => Homebase.api.updatePreferences({ weather_days: null }));
+      check('no page errors', page.errors.length === 0, page.errors.join('; '));
+      await page.context().close();
+    }
+  },
+
   async tour(browser) {
     const box = '.tour-box';
     const expect = {
