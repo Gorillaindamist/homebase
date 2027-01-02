@@ -98,6 +98,17 @@ def test_purge_and_empty_trash_log_everything_first(app, people):
     assert [c['body'] for c in purged[0]['comments']] == ['last words']
 
 
+def test_nothing_is_purged_when_the_log_cant_be_written(app, people, tmp_path):
+    client, p = people
+    card = new_card(client, p['claude'], title='Keep me')
+    client.delete(f"/api/cards/{card['id']}", headers=p['claude'])
+    app.config['ACTIVITY_LOG_PATH'] = str(tmp_path)   # a folder: can't be appended to
+    for path in (f"/api/trash/{card['id']}", '/api/trash'):
+        refused = client.delete(path, headers=p['admin'])
+        assert refused.status_code == 500 and 'Not deleted' in refused.json['error']
+    assert [c['title'] for c in client.get('/api/trash', headers=p['admin']).json] == ['Keep me']
+
+
 # ---- revert ------------------------------------------------------------------
 
 def last_change(app, action='card.update'):

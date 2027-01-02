@@ -15,7 +15,7 @@ under half of ACTIVITY_LOG_MAX_BYTES, so the pair never exceeds the cap
 The app runs several gunicorn worker processes, so every write holds an
 exclusive lock (flock on `activity.log.lock`) while it checks the size,
 rotates and appends. A failed write is reported on the app log and never
-fails the request that made the change.
+fails the request that made the change; only deleting for good checks that it worked.
 """
 
 import fcntl
@@ -76,13 +76,15 @@ def epic_returned(before: Optional[dict], after: dict) -> dict:
     return {"changes": {"epic_archived_at": [was, None]}} if was and not after["epic_archived_at"] else {}
 
 
-def record(action: str, **details) -> None:
-    """Append one entry. Never raises."""
+def record(action: str, **details) -> bool:
+    """Append one entry. Never raises; False if it couldn't be written."""
     entry = {"ts": utcnow_iso(), **_actor(), "action": action, **details}
     try:
         _append(log_path(), json.dumps(entry, ensure_ascii=False, default=str) + "\n")
     except Exception:
         logger.exception("Could not write activity log entry: %s", action)
+        return False
+    return True
 
 
 def recent(limit: int) -> list[dict]:

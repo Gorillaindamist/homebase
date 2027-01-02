@@ -4,6 +4,7 @@ import logging
 
 from flask import Blueprint, abort, g, jsonify
 
+from homebase import database
 from homebase.common.errors import ValidationError
 from homebase.common.requests import json_object
 from homebase.features import activity, workflow
@@ -181,23 +182,27 @@ def restore_card(card_id: int):
     return jsonify(card)
 
 
-def _purge(card: dict) -> None:
+def _purge(card_id: int) -> bool:
+    """False if the card isn't in the trash."""
     # This is the one change that can't be undone in the app, so the log keeps
-    # the card and every comment on it.
-    kept_comments = comment_repo.list_comments(g.conn, card["id"])
-    if card_repo.purge_card(g.conn, card["id"]):
-        activity.record("card.purge", card_id=card["id"], title=card["title"],
-                        card=card, comments=kept_comments)
+    # the card and every comment on it: written first, and no entry, no delete.
+    with database.transaction(g.conn):
+        card = card_repo.get_card(g.conn, card_id, include_deleted=True)
+        if card is None or card["deleted_at"] is None:
+            return False
+        if not activity.record("card.purge", card_id=card_id, title=card["title"], card=card,
+                               comments=comment_repo.list_comments(g.conn, card_id)):
+            abort(500, description="Not deleted: Homebase couldn't save a copy to the activity log. "
+                                   "Check the server's disk space.")
+        return card_repo.purge_card(g.conn, card_id)
 
 
 @bp.delete("/trash/<int:card_id>")
 @admin_required
 def purge_card(card_id: int):
     """Delete a trashed card for good."""
-    card = card_repo.get_card(g.conn, card_id, include_deleted=True)
-    if card is None or card.get("deleted_at") is None:
+    if not _purge(card_id):
         abort(404, description="That task isn't in the trash.")
-    _purge(card)
     return "", 204
 
 
@@ -205,10 +210,7 @@ def purge_card(card_id: int):
 @admin_required
 def empty_trash():
     """Delete every trashed card for good."""
-    cards = card_repo.list_trash(g.conn)
-    for card in cards:
-        _purge(card)
-    return jsonify(purged=len(cards))
+    return jsonify(purged=sum(_purge(card["id"]) for card in card_repo.list_trash(g.conn)))
 
 
 # ---------------------------------------------------------------------------

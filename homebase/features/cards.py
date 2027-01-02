@@ -465,9 +465,9 @@ def restore_card(conn: sqlite3.Connection, card_id: int) -> Optional[dict]:
 
 def purge_card(conn: sqlite3.Connection, card_id: int) -> bool:
     """Delete a trashed card for good (its comments and notifications go with it)."""
-    log_completions(conn)
-    cursor = conn.execute(
-        "DELETE FROM cards WHERE id = ? AND deleted_at IS NOT NULL", (card_id,)
-    )
-    conn.commit()
+    with database.transaction(conn):
+        log_completions(conn)
+        cursor = conn.execute(
+            "DELETE FROM cards WHERE id = ? AND deleted_at IS NOT NULL", (card_id,)
+        )
     return cursor.rowcount > 0
