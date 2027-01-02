@@ -1,5 +1,5 @@
 /* Reminder pieces shared by the Home tab, the card dialog and the bell: the
-   add form (typed dates, repeat), a reminder row (done, snooze, make a card,
+   add form (date, repeat), a reminder row (done, snooze, make a card,
    delete) and the snooze menu. Reminders are private to the signed-in user. */
 window.Homebase = window.Homebase || {};
 
