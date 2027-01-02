@@ -63,6 +63,10 @@ def test_upload_keeps_the_original_and_makes_copies_without_location(app, house)
     thumb = Image.open(io.BytesIO(call(app, house['alex'], 'GET', f"/api/photos/{p['id']}/thumb").data))
     assert view.size == (2560, 1707) and max(thumb.size) == collections.THUMB_PX
     assert not view.getexif() and not thumb.getexif()
+    for kind in ('thumb', 'view', 'original'):
+        got = call(app, house['alex'], 'GET', f"/api/photos/{p['id']}/{kind}")
+        assert got.headers['Cache-Control'] == 'private, max-age=86400', kind
+    assert call(app, house['alex'], 'GET', '/api/photos/999/view').headers['Cache-Control'] == 'no-store'
     assert call(app, house['jamie'], 'GET', '/api/collections').json['storage']['used_bytes'] == p['stored_bytes']
     assert activity_log(app, 'photo.upload')
 

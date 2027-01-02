@@ -195,7 +195,7 @@ def create_app(database_path: Path | None = None, scheduler: bool = False) -> Fl
             response.headers['Cache-Control'] = 'private, max-age=86400'
         elif request.endpoint == 'service_worker':
             response.headers['Cache-Control'] = 'no-cache'   # always checked for a new version
-        else:
+        elif response.cache_control.max_age is None:   # photos set their own: their address changes with the picture
             response.headers['Cache-Control'] = 'no-store'
         response.headers[version.HEADER] = app.config["BUILD_ID"]
         response.headers['X-Content-Type-Options'] = 'nosniff'
