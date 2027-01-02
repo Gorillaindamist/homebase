@@ -18,7 +18,7 @@ There are three layers:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.txt   # once
-.venv/bin/python -m pytest -q                          # everything (1090 tests, under two minutes)
+.venv/bin/python -m pytest -q                          # everything (1091 tests, under two minutes)
 .venv/bin/python -m pytest -q tests/app/test_activity.py   # one file
 .venv/bin/python -m pytest -q -k reset                 # tests whose name matches
 ```
@@ -81,7 +81,7 @@ scanner example (the `*_script.py` files below).
 | `test_updates.py` | 10 | Update now: signed-in admins only (API keys and missing CSRF refused), off or no helper, one request at a time, running and stalled updates, a silent helper, an old result never mistaken for a new one, outcome logged once under the requester |
 | `test_version.py` | 6 | Reloading after an update: a version that is the same in every worker and changes with each commit or edit, on every answer and in every page, changes from an old page refused (409) and nothing saved, reading and signing in and out still working, API keys never affected |
 | `test_watchers.py` | 8 | Creators watching new cards, watching yourself and adding others (who are notified), who may remove a watcher, watchers hearing about comments, moves, owner and due date changes but not their own or twice, mentions winning over watch notices, deactivated watchers skipped, watched cards in the Home activity feed, the one-time upgrade making creators watch their live cards |
-| `test_weather.py` | 14 | Weather: nothing until an admin sets a place, the place rounded and handed to the checks container, bad readings ignored, turning it off, bad places refused, town search (and when the service is down), the container's schedule and last reading offline, a damaged reading fetched again, reading Open-Meteo |
+| `test_weather.py` | 15 | Weather: nothing until an admin sets a place, the place rounded and handed to the checks container, bad readings ignored, turning it off, bad places refused, town search (and when the service is down), the container's schedule and last reading offline, a damaged reading fetched again, reading Open-Meteo |
 
 ### How the tests are written
 

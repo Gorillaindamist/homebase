@@ -93,7 +93,7 @@ def test_the_container_fetches_on_a_schedule_and_keeps_the_last_reading_offline(
         calls.append(place)
         if len(calls) == 2:
             raise OSError('no network')
-        return {**FORECAST, 'fetched_at': 0}
+        return {**FORECAST, 'days': FORECAST['days'] * 5, 'fetched_at': 0}
     fetcher = weather.Fetcher(shared, fetch)
     fetcher.tick(now=0)
     assert calls == []                                   # no place set: nothing to fetch
@@ -110,6 +110,15 @@ def test_the_container_fetches_on_a_schedule_and_keeps_the_last_reading_offline(
     write(shared / 'weather-place.json', {**PLACE, 'name': 'Elsewhere'})
     fetcher.tick(now=38 * 60)
     assert len(calls) == 4                               # a new place: at once
+
+
+def test_a_forecast_with_fewer_days_is_fetched_again_at_once(tmp_path):
+    shared = tmp_path / 'checks'
+    write(shared / 'weather-place.json', PLACE)
+    write(shared / 'weather.json', {'place': PLACE, 'forecast': {**FORECAST, 'days': FORECAST['days'] * 3}})
+    full = {**FORECAST, 'days': FORECAST['days'] * 5}
+    weather.Fetcher(shared, lambda place: full).tick(now=FORECAST['fetched_at'] + 60)
+    assert json.loads((shared / 'weather.json').read_text())['forecast'] == full
 
 
 def test_a_damaged_reading_is_fetched_again(tmp_path):

@@ -145,7 +145,8 @@ class Fetcher:
             return
         saved = read_json(self.shared / "weather.json")
         reading = _clean(saved.get("forecast")) if saved and saved.get("place") == place else None
-        fresh = reading and now - reading["fetched_at"] < FETCH_MINUTES * 60
+        # Fewer days: saved by an older version, so don't wait for it to age.
+        fresh = reading and len(reading["days"]) == DAYS and now - reading["fetched_at"] < FETCH_MINUTES * 60
         if fresh or (self.tried[0] == place and now - self.tried[1] < RETRY_MINUTES * 60):
             return
         self.tried = (place, now)
