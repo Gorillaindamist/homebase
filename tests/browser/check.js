@@ -1938,10 +1938,13 @@ const checks = {
       await page.waitForSelector('.weather-day');
       const count = () => page.$$eval('.weather-day', d => d.length);
       check('three days by default', (await count()) === 3);
+      await page.$eval('.weather-count', e => { e.dataset.same = '1'; e.addEventListener('focus', () => { e.dataset.focused = '1'; }); });
       for (const n of [1, 5]) {
         await page.selectOption('.weather-count', String(n));
         await page.waitForFunction(n => document.querySelectorAll('.weather-day').length === n, n);
       }
+      // A phone opens the picker again when a script gives it the focus.
+      check('picking leaves the picker alone', await page.$eval('.weather-count', e => e.dataset.same === '1' && !e.dataset.focused));
       await page.reload();
       await page.waitForSelector('.weather-day');
       check('five days stay after a reload', (await count()) === 5);

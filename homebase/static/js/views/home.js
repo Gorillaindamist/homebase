@@ -641,10 +641,18 @@ Homebase.home = (function () {
     head.append(el('span', 'weather-icon', now[1]), el('b', 'weather-temp', reading.temperature + degree),
       el('span', 'weather-words', now[2] + ' · ' + place.name));
     head.querySelector('.weather-icon').setAttribute('aria-hidden', 'true');
-    const shown = Homebase.state.preferences.weather_days;
-    box.querySelector('.home-section-title').append(daysPicker(shown));
+    box.querySelector('.home-section-title').append(daysPicker(reading));
+    box.append(head, weatherDays(reading));
+    const minutes = Math.round((Date.now() / 1000 - reading.fetched_at) / 60);
+    if (minutes > 90) {   // the checks container couldn't reach the internet for a while
+      box.append(el('p', 'home-note', 'Last updated ' + (minutes < 120 ? 'over an hour' : Math.floor(minutes / 60) + ' hours') + ' ago.'));
+    }
+    return box;
+  }
+
+  function weatherDays(reading) {
     const days = el('ul', 'weather-days');
-    reading.days.slice(0, shown).forEach(function (d, i) {
+    reading.days.slice(0, Homebase.state.preferences.weather_days).forEach(function (d, i) {
       const s = sky(d.code);
       const day = el('li', 'weather-day');
       const name = i === 0 ? 'Today' : new Date(d.date + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'short' });
@@ -653,25 +661,24 @@ Homebase.home = (function () {
         el('span', 'weather-range', Math.round(d.high) + '° / ' + Math.round(d.low) + '°'));
       days.append(day);
     });
-    box.append(head, days);
-    const minutes = Math.round((Date.now() / 1000 - reading.fetched_at) / 60);
-    if (minutes > 90) {   // the checks container couldn't reach the internet for a while
-      box.append(el('p', 'home-note', 'Last updated ' + (minutes < 120 ? 'over an hour' : Math.floor(minutes / 60) + ' hours') + ' ago.'));
-    }
-    return box;
+    return days;
   }
 
-  function daysPicker(shown) {
+  function daysPicker(reading) {
+    const shown = Homebase.state.preferences.weather_days;
     const pick = el('select', 'weather-count');
     pick.setAttribute('aria-label', 'Days to show');
     for (let n = 1; n <= 5; n += 1) pick.append(new Option(n + (n === 1 ? ' day' : ' days'), n, false, n === shown));
     pick.addEventListener('change', async function () {
       try {
         Homebase.state.preferences = await Homebase.api.updatePreferences({ weather_days: Number(pick.value) });
-      } catch (error) { Homebase.toast(error.message, 'error'); }
-      draw();
-      const again = root().querySelector('.weather-count');
-      if (again) again.focus();
+        // Only the days: a new picker would need the focus back, and phones open a picker that gets it.
+        const old = root().querySelector('.weather-days');
+        if (old) old.replaceWith(weatherDays(reading));
+      } catch (error) {
+        pick.value = String(Homebase.state.preferences.weather_days);
+        Homebase.toast(error.message, 'error');
+      }
     });
     return pick;
   }
