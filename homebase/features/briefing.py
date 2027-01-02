@@ -28,8 +28,8 @@ alert's full title. Sum up instead of listing; other boxes on the page have the 
 example: "Mostly quiet. web-1 and nas are down, so start there; only one task is due today."
 Never say that an alert can wait.
 
-If an outdoor task is due in the rain, say so in a few words, and name one of its dry days if it
-has any, by weekday.
+If an outdoor task is due in the rain, say so in a few words, and name its driest_day by weekday
+if it has one.
 
 Say that alerts may be related only when their contents point to one cause, such as several
 servers failing at the same step, or a name lookup failing while DNS is down. Being reported

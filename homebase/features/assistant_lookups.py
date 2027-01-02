@@ -11,8 +11,9 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+from homebase import config
 from homebase.common.clock import iso, now_local, parse_iso
-from homebase.features import automation, comments, integrations, playbooks, workflow
+from homebase.features import automation, comments, integrations, playbooks, weather, workflow
 from homebase.features import cards as card_repo
 from homebase.features import epics as epic_repo
 from homebase.features import ideas as idea_repo
@@ -215,6 +216,32 @@ def search(conn: sqlite3.Connection, user, text: str) -> dict:
                 "notes": few(notes, lambda n: {"title": n["title"], "status": n["status"], "last_change": _when(n["updated_at"]), "text": excerpt(n["notes"])}),
                 "comments": few(said, lambda c: {"on_task": c["title"], "by": c["by"], "at": _when(c["updated_at"]), "text": excerpt(c["body"])}),
                 "my_reminders": few(reminders, lambda r: {"title": r["title"], "date": _day(r["remind_on"]), "text": excerpt(r["note"])})}}
+
+
+# Open-Meteo's weather codes, each from its number on. Like core/sky.js.
+SKIES = ((0, "clear"), (1, "mostly clear"), (2, "partly cloudy"), (3, "cloudy"), (45, "fog"), (51, "drizzle"), (61, "rain"),
+         (71, "snow"), (80, "showers"), (85, "snow showers"), (95, "thunderstorms"))
+
+
+def forecast(conn: sqlite3.Connection) -> dict:
+    """The house's weather, as Home shows it."""
+    found = weather.current(conn, config.CHECKS_DIR)
+    place, reading = found["place"], found["reading"]
+    if not reading:
+        return {"label": "Weather", "at": None, "items": [], "data": {
+            "error": "The forecast hasn't come in yet." if place else "No town is set. An admin sets it in the Weather box on Home."}}
+    made = iso(datetime.fromtimestamp(reading["fetched_at"], timezone.utc))
+    today = now_local().date().isoformat()
+    days = [day for day in reading["days"] if day["date"] >= today]
+
+    def sky(code: int) -> str:
+        return [words for start, words in SKIES if code >= start][-1]
+    return {"label": "Weather", "at": made, "items": [], "data": {
+        "place": place["name"], "units": place["units"], "forecast_made": _when(made),
+        "now": {"temperature": reading["temperature"], "sky": sky(reading["code"])},
+        "days": [{"day": _day(day["date"]), "sky": sky(day["code"]), "high": day["high"], "low": day["low"],
+                  "chance_of_rain_or_snow_percent": day["rain"]} for day in days],
+        "not_known": "any day that is not in the list"}}
 
 
 # ------------------------------------------------------------------- systems (admins only)

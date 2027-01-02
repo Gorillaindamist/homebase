@@ -115,11 +115,13 @@ def test_a_task_deleted_while_the_ai_thinks_is_skipped(site, tmp_path):
         assert conn.execute('SELECT COUNT(*) FROM outdoor_tasks').fetchone()[0] == 0
 
 
-def test_the_briefing_is_told_about_rain_and_dry_days(site, monkeypatch):
+def test_the_briefing_is_told_about_rain_and_the_driest_day(site, monkeypatch):
     site.add('Trim tree', day(2))
     site.tick()
     sent = []
     monkeypatch.setattr(ai_servers, 'complete', lambda _s, messages, *_: sent.append(messages[1]['content']) or {'content': 'Rain.\nPEEK: none', 'tool_calls': []})
     assert site.admin.post('/api/assistant/briefing').status_code == 200
     facts = json.loads(sent[0].split('The facts:\n')[1])
-    assert facts['outdoor_tasks_due_in_the_rain'] == [{'task': 'Trim tree', 'due': day(2), 'chance_of_rain': '80%', 'dry_days': [day(0), day(1)]}]
+    [flagged] = facts['outdoor_tasks_due_in_the_rain']
+    assert (flagged['task'], flagged['chance_of_rain']) == ('Trim tree', '80%')
+    assert flagged['due'].endswith(day(2)) and flagged['driest_day'].endswith(day(0))   # 0%, though tomorrow is dry too

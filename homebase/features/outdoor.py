@@ -10,6 +10,7 @@ or a forecast there are no flags.
 import re
 import sqlite3
 import time
+from datetime import datetime
 from pathlib import Path
 
 from homebase import database
@@ -65,10 +66,15 @@ def flag(conn: sqlite3.Connection, cards: list[dict], shared: Path) -> list[dict
 
 
 def rained_out(conn: sqlite3.Connection, user, shared: Path) -> list[dict]:
-    """For the briefing: this person's flagged tasks, and the days that look dry."""
+    """For the briefing: this person's flagged tasks, and the day to do them instead: the driest, and the first of those."""
     mine = [card for card in flag(conn, card_repo.list_cards(conn), shared) if card["rain"] and card["owner_id"] == user["id"]]
-    dry = [date for date, day in _forecast(conn, shared).items() if day["rain"] < DRY]
-    return [{"task": card["title"], "due": card["due_date"], "chance_of_rain": f"{card['rain']['chance']}%", "dry_days": dry} for card in mine]
+    dry = [day for day in _forecast(conn, shared).values() if day["rain"] < DRY]
+    driest = min(dry, key=lambda day: day["rain"], default=None)
+
+    def weekday(date: str) -> str:
+        return f"{datetime.fromisoformat(date):%A} {date}"
+    return [{"task": card["title"], "due": weekday(card["due_date"]), "chance_of_rain": f"{card['rain']['chance']}%",
+             "driest_day": driest and weekday(driest["date"])} for card in mine]
 
 
 def unsorted(conn: sqlite3.Connection, shared: Path) -> list[dict]:

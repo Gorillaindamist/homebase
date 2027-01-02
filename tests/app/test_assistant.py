@@ -186,7 +186,7 @@ def test_systems_are_for_admins_only_whatever_the_ai_asks_for(site, ai):
     assert ask(alice).status_code == 200
     assert ai.looked_up() == [{'error': 'There is no such lookup.'}] * 2
     offered = {tool['function']['name'] for tool in ai.asked[-1]['tools']}
-    assert offered == {'get_my_day', 'get_accomplished', 'get_put_off', 'get_coming_up', 'search'}
+    assert offered == {'get_my_day', 'get_accomplished', 'get_put_off', 'get_coming_up', 'search', 'get_weather'}
     assert ask(alice, about={'kind': 'system', 'id': 'Pi-hole 192.168.1.53'}).status_code == 409
     assert ask(admin, about={'kind': 'system', 'id': 'Pi-hole 192.168.1.53'}).status_code == 200
     assert 'Blocking is off' in ai.asked[-1]['messages'][-1]['content']
@@ -400,6 +400,22 @@ def test_search_finds_everything_i_may_see_and_nothing_else(site, ai):
     assert '1234' not in json.dumps(ai.asked[-1]) and 'Old water' not in json.dumps(ai.asked[-1])
     assert all('words must say' in wrong['error'] for wrong in ai.looked_up()[1:])
     assert answer['links'] == [{'kind': 'card', 'id': card['id'], 'title': 'Drain the water heater'}]
+
+
+def test_anyone_can_ask_about_the_weather(site, ai, tmp_path):
+    _, admin, alice = site
+    ai.script = [call('get_weather'), says('No town is set.')]
+    ask(alice, 'Will it rain?')
+    assert 'No town is set' in ai.looked_up()[0]['error']
+    place = admin.put('/api/weather/place', json={'name': 'Springfield', 'latitude': 39.8, 'longitude': -89.6}).json['place']
+    days = [{'date': days_ahead(n), 'code': code, 'high': 50, 'low': 40, 'rain': rain} for n, code, rain in ((-1, 0, 0), (0, 3, None), (1, 63, 70))]
+    write(tmp_path / 'checks' / 'weather.json', {'place': place, 'forecast': {'fetched_at': 1000, 'temperature': 45, 'code': 80, 'days': days}})
+    ai.script = [call('get_weather'), says('Rain tomorrow.')]
+    answer = ask(alice, 'Will it rain?').json
+    found = ai.looked_up()[0]
+    assert found['now'] == {'temperature': 45, 'sky': 'showers'}
+    assert [(d['sky'], d['chance_of_rain_or_snow_percent']) for d in found['days']] == [('cloudy', None), ('rain', 70)]   # not yesterday
+    assert answer['looked_up'] == [{'label': 'Weather', 'at': '1970-01-01T00:16:40Z'}]   # so an old forecast shows its age
 
 
 # ---- the briefing on Home ----

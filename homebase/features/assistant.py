@@ -63,7 +63,7 @@ Answer in a few short sentences, or a short list with "- " in front of each line
 text, no Markdown, no headings. Write titles exactly as they are given.
 """.strip()
 
-REMINDER = "\n\n(Use a lookup before answering if this is about tasks, reminders, notes, finished work or servers.)"
+REMINDER = "\n\n(Use a lookup before answering if this is about tasks, reminders, notes, finished work, the weather or servers.)"
 
 
 def _tool(name: str, description: str, **properties) -> dict:
@@ -83,6 +83,8 @@ _TOOLS += [
     _tool("search", "Find tasks, projects, notes, comments and reminders by words in them, also finished ones. Use it when the user "
                     "names a thing or a project, or asks what was written down about something.",
           words={"type": "string", "description": "Only the words that matter, such as: water heater"}),
+    _tool("get_weather", "The weather now and the forecast for up to 5 days at the user's home, with the chance of rain. Also use it, "
+                         "with get_coming_up, for whether the weather gets in the way of outdoor tasks."),
 ]
 _ADMIN_TOOLS = [
     _tool("get_systems", "The health of every watched system (Pi-hole, servers and so on), with its open alerts. Use it for why something is yellow or red."),
@@ -104,6 +106,8 @@ def _look_up(conn: sqlite3.Connection, user, call: dict) -> dict:
         return lookups.day(conn, user)
     if name == "get_put_off":
         return lookups.put_off(conn, user)
+    if name == "get_weather":
+        return lookups.forecast(conn)
     if name == "get_accomplished":
         if given.get("period") in lookups.PERIODS:
             return lookups.accomplished(conn, user, given["period"])
