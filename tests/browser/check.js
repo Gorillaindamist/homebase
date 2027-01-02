@@ -1843,9 +1843,9 @@ const checks = {
         && (await page.textContent('.brief-note')).includes('<b>'));
       check('the AI is asked once', written === 1, String(written));
       if (shots) await page.screenshot({ path: `${shots}/briefing-${where}.png` });
-      await page.click('.brief-actions button:has-text("Refresh")');
+      await page.click('.brief-actions button:has-text("Ask AI again")');
       await page.waitForFunction(() => document.querySelector('.brief-note'));
-      check('Refresh asks again', written === 2, String(written));
+      check('Ask AI again does', written === 2, String(written));
       await page.click('.brief-actions button:has-text("Create investigation task")');
       await page.waitForSelector('.modal form');
       check('an investigation task is filled in, not made', (await page.inputValue('#field-title')) === 'Look into: DNS did not answer'

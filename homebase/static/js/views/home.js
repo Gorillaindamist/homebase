@@ -592,7 +592,7 @@ Homebase.home = (function () {
         });
       }));
     }
-    const refresh = small('Refresh', function () { writeBriefing(); });
+    const refresh = small('Ask AI again', function () { writeBriefing(); });
     refresh.disabled = briefingWriting;
     actions.append(refresh, small('Turn off', hideBriefing));
     box.append(actions);

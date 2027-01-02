@@ -1200,7 +1200,7 @@ or activated; key prefixes only),
   waiting for the answer, so the web app calls the AI itself. It is never sent to a browser, and is dropped when the
   address changes. Redirects aren't followed.
 - **Briefing on Home** (`features/briefing.py`): the facts are written by Homebase, so they are right and there when the AI
-  is off. The AI gets those and the details of alerts, and adds a remark, kept per person for that day only. It is asked
+  is off. The AI gets those and the details of alerts, and adds a remark, kept per person for that day only, or until an update changes its prompt. It is asked
   when Home is first opened that day, not at night, so nobody's is written for nothing. Someone whose role changed
   doesn't see the remark from before. "May be related" is a guess, and shown apart from the facts.
 - **Limits:** 180 seconds and 5 rounds of lookups per question, 4 questions at once per worker (of its 16 threads), 60

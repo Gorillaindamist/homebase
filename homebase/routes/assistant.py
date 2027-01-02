@@ -55,7 +55,7 @@ def show_briefing():
 
 @bp.post("/assistant/briefing")
 def write_briefing():
-    """Have the AI add to it (again). Home asks once a day, and when someone presses Refresh."""
+    """Have the AI add to it (again). Home asks once a day, and when someone presses Ask AI again."""
     _limit()
     briefing.write(g.conn, g.user)
     return show_briefing()

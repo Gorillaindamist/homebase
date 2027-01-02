@@ -453,6 +453,15 @@ def test_the_ais_remark_is_kept_for_the_day_and_for_one_person(site, ai):
     assert admin.get('/api/assistant/briefing').json['note'] is None
 
 
+def test_an_update_that_changes_the_prompt_gets_a_new_remark(site, ai, monkeypatch):
+    from homebase.features import briefing
+    _, admin, _ = site
+    admin.post('/api/assistant/briefing')
+    assert admin.get('/api/assistant/briefing').json['note']
+    monkeypatch.setattr(briefing, 'PROMPT', 'Be brief.')
+    assert admin.get('/api/assistant/briefing').json['note'] is None
+
+
 def test_an_ai_that_fails_leaves_the_last_remark(site, ai):
     _, admin, _ = site
     ai.script = [says('First.')]

@@ -371,7 +371,7 @@ CREATE TABLE IF NOT EXISTS ai_servers (
 );
 
 -- What the AI added to each person's briefing on Home, the last one only (see briefing.py).
--- role: what they were allowed to see when it was written.
+-- day: with a checksum of the prompt. role: what they were allowed to see when it was written.
 CREATE TABLE IF NOT EXISTS briefing_notes (
     user_id  INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     day      TEXT    NOT NULL,
