@@ -10,6 +10,7 @@ import re
 import sqlite3
 import threading
 import time
+from contextlib import contextmanager
 from typing import Any
 
 from homebase.common.clock import now_local
@@ -25,6 +26,18 @@ TOTAL_SECONDS = 180        # for one question, all rounds together
 LINKS_MAX = 8
 # Per worker process, which has 16 threads: the rest stay free for everything else.
 _busy = threading.BoundedSemaphore(4)
+
+
+@contextmanager
+def one_of_few():
+    """A place among the questions being answered, or an error at once."""
+    if not _busy.acquire(blocking=False):
+        raise AiError("The AI is busy with other questions. Try again in a moment.")
+    try:
+        yield
+    finally:
+        _busy.release()
+
 
 SYSTEM_PROMPT = """
 You are the assistant inside Homebase, a household app for tasks, notes, reminders and
@@ -64,6 +77,13 @@ _TOOLS = [
           period={"type": "string", "enum": list(lookups.PERIODS), "description": "The period asked about."}),
     _tool("get_put_off", "What this user has been putting off: overdue tasks and reminders, and tasks and notes unchanged for a month."),
 ]
+_TOOLS += [
+    _tool("get_coming_up", "What is due from today or tomorrow on: this user's tasks and reminders, other people's tasks, and projects.",
+          period={"type": "string", "enum": list(lookups.AHEAD), "description": "The period asked about. For one weekday, next_7_days."}),
+    _tool("search", "Find tasks, projects, notes, comments and reminders by words in them, also finished ones. Use it when the user "
+                    "names a thing or a project, or asks what was written down about something.",
+          words={"type": "string", "description": "Only the words that matter, such as: water heater"}),
+]
 _ADMIN_TOOLS = [
     _tool("get_systems", "The health of every watched system (Pi-hole, servers and so on), with its open alerts. Use it for why something is yellow or red."),
     _tool("get_patching", "Which servers have updates waiting or need a restart, and what was found that could get in the way of "
@@ -75,18 +95,27 @@ def _look_up(conn: sqlite3.Connection, user, call: dict) -> dict:
     """Run one. The AI never chooses whose data: that is always the person asking."""
     name = call["function"]["name"]
     admin = user["role"] == "admin"
+    try:
+        given = json.loads(call["function"]["arguments"])
+    except ValueError:
+        given = None
+    given = given if isinstance(given, dict) else {}
     if name == "get_my_day":
         return lookups.day(conn, user)
     if name == "get_put_off":
         return lookups.put_off(conn, user)
     if name == "get_accomplished":
-        try:
-            period = json.loads(call["function"]["arguments"])["period"]
-        except (ValueError, KeyError, TypeError):
-            period = None
-        if period in lookups.PERIODS:
-            return lookups.accomplished(conn, user, period)
+        if given.get("period") in lookups.PERIODS:
+            return lookups.accomplished(conn, user, given["period"])
         return {"data": {"error": "period must be one of: " + ", ".join(lookups.PERIODS)}}
+    if name == "get_coming_up":
+        if given.get("period") in lookups.AHEAD:
+            return lookups.coming_up(conn, user, given["period"])
+        return {"data": {"error": "period must be one of: " + ", ".join(lookups.AHEAD)}}
+    if name == "search":
+        if isinstance(given.get("words"), str) and given["words"].strip():
+            return lookups.search(conn, user, given["words"].strip()[:200])
+        return {"data": {"error": "words must say what to look for."}}
     if name == "get_systems" and admin:
         return lookups.systems(conn)
     if name == "get_patching" and admin:
@@ -101,12 +130,12 @@ def _history(sent: Any) -> list[dict]:
     return [{"role": m["role"], "content": m["content"][:HISTORY_TEXT_MAX]} for m in sent[-HISTORY_MAX:]]
 
 
-def _clean(text: str) -> str:
+def clean(text: str) -> str:
     """Without the thinking some models print, and Markdown's bold."""
     return re.sub(r"<think>.*?(</think>|\Z)", "", text, flags=re.S).replace("**", "").strip()
 
 
-def _links(answer: str, items: list[dict]) -> list[dict]:
+def links(answer: str, items: list[dict]) -> list[dict]:
     """The looked-up things the answer names, so each can be opened and checked; else the systems it came from."""
     said, found = answer.casefold(), {}
     for item in items:
@@ -139,14 +168,10 @@ def ask(conn: sqlite3.Connection, user, data: dict) -> dict:
     messages = [{"role": "system", "content": SYSTEM_PROMPT.format(name=user["name"] or user["username"], now=f"{now_local():%A %Y-%m-%d %H:%M}")},
                 *history, {"role": "user", "content": text}]
     tools = _TOOLS + (_ADMIN_TOOLS if user["role"] == "admin" else [])
-    if not _busy.acquire(blocking=False):
-        raise AiError("The AI is busy with other questions. Try again in a moment.")
-    try:
+    with one_of_few():
         answer = _converse(conn, user, server, messages, tools, used)
-    finally:
-        _busy.release()
     return {"answer": answer, "looked_up": [{"label": u["label"], "at": u["at"]} for u in used],
-            "links": _links(answer, [item for u in used for item in u["items"]])}
+            "links": links(answer, [item for u in used for item in u["items"]])}
 
 
 def _converse(conn: sqlite3.Connection, user, server: dict, messages: list[dict], tools: list[dict], used: list[dict]) -> str:
@@ -158,7 +183,7 @@ def _converse(conn: sqlite3.Connection, user, server: dict, messages: list[dict]
             raise AiError("The AI took too long. Try a shorter question, or a faster model.")
         reply = ai_servers.complete(server, messages, tools if turn < ROUNDS_MAX else [], left)
         if not reply["tool_calls"] or turn == ROUNDS_MAX:
-            answer = _clean(reply["content"])
+            answer = clean(reply["content"])
             if not answer:
                 raise AiError("The AI gave an empty answer. Try asking again.")
             return answer

@@ -250,7 +250,7 @@ its default. Unknown settings or bad values answer `400` and change nothing.
 | Setting | |
 |---|---|
 | `tab_order` | The main tabs in your order: `home`, `kanban`, `table`, `calendar`, `ideas`, `automation`, `systems` (shown to admins and users with Automation). The first is where the app opens. Tabs you leave out follow, in the default order. |
-| `home_layout` | Where Home's widgets go, one arrangement per column count (`"1"` to `"4"`), each a list of that many columns of widget names: `{"3": [["attention"], ["cards"], ["epics"]]}`. The widgets: `myday`, `momentum`, `attention`, `systems`, `automation`, `cards`, `epics`, `activity`, `ideas`, `watching`. Only the column counts you send change; `null` for one (`{"3": null}`) puts just that one back to the default. |
+| `home_layout` | Where Home's widgets go, one arrangement per column count (`"1"` to `"4"`), each a list of that many columns of widget names: `{"3": [["attention"], ["cards"], ["epics"]]}`. The widgets: `briefing` (shown once an AI is set up), `myday`, `momentum`, `attention`, `systems`, `automation`, `cards`, `epics`, `activity`, `ideas`, `watching`. Only the column counts you send change; `null` for one (`{"3": null}`) puts just that one back to the default. |
 | `home_hidden` | The widgets you removed from Home, on every screen size, by the same names: `["ideas", "momentum"]`. `[]` or `null` shows them all. |
 | `systems_order` | The tiles on the Systems tab, in your order: `homebase`, `integration <id>`, or the name and address of a system a script reports. Ones you leave out come last. `null`: the default order. |
 | `avatar_text` | What the round avatar in the top bar says: 1 to 3 letters or digits (`"S"`, `"SJ"`), saved in capitals. Unset (`null`): the first letter of your name. |
@@ -534,6 +534,8 @@ For people signed in with a browser. API keys get 403: an AI with a key can use 
 ```
 GET    /api/assistant                       {"servers": [{"id", "name"}]}, the default first; empty until one is set up
 POST   /api/assistant/ask                   {"question", "history"?, "about"?, "server"?}
+GET    /api/assistant/briefing              {"lines": [{"text", "view"}], "alert", "note"}; note is null until today's is written
+POST   /api/assistant/briefing              has the AI write today's note (again); answers the same
 GET    /api/assistant/servers               the AIs, without their keys                              admin
 POST   /api/assistant/servers               {"address", "model"?, "name"?, "api_key"?}; tries it     admin
 PUT    /api/assistant/servers/<id>          the same; no api_key keeps the saved one                 admin
@@ -545,6 +547,8 @@ DELETE /api/assistant/servers/<id>                                              
 - `about`: `{"kind": "card" | "epic", "id": number}` or, for admins, `{"kind": "system", "id": its title on Systems}`.
 - The answer: `{"answer", "looked_up": [{"label", "at"}], "links": [{"kind", "id", "title"}]}`. `at` is when the oldest
   report used was made, or null for what Homebase knows right now.
+- The briefing's `note`: `{"text", "made_at", "links"}`; an empty `text` means the AI had nothing to add. `alert` is the
+  title of the first system alert, for admins.
 - 502 when the AI is off, busy or answers nonsense; `error` says which.
 
 ## Phone notifications

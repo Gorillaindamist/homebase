@@ -24,6 +24,8 @@ LIST_MAX = 25              # per list: a local AI has little room
 TEXT_MAX = 1500            # a description or note
 STILL_DAYS = 30            # an open task or note unchanged this long has been put off
 OLD_REPORT = timedelta(hours=26)   # a daily report, with two hours to spare
+AHEAD = ("tomorrow", "this_week", "next_week", "next_7_days", "next_30_days")
+FOUND_MAX = 8              # search results of each kind
 PERIODS = ("today", "this_week", "last_week", "this_month", "last_month", "last_30_days")
 
 
@@ -132,6 +134,87 @@ def put_off(conn: sqlite3.Connection, user) -> dict:
         "unchanged_tasks": _short([{**_task(c, today), "last_change": _when(c["updated_at"])} for c in still]),
         "overdue_reminders": _short([{"title": r["title"], "date": r["remind_on"]} for r in reminders]),
         "forgotten_notes": _short([{"title": n["title"], "last_change": _when(n["updated_at"])} for n in notes])}}
+
+
+def _ahead(name: str) -> tuple[str, str]:
+    """Its first and last day. Weeks end on Sunday; "this week" is what's left of it, today included."""
+    today = now_local().date()
+    sunday = today + timedelta(days=6 - today.weekday())
+    first, last = {"tomorrow": (1, 1), "next_7_days": (0, 7), "next_30_days": (0, 30)}.get(name, (0, 0))
+    span = {"this_week": (today, sunday), "next_week": (sunday + timedelta(days=1), sunday + timedelta(days=7))}.get(
+        name, (today + timedelta(days=first), today + timedelta(days=last)))
+    return span[0].isoformat(), span[1].isoformat()
+
+
+def _day(date: str) -> str:
+    return f"{datetime.fromisoformat(date):%A} {date}"
+
+
+def coming_up(conn: sqlite3.Connection, user, period: str) -> dict:
+    first, last = _ahead(period)
+    today = now_local().date().isoformat()
+    cards = sorted((c for c in _open_cards(conn) if c["due_date"] and first <= c["due_date"] <= last and not _waiting_finding(c)),
+                   key=lambda c: c["due_date"])
+    mine = [c for c in cards if c["owner_id"] == user["id"]]
+    others = [c for c in cards if c["owner_id"] != user["id"]]
+    reminders = [r for r in reminder_repo.list_for(conn, user["id"]) if first <= r["remind_on"] <= last]
+    projects = [e for e in epic_repo.list_epics(conn) if e["status"] == "open" and e["due_date"] and first <= e["due_date"] <= last]
+    return {"label": "Coming up " + period.replace("_", " "), "at": None,
+            "items": _links("card", mine) + _links("card", others) + _links("epic", projects), "data": {
+                "first_day": _day(first), "last_day": _day(last),
+                "my_tasks_due": _short([{**_task(c, today), "due": _day(c["due_date"])} for c in mine]),
+                "my_reminders": _short([{"title": r["title"], "date": _day(r["remind_on"]), "repeats": r["repeat"]} for r in reminders]),
+                "other_tasks_due": _short([{**_task(c, today), "due": _day(c["due_date"]), "owner": c["owner_name"] or "nobody"} for c in others]),
+                "projects_due": _short([{"title": e["title"], "due": _day(e["due_date"])} for e in projects])}}
+
+
+def search(conn: sqlite3.Connection, user, text: str) -> dict:
+    """Tasks (put away ones too), projects, comments, and the notes and reminders this person may see."""
+    # A plural finds its singular. Matching is by part of a word, so the other way round works by itself.
+    words = {word[:-1] if len(word) > 3 and word.endswith("s") else word
+             for word in "".join(c if c.isalnum() else " " for c in text.casefold()).split() if len(word) > 2}
+
+    def best(rows: list[dict], *fields: str) -> list[dict]:
+        """Those with the most of the words; in the title counts first, then the newest."""
+        scored = []
+        for row in rows:
+            title, rest = (row[fields[0]] or "").casefold(), " ".join(row[f] or "" for f in fields).casefold()
+            hits = sum(word in rest for word in words)
+            if hits:
+                scored.append((hits, sum(word in title for word in words), row["updated_at"], row))
+        most = max((s[0] for s in scored), default=0)
+        return [s[3] for s in sorted((s for s in scored if s[0] == most), key=lambda s: s[1:3], reverse=True)]
+
+    def excerpt(value: Optional[str]) -> str:
+        """The part around the first word found."""
+        value = value or ""
+        at = min((i for i in (value.casefold().find(word) for word in words) if i >= 0), default=0)
+        return value[max(0, at - 100):at + 300]
+
+    today = now_local().date().isoformat()
+    tasks = best([dict(row) for row in conn.execute(card_repo.CARD_SELECT + " WHERE cards.deleted_at IS NULL")],
+                 "title", "description", "category", "epic_title")
+    projects = best(epic_repo.list_epics(conn) + epic_repo.list_archived(conn), "title", "description")
+    notes = best(idea_repo.list_ideas(conn, user["id"]), "title", "notes", "category")
+    reminders = best([{**r, "updated_at": r["remind_on"]} for r in reminder_repo.list_for(conn, user["id"])], "title", "note")
+    said = best([dict(row) for row in conn.execute(
+        "SELECT cc.body, cc.created_at AS updated_at, c.id, c.title, COALESCE(NULLIF(u.name, ''), u.username) AS by FROM card_comments cc "
+        "JOIN cards c ON c.id = cc.card_id JOIN users u ON u.id = cc.user_id WHERE c.deleted_at IS NULL")], "body")
+
+    def few(rows: list[dict], shape) -> dict:
+        return {"count": len(rows), "items": [shape(row) for row in rows[:FOUND_MAX]],
+                **({"not_shown": len(rows) - FOUND_MAX} if len(rows) > FOUND_MAX else {})}
+    return {"label": f"Search for “{text[:60]}”", "at": None,
+            "items": _links("card", tasks[:FOUND_MAX]) + _links("epic", projects[:FOUND_MAX]) + _links("idea", notes[:FOUND_MAX])
+            + _links("card", said[:FOUND_MAX]), "data": {
+                "projects": few(projects, lambda e: {"title": e["title"], "status": "archived" if e["archived_at"] else e["status"], "due": e["due_date"],
+                                                     "tasks_done": e["done_count"], "tasks_total": e["card_count"], "text": excerpt(e["description"]),
+                                                     "open_tasks": [c["title"] for c in _open_cards(conn) if c["epic_id"] == e["id"]][:FOUND_MAX]}),
+                "tasks": few(tasks, lambda c: {**_task(c, today), "owner": c["owner_name"], "put_away": bool(c["archived_at"]),
+                                               "last_change": _when(c["updated_at"]), "text": excerpt(c["description"])}),
+                "notes": few(notes, lambda n: {"title": n["title"], "status": n["status"], "last_change": _when(n["updated_at"]), "text": excerpt(n["notes"])}),
+                "comments": few(said, lambda c: {"on_task": c["title"], "by": c["by"], "at": _when(c["updated_at"]), "text": excerpt(c["body"])}),
+                "my_reminders": few(reminders, lambda r: {"title": r["title"], "date": _day(r["remind_on"]), "text": excerpt(r["note"])})}}
 
 
 # ------------------------------------------------------------------- systems (admins only)
@@ -274,3 +357,19 @@ def about(conn: sqlite3.Connection, user, kind: str, ref) -> Optional[dict]:
             found["data"]["patching"], found["at"] = checks["data"], checks["at"] or found["at"]
         return found
     return None
+
+
+def alert_details(conn: sqlite3.Connection) -> dict:
+    """What may show that alerts share a cause: each one's text and first moment, and the step at which playbooks failed."""
+    alerts, failures = [], []
+    for system in _all_systems(conn):
+        for finding in system["findings"]:
+            card = card_repo.get_card(conn, finding["card_id"])
+            alerts.append({"title": finding["title"], "on": _name(system), "since": _when(finding["first_seen"]),
+                           "text": ((card or {}).get("description") or "")[:400]})
+        for run in (system["integration"] or {}).get("runs", []):
+            for host, entry in run["hosts"].items():
+                if entry["result"] != "ok" and not run["check"]:
+                    failures.append({"playbook": run["playbook"], "server": host, "result": entry["result"],
+                                     "failed_step": entry["task"] or None, "ran": _when(run["ran_at"])})
+    return {"open_alerts": _short(alerts), "playbook_failures": _short(failures)}

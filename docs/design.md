@@ -1193,12 +1193,16 @@ or activated; key prefixes only),
   stands in the way of patching are worked out in code. What isn't known is listed too, and the AI is told never to
   say all is clear while that list has something in it. Its words can still be wrong: that is why each answer names its
   sources and links to them. Links are made by Homebase, from titles the answer contains.
-- **Nothing is kept.** The page holds the conversation and sends the last 10 messages along with a question. The
+- **Nothing is kept** but the briefing's last remark. The page holds the conversation and sends the last 10 messages along with a question. The
   activity log records changes to the AIs, not questions.
 - **Browser only.** API keys are refused: through an admin's session an AI could otherwise read what its key may not.
 - **The AI's key is readable** by the web app, and so in the database and its backups, unlike the tools' keys: someone is
   waiting for the answer, so the web app calls the AI itself. It is never sent to a browser, and is dropped when the
   address changes. Redirects aren't followed.
+- **Briefing on Home** (`features/briefing.py`): the facts are written by Homebase, so they are right and there when the AI
+  is off. The AI gets those and the details of alerts, and adds a remark, kept per person for that day only. It is asked
+  when Home is first opened that day, not at night, so nobody's is written for nothing. Someone whose role changed
+  doesn't see the remark from before. "May be related" is a guess, and shown apart from the facts.
 - **Limits:** 180 seconds and 5 rounds of lookups per question, 4 questions at once per worker (of its 16 threads), 60
   per person in 10 minutes.
 

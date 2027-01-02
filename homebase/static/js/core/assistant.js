@@ -39,14 +39,14 @@ Homebase.assistant = (function () {
       return about.kind === 'system' ? ['What needs attention here?', 'Is anything in the way of patching tonight?']
         : about.kind === 'epic' ? ['How is this going?', 'What should I do next?'] : ['Sum this up', 'What should I do next?'];
     }
-    const all = ['What’s going on today?', 'What did I accomplish this week?', 'What have I been putting off?'];
+    const all = ['What’s going on today?', 'What’s coming up this week?', 'What did I accomplish this week?', 'What have I been putting off?'];
     return Homebase.state.user.role === 'admin' ? all.concat('What servers need patching?', 'Which systems need attention?') : all;
   }
 
   // ---- drawing ----
 
   function openLink(link) {
-    if (narrow()) hide();
+    if (narrow()) hide();   // (also used by Home's briefing)
     if (link.kind === 'system') location.hash = 'systems/' + encodeURIComponent(link.title);
     else if (link.kind === 'epic') Homebase.epics.open(link.id, { edit: false });
     else if (link.kind === 'idea') {
@@ -191,9 +191,11 @@ Homebase.assistant = (function () {
 
   // The AIs may have changed in Settings.
   async function refresh() {
+    const before = ready();
     try { servers = (await Homebase.api.request('GET', '/api/assistant')).servers; } catch (_err) { servers = []; }
     if (!servers.some(function (s) { return s.id === serverId; })) serverId = null;
     opener().hidden = !ready();
+    if (ready() !== before) Homebase.home.assistantChanged();
     if (!ready()) { hide(); return; }
     const typed = input ? input.value : '';
     build();
@@ -211,5 +213,5 @@ Homebase.assistant = (function () {
     return refresh();
   }
 
-  return { wire: wire, refresh: refresh, open: open, ready: ready };
+  return { wire: wire, refresh: refresh, open: open, ready: ready, openLink: openLink };
 })();

@@ -4,6 +4,7 @@
    Active epics and My open cards; the Automation inbox, Ideas, and Recent
    activity (notifications and other people's changes to their cards, merged).
    Admins whose scanners watch something also get Systems (systems.js).
+   With an AI set up, the Briefing comes first (features/briefing.py).
    Cards, epics and findings come from Homebase.state; reminders,
    notifications, activity and ideas are fetched when Home is shown. */
 window.Homebase = window.Homebase || {};
@@ -39,6 +40,11 @@ Homebase.home = (function () {
   let pickingPlace = false;   // an admin is choosing the house's place
   let picker = null;          // that form, kept across redraws so a refresh doesn't wipe what's typed
   let myDay = null;      // GET /api/home/my-day
+  let briefing = null;   // GET /api/assistant/briefing: {lines, alert, note}
+  let briefingLoading = null;
+  let briefingWriting = false;   // the AI is at work on its remark
+  let briefingTried = false;     // once per page: an AI that is off isn't asked again and again
+  let briefingError = '';
   let showAllCards = false;   // My open cards: the first CARDS_SHOWN, or all
   let showAddReminder = false;
   let loading = null;
@@ -524,6 +530,120 @@ Homebase.home = (function () {
     return box;
   }
 
+  // ---- Briefing: what waits for you today, and what the AI makes of it ----
+
+  function briefingOn() { return Homebase.assistant.ready() && hiddenNow().indexOf('briefing') < 0; }
+
+  function greeting() {
+    const hour = new Date().getHours();
+    return (hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening') + ', ' + Homebase.displayName(Homebase.state.user);
+  }
+
+  function small(text, onClick) {
+    const button = el('button', 'btn btn-small', text);
+    button.type = 'button';
+    button.addEventListener('click', onClick);
+    return button;
+  }
+
+  function briefingSection() {
+    const box = section('briefing', 'Briefing', 0);
+    if (!briefing) {
+      box.append(el('p', 'home-empty', briefingError || 'Loading…'));
+      return box;
+    }
+    const list = el('ul', 'brief-lines');
+    briefing.lines.forEach(function (line) {
+      const item = el('li');
+      if (line.view) {
+        const link = el('button', 'home-link', line.text);
+        link.type = 'button';
+        link.addEventListener('click', function () {
+          const parts = line.view.split('systems/');
+          if (line.view === 'tasks') Homebase.filters.showMine();
+          go(parts.length > 1 ? 'systems/' + encodeURIComponent(parts[1]) : line.view);
+        });
+        item.append(link);
+      } else item.textContent = line.text;
+      list.append(item);
+    });
+    box.append(list);
+    const note = briefing.note;
+    if (briefingWriting) box.append(el('p', 'home-note', 'The AI is looking at it…'));
+    else if (briefingError) box.append(el('p', 'home-note', briefingError));
+    else if (note && note.text) {
+      const remark = el('div', 'brief-note');
+      remark.append(el('strong', '', 'AI'), el('p', '', note.text));
+      if (note.links.length) {
+        const links = el('div', 'ask-links');
+        note.links.forEach(function (link) { const b = el('button', 'ask-link', link.title); b.type = 'button'; b.addEventListener('click', function () { Homebase.assistant.openLink(link); }); links.append(b); });
+        remark.append(links);
+      }
+      box.append(remark);
+    }
+    const actions = el('div', 'brief-actions');
+    if (briefing.lines.some(function (line) { return line.view === 'automation'; })) actions.append(small('Review findings', function () { go('automation'); }));
+    if (briefing.alert) {
+      actions.append(small('Create investigation task', function () {
+        Homebase.newCard({
+          title: ('Look into: ' + briefing.alert).slice(0, 200),
+          description: briefing.lines.filter(function (line) { return line.view.indexOf('systems/') === 0; }).map(function (line) { return '- ' + line.text; }).join('\n')
+            + (note && note.text ? '\n\nThe AI’s remark (check it): ' + note.text : ''),
+        });
+      }));
+    }
+    const refresh = small('Refresh', function () { writeBriefing(); });
+    refresh.disabled = briefingWriting;
+    actions.append(refresh, small('Turn off', hideBriefing));
+    box.append(actions);
+    if (note && !briefingWriting) box.append(el('p', 'home-note', 'AI checked ' + Homebase.notifications.relative(note.made_at)));
+    return box;
+  }
+
+  // Only this widget: redrawing all of Home would wipe what someone is typing in another.
+  function redrawBriefing() {
+    const old = root().querySelector('[data-widget="briefing"]');
+    if (!old || arranging) return;
+    const fresh = briefingSection();
+    fresh.dataset.widget = 'briefing';
+    const focused = old.contains(document.activeElement) ? document.activeElement.textContent : '';
+    old.replaceWith(fresh);
+    if (focused) Array.from(fresh.querySelectorAll('button')).filter(function (b) { return b.textContent === focused; }).slice(0, 1).forEach(function (b) { b.focus(); });
+  }
+
+  // The facts now; then the AI's remark, if it hasn't made today's yet.
+  function loadBriefing() {
+    if (!briefingOn()) return Promise.resolve();
+    if (briefingLoading) return briefingLoading;
+    briefingLoading = Homebase.api.request('GET', '/api/assistant/briefing').then(function (found) {
+      briefing = found;
+      if (!found.note && !briefingTried && visible()) writeBriefing();
+      else redrawBriefing();
+    }, function (error) {
+      briefingError = error.message;
+      redrawBriefing();
+    }).finally(function () { briefingLoading = null; });
+    return briefingLoading;
+  }
+
+  async function writeBriefing() {
+    if (briefingWriting) return;
+    briefingTried = briefingWriting = true;
+    briefingError = '';
+    redrawBriefing();
+    try { briefing = await Homebase.api.request('POST', '/api/assistant/briefing'); } catch (error) { briefingError = error.message; }
+    briefingWriting = false;
+    redrawBriefing();
+  }
+
+  async function hideBriefing() {
+    try {
+      Homebase.state.preferences = await Homebase.api.updatePreferences({ home_hidden: hiddenNow().concat('briefing') });
+      draw();
+      Homebase.toast('Briefing turned off. Home’s cog brings it back.');
+    } catch (error) { Homebase.toast(error.message, 'error'); }
+  }
+
   // ---- Systems: the health of what your scanners watch (systems.js) ----
 
   function systemsSection() {
@@ -766,7 +886,7 @@ Homebase.home = (function () {
     box.classList.remove('is-arranging');
     const head = el('header', 'home-intro');
     const hello = el('div');
-    hello.append(el('h2', '', 'Hi, ' + Homebase.displayName(me)));
+    hello.append(el('h2', '', briefingOn() ? greeting() : 'Hi, ' + Homebase.displayName(me)));
     hello.append(el('p', '', new Date().toLocaleDateString(undefined,
       { weekday: 'long', month: 'long', day: 'numeric' })));
     const side = el('div', 'home-side');
@@ -794,6 +914,7 @@ Homebase.home = (function () {
     };
     const systems = systemsSection();
     if (systems) panels.systems = systems;
+    if (Homebase.assistant.ready()) panels.briefing = briefingSection();
     Object.keys(panels).forEach(function (name) { panels[name].dataset.widget = name; });
     const grid = el('div', 'home-grid');
     const columns = [];
@@ -804,14 +925,14 @@ Homebase.home = (function () {
   }
 
   // Home's widgets in the default order; preferences.WIDGETS on the server must match.
-  const WIDGETS = ['myday', 'momentum', 'attention', 'systems', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching', 'weather'];
+  const WIDGETS = ['briefing', 'myday', 'momentum', 'attention', 'systems', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching', 'weather'];
 
   // The default layout for each number of columns (in the order people check things).
   const DEFAULTS = {
-    1: [['myday', 'weather', 'automation', 'attention', 'momentum', 'systems', 'cards', 'epics', 'activity', 'ideas', 'watching']],
-    2: [['myday', 'automation', 'attention', 'cards', 'watching'], ['weather', 'momentum', 'systems', 'epics', 'ideas', 'activity']],
-    3: [['automation', 'attention', 'watching'], ['myday', 'momentum', 'epics', 'cards'], ['weather', 'systems', 'ideas', 'activity']],
-    4: [['automation', 'attention', 'watching'], ['myday', 'momentum', 'epics', 'cards'], ['weather', 'systems', 'ideas'], ['activity']],
+    1: [['briefing', 'myday', 'weather', 'automation', 'attention', 'momentum', 'systems', 'cards', 'epics', 'activity', 'ideas', 'watching']],
+    2: [['briefing', 'myday', 'automation', 'attention', 'cards', 'watching'], ['weather', 'momentum', 'systems', 'epics', 'ideas', 'activity']],
+    3: [['briefing', 'automation', 'attention', 'watching'], ['myday', 'momentum', 'epics', 'cards'], ['weather', 'systems', 'ideas', 'activity']],
+    4: [['briefing', 'automation', 'attention', 'watching'], ['myday', 'momentum', 'epics', 'cards'], ['weather', 'systems', 'ideas'], ['activity']],
   };
 
   // Where you put them for this many columns (the cog), or the default; then any
@@ -825,6 +946,8 @@ Homebase.home = (function () {
     const layouts = (Homebase.state.preferences && Homebase.state.preferences.home_layout) || {};
     const saved = layouts[String(columns.length)] || DEFAULTS[columns.length];
     const placed = {};
+    // On top, also in a layout saved before there was a briefing.
+    if (panels.briefing && !saved.flat().includes('briefing')) { columns[0].append(panels.briefing); placed.briefing = true; }
     saved.forEach(function (names, i) {
       names.forEach(function (name) {
         if (panels[name] && !placed[name] && columns[i]) { columns[i].append(panels[name]); placed[name] = true; }
@@ -1113,6 +1236,7 @@ Homebase.home = (function () {
       else if (tileOrderNow().join() !== tilesNow().join()) changes.home_tiles = tileOrderNow();
       Homebase.state.preferences = await Homebase.api.updatePreferences(changes);
       stopArranging();
+      loadBriefing();   // it may just have been added back
       Homebase.toast(columns ? 'Layout saved.' : 'Back to the default layout.');
     } catch (error) {
       Homebase.toast(error.message, 'error');   // still arranging: nothing is lost
@@ -1144,6 +1268,7 @@ Homebase.home = (function () {
       myDay = results[5] || null;
       weather = results[7] || weather;
       draw();
+      loadBriefing();   // not waited for: Home never waits for the AI
     }, function (error) {
       draw();
       if (Homebase.state.user) Homebase.toast(error.message, 'error');
@@ -1157,5 +1282,8 @@ Homebase.home = (function () {
     if (visible()) load();
   }
 
-  return { render: render, load: load };
+  // The assistant was set up, or its last AI removed (core/assistant.js).
+  function assistantChanged() { briefingTried = false; draw(); if (visible()) loadBriefing(); }
+
+  return { render: render, load: load, assistantChanged: assistantChanged };
 })();

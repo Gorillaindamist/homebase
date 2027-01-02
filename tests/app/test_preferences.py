@@ -9,7 +9,7 @@ from homebase.features import preferences
 
 UNSET = {'avatar_text': None, 'avatar_color': None, 'background': None, 'avatar_photo': None, 'tour_done': False, 'account_tour_done': False, 'theme': None}
 DEFAULT = ['home', 'ideas', 'tasks', 'collections', 'calendar', 'systems']
-WIDGETS = ['myday', 'momentum', 'attention', 'systems', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching', 'weather']
+WIDGETS = ['briefing', 'myday', 'momentum', 'attention', 'systems', 'automation', 'cards', 'epics', 'activity', 'ideas', 'watching', 'weather']
 
 
 @pytest.fixture

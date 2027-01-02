@@ -4,10 +4,10 @@ Only for people signed in with a password: a key has the API itself, and through
 an admin's session an AI could read what its own key may not.
 """
 
-from flask import Blueprint, abort, g, jsonify
+from flask import Blueprint, abort, current_app, g, jsonify
 
 from homebase.common.requests import json_object
-from homebase.features import activity, ai_servers, assistant
+from homebase.features import activity, ai_servers, assistant, briefing
 from homebase.features.auth import admin_required
 from homebase.features.push import rate_limited
 
@@ -32,12 +32,33 @@ def show():
     return jsonify(servers=ai_servers.choices(g.conn))
 
 
-@bp.post("/assistant/ask")
-def ask():
+def _limit():
     wait = rate_limited(g.conn, f"assistant:{g.user['id']}", ASK_LIMIT)
     if wait:
-        return jsonify(error="That's a lot of questions. Try again in a few minutes."), 429, {"Retry-After": str(wait)}
+        response = jsonify(error="That's a lot of questions. Try again in a few minutes.")
+        response.status_code = 429
+        response.headers["Retry-After"] = str(wait)
+        abort(response)
+
+
+@bp.post("/assistant/ask")
+def ask():
+    _limit()
     return jsonify(assistant.ask(g.conn, g.user, json_object()))
+
+
+@bp.get("/assistant/briefing")
+def show_briefing():
+    """Home's briefing: what Homebase knows now, and what the AI added today, if it has."""
+    return jsonify(briefing.show(g.conn, g.user, current_app.config["HTTPS_CERTIFICATE"]))
+
+
+@bp.post("/assistant/briefing")
+def write_briefing():
+    """Have the AI add to it (again). Home asks once a day, and when someone presses Refresh."""
+    _limit()
+    briefing.write(g.conn, g.user)
+    return show_briefing()
 
 
 @bp.get("/assistant/servers")

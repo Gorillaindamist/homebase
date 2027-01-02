@@ -370,6 +370,17 @@ CREATE TABLE IF NOT EXISTS ai_servers (
     is_default  INTEGER NOT NULL DEFAULT 0
 );
 
+-- What the AI added to each person's briefing on Home, the last one only (see briefing.py).
+-- role: what they were allowed to see when it was written.
+CREATE TABLE IF NOT EXISTS briefing_notes (
+    user_id  INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    day      TEXT    NOT NULL,
+    made_at  TEXT    NOT NULL,
+    role     TEXT    NOT NULL,
+    note     TEXT    NOT NULL,
+    links    TEXT    NOT NULL
+);
+
 -- Settings for the whole house, one JSON value per key (weather.py: the weather's place).
 CREATE TABLE IF NOT EXISTS app_settings (
     key    TEXT PRIMARY KEY,

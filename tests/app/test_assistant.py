@@ -186,7 +186,7 @@ def test_systems_are_for_admins_only_whatever_the_ai_asks_for(site, ai):
     assert ask(alice).status_code == 200
     assert ai.looked_up() == [{'error': 'There is no such lookup.'}] * 2
     offered = {tool['function']['name'] for tool in ai.asked[-1]['tools']}
-    assert offered == {'get_my_day', 'get_accomplished', 'get_put_off'}
+    assert offered == {'get_my_day', 'get_accomplished', 'get_put_off', 'get_coming_up', 'search'}
     assert ask(alice, about={'kind': 'system', 'id': 'Pi-hole 192.168.1.53'}).status_code == 409
     assert ask(admin, about={'kind': 'system', 'id': 'Pi-hole 192.168.1.53'}).status_code == 200
     assert 'Blocking is off' in ai.asked[-1]['messages'][-1]['content']
@@ -344,3 +344,134 @@ def test_periods_start_and_end_where_people_expect(monkeypatch):
 
 def test_the_address_keeps_only_what_it_needs():
     assert ai_servers._address({'address': ' http://ai:1234/v1/ '}) == 'http://ai:1234/v1'
+
+
+# ---- coming up, and search ----
+
+def days_ahead(n):
+    from datetime import timedelta
+    from homebase.common.clock import now_local
+    return (now_local().date() + timedelta(days=n)).isoformat()
+
+
+def test_coming_up_has_mine_apart_from_others_and_only_my_reminders(site, ai):
+    _, admin, alice = site
+    admin.post('/api/cards', json={'title': 'Admin tomorrow', 'due_date': days_ahead(1)})
+    alice.post('/api/cards', json={'title': 'Alice tomorrow', 'due_date': days_ahead(1)})
+    alice.post('/api/cards', json={'title': 'Alice later', 'due_date': days_ahead(2)})
+    alice.post('/api/cards', json={'title': 'Alice done', 'due_date': days_ahead(1), 'status': 'done'})
+    for who, title in ((admin, 'Admin secret'), (alice, 'Alice reminder')):
+        who.post('/api/reminders', json={'title': title, 'remind_on': days_ahead(1)})
+    ai.script = [call('get_coming_up', period='tomorrow'), call('get_coming_up', period='someday'), says('Alice tomorrow.')]
+    answer = ask(alice, 'What do I have tomorrow?').json
+    found, wrong = ai.looked_up()
+    assert [t['title'] for t in found['my_tasks_due']['items']] == ['Alice tomorrow']
+    assert [(t['title'], t['owner']) for t in found['other_tasks_due']['items']] == [('Admin tomorrow', 'admin')]
+    assert [r['title'] for r in found['my_reminders']['items']] == ['Alice reminder']
+    assert 'period must be one of' in wrong['error'] and answer['links'][0]['title'] == 'Alice tomorrow'
+
+
+def test_the_days_ahead_are_the_ones_people_mean(monkeypatch):
+    from datetime import datetime, timezone
+    monkeypatch.setattr(assistant_lookups, 'now_local', lambda: datetime(2026, 3, 4, 15, tzinfo=timezone.utc))   # a Wednesday
+    assert {name: assistant_lookups._ahead(name) for name in assistant_lookups.AHEAD} == {
+        'tomorrow': ('2026-03-05', '2026-03-05'), 'this_week': ('2026-03-04', '2026-03-08'), 'next_week': ('2026-03-09', '2026-03-15'),
+        'next_7_days': ('2026-03-04', '2026-03-11'), 'next_30_days': ('2026-03-04', '2026-04-03')}
+
+
+def test_search_finds_everything_i_may_see_and_nothing_else(site, ai):
+    _, admin, alice = site
+    epic = admin.post('/api/epics', json={'title': 'Basement', 'description': 'New water heater'}).json
+    card = admin.post('/api/cards', json={'title': 'Drain the water heater', 'epic': epic['id']}).json
+    other = admin.post('/api/cards', json={'title': 'Call Bob'}).json
+    admin.post(f"/api/cards/{other['id']}/comments", json={'body': 'He sold us the WATER HEATER in 2019'})
+    admin.post('/api/cards', json={'title': 'Water the lawn'})   # one of the two words: not with better matches around
+    gone = admin.post('/api/cards', json={'title': 'Old water heater'}).json
+    admin.delete(f"/api/cards/{gone['id']}")
+    admin.post('/api/ideas', json={'title': 'Water heater code 1234'})   # private unless shared
+    alice.post('/api/ideas', json={'title': 'Serial number', 'notes': 'x' * 2000 + ' water heater: A-77'})
+    admin.post('/api/reminders', json={'title': 'Flush water heater', 'remind_on': days_ahead(5)})
+    ai.script = [call('search', words='water heaters'), call('search', words=''), call('search'), says('See Drain the water heater.')]
+    answer = ask(alice, 'What do we know about the water heater?').json
+    found = ai.looked_up()[0]
+    titles = {kind: [item.get('title') or item['on_task'] for item in found[kind]['items']] for kind in found}
+    assert titles == {'projects': ['Basement'], 'tasks': ['Drain the water heater'], 'notes': ['Serial number'], 'comments': ['Call Bob'], 'my_reminders': []}
+    assert 'A-77' in found['notes']['items'][0]['text']   # the part around the words, not just the start
+    assert '1234' not in json.dumps(ai.asked[-1]) and 'Old water' not in json.dumps(ai.asked[-1])
+    assert all('words must say' in wrong['error'] for wrong in ai.looked_up()[1:])
+    assert answer['links'] == [{'kind': 'card', 'id': card['id'], 'title': 'Drain the water heater'}]
+
+
+# ---- the briefing on Home ----
+
+def alert(admin, *titles):
+    admin.post('/api/automation/report', json={'source': 'pihole', 'system': 'Pi-hole', 'address': '192.168.1.53', 'findings': [
+        {'fingerprint': title, 'severity': 'high', 'title': title, 'description': 'Seen at 02:00'} for title in titles]})
+
+
+def texts(who):
+    return [line['text'] for line in who.get('/api/assistant/briefing').json['lines']]
+
+
+def test_the_facts_are_there_without_the_ai(site, ai):
+    _, admin, alice = site
+    assert texts(alice) == ['Nothing is waiting for you today.']
+    for title, due in (('Late', -3), ('Now', 0)):
+        admin.post('/api/cards', json={'title': title, 'due_date': days_ahead(due)})
+    admin.post('/api/reminders', json={'title': 'Bins', 'remind_on': days_ahead(0)})
+    alert(admin, 'Blocking is off', 'Lists are old')
+    assert texts(admin) == ['You have 2 tasks due (1 overdue) and 1 reminder today.', '2 alerts are waiting for your decision.',
+                            'Pi-hole 192.168.1.53: Blocking is off, and 1 more.']
+    assert texts(alice) == ['2 alerts are waiting for your decision.']   # the inbox is everyone's, Systems isn't
+    assert alice.get('/api/assistant/briefing').json['alert'] is None
+    assert ai.asked == []
+
+
+@pytest.mark.parametrize('days, told', [(40, None), (14, 'expires in 14 days.'), (1, 'expires in 1 day.'), (0, 'expires today.'), (-1, 'has expired.')])
+def test_the_certificate_is_mentioned_to_admins_when_it_runs_out(site, days, told):
+    app, admin, alice = site
+    app.config['HTTPS_CERTIFICATE'] = {'expires': days_ahead(days)}
+    assert texts(admin) == ['The HTTPS certificate ' + told if told else 'Nothing is waiting for you today.']
+    assert texts(alice) == ['Nothing is waiting for you today.']
+
+
+def test_the_ais_remark_is_kept_for_the_day_and_for_one_person(site, ai):
+    app, admin, alice = site
+    alert(admin, 'Blocking is off')
+    ai.script = [says('Look at Blocking is off first.')]
+    written = admin.post('/api/assistant/briefing').json
+    assert written['note']['text'] == 'Look at Blocking is off first.' and [link['title'] for link in written['note']['links']] == ['Blocking is off']
+    assert 'Seen at 02:00' in ai.asked[-1]['messages'][1]['content'] and 'tools' not in ai.asked[-1]
+    assert admin.get('/api/assistant/briefing').json['note'] == written['note']
+    assert alice.get('/api/assistant/briefing').json['note'] is None
+    ai.script = [says('NOTHING.')]
+    assert alice.post('/api/assistant/briefing').json['note']['text'] == ''   # asked, and nothing to add
+    assert 'Blocking is off' in ai.asked[-1]['messages'][1]['content'] and 'playbook_failures' not in ai.asked[-1]['messages'][1]['content']
+    sql(app, "UPDATE briefing_notes SET role = 'user'")   # no longer what they may see
+    assert admin.get('/api/assistant/briefing').json['note'] is None
+    sql(app, "UPDATE briefing_notes SET role = 'admin', day = '2020-01-01'")
+    assert admin.get('/api/assistant/briefing').json['note'] is None
+
+
+def test_an_ai_that_fails_leaves_the_last_remark(site, ai):
+    _, admin, _ = site
+    ai.script = [says('First.')]
+    admin.post('/api/assistant/briefing')
+    ai.status = 500
+    assert admin.post('/api/assistant/briefing').status_code == 502
+    assert admin.get('/api/assistant/briefing').json['note']['text'] == 'First.'
+    admin.delete('/api/assistant/servers/1')
+    assert admin.post('/api/assistant/briefing').status_code == 409
+
+
+def test_the_evidence_says_where_playbooks_failed(site, ai):
+    app, admin, _ = site
+    server = admin.post('/api/integrations', json={'tool': 'ansible', 'address': '10.0.0.5', 'owner': 1}).json['id']
+    key = json.loads(admin.post(f'/api/integrations/{server}/key').json['setup'].split("<<'END_OF_HOMEBASE'\n")[1].split('END_OF_HOMEBASE')[0])['key']
+    app.test_client().post('/api/integrations/runs', headers={'Authorization': f'Bearer {key}'}, json={
+        'playbook': 'audit.yml', 'check': False, 'limited': False, 'seconds': 5,
+        'hosts': {name: {'result': 'failed', 'changed': 0, 'task': 'Resolve the package mirror'} for name in ('web-1', 'web-2')}})
+    admin.post('/api/assistant/briefing')
+    facts = json.loads(ai.asked[-1]['messages'][1]['content'].split('The facts:\n')[1])
+    assert [(f['server'], f['failed_step']) for f in facts['alerts']['playbook_failures']['items']] == [
+        ('web-1', 'Resolve the package mirror'), ('web-2', 'Resolve the package mirror')]

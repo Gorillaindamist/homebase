@@ -179,6 +179,8 @@ POLICY = {
     # The assistant: people in a browser ask, admins set up the AI
     ('GET', '/api/assistant'): BROWSER,
     ('POST', '/api/assistant/ask'): BROWSER,
+    ('GET', '/api/assistant/briefing'): BROWSER,
+    ('POST', '/api/assistant/briefing'): BROWSER,
     ('GET', '/api/assistant/servers'): ADMIN,
     ('POST', '/api/assistant/servers'): ADMIN,
     ('PUT', '/api/assistant/servers/<int:server_id>'): ADMIN,

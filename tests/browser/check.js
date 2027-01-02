@@ -1817,6 +1817,7 @@ const checks = {
       let fail = false;
       if (where === 'wide') {
         check('no button before an AI is set up', !(await visible(page, '#assistant-button')));
+        check('no briefing either', !(await page.$('[data-widget="briefing"]')));
         await page.evaluate(() => { location.hash = 'settings'; });
         await page.click('#menu-ai');
         await page.fill('#ai-address', 'http://127.0.0.1:1/v1');
@@ -1827,6 +1828,39 @@ const checks = {
         if (shots) await page.screenshot({ path: shots + '/ai-settings.png' });
         await page.click('.modal button:has-text("Close")');
       }
+      let written = 0;
+      await page.route('**/api/assistant/briefing', async route => {
+        const real = await (await route.fetch({ method: 'GET' })).json();
+        if (route.request().method() === 'POST') written += 1;
+        await route.fulfill({ json: { ...real, alert: 'DNS did not answer',
+          note: written ? { text: 'These may be related <b>', made_at: new Date().toISOString(), links: [] } : null } });
+      });
+      await page.evaluate(() => { location.hash = 'home'; });
+      await page.reload();
+      await page.waitForSelector('.brief-note');
+      check('the briefing comes first, with facts and the AI’s remark as plain text',
+        await page.$eval('.home-col', c => c.firstElementChild.dataset.widget === 'briefing') && !!(await page.$('.brief-lines li'))
+        && (await page.textContent('.brief-note')).includes('<b>'));
+      check('the AI is asked once', written === 1, String(written));
+      if (shots) await page.screenshot({ path: `${shots}/briefing-${where}.png` });
+      await page.click('.brief-actions button:has-text("Refresh")');
+      await page.waitForFunction(() => document.querySelector('.brief-note'));
+      check('Refresh asks again', written === 2, String(written));
+      await page.click('.brief-actions button:has-text("Create investigation task")');
+      await page.waitForSelector('.modal form');
+      check('an investigation task is filled in, not made', (await page.inputValue('#field-title')) === 'Look into: DNS did not answer'
+        && (await page.inputValue('#field-description')).includes('These may be related'));
+      await page.click('.modal button:has-text("Cancel")');
+      await page.waitForSelector('.modal', { state: 'detached' }).catch(() => {});
+      await page.click('.brief-actions button:has-text("Turn off")');
+      await page.waitForFunction(() => !document.querySelector('[data-widget="briefing"]'));
+      await page.reload();
+      await page.waitForSelector('[data-widget="myday"]');
+      await page.waitForTimeout(500);
+      check('turned off, it stays off and the AI isn’t asked', !(await page.$('[data-widget="briefing"]')) && written === 2);
+      await page.evaluate(() => Homebase.api.updatePreferences({ home_hidden: null }));
+      await page.reload();
+      await page.waitForSelector('[data-widget="briefing"]');
       await page.route('**/api/assistant/ask', async route => {
         sent.push(route.request().postDataJSON());
         if (fail) { await route.fulfill({ status: 502, json: { error: 'The AI isn’t answering. Is it running?' } }); return; }
